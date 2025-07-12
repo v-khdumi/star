@@ -1,0 +1,773 @@
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import InstitutionForm from '../components/institutions/InstitutionForm'
+import ProfileModal from '../components/institutions/ProfileModal'; 
+import apiAdapter from '../services/apiAdapter';
+import StandardCard from '../components/common/StandardCard';
+import StandardAlert from '../components/common/StandardAlert';
+import StandardButton from '../components/common/StandardButton';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+// Helper function to normalize text for search (removes diacritics)
+const normalizeText = (text) => {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, ''); // Remove diacritics
+};
+
+const InstitutionsPage = () => {
+  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();  // State for institutions and filters
+  const [institutions, setInstitutions] = useState([]);
+  const [institutionTypes, setInstitutionTypes] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [countries, setCountries] = useState([]);
+  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '', firstLetter: '' });
+  const [sort, setSort] = useState('nameAsc');
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'list'
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(20);
+    // Admin functionality states
+  const [showForm, setShowForm] = useState(false);
+  const [editInstitution, setEditInstitution] = useState(null);
+  // Profile modal state
+  const [selectedInstitution, setSelectedInstitution] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Fetch filter options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        console.log(' Setting up filter options...');
+        // Try to load filter options from Directus
+        try {
+          const directusData = await apiAdapter.getInstitutions();
+          if (directusData && directusData.data && directusData.data.length > 0) {
+            const uniqueTypes = [...new Set(directusData.data.map(i => i.type).filter(Boolean))];
+            const uniqueCities = [...new Set(directusData.data.map(i => i.address?.city || i.city).filter(Boolean))];
+            const uniqueCountries = [...new Set(directusData.data.map(i => i.address?.country || i.country).filter(Boolean))];
+            
+            setInstitutionTypes(uniqueTypes);
+            setCities(uniqueCities);
+            setCountries(uniqueCountries);
+            
+            console.log(' Filter options set from Directus:', {
+              types: uniqueTypes.length,
+              cities: uniqueCities.length,
+              countries: uniqueCountries.length
+            });
+            return;
+          }
+        } catch (directusError) {
+          console.warn(' Could not load filter options from Directus:', directusError.message);
+        }        // Fallback filter options
+        setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
+        setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+        setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
+        
+        console.log(' Using fallback filter options');
+      } catch (error) {
+        console.error(' Error setting up filter options:', error);
+      }
+    };
+    fetchOptions();
+  }, []);
+
+  // Fetch institutions function
+  const fetchInstitutions = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      console.log(' Loading institutions from Directus...', { filters, sort });
+        
+      // Check if user is moderator and get their institution
+      const userInstitution = getUserInstitution();
+      const isModerator = user && (user.role === 'moderator' || user.role === 'Moderator') && userInstitution;
+      
+      if (isModerator) {
+        console.log(' User is moderator for institution:', userInstitution);
+      }
+      
+      // Try to load from Directus
+      const apiData = await apiAdapter.getInstitutions({
+        sort,
+        ...filters
+      });
+      if (apiData && apiData.data) {
+        console.log(' Successfully loaded from API:', apiData.data.length, 'institutions');
+        console.log(' Total count from pagination:', apiData.pagination?.total || apiData.data.length);
+        
+        let filteredInstitutions = [...apiData.data];
+        
+        // Apply moderator filtering - moderators can only see their own institution
+        if (isModerator) {
+          filteredInstitutions = filteredInstitutions.filter(institution => 
+            institution.id === userInstitution
+          );
+          console.log(` Moderator filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
+        }
+        
+        // Apply client-side filtering if needed (for search with diacritics)
+        if (filters.name && filters.name.trim()) {
+          const searchTerm = normalizeText(filters.name.trim());
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            const institutionName = normalizeText(institution.name || '');
+            return institutionName.includes(searchTerm);
+          });
+        }
+        
+        setInstitutions(filteredInstitutions);
+        setTotal(apiData.pagination?.total || filteredInstitutions.length);
+        console.log(` Set ${filteredInstitutions.length} institutions`);
+      } else {
+        console.warn(' No data received from Directus');
+        setInstitutions([]);
+        setTotal(0);
+      }    } catch (err) {
+      console.error(' Error fetching institutions:', err);
+      setError('Eroare la încărcarea instituțiilor.');
+      setInstitutions([]);
+      setTotal(0);
+    }
+    setLoading(false);
+  };
+
+  // Fetch filter options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        console.log(' Setting up filter options from Directus...');
+        // Try to get data from Directus to extract filter options
+        const apiData = await apiAdapter.getInstitutions();
+        if (apiData && apiData.data) {
+          // Extract unique values from API data for filters
+          const uniqueTypes = [...new Set(apiData.data.map(i => i.type).filter(Boolean))];
+          const uniqueCities = [...new Set(apiData.data.map(i => i.city).filter(Boolean))];
+          const uniqueCountries = [...new Set(apiData.data.map(i => i.country).filter(Boolean))];
+          
+          setInstitutionTypes(uniqueTypes);
+          setCities(uniqueCities);
+          setCountries(uniqueCountries);
+          
+          console.log(' Filter options set from API:', {
+            types: uniqueTypes.length,
+            cities: uniqueCities.length,
+            countries: uniqueCountries.length
+          });
+        }
+      } catch (error) {
+        console.error(' Error setting up filter options:', error);
+      }
+    };
+    fetchOptions();
+  }, []);
+  
+  // Fetch institutions when filters/sort/page change
+  useEffect(() => {
+    fetchInstitutions();
+    // eslint-disable-next-line
+  }, [filters, sort, currentPage]);
+
+  // Handlers
+  const handleFilterChange = (e) => {
+    setFilters({ ...filters, [e.target.name]: e.target.value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  const handleResetFilters = () => {
+    setFilters({ name: '', type: '', city: '', country: '' });
+    setCurrentPage(1); // Reset to first page when filters are reset
+  };
+  
+  // Admin functionality handlers
+  const handleAdd = () => {
+    setEditInstitution(null);
+    setShowForm(true);
+  };
+  
+  const handleEdit = (institution) => {
+    setEditInstitution(institution);
+    setShowForm(true);
+  };
+  const handleViewInstitution = (institution, e) => {
+    e.preventDefault();
+    setSelectedInstitution(institution);
+    setShowProfileModal(true);
+  };
+    const handleDelete = async (id) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sigur vrei să ștergi această instituție?')) return;
+    try {
+      console.log(' Deleting institution:', id);
+        await apiAdapter.deleteInstitution(id);
+      setSuccess('Instituția a fost ștearsă cu succes.');
+      
+      setCurrentPage(1);
+      fetchInstitutions(); // Refresh the list
+      
+      // Clear success message after 5 seconds
+      setTimeout(() => {
+        setSuccess('');
+      }, 5000);    } catch (error) {
+      console.error(' Error deleting institution:', error);
+      setError(error.response?.data?.message || 'Eroare la ștergere.');
+      
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+    }
+  };
+    const handleFormSubmit = async (data) => {
+    if (!canManageContent()) return;
+    
+    try {
+      console.log('📝 Form submitted:', data);
+      
+      if (editInstitution) {
+        // Update existing institution
+        await apiAdapter.updateInstitution(editInstitution.id, data);
+        setSuccess('Instituția a fost actualizată cu succes.');
+      } else {
+        // Create new institution
+        await apiAdapter.createInstitution(data);
+        setSuccess('Instituția a fost adăugată cu succes.');
+      }
+      
+      setShowForm(false);
+      setEditInstitution(null); // Reset edit state
+      setCurrentPage(1);
+      fetchInstitutions(); // Refresh the list
+      
+      // Clear success message after 5 seconds
+      setTimeout(() => {
+        setSuccess('');
+      }, 5000);
+    } catch (error) {
+      console.error('❌ Error saving institution:', error);
+      setError(error.response?.data?.message || 'Eroare la salvare.');
+      
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+      
+      // Re-throw error for InstitutionForm to handle
+      throw error;
+    }
+  };
+  const breadcrumbs = [
+    { label: 'Acasă', to: '/' },
+    { label: 'Instituții', to: '/institutii' },
+  ];
+  return (
+    <StandardPageLayout 
+      className="bg-gradient-to-b from-primary-50 via-blue-50 to-white"
+      title="Instituții"
+      subtitle="Descoperă teatrele, operele și alte instituții de artă din România"
+      icon="fas fa-building"
+      breadcrumbs={breadcrumbs}
+      headerActions={canManageContent() ? (
+        <button
+          onClick={handleAdd}
+          className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
+        >
+          <i className="fas fa-plus mr-1"></i>
+          Adaugă instituție
+        </button>
+      ) : null}
+    >
+      {/* Rest of your component remains unchanged */}
+      <div className="pb-6">
+        {/* Ultra compact search bar */}
+        <div className="mb-3">
+          <div className="flex flex-col sm:flex-row gap-2">
+            {/* Search input - ultra compact */}
+            <div className="flex-1 relative">
+              <input
+                type="text"
+                name="name"
+                value={filters.name}
+                onChange={handleFilterChange}
+                placeholder="Caută instituții..."
+                className="w-full py-2 pl-8 pr-8 text-sm rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+              />
+              <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
+                <i className="fas fa-search text-xs"></i>
+              </div>
+              {filters.name && (
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...filters, name: '' })}
+                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <i className="fas fa-times text-xs"></i>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Content wrapper with better centering and responsive max-width */}
+        <div className="max-w-6xl mx-auto px-4">
+          <div className="flex flex-col lg:flex-row gap-6">
+            {/* Better positioned Filters Sidebar - reduced width */}
+            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
+              <div className="sticky top-4">
+                <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
+                  <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
+                    <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                      <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+                      <span>Filtre avansate</span>
+                    </h3>
+                  </div>
+                  
+                  {/* Manual compact filters implementation */}
+                  <div className="space-y-3">
+                    {/* Type Filter */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
+                        Tip instituție
+                      </label>
+                      <select
+                        name="type"
+                        value={filters.type}
+                        onChange={handleFilterChange}
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                      >
+                        <option value="">Toate tipurile</option>
+                        {institutionTypes.map(type => (
+                          <option key={type} value={type}>{type}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* City Filter */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
+                        Oraș
+                      </label>
+                      <select
+                        name="city"
+                        value={filters.city}
+                        onChange={handleFilterChange}
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                      >
+                        <option value="">Toate orașele</option>
+                        {cities.map(city => (
+                          <option key={city} value={city}>{city}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Country Filter */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-flag mr-1 text-gray-500"></i>
+                        Țara
+                      </label>
+                      <select
+                        name="country"
+                        value={filters.country}
+                        onChange={handleFilterChange}
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                      >
+                        <option value="">Toate țările</option>
+                        {countries.map(country => (
+                          <option key={country} value={country}>{country}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Reset Button */}
+                    <button
+                      onClick={handleResetFilters}
+                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium mt-4 py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                    >
+                      <i className="fas fa-eraser mr-1"></i>
+                      Reseteaza filtrele
+                    </button>
+                  </div>
+                </StandardCard>
+              </div>
+            </div>
+
+            {/* Compact Main Content */}
+            <div className="flex-1 min-w-0">
+              {/* Compact Status Bar */}
+              <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    {/* Filter toggle button */}
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                      <button
+                        onClick={() => setShowFilters(!showFilters)}
+                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                          showFilters
+                            ? 'bg-primary-600 text-white'
+                            : 'bg-white text-gray-700 hover:bg-primary-50'
+                        }`}
+                      >
+                        <i className="fas fa-filter mr-1"></i>
+                        Filtre
+                      </button>
+                    </div>
+                    
+                    {/* Results count */}
+                    {total > 0 && (
+                      <div className="text-sm text-gray-700 font-medium">
+                        <i className="fas fa-building mr-2 text-primary-600"></i>
+                        {(() => {
+                          const startIndex = (currentPage - 1) * itemsPerPage + 1;
+                          const endIndex = Math.min(currentPage * itemsPerPage, total);
+                          return `${startIndex} - ${endIndex} din ${total.toLocaleString()}`;
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col md:flex-row md:items-center gap-3 w-full md:w-auto">
+                    {/* View Mode Toggle */}
+                    <div className="flex items-center">
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                        <button
+                          onClick={() => setViewMode('cards')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            viewMode === 'cards'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-th mr-1"></i>
+                          Cards
+                        </button>
+                        <button
+                          onClick={() => setViewMode('list')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            viewMode === 'list'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-list mr-1"></i>
+                          Lista
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Sorting - styled like view toggle */}
+                    <div className="flex items-center">
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                        <button
+                          onClick={() => setSort('name')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            sort === 'name'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-sort-alpha-down mr-1"></i>
+                          A-Z
+                        </button>
+                        <button
+                          onClick={() => setSort('-name')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            sort === '-name'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-sort-alpha-up mr-1"></i>
+                          Z-A
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </StandardCard>
+
+              {/* Success and error messages */}
+              {success && (
+                <StandardAlert 
+                  variant="success" 
+                  dismissible 
+                  onDismiss={() => setSuccess('')}
+                  className="mb-3"
+                >
+                  {success}
+                </StandardAlert>
+              )}
+              {error && (
+                <StandardAlert 
+                  variant="error" 
+                  dismissible 
+                  onDismiss={() => setError(null)}
+                  className="mb-3"
+                >
+                  {error}
+                </StandardAlert>
+              )}
+              <StandardCard className="mb-8">
+                {loading ? (
+                  <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
+                    Încărcăm conținutul...
+                  </div>
+                ) : institutions.length === 0 ? (
+                  <div className="text-center text-gray-500 py-8">
+                    Nu există instituții disponibile.
+                  </div>
+                ) : (
+                  <>
+                    {/* Institutions Display */}
+                    {viewMode === 'cards' ? (
+                      <div className={`grid gap-4 p-4 ${showFilters 
+                        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                        : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                      }`}>
+                        {institutions.map(institution => (
+                          <StandardCard
+                            key={institution.id}
+                            className="overflow-hidden h-full cursor-pointer"
+                            hoverable
+                            noPadding
+                            onClick={(e) => handleViewInstitution(institution, e)}
+                          >
+                            <div className="relative h-40 bg-gradient-to-br from-gray-50 to-blue-50">
+                              {(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
+                                <img 
+                                  src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
+                                  alt={institution.name} 
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = '/images/institution-placeholder.jpg';
+                                    e.target.className = "w-full h-full object-cover opacity-50";
+                                  }}
+                                />
+                              ) : (
+                                <div className="flex justify-center items-center h-full text-gray-300">
+                                  <i className="fas fa-building text-4xl"></i>
+                                </div>
+                              )}
+                              {canEditContent(institution.id) && (
+                                <div className="absolute top-2 right-2 flex space-x-1">
+                                  <StandardButton
+                                    onClick={(e) => { e.stopPropagation(); handleEdit(institution); }}
+                                    variant="ghost"
+                                    size="sm"
+                                    className="bg-white bg-opacity-90 rounded-full"
+                                    icon="fas fa-edit"
+                                  />
+                                  <StandardButton
+                                    onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
+                                    variant="ghost"
+                                    size="sm"
+                                    className="bg-white bg-opacity-90 rounded-full hover:text-red-600"
+                                    icon="fas fa-trash-alt"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                            <div className="p-4">
+                              <h3 className="text-sm font-semibold text-gray-900 leading-tight hover:text-primary-600">
+                                {institution.name}
+                              </h3>
+                              
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {institution.type && (
+                                  <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                    {institution.type}
+                                  </span>
+                                )}
+                              </div>
+                              
+                              <div className="text-xs text-gray-600 mt-2 space-y-1">
+                                {institution.city && (
+                                  <p><i className="fas fa-map-marker-alt mr-1"></i>{institution.city}</p>
+                                )}
+                                {institution.country && (
+                                  <p><i className="fas fa-flag mr-1"></i>{institution.country}</p>
+                                )}
+                                {institution.founded_year && (
+                                  <p><i className="fas fa-calendar mr-1"></i>Înființată: {institution.founded_year}</p>
+                                )}
+                              </div>
+                              
+                              {(institution.website || institution.phone) && (
+                                <div className="text-xs text-gray-600 mt-2 pt-2 border-t border-gray-100">
+                                  {institution.website && (
+                                    <p><i className="fas fa-globe mr-1"></i>{institution.website}</p>
+                                  )}
+                                  {institution.phone && (
+                                    <p><i className="fas fa-phone mr-1"></i>{institution.phone}</p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </StandardCard>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-4 space-y-2">
+                        {institutions.map(institution => (
+                          <div 
+                            key={institution.id} 
+                            className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                            onClick={(e) => handleViewInstitution(institution, e)}
+                          >
+                            <div className="flex justify-between items-start">
+                              <div className="flex-1">
+                                <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600">
+                                  {institution.name}
+                                </h3>
+                                <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-600">
+                                  {institution.type && <span>Tip: {institution.type}</span>}
+                                  {institution.city && <span>Ora?: {institution.city}</span>}
+                                  {institution.country && <span>?ara: {institution.country}</span>}
+                                  {institution.founded_year && <span>�nfiin?ata: {institution.founded_year}</span>}
+                                </div>
+                              </div>
+                              <div className="flex space-x-1">
+                                {canEditContent(institution.id) && (
+                                  <>
+                                    <StandardButton
+                                      onClick={(e) => { e.stopPropagation(); handleEdit(institution); }}
+                                      variant="ghost"
+                                      size="sm"
+                                      icon="fas fa-edit"
+                                    />
+                                    <StandardButton
+                                      onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
+                                      variant="ghost"
+                                      size="sm"
+                                      className="hover:text-red-600"
+                                      icon="fas fa-trash-alt"
+                                    />
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Pagination */}
+                    {total > itemsPerPage && (
+                      <div className="flex justify-center items-center mt-6 space-x-2">
+                        <StandardButton
+                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPage === 1}
+                          variant="ghost"
+                          size="sm"
+                          className="text-primary-600 disabled:text-gray-400"
+                        >
+                          <i className="fas fa-chevron-left mr-1"></i>
+                          Anterior
+                        </StandardButton>
+                        
+                        <div className="flex space-x-1">
+                          {(() => {
+                            const totalPages = Math.ceil(total / itemsPerPage);
+                            const pages = [];
+                            
+                            if (totalPages <= 7) {
+                              for (let i = 1; i <= totalPages; i++) {
+                                pages.push(i);
+                              }
+                            } else {
+                              if (currentPage <= 4) {
+                                pages.push(1, 2, 3, 4, 5, '...', totalPages);
+                              } else if (currentPage >= totalPages - 3) {
+                                pages.push(1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+                              } else {
+                                pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
+                              }
+                            }
+                            
+                            return pages.map((page, index) => (
+                              page === '...' ? (
+                                <span key={index} className="px-3 py-1 text-gray-500">...</span>
+                              ) : (
+                                <button
+                                  key={page}
+                                  onClick={() => setCurrentPage(page)}
+                                  className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                                    currentPage === page
+                                      ? 'bg-primary-600 text-white'
+                                      : 'text-primary-600 hover:bg-primary-50'
+                                  }`}
+                                >
+                                  {page}
+                                </button>
+                              )
+                            ));
+                          })()}
+                        </div>
+                        
+                        <StandardButton
+                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / itemsPerPage)))}
+                          disabled={currentPage === Math.ceil(total / itemsPerPage)}
+                          variant="ghost"
+                          size="sm"
+                          className="text-primary-600 disabled:text-gray-400"
+                        >
+                          Urmator
+                          <i className="fas fa-chevron-right ml-1"></i>
+                        </StandardButton>
+                      </div>
+                    )}
+                  </>
+                )}
+              </StandardCard>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Form Modal - SIMPLIFIED */}
+      {showForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4 overflow-auto backdrop-blur-sm">
+          <StandardCard className="w-full max-w-4xl max-h-[95vh] overflow-auto shadow-2xl border-0 rounded-lg">
+            <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-100">
+              <h3 className="text-lg font-semibold text-gray-800">
+                {editInstitution ? "Editează instituția" : "Adaugă instituție nouă"}
+              </h3>
+              <StandardButton
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowForm(false)}
+                className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+              >
+                <i className="fas fa-times"></i>
+              </StandardButton>
+            </div>
+            <InstitutionForm 
+              institution={editInstitution} 
+              onSubmit={handleFormSubmit} 
+              onCancel={() => setShowForm(false)}
+              buttonText={editInstitution ? 'Salvează modificările' : 'Adaugă'} 
+            />
+          </StandardCard>
+        </div>
+      )}
+        {/* Institution Profile Modal */}
+      {showProfileModal && (
+        <ProfileModal
+          institution={selectedInstitution}
+          open={showProfileModal}
+          onClose={() => setShowProfileModal(false)}
+        />
+      )}
+    </StandardPageLayout>
+  );
+};
+
+export default InstitutionsPage;
