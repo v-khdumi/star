@@ -1,0 +1,559 @@
+const express = require('express');
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
+const pool = require('../config/database');
+const config = require('../config');
+const { authenticateToken } = require('../middleware/auth');
+
+const router = express.Router();
+
+// Login endpoint
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    console.log('🔐 Login attempt:', { email, hasPassword: !!password });
+
+    // Find user in database
+    const userQuery = 'SELECT * FROM directus_users WHERE email = $1';
+    const userResult = await pool.query(userQuery, [email]);
+
+    if (userResult.rows.length === 0) {
+      console.log('❌ User not found:', email);
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const user = userResult.rows[0];
+    console.log('👤 User found:', { id: user.id, email: user.email, status: user.status });
+
+    // Check if user is active
+    if (user.status !== 'active') {
+      console.log('⏳ User account pending approval:', email);
+      return res.status(401).json({ error: 'Account pending approval or inactive' });
+    }
+
+    // Check password
+    const validPassword = await bcrypt.compare(password, user.password);
+    console.log('🔑 Password check:', { valid: validPassword });
+    
+    if (!validPassword) {
+      console.log('❌ Invalid password for user:', email);
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    // Get user role
+    const roleQuery = 'SELECT name FROM directus_roles WHERE id = $1';
+    const roleResult = await pool.query(roleQuery, [user.role]);
+    const roleName = roleResult.rows[0]?.name || 'User';
+    console.log('👔 User role:', roleName);
+
+    // Update last access
+    await pool.query('UPDATE directus_users SET last_access = NOW() WHERE id = $1', [user.id]);
+
+    // Generate JWT token
+    const token = jwt.sign(
+      { 
+        id: user.id, 
+        email: user.email, 
+        role: roleName,
+        institution_id: user.institution_id 
+      },
+      config.JWT_SECRET,
+      { expiresIn: '24h' }
+    );    console.log('✅ Login successful for:', email);
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        role: roleName,
+        status: user.status,
+        institution_id: user.institution_id
+      }
+    });
+  } catch (error) {
+    console.error('❌ Login error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Token verification endpoint
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    console.log('🔍 /auth/me endpoint called for user:', req.user.id);
+    
+    // Get fresh user data from database
+    const userQuery = 'SELECT * FROM directus_users WHERE id = $1';
+    const userResult = await pool.query(userQuery, [req.user.id]);
+
+    console.log('👤 User query result:', userResult.rows.length, 'rows');
+
+    if (userResult.rows.length === 0) {
+      console.log('❌ User not found in database');
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const user = userResult.rows[0];
+    console.log('👤 User found:', { id: user.id, email: user.email, status: user.status });
+    
+    // Check if user is still active
+    if (user.status !== 'active') {
+      console.log('⏳ User account not active:', user.status);
+      return res.status(401).json({ error: 'User account is not active' });
+    }
+
+    // Get user role
+    const roleQuery = 'SELECT name FROM directus_roles WHERE id = $1';
+    const roleResult = await pool.query(roleQuery, [user.role]);
+    const roleName = roleResult.rows[0]?.name || 'User';
+      console.log('👔 User role:', roleName);    // Get institution name if user has institution_id
+    let institutionName = null;
+    if (user.institution_id) {
+      try {
+        console.log('🏛️ Looking for institution with ID:', user.institution_id, '(type:', typeof user.institution_id, ')');
+          // Try direct query first
+        const instQuery = 'SELECT name FROM __institution WHERE id = $1';
+        let instResult = await pool.query(instQuery, [user.institution_id]);
+        
+        if (instResult.rows.length > 0) {
+          institutionName = instResult.rows[0].name;
+          console.log('✅ Institution found:', institutionName);
+        } else {
+          console.log('❌ Institution not found with direct query. Trying with explicit casting...');
+          
+          // Try with explicit casting - both ways
+          try {
+            // If institution_id is a string number, try converting to integer
+            const instResultInt = await pool.query('SELECT name FROM __institution WHERE id = $1::integer', [user.institution_id]);
+            if (instResultInt.rows.length > 0) {
+              institutionName = instResultInt.rows[0].name;
+              console.log('✅ Institution found with integer cast:', institutionName);
+            } else {
+              // Try the other way - if institution table has string IDs but we have integer
+              const instResultStr = await pool.query('SELECT name FROM __institution WHERE id::text = $1::text', [user.institution_id]);
+              if (instResultStr.rows.length > 0) {
+                institutionName = instResultStr.rows[0].name;
+                console.log('✅ Institution found with string cast:', institutionName);
+              }
+            }
+          } catch (castError) {
+            console.log('❌ Casting failed:', castError.message);
+          }
+          
+          if (!institutionName) {
+            // List available institutions for debugging
+            const allInstResult = await pool.query('SELECT id, name FROM __institution LIMIT 5');
+            console.log('🔍 Available institutions:', allInstResult.rows);
+            console.log('🔍 Looking for institution_id:', user.institution_id, 'Type:', typeof user.institution_id);
+          }
+        }
+      } catch (instError) {
+        console.error('❌ Error fetching institution name:', instError);
+      }
+    } else {
+      console.log('ℹ️ User has no institution_id');
+    }    const responseData = {
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        role: roleName,
+        status: user.status,
+        institution_id: user.institution_id,
+        institution_name: institutionName
+      },
+      debug: {
+        institution_lookup_attempted: !!user.institution_id,
+        institution_found: !!institutionName,
+        original_institution_id: user.institution_id,
+        institution_id_type: typeof user.institution_id
+      }
+    };
+
+    console.log('✅ Sending response:', JSON.stringify(responseData, null, 2));
+    res.json(responseData);
+  } catch (error) {
+    console.error('❌ Token verification error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Validate registration token
+router.get('/validate-token/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+
+    const query = `
+      SELECT rl.*, i.name as institution_name
+      FROM registration_links rl
+      LEFT JOIN __institution i ON rl.institution_id = i.id
+      WHERE rl.token = $1 
+        AND rl.is_active = true
+        AND (rl.expires_at IS NULL OR rl.expires_at > NOW())
+        AND (rl.max_uses IS NULL OR rl.current_uses < rl.max_uses)
+    `;
+
+    const result = await pool.query(query, [token]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Invalid, expired, or exhausted registration token' 
+      });
+    }
+
+    const link = result.rows[0];
+
+    res.json({
+      success: true,
+      data: {
+        token: link.token,
+        description: link.description,
+        institution_id: link.institution_id,
+        institution_name: link.institution_name,
+        expires_at: link.expires_at,
+        remaining_uses: link.max_uses ? (link.max_uses - link.current_uses) : null
+      }
+    });
+  } catch (error) {
+    console.error('Error validating registration token:', error);
+    res.status(500).json({ success: false, error: 'Failed to validate token' });
+  }
+});
+
+// Moderator self-registration
+router.post('/register-moderator', async (req, res) => {
+  try {
+    const { 
+      email, 
+      password, 
+      first_name, 
+      last_name, 
+      institution_id, 
+      registration_token 
+    } = req.body;
+
+    console.log('📝 Moderator registration attempt:', { 
+      email, 
+      first_name, 
+      last_name, 
+      institution_id, 
+      hasToken: !!registration_token 
+    });    // Validate required fields
+    if (!email || !password || !first_name) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Email, password, and name are required' 
+      });
+    }
+
+    // Check if user already exists
+    const existingUser = await pool.query(
+      'SELECT id FROM directus_users WHERE email = $1',
+      [email]
+    );
+
+    if (existingUser.rows.length > 0) {
+      return res.status(409).json({ 
+        success: false, 
+        error: 'A user with this email already exists' 
+      });
+    }
+
+    let finalInstitutionId = institution_id;
+    let autoApprove = false;
+
+    // If registration token is provided, validate and use it
+    if (registration_token) {
+      const tokenQuery = `
+        SELECT rl.*, i.name as institution_name
+        FROM registration_links rl
+        LEFT JOIN __institution i ON rl.institution_id = i.id
+        WHERE rl.token = $1 
+          AND rl.is_active = true
+          AND (rl.expires_at IS NULL OR rl.expires_at > NOW())
+          AND (rl.max_uses IS NULL OR rl.current_uses < rl.max_uses)
+      `;
+
+      const tokenResult = await pool.query(tokenQuery, [registration_token]);
+
+      if (tokenResult.rows.length === 0) {
+        return res.status(400).json({ 
+          success: false, 
+          error: 'Invalid, expired, or exhausted registration token' 
+        });
+      }
+
+      const link = tokenResult.rows[0];
+      finalInstitutionId = link.institution_id;
+      autoApprove = true; // Auto-approve users from valid tokens
+
+      // Increment token usage
+      await pool.query(
+        'UPDATE registration_links SET current_uses = current_uses + 1 WHERE id = $1',
+        [link.id]
+      );
+
+      console.log('✅ Valid registration token used:', {
+        token: registration_token,
+        institution: link.institution_name,
+        autoApprove
+      });
+    }
+
+    // Validate institution
+    if (!finalInstitutionId) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Institution is required for moderator registration' 
+      });
+    }
+
+    // Get moderator role ID
+    const roleResult = await pool.query(
+      'SELECT id FROM directus_roles WHERE name = $1',
+      ['Moderator']
+    );
+
+    if (roleResult.rows.length === 0) {
+      console.error('❌ Moderator role not found in database');
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Moderator role not configured' 
+      });
+    }
+
+    const moderatorRoleId = roleResult.rows[0].id;
+
+    // Hash password
+    const saltRounds = 12;
+    const hashedPassword = await bcrypt.hash(password, saltRounds);    // Create user
+    const status = autoApprove ? 'active' : 'pending';
+      const userResult = await pool.query(`
+      INSERT INTO directus_users 
+      (id, email, password, first_name, last_name, role, institution_id, status)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7)
+      RETURNING id, email, first_name, last_name, status
+    `, [email, hashedPassword, first_name, last_name, moderatorRoleId, finalInstitutionId, status]);
+
+    const newUser = userResult.rows[0];
+
+    console.log('✅ Moderator created:', {
+      id: newUser.id,
+      email: newUser.email,
+      status: newUser.status,
+      autoApproved: autoApprove
+    });
+
+    res.json({
+      success: true,
+      data: {
+        user: {
+          id: newUser.id,
+          email: newUser.email,
+          first_name: newUser.first_name,
+          last_name: newUser.last_name,
+          status: newUser.status
+        }
+      },
+      message: autoApprove 
+        ? 'Moderator account created and approved successfully'
+        : 'Moderator account created successfully. Awaiting administrator approval.'
+    });
+
+  } catch (error) {
+    console.error('❌ Error registering moderator:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to register moderator account' 
+    });
+  }
+});
+
+// Register with special link (pre-approved)
+router.post('/register-with-token', async (req, res) => {
+  try {
+    const { email, password, first_name, last_name, role_name, institution_id } = req.body;
+
+    // Validate required fields
+    if (!email || !password || !first_name || !last_name || !role_name) {
+      return res.status(400).json({ error: 'All fields are required' });
+    }
+
+    // Check if user already exists
+    const existingUser = await pool.query('SELECT id FROM directus_users WHERE email = $1', [email]);
+    if (existingUser.rows.length > 0) {
+      return res.status(400).json({ error: 'User already exists' });
+    }
+
+    // Get role ID
+    const roleQuery = await pool.query('SELECT id FROM directus_roles WHERE name = $1', [role_name]);
+    if (roleQuery.rows.length === 0) {
+      return res.status(400).json({ error: 'Invalid role name' });
+    }
+
+    // Verify institution if provided
+    if (institution_id) {
+      const institutionQuery = await pool.query('SELECT id FROM __institution WHERE id = $1', [institution_id]);
+      if (institutionQuery.rows.length === 0) {
+        return res.status(400).json({ error: 'Invalid institution' });
+      }
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, config.BCRYPT_SALT_ROUNDS);
+
+    // Create user with active status
+    const userId = require('crypto').randomUUID();
+    await pool.query(
+      'INSERT INTO directus_users (id, email, password, first_name, last_name, role, institution_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [userId, email, hashedPassword, first_name, last_name, roleQuery.rows[0].id, institution_id, 'active']
+    );
+
+    res.json({
+      success: true,
+      message: 'User created successfully',
+      user_id: userId
+    });
+  } catch (error) {
+    console.error('Create user error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Debug endpoint to check user and institution data
+router.get('/debug-user/:email', async (req, res) => {
+  try {
+    const { email } = req.params;
+    console.log('🔍 Debug endpoint called for email:', email);
+    
+    // Get user data
+    const userResult = await pool.query(`
+      SELECT id, email, first_name, last_name, institution_id, status, role
+      FROM directus_users 
+      WHERE email = $1
+    `, [email]);
+    
+    if (userResult.rows.length === 0) {
+      return res.json({ error: 'User not found' });
+    }
+    
+    const user = userResult.rows[0];
+    console.log('👤 User data:', user);
+    
+    let institutionData = null;
+    if (user.institution_id) {
+      console.log('🏛️ Looking for institution with ID:', user.institution_id);
+      
+      // Try to find institution
+      const instResult = await pool.query('SELECT id, name FROM __institution WHERE id = $1', [user.institution_id]);
+      
+      if (instResult.rows.length > 0) {
+        institutionData = instResult.rows[0];
+      } else {
+        // List all institutions for debugging
+        const allInst = await pool.query('SELECT id, name FROM __institution LIMIT 10');
+        institutionData = { error: 'Institution not found', available: allInst.rows };
+      }
+    }
+    
+    // Get role name
+    let roleName = null;
+    if (user.role) {
+      const roleResult = await pool.query('SELECT name FROM directus_roles WHERE id = $1', [user.role]);
+      roleName = roleResult.rows[0]?.name;
+    }
+    
+    res.json({
+      user: {
+        ...user,
+        role_name: roleName
+      },
+      institution: institutionData
+    });
+    
+  } catch (error) {
+    console.error('Debug endpoint error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Temporary test endpoint for debugging institution issue
+router.get('/test-institution-lookup', async (req, res) => {
+  try {
+    console.log('🧪 Test endpoint called');
+    
+    // Get moderator2@test.com user
+    const userResult = await pool.query(`
+      SELECT id, email, first_name, last_name, institution_id, status
+      FROM directus_users 
+      WHERE email = 'moderator2@test.com'
+    `);
+    
+    if (userResult.rows.length === 0) {
+      return res.json({ error: 'User not found' });
+    }
+    
+    const user = userResult.rows[0];
+    console.log('👤 User found:', user);
+    
+    let institutionName = null;
+    let debugInfo = {
+      institution_id: user.institution_id,
+      institution_id_type: typeof user.institution_id,
+      queries_tried: []
+    };
+    
+    if (user.institution_id) {
+      // Try direct query
+      try {
+        const instQuery = 'SELECT id, name FROM __institution WHERE id = $1';
+        const instResult = await pool.query(instQuery, [user.institution_id]);
+        debugInfo.queries_tried.push({
+          query: 'Direct query',
+          result: instResult.rows.length + ' rows',
+          success: instResult.rows.length > 0
+        });
+        
+        if (instResult.rows.length > 0) {
+          institutionName = instResult.rows[0].name;
+        } else {
+          // Try with casting
+          const instResultInt = await pool.query('SELECT id, name FROM __institution WHERE id = $1::integer', [user.institution_id]);
+          debugInfo.queries_tried.push({
+            query: 'Integer cast query',
+            result: instResultInt.rows.length + ' rows',
+            success: instResultInt.rows.length > 0
+          });
+          
+          if (instResultInt.rows.length > 0) {
+            institutionName = instResultInt.rows[0].name;
+          }
+        }
+      } catch (error) {
+        debugInfo.error = error.message;
+      }
+      
+      // Get sample institutions for comparison
+      const sampleInst = await pool.query('SELECT id, name FROM __institution WHERE id = 82');
+      debugInfo.direct_lookup_82 = sampleInst.rows;
+    }
+    
+    res.json({
+      success: true,
+      user: user,
+      institution_name: institutionName,
+      debug: debugInfo
+    });
+    
+  } catch (error) {
+    console.error('Test endpoint error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+module.exports = router;

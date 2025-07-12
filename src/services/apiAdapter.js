@@ -1,0 +1,860 @@
+// src/services/apiAdapter.js (formerly directusAdapter.js)
+import apiClient from './apiClient';
+
+/**
+ * API Adapter pentru backend-ul Express.js
+ * Oferă interfață simplă pentru toate operațiunile CRUD
+ */
+class ApiAdapter {
+  constructor() {
+    console.log('🔌 ApiAdapter initialized with Express.js backend');
+  }  // Helper function to normalize text by removing diacritics
+  normalizeText(text) {
+    if (!text) return '';
+    return text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+      .replace(/ă/g, 'a')
+      .replace(/â/g, 'a')
+      .replace(/î/g, 'i')
+      .replace(/ș/g, 's')
+      .replace(/ț/g, 't');
+  }
+
+  // Productions API adapter
+  async getProductions(params = {}) {
+    try {
+      // Transform frontend sort values to backend format
+      const transformedParams = { ...params };
+      
+      // Map frontend 'title' parameter to backend 'search' parameter
+      if (transformedParams.title) {
+        // Add the original term for exact matching
+        transformedParams.search = transformedParams.title;
+        // Also add the normalized version (without diacritics)
+        transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
+        delete transformedParams.title;
+      }
+      
+      if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;
+        
+        // Map frontend sort values to backend sort + order
+        const sortMappings = {
+          'titleAsc': { sort: 'title', order: 'asc' },
+          'titleDesc': { sort: 'title', order: 'desc' },
+          'premiereAsc': { sort: 'premiere_date', order: 'asc' },
+          'premiereDesc': { sort: 'premiere_date', order: 'desc' },
+          'idAsc': { sort: 'id', order: 'asc' },
+          'idDesc': { sort: 'id', order: 'desc' }
+        };
+        
+        if (sortMappings[sortValue]) {
+          transformedParams.sort = sortMappings[sortValue].sort;
+          transformedParams.order = sortMappings[sortValue].order;
+        } else {
+          // Fallback to id descending (newest first)
+          transformedParams.sort = 'id';
+          transformedParams.order = 'desc';
+        }
+      }
+      
+      console.log('🔄 Productions - Transformed params:', transformedParams);
+      
+      const response = await apiClient.get('/productions', { params: transformedParams });
+      return {
+        success: true,
+        data: response.data.data,
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching productions:', error);
+      throw error;
+    }
+  }
+  // Works API adapter
+  async getWorks(params = {}) {
+    try {
+      // Transform frontend parameters
+      const transformedParams = { ...params };
+      
+      // Map frontend 'title' parameter to backend 'search' parameter and add normalized version
+      if (transformedParams.title) {
+        // Add the original term for exact matching
+        transformedParams.search = transformedParams.title;
+        // Also add the normalized version (without diacritics)
+        transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
+        delete transformedParams.title;
+      }
+      
+      const response = await apiClient.get('/works', { params: transformedParams });
+      return {
+        success: true,
+        data: response.data.works, // Use 'works' instead of 'data'
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching works:', error);
+      throw error;
+    }
+  }// Persons API adapter
+  async getPersons(params = {}) {
+    try {
+      // Transform frontend sort values to backend format
+      const transformedParams = { ...params };
+      
+      // Map frontend 'name' parameter to backend 'search' parameter
+      if (transformedParams.name) {
+        // Add the original term for exact matching
+        transformedParams.search = transformedParams.name;
+        // Also add the normalized version (without diacritics)
+        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
+        delete transformedParams.name;
+      }
+      
+      if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;
+        
+        // Map frontend sort values to backend sort + order
+        const sortMappings = {
+          'lastNameAsc': { sort: 'last_name', order: 'asc' },
+          'lastNameDesc': { sort: 'last_name', order: 'desc' },
+          'firstNameAsc': { sort: 'first_name', order: 'asc' },
+          'firstNameDesc': { sort: 'first_name', order: 'desc' },
+          'id_desc': { sort: 'id', order: 'desc' },
+          'id_asc': { sort: 'id', order: 'asc' },
+          'datesAsc': { sort: 'dates', order: 'asc' },
+          'datesDesc': { sort: 'dates', order: 'desc' }
+        };
+        
+        if (sortMappings[sortValue]) {
+          transformedParams.sort = sortMappings[sortValue].sort;
+          transformedParams.order = sortMappings[sortValue].order;
+        } else {
+          // Fallback to last_name ascending
+          transformedParams.sort = 'last_name';
+          transformedParams.order = 'asc';
+        }
+      }
+      
+      console.log('🔄 Transformed params:', transformedParams);
+      
+      const response = await apiClient.get('/persons', { params: transformedParams });
+      return {
+        success: true,
+        data: response.data.data,
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching persons:', error);
+      throw error;
+    }
+  }
+  // Institutions API adapter
+  async getInstitutions(params = {}) {
+    try {
+      // Transform frontend sort values to backend format
+      const transformedParams = { ...params };
+      
+      // Map frontend 'name' parameter to backend 'search' parameter
+      if (transformedParams.name) {
+        // Add the original term for exact matching
+        transformedParams.search = transformedParams.name;
+        // Also add the normalized version (without diacritics)
+        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
+        delete transformedParams.name;
+      }
+      
+      if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;
+        
+        // Map frontend sort values to backend sort + order
+        const sortMappings = {
+          'nameAsc': { sort: 'name', order: 'asc' },
+          'nameDesc': { sort: 'name', order: 'desc' },
+          'cityAsc': { sort: 'city', order: 'asc' },
+          'cityDesc': { sort: 'city', order: 'desc' },
+          'idAsc': { sort: 'id', order: 'asc' },
+          'idDesc': { sort: 'id', order: 'desc' }
+        };
+        
+        if (sortMappings[sortValue]) {
+          transformedParams.sort = sortMappings[sortValue].sort;
+          transformedParams.order = sortMappings[sortValue].order;
+        } else {
+          // Fallback to id descending (newest first)
+          transformedParams.sort = 'id';
+          transformedParams.order = 'desc';
+        }
+      }
+      
+      console.log('🔄 Institutions - Transformed params:', transformedParams);
+      
+      console.log('🌐 About to make API request to /institutions with params:', transformedParams);
+      
+      const response = await apiClient.get('/institutions', { params: transformedParams });
+      
+      console.log('📡 API response received:', {
+        status: response.status,
+        dataExists: !!response.data,
+        dataLength: response.data?.data?.length,
+        success: response.data?.success
+      });
+      
+      return {
+        success: true,
+        data: response.data.data,
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching institutions:', error);
+      throw error;
+    }
+  }
+
+  // AI Integration
+  async searchPersonData(name) {
+    try {
+      const response = await apiClient.post('/ai/autocomplete-person', { name });
+      return response.data;
+    } catch (error) {
+      console.error('Error with AI search:', error);
+      throw error;
+    }
+  }
+
+  async searchWorkData(title) {
+    try {
+      const response = await apiClient.post('/ai/autocomplete-work', { title });
+      return response.data;
+    } catch (error) {
+      console.error('Error with AI work search:', error);
+      throw error;
+    }
+  }
+
+  // Statistics API adapter
+  async getStatistics() {
+    try {
+      const response = await apiClient.get('/statistics');
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching statistics:', error);
+      throw error;
+    }
+  }
+
+  // Genres API adapter
+  async getGenres() {
+    try {
+      const response = await apiClient.get('/genres');
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching genres:', error);
+      throw error;
+    }
+  }
+  // Types API adapter
+  async getTypes() {
+    try {
+      const response = await apiClient.get('/types');
+      return response.data.data;
+    } catch (error) {
+      console.error('Error fetching types:', error);
+      throw error;
+    }
+  }
+  // Work Genres API adapter
+  async getWorkGenres() {
+    // For now, return some default genres - you can enhance this later
+    return ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Opera', 'Operetă', 'Balet', 'Pantomimă'];
+  }
+
+  // Search Persons API adapter
+  async searchPersons(query) {
+    try {
+      const response = await apiClient.get('/persons', { 
+        params: { 
+          search: query, 
+          normalizedSearch: this.normalizeText(query),
+          limit: 10 
+        } 
+      });
+      return response.data.data;
+    } catch (error) {
+      console.error('Error searching persons:', error);
+      throw error;
+    }
+  }
+
+  // Authentication
+  async login(email, password) {
+    try {
+      const response = await apiClient.post('/auth/login', { email, password });
+      if (response.data.success && response.data.token) {
+        localStorage.setItem('token', response.data.token);
+        localStorage.setItem('user', JSON.stringify(response.data.user));
+      }
+      return response.data;
+    } catch (error) {
+      console.error('Login error:', error);
+      throw error;
+    }
+  }
+
+  logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }
+
+  async register(userData) {
+    try {
+      console.log('📝 Register attempt via apiAdapter:', { ...userData, password: '******' });
+        // Split the 'name' field into first_name and last_name
+      const nameParts = userData.name.trim().split(' ');
+      const first_name = nameParts[0] || '';
+      const last_name = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0] || 'User';
+      
+      const registrationData = {
+        email: userData.email,
+        password: userData.password,
+        first_name,
+        last_name,
+        institution_id: userData.institution_id,
+        registration_token: userData.registration_token
+      };
+      
+      const response = await apiClient.post('/auth/register-moderator', registrationData);
+      return response.data;
+    } catch (error) {
+      console.error('Registration error via apiAdapter:', error);
+      throw error;
+    }
+  }
+
+  getCurrentUser() {
+    const userStr = localStorage.getItem('user');
+    return userStr ? JSON.parse(userStr) : null;
+  }
+
+  isAuthenticated() {
+    return !!localStorage.getItem('token');
+  }
+  // CRUD Methods - Productions
+  async createProduction(data) {
+    try {
+      console.log('🎭 Original production data:', data);
+      
+      // Transform frontend data to backend format
+      const transformedData = {
+        // Basic info
+        title: data.title || data.title_ro,
+        title_ro: data.title_ro || data.title,
+        title_en: data.title_en || '',
+        name_original: data.originalTitle || data.original_title || data.title,
+        
+        // Dates
+        premiere_date: data.premiereDate || data.premiere_date,
+        end_date: data.endDate || data.end_date || null,
+        
+        // Duration
+        hours: data.durationHours || data.hours || null,
+        minutes: data.durationMinutes || data.minutes || null,
+        duration: data.duration || null,
+        acts: data.acts || null,
+        
+        // Institution - look up ID by name if needed
+        institution_id: await this.mapInstitutionNameToId(data.institution || data.institutionName),
+        
+        // Type and genre
+        type_id: await this.mapTypeToId(data.type),
+        genre_id: await this.mapGenreToId(data.genre),
+        category_id: 1, // Default category
+        
+        // Text fields
+        description: data.synopsis || data.description || '',
+        description_en: data.synopsis_en || data.description_en || '',
+        notes: data.program_notes || data.programNotes || data.internal_notes || data.internalNotes || '',
+        notes_en: data.notes_en || '',
+        
+        // Location
+        venue: data.venue || data.salaPremierei || '',
+        country: data.country || 'România',
+        language_id: 4, // Default Romanian
+        
+        // Team
+        director: data.director || '',
+        production_cast: JSON.stringify(data.team || []),
+        
+        // URLs
+        image_url: data.posterUrl || data.imageUrl || data.image_url || '',
+        wikipedia_url: data.wikipedia_url || data.wikipediaUrl || '',
+        imdb_url: data.imdb_url || '',
+        trailer_url: data.trailer_url || '',
+        official_site: data.website_url || '',
+        
+        // Other
+        awards: data.awards || '',
+        budget: data.budget || null,
+        box_office: data.box_office || null
+      };
+      
+      console.log('🎭 Transformed production data:', transformedData);
+      
+      const response = await apiClient.post('/productions', transformedData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating production:', error);
+      throw error;
+    }  }
+
+  // Helper methods for mapping
+  async mapInstitutionNameToId(institutionName) {
+    if (!institutionName) return null;
+    if (typeof institutionName === 'number') return institutionName;
+    
+    try {
+      const institutions = await this.getInstitutions({ search: institutionName, limit: 50 });
+      const found = institutions.data?.find(inst => 
+        inst.name?.toLowerCase().includes(institutionName.toLowerCase())
+      );
+      return found ? found.id : null;
+    } catch (error) {
+      console.error('Error mapping institution name to ID:', error);
+      return null;
+    }
+  }
+  
+  async mapTypeToId(typeName) {
+    if (!typeName) return null;
+    if (typeof typeName === 'number') return typeName;
+    
+    // Simple mapping for common types
+    const typeMap = {
+      'dramatic': 1,
+      'dramă': 1,
+      'drama': 1,
+      'comedy': 2,
+      'comedie': 2,
+      'musical': 3,
+      'opera': 4,
+      'operă': 4,
+      'ballet': 5,
+      'balet': 5
+    };
+    
+    return typeMap[typeName.toLowerCase()] || 1; // Default to dramatic
+  }
+  
+  async mapGenreToId(genreName) {
+    if (!genreName) return null;
+    if (typeof genreName === 'number') return genreName;
+    
+    // Simple mapping for common genres
+    const genreMap = {
+      'tragedie': 1,
+      'tragedy': 1,
+      'comedie': 2,
+      'comedy': 2,
+      'dramă': 3,
+      'drama': 3,
+      'musical': 4,
+      'operă': 5,
+      'opera': 5,
+      'balet': 6,
+      'ballet': 6
+    };
+    
+    return genreMap[genreName.toLowerCase()] || 1; // Default to tragedy
+  }
+
+  async updateProduction(id, data) {
+    try {
+      const response = await apiClient.put(`/productions/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating production:', error);
+      throw error;
+    }
+  }
+
+  async deleteProduction(id) {
+    try {
+      const response = await apiClient.delete(`/productions/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting production:', error);
+      throw error;
+    }
+  }
+
+  // CRUD Methods - Works
+  async createWork(data) {
+    try {
+      const response = await apiClient.post('/works', data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating work:', error);
+      throw error;
+    }
+  }
+
+  async updateWork(id, data) {
+    try {
+      const response = await apiClient.put(`/works/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating work:', error);
+      throw error;
+    }
+  }
+
+  async deleteWork(id) {
+    try {
+      const response = await apiClient.delete(`/works/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting work:', error);
+      throw error;
+    }
+  }
+
+  // CRUD Methods - Persons
+  async createPerson(data) {
+    try {
+      const response = await apiClient.post('/persons', data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating person:', error);
+      throw error;
+    }
+  }
+
+  async getPerson(id) {
+    try {
+      const response = await apiClient.get(`/persons/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching person:', error);
+      throw error;
+    }
+  }
+
+  async updatePerson(id, data) {
+    try {
+      const response = await apiClient.put(`/persons/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating person:', error);
+      throw error;
+    }
+  }
+
+  async deletePerson(id) {
+    try {
+      const response = await apiClient.delete(`/persons/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting person:', error);
+      throw error;
+    }
+  }
+
+  // CRUD Methods - Institutions
+  async createInstitution(data) {
+    try {
+      const response = await apiClient.post('/institutions', data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating institution:', error);
+      throw error;
+    }
+  }
+
+  async updateInstitution(id, data) {
+    try {
+      const response = await apiClient.put(`/institutions/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating institution:', error);
+      throw error;
+    }
+  }
+  async deleteInstitution(id) {
+    try {
+      const response = await apiClient.delete(`/institutions/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting institution:', error);
+      throw error;
+    }
+  }  // Admin API Methods
+  async getAdminStats() {
+    try {
+      console.log('🔍 Testing admin stats API call...');
+      
+      // First, let's test if we can reach a simple endpoint
+      const testResponse = await apiClient.get('/auth/me');
+      console.log('🔍 Auth test response:', testResponse.data);
+      
+      const response = await apiClient.get('/admin/dashboard/stats');
+      
+      // Transform backend response to match frontend expectations
+      const backendData = response.data.data;
+      const transformedData = {
+        users: {
+          total: backendData.users?.total || 0,
+          admins: backendData.users?.admins || 0,
+          moderators: backendData.users?.moderators || 0,
+          pending: backendData.users?.pending || 0
+        },
+        content: {
+          persons: backendData.content?.persons || 0,
+          institutions: backendData.institutions?.total || 0, // Map institutions.total to content.institutions
+          productions: backendData.content?.productions || 0,
+          works: backendData.content?.works || 0
+        },
+        completeness: {
+          personsWithMissingInfo: 0, // TODO: Implement in backend
+          institutionsWithMissingInfo: 0, // TODO: Implement in backend
+          productionsWithMissingInfo: 0, // TODO: Implement in backend
+          worksWithMissingInfo: 0 // TODO: Implement in backend
+        },
+        recent: {
+          newUsers: 0, // TODO: Implement in backend
+          newContent: 0, // TODO: Implement in backend
+          pendingApprovals: backendData.users?.pending || 0
+        }
+      };
+
+      console.log('🔄 Admin stats - Backend response:', backendData);
+      console.log('🔄 Admin stats - Transformed data:', transformedData);
+      
+      return {
+        success: true,
+        data: transformedData
+      };
+    } catch (error) {
+      console.error('Error fetching admin stats:', error);
+      throw error;
+    }
+  }
+
+  async getUsers(params = {}) {
+    try {
+      const response = await apiClient.get('/admin/users', { params });
+      return {
+        success: true,
+        data: response.data.data,
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching users:', error);
+      throw error;
+    }
+  }
+
+  async updateUser(id, data) {
+    try {
+      const response = await apiClient.put(`/admin/users/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating user:', error);
+      throw error;
+    }
+  }
+
+  async deleteUser(id) {
+    try {
+      const response = await apiClient.delete(`/admin/users/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      throw error;
+    }
+  }
+
+  async getRegistrationLinks(params = {}) {
+    try {
+      const response = await apiClient.get('/admin/registration-links', { params });
+      return {
+        success: true,
+        data: response.data.data,
+        pagination: response.data.pagination
+      };
+    } catch (error) {
+      console.error('Error fetching registration links:', error);
+      throw error;
+    }
+  }
+
+  async createRegistrationLink(data) {
+    try {
+      const response = await apiClient.post('/admin/registration-links', data);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating registration link:', error);
+      throw error;
+    }
+  }
+
+  async updateRegistrationLink(id, data) {
+    try {
+      const response = await apiClient.put(`/admin/registration-links/${id}`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating registration link:', error);
+      throw error;
+    }
+  }
+
+  async deleteRegistrationLink(id) {
+    try {
+      const response = await apiClient.delete(`/admin/registration-links/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting registration link:', error);
+      throw error;
+    }
+  }
+
+  async validateRegistrationToken(token) {
+    try {
+      const response = await apiClient.get(`/auth/validate-token/${token}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error validating registration token:', error);
+      throw error;
+    }
+  }
+
+  // User Management Methods
+  async approveUser(userId, data = {}) {
+    try {
+      const response = await apiClient.post(`/admin/users/${userId}/approve`, data);
+      return response.data;
+    } catch (error) {
+      console.error('Error approving user:', error);
+      throw error;
+    }
+  }
+
+  async rejectUser(userId, reason = '') {
+    try {
+      const response = await apiClient.post(`/admin/users/${userId}/reject`, { reason });
+      return response.data;
+    } catch (error) {
+      console.error('Error rejecting user:', error);
+      throw error;
+    }
+  }
+  async toggleUserStatus(userId, active) {
+    try {
+      const response = await apiClient.post(`/admin/users/${userId}/toggle-status`, { active });
+      return response.data;
+    } catch (error) {
+      console.error('Error toggling user status:', error);
+      throw error;
+    }
+  }
+
+  // ============= BLOG API METHODS =============
+  
+  // Blog Posts
+  async getBlogPosts(params = {}) {
+    try {
+      const response = await apiClient.get('/blog/posts', { params });
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching blog posts:', error);
+      throw error;
+    }
+  }
+  async getBlogPost(slug) {
+    try {
+      const response = await apiClient.get(`/blog/posts/${slug}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching blog post:', error);
+      throw error;
+    }
+  }
+
+  async createBlogPost(postData) {
+    try {
+      const response = await apiClient.post('/admin/blog/posts', postData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating blog post:', error);
+      throw error;
+    }
+  }
+
+  async updateBlogPost(id, postData) {
+    try {
+      const response = await apiClient.put(`/admin/blog/posts/${id}`, postData);
+      return response.data;
+    } catch (error) {
+      console.error('Error updating blog post:', error);
+      throw error;
+    }
+  }
+
+  async deleteBlogPost(id) {
+    try {
+      const response = await apiClient.delete(`/admin/blog/posts/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting blog post:', error);
+      throw error;
+    }
+  }
+
+  // Blog Categories
+  async getBlogCategories() {
+    try {
+      const response = await apiClient.get('/blog/categories');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching blog categories:', error);
+      throw error;
+    }
+  }
+
+  async createBlogCategory(categoryData) {
+    try {
+      const response = await apiClient.post('/admin/blog/categories', categoryData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating blog category:', error);
+      throw error;
+    }
+  }
+
+  // Admin Blog Methods
+  async getAdminBlogPosts(params = {}) {
+    try {
+      const response = await apiClient.get('/admin/blog/posts', { params });
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching admin blog posts:', error);
+      throw error;
+    }
+  }
+
+  // Featured Blog Posts
+  async getFeaturedBlogPosts(limit = 3) {
+    try {
+      const response = await apiClient.get('/blog/featured', { params: { limit } });
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching featured blog posts:', error);
+      throw error;
+    }
+  }
+}
+
+// Export singleton instance
+const apiAdapter = new ApiAdapter();
+export default apiAdapter;
