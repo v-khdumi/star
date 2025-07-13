@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
 
 env:
-  AZURE_WEBAPP_NAME: 'teatru-app'    # set this to your application's name
-  AZURE_WEBAPP_PACKAGE_PATH: '.'     # set this to the path to your web app project, defaults to the repository root
-  NODE_VERSION: '18.x'               # set this to the node version to use
+  AZURE_WEBAPP_NAME: 'wa-teatru-star'    # Aplicația ta existentă
+  AZURE_WEBAPP_PACKAGE_PATH: '.'         # path to your web app project
+  NODE_VERSION: '22.x'                   # Node.js version să se potrivească cu cea din Azure
 
 permissions:
   contents: read

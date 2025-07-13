@@ -114,3 +114,8 @@ uploads/
 # Backup files
 *.bak
 *.backup
+
+# Sensitive credential files (DO NOT COMMIT)
+AZURE_CREDENTIALS_FOR_GITHUB.md
+*_CREDENTIALS_*
+*.credentials
