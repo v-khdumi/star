@@ -6,102 +6,65 @@
 - Service Principal pentru GitHub Actions
 - Repository GitHub cu workflow-uri
 
-## 🔑 PAȘII URMĂTORI - CONFIGUREAZĂ SECRETELE
+## 🚀 METODĂ RECOMANDATĂ - SECURE DEPLOYMENT
+
+Am creat un workflow nou `deploy-secure.yml` care folosește Service Principal-ul (mai sigur decât publish profile).
+
+## 🔑 PAȘII URMĂTORI - CONFIGUREAZĂ SECRETUL
 
 ### 1. Accesează GitHub Secrets
 👉 Deschide: https://github.com/v-khdumi/star/settings/secrets/actions/new
 
-### 2. Adaugă aceste 6 secrete (unul câte unul):
+### 2. Adaugă DOAR acest secret (metoda sigură):
 
-**Secret 1:**
-```
-Name: AZURE_CLIENT_ID
-Value: 0682a2f9-11f0-4615-8961-a9045bf7f7df
-```
-
-**Secret 2:**
-```
-Name: AZURE_CLIENT_SECRET
-Value: REDACTED
-```
-
-**Secret 3:**
-```
-Name: AZURE_TENANT_ID
-Value: 59bbf813-c613-44a0-bee1-94968bbd5dae
-```
-
-**Secret 4:**
-```
-Name: AZURE_SUBSCRIPTION_ID
-Value: 7590b5d1-54fd-45b7-bb64-afbe9fc13dac
-```
-
-**Secret 5:**
+**Secret Principal (IMPORTANT):**
 ```
 Name: AZURE_CREDENTIALS
 Value: {"clientId":"0682a2f9-11f0-4615-8961-a9045bf7f7df","clientSecret":"REDACTED","subscriptionId":"7590b5d1-54fd-45b7-bb64-afbe9fc13dac","tenantId":"59bbf813-c613-44a0-bee1-94968bbd5dae"}
 ```
 
-**Secret 6 (IMPORTANT pentru workflow-ul simplu):**
+## 🎯 INSTRUCȚIUNI COMPLETE:
+
+### Pasul 1: Adaugă Secretul
+1. Deschide: https://github.com/v-khdumi/star/settings/secrets/actions/new
+2. În câmpul **Name** scrie: `AZURE_CREDENTIALS`
+3. În câmpul **Secret** copiază EXACT această valoare:
 ```
-Name: AZURE_WEBAPP_PUBLISH_PROFILE
-Value: <publishData><publishProfile profileName="wa-teatru-star - Web Deploy" publishMethod="MSDeploy" publishUrl="wa-teatru-star.scm.azurewebsites.net:443" msdeploySite="wa-teatru-star" userName="REDACTED" userPWD="REDACTED" destinationAppUrl="https://wa-teatru-star.azurewebsites.net" SQLServerDBConnectionString="REDACTED" mySQLDBConnectionString="" hostingProviderForumLink="" controlPanelLink="https://portal.azure.com" webSystem="WebSites"><databases /></publishProfile><publishProfile profileName="wa-teatru-star - FTP" publishMethod="FTP" publishUrl="ftp://waws-prod-sec-019.ftp.azurewebsites.windows.net/site/wwwroot" ftpPassiveMode="True" userName="REDACTED" userPWD="REDACTED" destinationAppUrl="https://wa-teatru-star.azurewebsites.net" SQLServerDBConnectionString="REDACTED" mySQLDBConnectionString="" hostingProviderForumLink="" controlPanelLink="https://portal.azure.com" webSystem="WebSites"><databases /></publishProfile><publishProfile profileName="wa-teatru-star - Zip Deploy" publishMethod="ZipDeploy" publishUrl="wa-teatru-star.scm.azurewebsites.net:443" userName="REDACTED" userPWD="REDACTED" destinationAppUrl="https://wa-teatru-star.azurewebsites.net" SQLServerDBConnectionString="REDACTED" mySQLDBConnectionString="" hostingProviderForumLink="" controlPanelLink="https://portal.azure.com" webSystem="WebSites"><databases /></publishProfile></publishData>
+{"clientId":"0682a2f9-11f0-4615-8961-a9045bf7f7df","clientSecret":"REDACTED","subscriptionId":"7590b5d1-54fd-45b7-bb64-afbe9fc13dac","tenantId":"59bbf813-c613-44a0-bee1-94968bbd5dae"}
 ```
+4. Click **Add secret**
 
-### 3. Accesează GitHub Variables
-👉 Deschide: https://github.com/v-khdumi/star/settings/variables/actions
+### Pasul 2: Activează Workflow-ul Nou
+1. Deschide: https://github.com/v-khdumi/star/actions
+2. Caută workflow-ul **"Deploy to Azure Web App (Secure)"**
+3. Click **Run workflow** → **Run workflow**
 
-### 4. Adaugă aceste 4 variabile:
+### Pasul 3: Verifică Deployment-ul
+- Workflow-ul va rula automat la următorul push pe main
+- Verifică statusul la: https://github.com/v-khdumi/star/actions
+- După deployment, testează la: https://wa-teatru-star.azurewebsites.net
 
-**Variable 1:**
-```
-Name: AZURE_ENV_NAME
-Value: star
-```
+## 🔄 ALTERNATIVA - PUBLISH PROFILE (dacă vrei să folosești metoda originală)
 
-**Variable 2:**
-```
-Name: AZURE_LOCATION
-Value: Sweden Central
-```
+Dacă preferi să folosești workflow-ul original, trebuie să obții publish profile-ul direct din Azure Portal:
 
-**Variable 3:**
-```
-Name: AZURE_WEBAPP_NAME
-Value: wa-teatru-star
-```
+1. Deschide Azure Portal: https://portal.azure.com
+2. Navighează la **App Services** → **wa-teatru-star**
+3. În panoul stâng, click **Deployment** → **Deployment Center**
+4. În secțiunea **Publish Profile**, click **Download publish profile**
+5. Deschide fișierul descărcat (`.publishsettings`) cu un editor de text
+6. Copiază ÎNTREGUL conținut al fișierului
+7. Adaugă-l ca secret cu numele `AZURE_WEBAPP_PUBLISH_PROFILE`
 
-**Variable 4:**
-```
-Name: AZURE_RESOURCE_GROUP
-Value: PostgreSQL
-```
+## ✅ REZULTAT FINAL
 
-## 🚀 TESTEAZĂ DEPLOYMENT-UL
+După configurarea secretului, următorul push pe branch-ul `main` va declanșa automat deployment-ul aplicației pe Azure Web App!
 
-După ce ai adăugat toate secretele și variabilele:
+🎉 **Aplicația ta va fi disponibilă la: https://wa-teatru-star.azurewebsites.net**
 
-1. **Fă o modificare mică** în cod (ex: în README.md)
-2. **Commit și push:**
-   ```bash
-   git add .
-   git commit -m "Test deployment trigger"
-   git push origin main
-   ```
-3. **Monitorizează deployment-ul:**
-   👉 https://github.com/v-khdumi/star/actions
+## 📞 SUPORT
 
-## 🎯 REZULTATUL FINAL
-
-După deployment, aplicația va fi disponibilă la:
-**https://wa-teatru-star.azurewebsites.net**
-
-Conexiune la baza de date: `REDACTED` pe serverul PostgreSQL `kha`
-
----
-
-## ⚠️ IMPORTANT
-- **NU** committa acest fișier în repository
-- **ȘTERGE** fișierul după configurare
-- Credențialele sunt CONFIDENȚIALE!
+Dacă întâmpini probleme:
+1. Verifică logurile în GitHub Actions
+2. Verifică că secretul `AZURE_CREDENTIALS` este setat corect
+3. Testează manual workflow-ul cu **Run workflow**
