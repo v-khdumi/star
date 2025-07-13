@@ -1,0 +1,36 @@
+<!-- SVG Logo for Institutul Național al Patrimoniului -->
+<svg width="300" height="80" viewBox="0 0 300 80" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect width="300" height="80" fill="white"/>
+  
+  <!-- Blue diamond shape (similar to the logo) -->
+  <g transform="translate(10, 10)">
+    <polygon points="30,10 50,30 30,50 10,30" fill="#1e40af" stroke="#1e40af" stroke-width="2"/>
+    <polygon points="25,20 35,20 40,30 35,40 25,40 20,30" fill="white"/>
+  </g>
+  
+  <!-- Main title -->
+  <text x="70" y="25" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#1e40af">
+    Institutul Național al
+  </text>
+  <text x="70" y="42" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#1e40af">
+    Patrimoniului
+  </text>
+  
+  <!-- Subtitle -->
+  <text x="70" y="58" font-family="Arial, sans-serif" font-size="12" fill="#6b7280">
+    Ministerul Culturii
+  </text>
+  
+  <!-- Right side - Digital Heritage -->
+  <circle cx="260" cy="40" r="25" fill="#374151" stroke="#6b7280" stroke-width="2"/>
+  <text x="260" y="32" font-family="Arial, sans-serif" font-size="8" fill="white" text-anchor="middle">
+    Direcția
+  </text>
+  <text x="260" y="42" font-family="Arial, sans-serif" font-size="8" fill="white" text-anchor="middle">
+    Patrimoniu
+  </text>
+  <text x="260" y="52" font-family="Arial, sans-serif" font-size="8" fill="white" text-anchor="middle">
+    Digital
+  </text>
+</svg>

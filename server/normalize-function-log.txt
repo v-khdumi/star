@@ -1,0 +1,36 @@
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed
+📝 Creating normalize_text function in database...
+✅ UNACCENT extension created or already exists
+✅ normalize_text function created successfully
+🧪 Test result: 'Ion Creangă' -> 'ion creanga'
+✅ Setup completed successfully
+🔌 Database connection closed

@@ -1,0 +1,311 @@
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star - Repertoriul spectacolelor teatrale și muzicale</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-white">
+    <!-- Top Navigation Bar -->
+    <div class="bg-gray-900 text-white py-2 px-4 flex justify-between items-center">
+        <div>
+            <a href="#" class="text-white"><i class="fab fa-facebook-f"></i></a>
+        </div>
+        <div class="flex space-x-4">
+            <a href="#" class="text-white text-sm"><i class="fas fa-lock mr-1"></i> LOGARE</a>
+            <a href="#" class="text-white text-sm"><i class="fas fa-user mr-1"></i> ÎNREGISTRARE</a>
+        </div>
+    </div>
+
+    <!-- Main Navigation -->
+    <div class="container mx-auto px-4 py-2 flex justify-between items-center border-b">
+        <div class="flex items-center">
+            <a href="#" class="mr-4">
+                <img src="https://placehold.co/100x60/blue/white?text=INP" alt="Institutul Național al Patrimoniului logo with blue background and white text" class="h-16">
+            </a>
+            <a href="#">
+                <img src="https://placehold.co/50x50/white/gray?text=Icon" alt="Circular icon with gray outline" class="h-12">
+            </a>
+        </div>
+        <div class="flex items-center space-x-6">
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium">Acasă</a>
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium">Spectacole</a>
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium border-b-2 border-blue-500">Lucrări</a>
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium">Instituții</a>
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium">Persoane</a>
+            <a href="#" class="text-gray-700 uppercase text-sm font-medium">Contact</a>
+            <div class="border border-blue-500 rounded-full px-3 py-1">
+                <span class="text-blue-500 font-bold">RO</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Banner -->
+    <div class="container mx-auto px-4 py-8">
+        <div class="bg-gray-900 text-white rounded-lg relative overflow-hidden">
+            <div class="px-8 py-10 text-center relative z-10">
+                <h1 class="text-4xl font-bold mb-2">Star</h1>
+                <p class="text-xl">Repertoriul spectacolelor teatrale și muzicale</p>
+            </div>
+            <img src="https://placehold.co/800x200/123456/ffffff?text=Theater" alt="Silhouette of theater performers on stage" class="absolute top-0 right-0 h-full opacity-30">
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="container mx-auto px-4 py-8">
+        <div class="flex items-center justify-center mb-8">
+            <i class="fas fa-book text-2xl mr-2"></i>
+            <h2 class="text-2xl font-bold">Lucrări</h2>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm p-6">
+            <!-- Search and Filter Section -->
+            <div class="flex flex-wrap mb-6">
+                <div class="w-full md:w-1/4 pr-4">
+                    <h3 class="text-sm font-bold border-b-2 border-blue-500 pb-2 mb-4 inline-block">CRITERII DE FILTRARE</h3>
+                    
+                    <!-- Category Filter -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="font-medium">Categorie</h4>
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </div>
+                        <div class="relative">
+                            <select class="w-full border rounded p-2 appearance-none bg-white">
+                                <option>Selectează</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                                <i class="fas fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Location Filter -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="font-medium">Locul publicării</h4>
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </div>
+                        <div class="relative">
+                            <select class="w-full border rounded p-2 appearance-none bg-white">
+                                <option>Selectează</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                                <i class="fas fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Author Filter -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="font-medium">Autor</h4>
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </div>
+                        <div class="relative">
+                            <div class="flex items-center border rounded p-2">
+                                <i class="fas fa-user text-gray-500 mr-2"></i>
+                                <span>Persoană</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="w-full md:w-3/4">
+                    <!-- Search Bar -->
+                    <div class="flex mb-4">
+                        <div class="relative flex-grow">
+                            <input type="text" placeholder="Denumire lucrare" class="w-full border rounded-l p-2">
+                        </div>
+                        <button class="bg-gray-100 border border-l-0 rounded-r px-4 flex items-center">
+                            <i class="fas fa-search mr-1"></i> Caută
+                        </button>
+                    </div>
+                    
+                    <!-- Results Header -->
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="text-sm text-gray-600">REZULTATE CĂUTARE</div>
+                        <div class="relative">
+                            <select class="border rounded p-1 pr-8 appearance-none bg-white text-sm">
+                                <option>Sortează</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                                <i class="fas fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Results Info -->
+                    <div class="flex justify-between items-center mb-4 text-sm">
+                        <div>1 - 10 din 6629 înregistrări | 663 pagini</div>
+                        <div class="flex space-x-1">
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-chevron-left"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-angle-left"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded bg-blue-600 text-white">1</a>
+                            <a href="#" class="px-2 py-1 border rounded">2</a>
+                            <a href="#" class="px-2 py-1 border rounded">3</a>
+                            <a href="#" class="px-2 py-1 border rounded">4</a>
+                            <a href="#" class="px-2 py-1 border rounded">5</a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-angle-right"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-chevron-right"></i></a>
+                        </div>
+                    </div>
+                    
+                    <!-- Results List -->
+                    <div class="space-y-4">
+                        <!-- Result Item 1 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">10</h3>
+                                    <div class="text-sm mb-1">Autor : Székely, Csaba</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 2 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">104 pagini despre dragoste</h3>
+                                    <div class="text-sm text-gray-600">(104 stranici pro lyubov)</div>
+                                    <div class="text-sm mb-1">Autor : Radzinski, Edvard</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 3 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">10 întrebări</h3>
+                                    <div class="text-sm mb-1">Autor : Baberger, Ana Maria</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 4 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">10 lucruri pe care le-am pierdut la Festivalul Mamaia</h3>
+                                    <div class="text-sm mb-1">Autor : Sandu, Gabriel</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 5 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">10 lucruri pe care le-am pierdut la Festivalul Mamaia</h3>
+                                    <div class="text-sm mb-1">Autor : Sandu, Gabriel</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 6 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">1,2,3...Bebe</h3>
+                                    <div class="text-sm mb-1">Autor : Roussin, André</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 7 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">12 oameni furioși</h3>
+                                    <div class="text-sm text-gray-600">(Twelve enraged men)</div>
+                                    <div class="text-sm mb-1">Autor : Rose, Reginald</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 8 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">1848 - 1898</h3>
+                                    <div class="text-sm">Muzică : Dimitrescu, Constantin</div>
+                                    <div class="text-sm mb-1">Libret : Malla, I.</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 9 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">1907</h3>
+                                    <div class="text-sm mb-1">Autor : Arghezi, Tudor</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                        
+                        <!-- Result Item 10 -->
+                        <div class="border-t pt-4">
+                            <div class="flex justify-between">
+                                <div>
+                                    <h3 class="font-bold text-sm">1978</h3>
+                                    <div class="text-sm mb-1">Autor : Semenič, Simona; Janežič, Tomi</div>
+                                </div>
+                                <a href="#" class="text-gray-500"><i class="fas fa-search"></i></a>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Pagination Bottom -->
+                    <div class="flex justify-between items-center mt-6 text-sm">
+                        <div>1 - 10 din 6629 înregistrări | 663 pagini</div>
+                        <div class="flex space-x-1">
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-chevron-left"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-angle-left"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded bg-blue-600 text-white">1</a>
+                            <a href="#" class="px-2 py-1 border rounded">2</a>
+                            <a href="#" class="px-2 py-1 border rounded">3</a>
+                            <a href="#" class="px-2 py-1 border rounded">4</a>
+                            <a href="#" class="px-2 py-1 border rounded">5</a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-angle-right"></i></a>
+                            <a href="#" class="px-2 py-1 border rounded"><i class="fas fa-chevron-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-gray-900 text-white py-8">
+        <div class="container mx-auto px-4 text-center">
+            <div class="flex justify-center mb-6">
+                <a href="#" class="text-white text-xl"><i class="fab fa-facebook-f"></i></a>
+            </div>
+            <div class="mb-6">
+                <img src="https://placehold.co/150x100/white/gray?text=Logo" alt="Cultural Institute logo" class="h-16 mx-auto">
+            </div>
+            <p class="text-sm mb-2">Proiectul este co-finanțat de Administrația Fondului Cultural Național.</p>
+            <p class="text-sm">Bază de date întreținută și administrată de <a href="#" class="underline">Institutul Național al Patrimoniului</a></p>
+        </div>
+    </footer>
+</body>
+</html>
