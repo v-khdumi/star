@@ -17,6 +17,7 @@ import PersonDetailPage from './pages/PersonDetailPage';
 import InstitutionDetailPage from './pages/InstitutionDetailPage';
 import ContactPage from './pages/ContactPage';
 import SearchPage from './pages/SearchPage';
+import SearchTestPage from './pages/SearchTestPage';
 import AiChatPage from './pages/AiChatPage';
 import { useAIEnabled } from './hooks/useAIEnabled';
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -58,6 +59,7 @@ function App() {
             <Route path="/persoane" element={<PersonsPage />} />
             <Route path="/persoane/:id" element={<PersonDetailPage />} />          <Route path="/institutii" element={<InstitutionsPage />} />          <Route path="/institutii/:id" element={<InstitutionDetailPage />} />          <Route path="/contact" element={<ContactPage />} />
             <Route path="/search" element={<SearchPage />} />
+            <Route path="/search-test" element={<SearchTestPage />} />
             <Route path="/blog" element={<BlogPage />} />
             <Route path="/blog/:slug" element={<BlogPostPage />} />
             {/* AI Chat route - only show if AI is enabled */}
