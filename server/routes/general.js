@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { authenticateToken, requireModerator } = require('../middleware/auth');
+const { normalizeText } = require('../utils/textUtils');
 
 const router = express.Router();
 
@@ -81,11 +82,17 @@ router.get('/productions', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    // Add search filter
+    // Add search filter with enhanced diacritics support
     if (search) {
-      query += ` AND (p.title ILIKE $${paramIndex} OR w.name_ro ILIKE $${paramIndex})`;
+      query += ` AND (
+        p.title ILIKE $${paramIndex} 
+        OR w.name_ro ILIKE $${paramIndex}
+        OR normalize_text(p.title) ILIKE $${paramIndex + 1}
+        OR normalize_text(w.name_ro) ILIKE $${paramIndex + 1}
+      )`;
       params.push(`%${search}%`);
-      paramIndex++;
+      params.push(`%${normalizeText(search)}%`);
+      paramIndex += 2;
     }
 
     // Add institution filter for moderators
@@ -121,9 +128,15 @@ router.get('/productions', async (req, res) => {
     let countParamIndex = 1;
 
     if (search) {
-      countQuery += ` AND (p.title ILIKE $${countParamIndex} OR w.name_ro ILIKE $${countParamIndex})`;
+      countQuery += ` AND (
+        p.title ILIKE $${countParamIndex} 
+        OR w.name_ro ILIKE $${countParamIndex}
+        OR normalize_text(p.title) ILIKE $${countParamIndex + 1}
+        OR normalize_text(w.name_ro) ILIKE $${countParamIndex + 1}
+      )`;
       countParams.push(`%${search}%`);
-      countParamIndex++;
+      countParams.push(`%${normalizeText(search)}%`);
+      countParamIndex += 2;
     }
 
     if (institution_id) {
@@ -531,9 +544,13 @@ router.get('/institutions', async (req, res) => {
     let paramIndex = 1;
 
     if (search) {
-      query += ` AND i.name ILIKE $${paramIndex}`;
+      query += ` AND (
+        i.name ILIKE $${paramIndex} 
+        OR normalize_text(i.name) ILIKE $${paramIndex + 1}
+      )`;
       params.push(`%${search}%`);
-      paramIndex++;
+      params.push(`%${normalizeText(search)}%`);
+      paramIndex += 2;
     }    const validSorts = ['name', 'city', 'id'];
     const validOrders = ['asc', 'desc'];
     
@@ -557,8 +574,12 @@ router.get('/institutions', async (req, res) => {
     const countParams = [];
 
     if (search) {
-      countQuery += ` AND i.name ILIKE $1`;
+      countQuery += ` AND (
+        i.name ILIKE $1 
+        OR normalize_text(i.name) ILIKE $2
+      )`;
       countParams.push(`%${search}%`);
+      countParams.push(`%${normalizeText(search)}%`);
     }
 
     const countResult = await pool.query(countQuery, countParams);
@@ -1170,29 +1191,23 @@ router.get('/persons', async (req, res) => {
     
     const params = [];
     let paramIndex = 1;    // Add search filter with support for full names and normalized search (without diacritics)
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
+    if (search) {
+      const normalizedSearch = normalizeText(search);
+      
       query += ` AND (
         p.first_name ILIKE $${paramIndex} 
         OR p.last_name ILIKE $${paramIndex}
         OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${paramIndex}
-        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}`;        params.push(`%${searchTerm}%`);
-      paramIndex++;      // Add normalized search if provided (for matching without diacritics)
-      // Using normalize_text function to handle diacritics properly
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(p.first_name) ILIKE $${paramIndex}
-          OR normalize_text(p.last_name) ILIKE $${paramIndex}
-          OR normalize_text(CONCAT(p.first_name, ' ', p.last_name)) ILIKE $${paramIndex}
-          OR normalize_text(CONCAT(p.last_name, ' ', p.first_name)) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }
-        query += `)`;
+        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}
+        OR normalize_text(p.first_name) ILIKE $${paramIndex + 1}
+        OR normalize_text(p.last_name) ILIKE $${paramIndex + 1}
+        OR normalize_text(CONCAT(p.first_name, ' ', p.last_name)) ILIKE $${paramIndex + 1}
+        OR normalize_text(CONCAT(p.last_name, ' ', p.first_name)) ILIKE $${paramIndex + 1}
+      )`;
+      
+      params.push(`%${search}%`);
+      params.push(`%${normalizedSearch}%`);
+      paramIndex += 2;
     }
 
     // Add profession filter (search in qualifier field)
@@ -1957,15 +1972,19 @@ router.get('/works', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    // Add search filter
+    // Add search filter with enhanced diacritics support
     if (search) {
       query += ` AND (
         w.name_ro ILIKE $${paramIndex} 
         OR w.name_original ILIKE $${paramIndex}
         OR w.description ILIKE $${paramIndex}
+        OR normalize_text(w.name_ro) ILIKE $${paramIndex + 1}
+        OR normalize_text(w.name_original) ILIKE $${paramIndex + 1}
+        OR normalize_text(w.description) ILIKE $${paramIndex + 1}
       )`;
       params.push(`%${search}%`);
-      paramIndex++;
+      params.push(`%${normalizeText(search)}%`);
+      paramIndex += 2;
     }
 
     // Add category filter

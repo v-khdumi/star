@@ -8,6 +8,259 @@ const router = express.Router();
 router.use(authenticateToken);
 router.use(requireAdmin);
 
+// ============= DATABASE VISUALIZATION =============
+
+// Get database schema and tables info
+router.get('/database/schema', async (req, res) => {
+  try {
+    console.log('🗄️ Database schema requested by user:', req.user?.email);
+    
+    // Get all tables in the REDACTED schema
+    const tablesQuery = `
+      SELECT 
+        table_name,
+        table_type,
+        is_insertable_into,
+        is_typed
+      FROM information_schema.tables 
+      WHERE table_schema = 'REDACTED'
+      ORDER BY table_name;
+    `;
+    
+    const tablesResult = await pool.query(tablesQuery);
+    
+    // Get columns for each table
+    const columnsQuery = `
+      SELECT 
+        table_name,
+        column_name,
+        data_type,
+        is_nullable,
+        column_default,
+        character_maximum_length,
+        numeric_precision,
+        numeric_scale,
+        ordinal_position
+      FROM information_schema.columns 
+      WHERE table_schema = 'REDACTED'
+      ORDER BY table_name, ordinal_position;
+    `;
+    
+    const columnsResult = await pool.query(columnsQuery);
+    
+    // Get foreign key constraints
+    const foreignKeysQuery = `
+      SELECT 
+        tc.table_name,
+        kcu.column_name,
+        ccu.table_name AS foreign_table_name,
+        ccu.column_name AS foreign_column_name,
+        tc.constraint_name
+      FROM information_schema.table_constraints AS tc
+      JOIN information_schema.key_column_usage AS kcu
+        ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      JOIN information_schema.constraint_column_usage AS ccu
+        ON ccu.constraint_name = tc.constraint_name
+        AND ccu.table_schema = tc.table_schema
+      WHERE tc.constraint_type = 'FOREIGN KEY'
+        AND tc.table_schema = 'REDACTED';
+    `;
+    
+    const foreignKeysResult = await pool.query(foreignKeysQuery);
+    
+    // Get primary keys
+    const primaryKeysQuery = `
+      SELECT 
+        tc.table_name,
+        kcu.column_name,
+        tc.constraint_name
+      FROM information_schema.table_constraints AS tc
+      JOIN information_schema.key_column_usage AS kcu
+        ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      WHERE tc.constraint_type = 'PRIMARY KEY'
+        AND tc.table_schema = 'REDACTED';
+    `;
+    
+    const primaryKeysResult = await pool.query(primaryKeysQuery);
+    
+    // Get table row counts
+    const rowCountsPromises = tablesResult.rows.map(async (table) => {
+      try {
+        const countResult = await pool.query(`SELECT COUNT(*) FROM ${table.table_name}`);
+        return {
+          table_name: table.table_name,
+          row_count: parseInt(countResult.rows[0].count)
+        };
+      } catch (error) {
+        return {
+          table_name: table.table_name,
+          row_count: 0,
+          error: error.message
+        };
+      }
+    });
+    
+    const rowCounts = await Promise.all(rowCountsPromises);
+    
+    // Organize the data
+    const schema = {
+      tables: tablesResult.rows,
+      columns: columnsResult.rows,
+      foreignKeys: foreignKeysResult.rows,
+      primaryKeys: primaryKeysResult.rows,
+      rowCounts: rowCounts
+    };
+    
+    res.json({
+      success: true,
+      data: schema
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching database schema:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get table data with pagination
+router.get('/database/table/:tableName', async (req, res) => {
+  try {
+    const { tableName } = req.params;
+    const { page = 1, limit = 50 } = req.query;
+    
+    console.log(`📋 Table data requested for ${tableName} by user:`, req.user?.email);
+    
+    // Validate table name exists in our schema
+    const tableExistsQuery = `
+      SELECT table_name FROM information_schema.tables 
+      WHERE table_schema = 'REDACTED' AND table_name = $1;
+    `;
+    
+    const tableExistsResult = await pool.query(tableExistsQuery, [tableName]);
+    
+    if (tableExistsResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Table not found'
+      });
+    }
+    
+    const offset = (page - 1) * limit;
+    
+    // Get table data
+    const dataQuery = `SELECT * FROM ${tableName} LIMIT $1 OFFSET $2`;
+    const dataResult = await pool.query(dataQuery, [limit, offset]);
+    
+    // Get total count
+    const countQuery = `SELECT COUNT(*) FROM ${tableName}`;
+    const countResult = await pool.query(countQuery);
+    const total = parseInt(countResult.rows[0].count);
+    
+    res.json({
+      success: true,
+      data: {
+        tableName,
+        rows: dataResult.rows,
+        pagination: {
+          page: parseInt(page),
+          limit: parseInt(limit),
+          total,
+          totalPages: Math.ceil(total / limit)
+        }
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching table data:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Get form fields mapping and correlations
+router.get('/database/form-fields', async (req, res) => {
+  try {
+    console.log('🔗 Form fields mapping requested by user:', req.user?.email);
+    
+    // Get form fields configuration from database
+    const formFieldsQuery = `
+      SELECT 
+        ff.*,
+        i.name as institution_name
+      FROM __form_fields ff
+      LEFT JOIN __institution i ON ff.institution_id = i.id
+      ORDER BY ff.institution_id, ff.field_order;
+    `;
+    
+    const formFieldsResult = await pool.query(formFieldsQuery);
+    
+    // Get institution types to understand the base structure
+    const institutionTypesQuery = `
+      SELECT DISTINCT type_name, COUNT(*) as count
+      FROM __institution
+      GROUP BY type_name
+      ORDER BY count DESC;
+    `;
+    
+    const institutionTypesResult = await pool.query(institutionTypesQuery);
+    
+    // Get sample data correlations
+    const correlationsQuery = `
+      SELECT 
+        'production' as table_type,
+        COUNT(*) as total_count,
+        COUNT(CASE WHEN institution_id IS NOT NULL THEN 1 END) as with_institution,
+        COUNT(CASE WHEN work_id IS NOT NULL THEN 1 END) as with_work,
+        COUNT(CASE WHEN genre_id IS NOT NULL THEN 1 END) as with_genre,
+        COUNT(CASE WHEN type_id IS NOT NULL THEN 1 END) as with_type
+      FROM __production
+      UNION ALL
+      SELECT 
+        'person' as table_type,
+        COUNT(*) as total_count,
+        COUNT(CASE WHEN country_id IS NOT NULL THEN 1 END) as with_country,
+        COUNT(CASE WHEN birth_year IS NOT NULL THEN 1 END) as with_birth_year,
+        COUNT(CASE WHEN death_year IS NOT NULL THEN 1 END) as with_death_year,
+        COUNT(CASE WHEN image_url IS NOT NULL THEN 1 END) as with_image
+      FROM __person
+      UNION ALL
+      SELECT 
+        'work' as table_type,
+        COUNT(*) as total_count,
+        COUNT(CASE WHEN category_id IS NOT NULL THEN 1 END) as with_category,
+        COUNT(CASE WHEN genre IS NOT NULL THEN 1 END) as with_genre,
+        COUNT(CASE WHEN year_written IS NOT NULL THEN 1 END) as with_year,
+        COUNT(CASE WHEN description IS NOT NULL THEN 1 END) as with_description
+      FROM __work;
+    `;
+    
+    const correlationsResult = await pool.query(correlationsQuery);
+    
+    res.json({
+      success: true,
+      data: {
+        formFields: formFieldsResult.rows,
+        institutionTypes: institutionTypesResult.rows,
+        correlations: correlationsResult.rows
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fetching form fields mapping:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
 // ============= DASHBOARD STATISTICS =============
 
 // Get dashboard statistics

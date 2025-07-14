@@ -865,6 +865,49 @@ class ApiAdapter {
       throw error;
     }
   }
+  // Generic get method for custom endpoints
+  async get(endpoint, config = {}) {
+    try {
+      const response = await apiClient.get(endpoint, config);
+      return response.data;
+    } catch (error) {
+      console.error(`Error in GET ${endpoint}:`, error);
+      throw error;
+    }
+  }
+
+  // Generic post method for custom endpoints
+  async post(endpoint, data, config = {}) {
+    try {
+      const response = await apiClient.post(endpoint, data, config);
+      return response.data;
+    } catch (error) {
+      console.error(`Error in POST ${endpoint}:`, error);
+      throw error;
+    }
+  }
+
+  // Generic put method for custom endpoints
+  async put(endpoint, data, config = {}) {
+    try {
+      const response = await apiClient.put(endpoint, data, config);
+      return response.data;
+    } catch (error) {
+      console.error(`Error in PUT ${endpoint}:`, error);
+      throw error;
+    }
+  }
+
+  // Generic delete method for custom endpoints
+  async delete(endpoint, config = {}) {
+    try {
+      const response = await apiClient.delete(endpoint, config);
+      return response.data;
+    } catch (error) {
+      console.error(`Error in DELETE ${endpoint}:`, error);
+      throw error;
+    }
+  }
 }
 
 // Export singleton instance
