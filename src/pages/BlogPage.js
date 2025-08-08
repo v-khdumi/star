@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { StandardCard, StandardPagination } from '../components/common';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
 import apiAdapter from '../services/apiAdapter';
 
 const BlogPage = () => {
@@ -111,20 +112,22 @@ const BlogPage = () => {
           <p className="text-gray-600">Se încarcă articolele...</p>
         </div>
       </div>
-    );
-  }
+    );  }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-8">
-        {/* Page Header */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Blog</h1>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            Descoperă ultimele noutăți și articole despre teatru și artele spectacolului
-          </p>
-        </div>
+  const breadcrumbs = [
+    { label: 'Acasă', to: '/' },
+    { label: 'Blog', to: '/blog' }
+  ];
 
+  return (    <StandardPageLayout 
+      fullWidth={true}
+      title="Blog"
+      subtitle="Descoperă ultimele noutăți și articole despre teatru și artele spectacolului"
+      backgroundColor="bg-gray-50"
+      icon="fas fa-newspaper"
+      breadcrumbs={breadcrumbs}
+    >
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Search and Filters */}
         <div className="mb-8">
           <StandardCard>
@@ -170,10 +173,8 @@ const BlogPage = () => {
           <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
             {error}
           </div>
-        )}
-
-        {/* Blog Posts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8">
+        )}{/* Blog Posts */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
           {posts.length === 0 ? (
             <div className="col-span-full text-center py-12">
               <div className="text-gray-500 text-lg">
@@ -191,7 +192,7 @@ const BlogPage = () => {
                       <img
                         src={post.featured_image}
                         alt={post.title}
-                        className="w-full h-48 object-cover hover:scale-105 transition-transform duration-300"
+                        className="w-full h-40 sm:h-48 object-cover hover:scale-105 transition-transform duration-300"
                       />
                     </div>
                   )}
@@ -206,10 +207,8 @@ const BlogPage = () => {
                         {post.category_name}
                       </span>
                     </div>
-                  )}
-
-                  {/* Title */}
-                  <h2 className="text-xl font-bold text-gray-900 mb-3 line-clamp-2">
+                  )}                  {/* Title */}
+                  <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-3 line-clamp-2">
                     <Link
                       to={`/blog/${post.slug}`}
                       className="hover:text-blue-600 transition-colors"
@@ -219,31 +218,59 @@ const BlogPage = () => {
                   </h2>
 
                   {/* Excerpt */}
-                  <p className="text-gray-600 mb-4 flex-grow">
+                  <p className="text-gray-600 mb-4 flex-grow text-sm sm:text-base line-clamp-3">
                     {truncateText(post.excerpt || post.content, 150)}
                   </p>
 
                   {/* Meta Information */}
-                  <div className="flex items-center justify-between text-sm text-gray-500 border-t pt-3">
+                  <div className="flex items-center justify-between text-xs sm:text-sm text-gray-500 border-t pt-3">
                     <div className="flex items-center">
                       <i className="fas fa-user mr-1"></i>
-                      <span>{post.author_name}</span>
+                      <span className="line-clamp-1">{post.author_name}</span>
                     </div>
                     <div className="flex items-center">
                       <i className="fas fa-calendar mr-1"></i>
                       <span>{formatDate(post.published_at)}</span>
                     </div>
-                  </div>
-
-                  {/* Read More */}
-                  <div className="mt-4">
+                  </div>                  {/* Actions */}
+                  <div className="mt-4 flex items-center justify-between">
                     <Link
                       to={`/blog/${post.slug}`}
-                      className="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium"
+                      className="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium text-sm sm:text-base"
                     >
                       Citește mai mult
                       <i className="fas fa-arrow-right ml-1"></i>
                     </Link>
+                    
+                    <div className="flex items-center space-x-2">
+                      {/* Facebook Share */}
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const url = `${window.location.origin}/blog/${post.slug}`;
+                          const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+                          window.open(facebookUrl, '_blank', 'width=600,height=400');
+                        }}
+                        className="text-blue-600 hover:text-blue-800 transition-colors p-1"
+                        title="Distribuie pe Facebook"
+                      >
+                        <i className="fab fa-facebook-f text-sm"></i>
+                      </button>
+                      
+                      {/* Copy Link */}
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const url = `${window.location.origin}/blog/${post.slug}`;
+                          navigator.clipboard.writeText(url);
+                          alert('Link copiat în clipboard!');
+                        }}
+                        className="text-gray-500 hover:text-blue-600 transition-colors p-1"
+                        title="Copiază link"
+                      >
+                        <i className="fas fa-link text-sm"></i>
+                      </button>
+                    </div>
                   </div>
                 </article>
               </StandardCard>
@@ -260,7 +287,7 @@ const BlogPage = () => {
           </div>
         )}
       </div>
-    </div>
+    </StandardPageLayout>
   );
 };
 

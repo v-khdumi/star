@@ -219,18 +219,67 @@ const BlogPostPage = () => {
                       <i className="fas fa-arrow-left mr-2"></i>
                       Înapoi la blog
                     </Link>
-                    
-                    <div className="flex items-center space-x-4">
+                      <div className="flex items-center space-x-4">
                       <span className="text-sm text-gray-500">Distribuie:</span>
+                      
+                      {/* Facebook Share Button */}
+                      <button
+                        onClick={() => {
+                          const url = window.location.href;
+                          const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+                          window.open(facebookUrl, '_blank', 'width=600,height=400');
+                        }}
+                        className="text-blue-600 hover:text-blue-800 transition-colors flex items-center space-x-1"
+                        title="Distribuie pe Facebook"
+                      >
+                        <i className="fab fa-facebook-f"></i>
+                        <span className="text-sm">Facebook</span>
+                      </button>                      {/* X (Twitter) Share Button */}
+                      <button
+                        onClick={() => {
+                          const url = window.location.href;
+                          const text = `${post.title} - ${post.excerpt || ''}`;
+                          const xUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+                          window.open(xUrl, '_blank', 'width=600,height=400');
+                        }}
+                        className="text-gray-800 hover:text-black transition-all duration-200 flex items-center space-x-2 hover:scale-105"
+                        title="Distribuie pe X"
+                      >
+                        <div className="w-5 h-5 flex items-center justify-center">
+                          <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current hover:scale-110 transition-transform duration-200">
+                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                          </svg>
+                        </div>
+                        <span className="text-sm font-medium">X</span>
+                      </button>
+
+                      {/* LinkedIn Share Button */}
+                      <button
+                        onClick={() => {
+                          const url = window.location.href;
+                          const title = post.title;
+                          const summary = post.excerpt || '';
+                          const linkedinUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(summary)}`;
+                          window.open(linkedinUrl, '_blank', 'width=600,height=400');
+                        }}
+                        className="text-blue-700 hover:text-blue-900 transition-colors flex items-center space-x-1"
+                        title="Distribuie pe LinkedIn"
+                      >
+                        <i className="fab fa-linkedin-in"></i>
+                        <span className="text-sm">LinkedIn</span>
+                      </button>
+
+                      {/* Copy Link Button */}
                       <button
                         onClick={() => {
                           navigator.clipboard.writeText(window.location.href);
-                          alert('Link copiat!');
+                          alert('Link copiat în clipboard!');
                         }}
-                        className="text-gray-500 hover:text-blue-600 transition-colors"
+                        className="text-gray-500 hover:text-blue-600 transition-colors flex items-center space-x-1"
                         title="Copiază link"
                       >
                         <i className="fas fa-link"></i>
+                        <span className="text-sm">Copiază</span>
                       </button>
                     </div>
                   </div>

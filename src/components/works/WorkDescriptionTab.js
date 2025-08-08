@@ -1,16 +1,17 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
 
-const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {} }) => {
-  return (
-    <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-      <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
-        <i className="fas fa-book-open text-gray-500"></i>
-        Informații detaliate
-      </h3>
+const WorkDescriptionTab = ({ 
+  formData = {}, 
+  handleChange = () => {}, 
+  errors = {},
+  textSizeOverride,
+  labelSizeOverride
+}) => {  return (
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
         {/* Main descriptions - full width */}
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Descriere scurtă"
           name="description"
           type="textarea"
@@ -18,15 +19,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.description}
           placeholder="O scurtă descriere a operei"
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
       
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Sinopsis"
           name="synopsis"
           type="textarea"
@@ -34,15 +36,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.synopsis}
           placeholder="Rezumatul detaliat al operei..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={4}
+          maxRows={15}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Context istoric"
           name="historical_context"
           type="textarea"
@@ -50,15 +53,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.historical_context}
           placeholder="Contextul istoric în care a fost scrisă opera..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Analiză literară"
           name="literary_analysis"
           type="textarea"
@@ -66,15 +70,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.literary_analysis}
           placeholder="Analiză literară, stilistică și tematică..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={4}
+          maxRows={15}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Impact și recepție"
           name="reception_impact"
           type="textarea"
@@ -82,15 +87,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.reception_impact}
           placeholder="Impactul și recepția operei..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Premii și recunoașteri"
           name="awards"
           type="textarea"
@@ -98,15 +104,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.awards}
           placeholder="Premii și recunoașteri primite..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Adaptări și ecranizări"
           name="adaptations"
           type="textarea"
@@ -114,15 +121,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.adaptations}
           placeholder="Adaptări pentru teatru, film, TV..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Recenzii și critici"
           name="reviews"
           type="textarea"
@@ -130,15 +138,16 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.reviews}
           placeholder="Recenzii și critici literare..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
           label="Citate notabile"
           name="notable_quotes"
           type="textarea"
@@ -146,15 +155,33 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.notable_quotes}
           placeholder="Citate memorabile din operă..."
-          className="w-full"
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
           textareaRows={3}
+          maxRows={12}
           autoResize={true}
           compact={true}
         />
       </div>
 
-      <div className="w-full">
-        <FormInput
+      <div className="w-full">        <FormInput
+          label="Bibliografie"
+          name="bibliography"
+          type="textarea"
+          value={formData.bibliography}
+          onChange={handleChange}
+          error={errors.bibliography}
+          placeholder="Bibliografie și surse de referință despre această operă..."
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
+          textareaRows={3}
+          maxRows={12}
+          autoResize={true}
+          compact={true}
+        />
+      </div>
+
+      <div className="w-full">        <FormInput
           label="Note și observații"
           name="notes"
           type="textarea"
@@ -162,11 +189,13 @@ const WorkDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {
           onChange={handleChange}
           error={errors.notes}
           placeholder="Note suplimentare și observații..."
-          className="w-full"
-          textareaRows={2}
+          textSizeOverride={textSizeOverride}
+          labelSizeOverride={labelSizeOverride}
+          textareaRows={3}
+          maxRows={12}
           autoResize={true}
-          compact={true}
-        />
+          compact={true}        />
+      </div>
       </div>
     </div>
   );

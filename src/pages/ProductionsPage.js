@@ -1,10 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
+
 import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
 import { 
   StandardCard, 
   StandardButton,
@@ -15,8 +18,7 @@ import StandardPageLayout from '../components/layout/StandardPageLayout';
 const ProductionsPage = () => {
   const { user, getUserInstitution } = useAuth();
   const { canManageContent, canEditContent } = useContentAccess();
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  const { handleFormSubmission } = useContentApproval();
   
   // Helper function to normalize text for search (remove diacritics)
   const normalizeText = (text) => {
@@ -38,12 +40,10 @@ const ProductionsPage = () => {
   const [cities, setCities] = useState([]);
   const [institutions, setInstitutions] = useState([]);
   const [sort, setSort] = useState('idDesc');
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [total, setTotal] = useState(0);  const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'list'
+  const [showFilters, setShowFilters] = useState(false); // Filters hidden by default
+  const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
   
   // Updated filters state to match search field name
   const [filters, setFilters] = useState({
@@ -58,112 +58,182 @@ const ProductionsPage = () => {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(20);
-  
-  // Admin functionality states
-  const [showForm, setShowForm] = useState(false);
+    // Admin functionality states
   const [editProduction, setEditProduction] = useState(null);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   
   // Profile modal state
   const [selectedProduction, setSelectedProduction] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
-
   // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        console.log('🔍 Setting up filter options...');
-        // Try to load filter options from API
-        try {
-          const response = await apiAdapter.getProductions({ limit: 1000 });
-          if (response.success && response.data.length > 0) {
-            const uniqueGenres = [...new Set(response.data.map(p => p.genre).filter(Boolean))];
-            const uniqueTypes = [...new Set(response.data.map(p => p.type).filter(Boolean))];
-            const uniqueCities = [...new Set(response.data.map(p => p.city).filter(Boolean))];
-            const uniqueInstitutions = [...new Set(response.data.map(p => p.institution_name).filter(Boolean))];
-            
-            setGenres(uniqueGenres.sort());
-            setTypes(uniqueTypes.sort());
-            setCities(uniqueCities.sort());
-            setInstitutions(uniqueInstitutions.sort());
-            
-            console.log('✅ Filter options set from API:', {
-              genres: uniqueGenres.length,
-              types: uniqueTypes.length,
-              cities: uniqueCities.length,
-              institutions: uniqueInstitutions.length
-            });
-            return;
-          }
-        } catch (apiError) {
-          console.warn('⚠️ Could not load filter options from API:', apiError.message);
-        }
+        console.log('🔍 Setting up production filter options...');
         
-        // Fallback filter options
+        // Use the new dedicated filter options endpoint
+        const filterOptionsResponse = await apiAdapter.getProductionFilterOptions();
+          if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { genres, types, cities, institutions, years } = filterOptionsResponse.data;
+          
+          console.log('🔍 Raw filter options received:', filterOptionsResponse.data);
+          console.log('🔍 Individual arrays:', { genres, types, cities, institutions, years });
+            setGenres(genres || []);
+          setTypes(types || []);
+          setCities(cities || []);
+          setInstitutions(institutions || []);
+          
+          console.log('✅ Production filter options loaded from dedicated endpoint:', {
+            genres: genres?.length || 0,
+            types: types?.length || 0,
+            cities: cities?.length || 0,
+            institutions: institutions?.length || 0,
+            years: years?.length || 0
+          });
+          
+          // Debug: check actual array contents
+          console.log('🔍 Genres array:', genres);
+          console.log('🔍 Types array:', types);
+          console.log('🔍 Cities array:', cities);
+          console.log('🔍 Institutions array:', institutions?.slice(0, 5), '...');
+          
+          // Debug: check if state was actually set
+          setTimeout(() => {
+            console.log('🔍 State check after setting - this should show the current state');
+          }, 100);
+        } else {
+          // Fallback if endpoint fails
+          setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
+          setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
+          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+          setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
+          
+          console.log('⚠️ Using fallback production filter options');
+        }
+      } catch (error) {
+        console.error('❌ Error loading production filter options:', error);
+        
+        // Fallback options
         setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
         setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
         setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
         setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
-        
-        console.log('✅ Using fallback filter options');
-      } catch (error) {
-        console.error('❌ Error setting up filter options:', error);
       }
-    };
-    fetchOptions();
+    };    fetchOptions();
   }, []);
-  
-  // Load productions
+
+  // Debug: Monitor state changes
+  useEffect(() => {
+    console.log('🔍 State updated - genres:', genres?.length || 0, genres?.slice(0, 3));
+    console.log('🔍 State updated - types:', types?.length || 0, types?.slice(0, 3));
+    console.log('🔍 State updated - cities:', cities?.length || 0, cities?.slice(0, 3));
+    console.log('🔍 State updated - institutions:', institutions?.length || 0, institutions?.slice(0, 3));
+  }, [genres, types, cities, institutions]);
+    // Load productions
   const loadProductions = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       
-      console.log('🔍 Loading productions...', { filters, sort });
+      console.log('🔍 Loading productions...', { filters, sort, currentPage, itemsPerPage });
       
-      // Check if user is moderator and get their institution
+      // Check if user is editor and get their institution
       const userInstitution = getUserInstitution();
-      const isModerator = user && (user.role === 'moderator' || user.role === 'Moderator') && userInstitution;
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
       
-      if (isModerator) {
-        console.log('🔒 User is moderator for institution:', userInstitution);
+      if (iseditor) {
+        console.log('🔒 User is editor for institution:', userInstitution);
       }
       
-      const response = await apiAdapter.getProductions({
+      // Prepare API parameters
+      const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
         ...filters
-      });
+      };
+      
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
+      }
+      
+      console.log('📡 API call parameters:', apiParams);
+      
+      const response = await apiAdapter.getProductions(apiParams);
       
       if (response.success) {
         let filteredProductions = [...response.data];
         
-        // Apply moderator filtering - moderators can only see their own institution's productions
-        if (isModerator) {
-          filteredProductions = filteredProductions.filter(production => 
-            production.institution_id === userInstitution
-          );
-          console.log(`🔒 Moderator filtering applied: ${filteredProductions.length} productions`);
-        }
+        console.log(`📊 Received ${filteredProductions.length} productions from API`);
         
-        // Apply client-side filtering for search with diacritics
+        // Apply client-side filtering for search with diacritics (if search term exists)
         if (filters.search && filters.search.trim()) {
           const searchTerm = normalizeText(filters.search.trim());
+          console.log('🔍 Applying client-side search filter:', searchTerm);
+          
           filteredProductions = filteredProductions.filter(production => {
             const title = normalizeText(production.title || '');
             const description = normalizeText(production.description || '');
-            return title.includes(searchTerm) || description.includes(searchTerm);
+            const institution = normalizeText(production.institution_name || '');
+            const director = normalizeText(production.director || '');
+            
+            return title.includes(searchTerm) || 
+                   description.includes(searchTerm) || 
+                   institution.includes(searchTerm) ||
+                   director.includes(searchTerm);
           });
+          
+          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
+        }
+          // Apply additional client-side filters
+        if (filters.genre && filters.genre.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
+          );
+          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.type && filters.type.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
+          );
+          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.city && filters.city.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
+          );
+          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.year && filters.year.trim()) {
+          filteredProductions = filteredProductions.filter(production => {
+            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
+            return premiereYear && premiereYear.toString() === filters.year;
+          });
+          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.institution && filters.institution.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
+          );
+          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
         }
         
         setProductions(filteredProductions);
-        setTotal(response.total || filteredProductions.length);
-        console.log(`✅ Set ${filteredProductions.length} productions`);
+        setTotal(response.pagination?.total || response.total || filteredProductions.length);
+        console.log(`✅ Final result: ${filteredProductions.length} productions, total: ${response.pagination?.total || response.total || filteredProductions.length}`);
+      } else {
+        console.error('❌ API response not successful:', response);
+        setProductions([]);
+        setTotal(0);
       }
     } catch (err) {
       console.error('❌ Error loading productions:', err);
-      setError('Eroare la încărcarea spectacolelor');
+      setError(err.message || 'Eroare la încărcarea spectacolelor');
       setProductions([]);
       setTotal(0);
     } finally {
@@ -245,23 +315,50 @@ const ProductionsPage = () => {
       }, 3000);
     }
   };
-  
-  // Handle form submit
+    // Handle form submit
   const handleFormSubmit = async (formData) => {
     if (!canManageContent()) return;
     
     try {
       console.log('📝 Form submitted:', formData);
       let response;
+      
       if (editProduction) {
-        response = await apiAdapter.updateProduction(editProduction.id, formData);
-        setSuccess('Spectacol actualizat cu succes');
+        // Update existing production - handle through approval service
+        response = await handleFormSubmission('production', formData, async (data) => {
+          return await apiAdapter.updateProduction(editProduction.id, data);
+        }, {
+          metadata: { 
+            action: 'update',
+            entity_id: editProduction.id,
+            entity_name: editProduction.title
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Modificările la spectacol au fost trimise pentru aprobare. Veți fi notificat când vor fi aprobate.');
+        } else {
+          setSuccess('Spectacol actualizat cu succes');
+        }
       } else {
-        response = await apiAdapter.createProduction(formData);
-        setSuccess('Spectacol adăugat cu succes');
+        // Create new production - handle through approval service
+        response = await handleFormSubmission('production', formData, async (data) => {
+          return await apiAdapter.createProduction(data);
+        }, {
+          metadata: { 
+            action: 'create',
+            entity_name: formData.title
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Spectacolul a fost trimis pentru aprobare. Veți fi notificat când va fi aprobat.');
+        } else {
+          setSuccess('Spectacol adăugat cu succes');
+        }
       }
       
-      if (response.success) {
+      if (response.success || response.status === 'pending_approval') {
         setIsFormModalOpen(false);
         setEditProduction(null);
         setCurrentPage(1);
@@ -271,10 +368,15 @@ const ProductionsPage = () => {
         setTimeout(() => {
           setSuccess('');
         }, 5000);
-      }
-    } catch (err) {
+      }    } catch (err) {
       console.error('❌ Error saving production:', err);
-      setError(err.response?.data?.message || 'Eroare la salvare');
+      
+      // Handle duplicate detection (409 status) - let ProductionForm handle this
+      if (err.response?.status === 409) {
+        throw err; // Re-throw to let ProductionForm handle the duplicate modal
+      }
+      
+      setError(err.response?.data?.message || err.error || 'Eroare la salvare');
       
       // Clear error message after 3 seconds
       setTimeout(() => {
@@ -284,15 +386,19 @@ const ProductionsPage = () => {
       throw err;
     }
   };
-
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Spectacole', to: '/spectacole' }
   ];
-  
-  return (
-    <StandardPageLayout
-      className="bg-gradient-to-b from-primary-50 via-blue-50 to-white"
+    // Debug render state
+  console.log('🎭 RENDER DEBUG - Filter arrays:', {
+    genres: genres.length,
+    types: types.length,
+    cities: cities.length,
+    institutions: institutions.length
+  });
+    return (<StandardPageLayout
+      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Spectacole"
       subtitle="Explorează spectacolele din baza de date"
       icon="fas fa-theater-masks"
@@ -306,8 +412,7 @@ const ProductionsPage = () => {
           Adaugă spectacol
         </StandardButton>
       ) : null}
-    >
-      <div className="pb-6">
+    >      <div className="pb-6">
         {/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -335,10 +440,8 @@ const ProductionsPage = () => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Content wrapper with better centering and responsive max-width */}
-        <div className="max-w-6xl mx-auto px-4">
+        </div>        {/* Content wrapper with better centering and responsive max-width */}
+        <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
             <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
@@ -363,8 +466,7 @@ const ProductionsPage = () => {
                         name="genre"
                         value={filters.genre}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
                         <option value="">Toate genurile</option>
                         {genres.map(genre => (
                           <option key={genre} value={genre}>{genre}</option>
@@ -382,8 +484,7 @@ const ProductionsPage = () => {
                         name="type"
                         value={filters.type}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
                         <option value="">Toate tipurile</option>
                         {types.map(type => (
                           <option key={type} value={type}>{type}</option>
@@ -491,8 +592,7 @@ const ProductionsPage = () => {
                       </div>
                     )}
                   </div>
-                  
-                  <div className="flex flex-col md:flex-row md:items-center gap-3 w-full md:w-auto">
+                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
                     {/* View Mode Toggle */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
@@ -521,7 +621,7 @@ const ProductionsPage = () => {
                       </div>
                     </div>
 
-                    {/* Sorting - styled like view toggle */}
+                    {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
@@ -545,6 +645,17 @@ const ProductionsPage = () => {
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
+                        </button>
+                        <button
+                          onClick={() => setSort('recentlyAdded')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            sort === 'recentlyAdded'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-clock mr-1"></i>
+                          Recent
                         </button>
                       </div>
                     </div>
@@ -584,12 +695,11 @@ const ProductionsPage = () => {
                     Nu există spectacole disponibile.
                   </div>
                 ) : (
-                  <>
-                    {/* Productions Display */}
+                  <>                    {/* Productions Display */}
                     {viewMode === 'cards' ? (
-                      <div className={`grid gap-4 p-4 ${showFilters 
+                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-                        : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
                         {productions.map((production) => (
                           <StandardCard
@@ -597,46 +707,43 @@ const ProductionsPage = () => {
                             className="overflow-hidden h-full cursor-pointer"
                             hoverable
                             noPadding
-                            onClick={(e) => handleViewProduction(production, e)}
-                          >
-                            <div className="relative h-40 bg-gradient-to-br from-gray-50 to-blue-50">
-                              {production.image_url ? (
-                                <img 
-                                  src={production.image_url} 
-                                  alt={production.title}
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    e.target.onerror = null;
-                                    e.target.src = '/images/production-placeholder.jpg';
-                                    e.target.className = "w-full h-full object-cover opacity-50";
-                                  }}
-                                />
-                              ) : (
-                                <div className="flex justify-center items-center h-full text-gray-300">
-                                  <i className="fas fa-theater-masks text-4xl"></i>
-                                </div>
-                              )}
+                            onClick={(e) => handleViewProduction(production, e)}                          >
+                            <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                              <SafeImage
+                                src={production.image_url}
+                                alt={production.title}
+                                className="w-full h-full object-cover"
+                                fallbackSrc={externalImageService.getFallbackImage('production')}
+                                fallbackIcon={externalImageService.getFallbackIcon('production')}
+                                onError={(e) => {
+                                  externalImageService.handleImageError(
+                                    production.image_url, 
+                                    'production', 
+                                    `ProductionsPage card for ${production.title}`
+                                  );
+                                }}
+                              />
                               {canEditContent() && (
                                 <div className="absolute top-2 right-2 flex space-x-1">
                                   <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
                                     variant="ghost"
-                                    size="small"
+                                    size="sm"
                                     className="bg-white bg-opacity-90 rounded-full"
                                     icon="fas fa-edit"
                                   />
                                   <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
                                     variant="ghost"
-                                    size="small"
+                                    size="sm"
                                     className="bg-white bg-opacity-90 rounded-full hover:text-red-600"
                                     icon="fas fa-trash-alt"
                                   />
                                 </div>
                               )}
                             </div>
-                            <div className="p-4">
-                              <h3 className="text-sm font-semibold text-gray-900 leading-tight hover:text-primary-600">
+                            <div className="p-3 sm:p-4">
+                              <h3 className="text-sm sm:text-base font-semibold text-gray-900 leading-tight hover:text-primary-600 line-clamp-2">
                                 {production.title}
                               </h3>
                               
@@ -658,7 +765,7 @@ const ProductionsPage = () => {
                                   <p><i className="fas fa-calendar mr-1"></i>An: {production.year}</p>
                                 )}
                                 {production.institution_name && (
-                                  <p><i className="fas fa-building mr-1"></i>{production.institution_name}</p>
+                                  <p className="line-clamp-1"><i className="fas fa-building mr-1"></i>{production.institution_name}</p>
                                 )}
                                 {production.city && (
                                   <p><i className="fas fa-map-marker-alt mr-1"></i>{production.city}</p>
@@ -667,44 +774,92 @@ const ProductionsPage = () => {
                             </div>
                           </StandardCard>
                         ))}
-                      </div>
-                    ) : (
-                      // List View
-                      <div className="p-4 space-y-2">
+                      </div>                    ) : (
+                      // List View - Mobile optimized
+                      <div className="p-3 sm:p-4 space-y-2">
                         {productions.map((production) => (
                           <div 
                             key={production.id} 
-                            className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                            className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
                             onClick={(e) => handleViewProduction(production, e)}
                           >
-                            <div className="flex justify-between items-start">
-                              <div className="flex-1">
-                                <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600">
-                                  {production.title}
-                                </h3>
-                                <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-600">
-                                  {production.genre && <span>Gen: {production.genre}</span>}
-                                  {production.type && <span>Tip: {production.type}</span>}
-                                  {production.year && <span>An: {production.year}</span>}
-                                  {production.institution_name && <span>Instituție: {production.institution_name}</span>}
-                                  {production.city && <span>Oraș: {production.city}</span>}
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-3 flex-1 min-w-0">
+                                {/* Image/Logo - Responsive sizing */}
+                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                  {production.image_url ? (
+                                    <SafeImage 
+                                      src={production.image_url} 
+                                      alt={production.title}
+                                      className="w-full h-full object-cover"
+                                      fallbackSrc={externalImageService.getFallbackImage('production')}
+                                      fallbackIcon={externalImageService.getFallbackIcon('production')}
+                                      onError={(e) => {
+                                        externalImageService.handleImageError(
+                                          production.image_url, 
+                                          'production', 
+                                          `ProductionsPage list for ${production.title}`
+                                        );                                      }}
+                                    />
+                                  ) : (
+                                    <div className="flex justify-center items-center h-full text-gray-300">
+                                      <i className="fas fa-theater-masks text-xl sm:text-2xl"></i>
+                                    </div>
+                                  )}
+                                </div>
+                                
+                                {/* Content - Responsive text and spacing */}
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <h3 className="text-sm sm:text-base font-semibold text-gray-900 hover:text-primary-600 truncate">
+                                    {production.title}
+                                  </h3>
+                                  <div className="space-y-1">
+                                    {production.genre && (
+                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <span className="font-medium">Gen:</span> {production.genre}
+                                      </p>
+                                    )}
+                                    {production.type && (
+                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <span className="font-medium">Tip:</span> {production.type}
+                                      </p>
+                                    )}
+                                    {production.year && (
+                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <span className="font-medium">An:</span> {production.year}
+                                      </p>
+                                    )}
+                                    {production.institution_name && (
+                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <span className="font-medium">Instituție:</span> {production.institution_name}
+                                      </p>
+                                    )}
+                                    {production.city && (
+                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <span className="font-medium">Oraș:</span> {production.city}
+                                      </p>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
+                              
+                              {/* Action Buttons - Compact vertical stack for mobile */}
                               {canEditContent() && (
-                                <div className="flex space-x-1">
-                                  <StandardButton
+                                <div className="flex flex-col gap-1 flex-shrink-0">
+                                  <button
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
-                                    variant="ghost"
-                                    size="small"
-                                    icon="fas fa-edit"
-                                  />
-                                  <StandardButton
+                                    className="text-gray-400 hover:text-blue-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    title="Editează"
+                                  >
+                                    <i className="fas fa-edit text-xs"></i>
+                                  </button>
+                                  <button
                                     onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
-                                    variant="ghost"
-                                    size="small"
-                                    className="hover:text-red-600"
-                                    icon="fas fa-trash-alt"
-                                  />
+                                    className="text-gray-400 hover:text-red-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    title="Șterge"
+                                  >
+                                    <i className="fas fa-trash-alt text-xs"></i>
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -715,12 +870,11 @@ const ProductionsPage = () => {
 
                     {/* Pagination */}
                     {total > itemsPerPage && (
-                      <div className="flex justify-center items-center mt-6 space-x-2">
-                        <StandardButton
-                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                      <div className="flex justify-center items-center mt-6 space-x-2">                        <StandardButton
+                          onClick={() => setCurrentPage(currentPage - 1)}
                           disabled={currentPage === 1}
                           variant="ghost"
-                          size="small"
+                          size="sm"
                           className="text-primary-600 disabled:text-gray-400"
                         >
                           <i className="fas fa-chevron-left mr-1"></i>
@@ -745,13 +899,12 @@ const ProductionsPage = () => {
                                 pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
                               }
                             }
-                            
-                            return pages.map((page, index) => (
+                              return pages.map((page, index) => (
                               page === '...' ? (
-                                <span key={index} className="px-3 py-1 text-gray-500">...</span>
+                                <span key={`ellipsis-${index}`} className="px-3 py-1 text-gray-500">...</span>
                               ) : (
                                 <button
-                                  key={page}
+                                  key={`page-${index}-${page}`}
                                   onClick={() => setCurrentPage(page)}
                                   className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
                                     currentPage === page
@@ -765,12 +918,11 @@ const ProductionsPage = () => {
                             ));
                           })()}
                         </div>
-                        
-                        <StandardButton
+                          <StandardButton
                           onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / itemsPerPage)))}
                           disabled={currentPage === Math.ceil(total / itemsPerPage)}
                           variant="ghost"
-                          size="small"
+                          size="sm"
                           className="text-primary-600 disabled:text-gray-400"
                         >
                           Următor
@@ -793,10 +945,9 @@ const ProductionsPage = () => {
             <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-100">
               <h3 className="text-lg font-semibold text-gray-800">
                 {editProduction ? 'Editează spectacol' : 'Adaugă spectacol'}
-              </h3>
-              <StandardButton
+              </h3>              <StandardButton
                 variant="ghost"
-                size="small"
+                size="sm"
                 onClick={() => setIsFormModalOpen(false)}
                 className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
               >

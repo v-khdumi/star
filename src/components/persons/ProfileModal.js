@@ -1,19 +1,26 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SocialShareButtons from '../common/SocialShareButtons';
+import SafeImage from '../common/SafeImage';
+import externalImageService from '../../services/externalImageService';
+import { cleanText } from '../../utils/htmlUtils';
 
 const ProfileModal = ({ person, open, onClose }) => {
-  // State pentru informații suplimentare
+  const navigate = useNavigate();
+    // State pentru informații suplimentare
   const [loading, setLoading] = useState(false);
   const [gallery, setGallery] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [relatedWorks, setRelatedWorks] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
   
   // Dynamic fields for person entity
   const { fields: dynamicFields } = useDynamicFields('person');
-    
-  // Încărcarea informațiilor suplimentare când se deschide modalul
+      // Încărcarea informațiilor suplimentare când se deschide modalul
   useEffect(() => {
     const fetchRelatedData = async () => {
       if (person && open) {
@@ -29,6 +36,28 @@ const ProfileModal = ({ person, open, onClose }) => {
             } catch (galleryError) {
               console.warn('Could not load gallery for person in modal:', galleryError);
               // Gallery loading failure should not break the modal
+            }
+
+            // Load related works (lucrări)
+            try {
+              const worksResponse = await axios.get(`/api/persons/${person.id}/works`);
+              if (worksResponse.data.success) {
+                setRelatedWorks(worksResponse.data.works || []);
+              }
+            } catch (worksError) {
+              console.warn('Could not load works for person in modal:', worksError);
+              setRelatedWorks([]);
+            }
+
+            // Load related productions (spectacole)
+            try {
+              const productionsResponse = await axios.get(`/api/persons/${person.id}/productions`);
+              if (productionsResponse.data.success) {
+                setRelatedProductions(productionsResponse.data.productions || []);
+              }
+            } catch (productionsError) {
+              console.warn('Could not load productions for person in modal:', productionsError);
+              setRelatedProductions([]);
             }
           }
           setLoading(false);
@@ -63,8 +92,10 @@ const ProfileModal = ({ person, open, onClose }) => {
   const otherNames = person.other_names || person.otherNames || '';
   const sex = person.sex || '';
   const nationality = person.nationality || person.country || '';
-  const countriesOfActivity = person.countries_of_activity || person.countriesOfActivity || [];
-  const mainActivity = person.mainActivity || person.main_activity || '';
+  const countriesOfActivity = person.countries_of_activity || person.countriesOfActivity || [];  const mainActivity = person.mainActivity || person.main_activity || '';
+  const biographyEn = person.biography_en || '';
+  const bibliography = person.bibliography || '';
+  const digitalLibraryUrl = person.digital_library_url || '';
   
   
   // Funcții pentru formatare - Enhanced URL formatting
@@ -169,35 +200,43 @@ const ProfileModal = ({ person, open, onClose }) => {
     <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
       <div className="space-y-4">
         {/* Header cu imaginea și numele */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200">
-          {/* Imagine de profil */}
-          <div className="flex-shrink-0">            <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">              {imageUrl ? (
-                <img 
-                  src={imageUrl} 
-                  alt={`${firstName} ${lastName}`} 
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                    e.target.nextSibling.style.display = 'flex';
-                  }}
-                />
-              ) : null}
-              <div className={`w-full h-full flex justify-center items-center ${imageUrl ? 'hidden' : 'flex'}`}>
-                <i className="fas fa-user text-xl text-gray-400"></i>
-              </div>
+        <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200 pr-12">
+          {/* Imagine de profil */}          <div className="flex-shrink-0">
+            <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">
+              <SafeImage
+                src={imageUrl}
+                alt={`${firstName} ${lastName}`}
+                className="w-full h-full object-cover"
+                fallbackSrc={externalImageService.getFallbackImage('person')}
+                fallbackIcon="fas fa-user"
+                style={{ borderRadius: '50%' }}
+                onError={(e) => {
+                  externalImageService.handleImageError(imageUrl, 'person', 'PersonProfileModal avatar');
+                }}
+              />
             </div>
-          </div>
-          
-          {/* Nume și calificare */}
+          </div>{/* Nume și calificare */}
           <div className="flex-1 text-center sm:text-left">
-            <h2 className="text-xl font-bold text-gray-900">{firstName} {lastName}</h2>
+            <h2 className="text-xl font-bold text-gray-900">{cleanText(firstName)} {cleanText(lastName)}</h2>
             {qualification && (
-              <p className="text-indigo-600 font-medium mt-1">{qualification}</p>
+              <p className="text-indigo-600 font-medium mt-1">{cleanText(qualification)}</p>
             )}
             {getAgeInfo() && (
               <p className="text-gray-500 text-sm mt-1">{getAgeInfo()}</p>
             )}
           </div>
+        </div>
+        
+        {/* Action Button - moved below header */}
+        <div className="flex justify-center sm:justify-end pb-2">
+          <button
+            onClick={() => navigate(`/persoane/${person.id}`)}
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-200"
+            title="Vezi pagina completă"
+          >
+            <i className="fas fa-eye mr-2"></i>
+            Vizualizează pagina
+          </button>
         </div>
 
         {/* Conținutul profilului - Grid cu două coloane */}
@@ -210,11 +249,10 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Date biografice
                 </h3>
                 
-                <div className="space-y-2 text-sm">
-                  {birthPlace && (
+                <div className="space-y-2 text-sm">                  {birthPlace && (
                     <div className="flex flex-col">
                       <div className="text-gray-500">Locul nașterii:</div>
-                      <div className="text-gray-900 font-medium">{birthPlace}</div>
+                      <div className="text-gray-900 font-medium">{cleanText(birthPlace)}</div>
                     </div>
                   )}
                   
@@ -228,7 +266,7 @@ const ProfileModal = ({ person, open, onClose }) => {
                   {deathPlace && (
                     <div className="flex flex-col">
                       <div className="text-gray-500">Locul decesului:</div>
-                      <div className="text-gray-900 font-medium">{deathPlace}</div>
+                      <div className="text-gray-900 font-medium">{cleanText(deathPlace)}</div>
                     </div>
                   )}
                   
@@ -274,27 +312,24 @@ const ProfileModal = ({ person, open, onClose }) => {
                     ))}
                   </div>
                 </div>
-              )}
-              
-              {/* Referințe externe */}
-              {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl) && (
+              )}              {/* Referințe externe */}
+              {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl || digitalLibraryUrl) && (
                 <div className="bg-gray-50 rounded-lg p-3">
                   <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                     <i className="fas fa-link text-indigo-500 mr-2"></i>
                     Referințe externe
                   </h3>
                   
-                  <div className="space-y-2">
-                    {formattedWikipediaUrl && (
+                  <div className="space-y-2">{formattedWikipediaUrl && (
                       <a 
                         href={formattedWikipediaUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                       >
-                        <i className="fab fa-wikipedia-w text-lg w-6 text-gray-700"></i>
+                        <span className="text-lg w-6 text-gray-700 mr-2">📖</span>
                         <span className="text-sm text-indigo-600 ml-2">Wikipedia</span>
-                        <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                        <span className="text-xs ml-auto text-gray-400">↗</span>
                       </a>
                     )}
                     
@@ -305,9 +340,9 @@ const ProfileModal = ({ person, open, onClose }) => {
                         rel="noopener noreferrer"
                         className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                       >
-                        <i className="fab fa-imdb text-lg w-6 text-yellow-500"></i>
+                        <span className="text-lg w-6 text-yellow-500 mr-2">🎬</span>
                         <span className="text-sm text-indigo-600 ml-2">IMDb</span>
-                        <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                        <span className="text-xs ml-auto text-gray-400">↗</span>
                       </a>
                     )}
                     
@@ -318,17 +353,29 @@ const ProfileModal = ({ person, open, onClose }) => {
                         rel="noopener noreferrer"
                         className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                       >
-                        <i className="fas fa-film text-lg w-6 text-red-500"></i>
+                        <span className="text-lg w-6 text-red-500 mr-2">🎭</span>
                         <span className="text-sm text-indigo-600 ml-2">Cinemagia</span>
-                        <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                        <span className="text-xs ml-auto text-gray-400">↗</span>
+                      </a>
+                    )}
+
+                    {digitalLibraryUrl && (
+                      <a 
+                        href={digitalLibraryUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                      >
+                        <span className="text-lg w-6 text-blue-500 mr-2">📚</span>
+                        <span className="text-sm text-indigo-600 ml-2">Bibliotecă Digitală</span>
+                        <span className="text-xs ml-auto text-gray-400">↗</span>
                       </a>
                     )}
                   </div>
                 </div>
               )}
             </div>          {/* Coloana dreaptă - Informații detaliate */}
-          <div className="md:col-span-2 space-y-4">
-            {/* Date despre formație și studii */}
+          <div className="md:col-span-2 space-y-4">            {/* Date despre formație și studii */}
             {education && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -336,12 +383,11 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Formare și studii
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {education}
+                  {cleanText(education)}
                 </div>
               </div>
             )}
-            
-            {/* Premii și distincții */}
+              {/* Premii și distincții */}
             {awards && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -349,12 +395,11 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Premii și distincții
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {awards}
+                  {cleanText(awards)}
                 </div>
               </div>
             )}
-            
-            {/* Realizări */}
+              {/* Realizări */}
             {achievements && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -362,12 +407,11 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Realizări
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {achievements}
+                  {cleanText(achievements)}
                 </div>
               </div>
             )}
-            
-            {/* Momente importante din carieră */}
+              {/* Momente importante din carieră */}
             {careerHighlights && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -375,12 +419,11 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Momente importante din carieră
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {careerHighlights}
+                  {cleanText(careerHighlights)}
                 </div>
               </div>
             )}
-            
-            {/* Activitate principală */}
+              {/* Activitate principală */}
             {mainActivity && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -388,12 +431,11 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Activitate principală
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {mainActivity}
+                  {cleanText(mainActivity)}
                 </div>
               </div>
             )}
-            
-            {/* Alte nume */}
+              {/* Alte nume */}
             {otherNames && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -401,11 +443,10 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Alte nume
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {otherNames}
+                  {cleanText(otherNames)}
                 </div>
               </div>
-            )}
-              {/* Biografie */}
+            )}            {/* Biografie */}
             {biography && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -413,12 +454,32 @@ const ProfileModal = ({ person, open, onClose }) => {
                   Biografie
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {biography}
+                  {cleanText(biography)}
                 </div>
               </div>
-            )}
-
-            {/* Dynamic Fields Display */}
+            )}            {/* Biografie în engleză */}
+            {biographyEn && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-book-open text-indigo-500 mr-2"></i>
+                  Biography (English)
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(biographyEn)}
+                </div>
+              </div>
+            )}{/* Bibliografie */}
+            {bibliography && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-list text-indigo-500 mr-2"></i>
+                  Bibliografie
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(bibliography)}
+                </div>
+              </div>
+            )}{/* Dynamic Fields Display */}
             {dynamicFields.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <DynamicFieldsDisplay
@@ -429,7 +490,81 @@ const ProfileModal = ({ person, open, onClose }) => {
               </div>
             )}
 
-            {/* Galeria de imagini */}
+            {/* Lucrări asociate */}
+            {relatedWorks && relatedWorks.length > 0 && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-book text-indigo-500 mr-2"></i>
+                  Lucrări ({relatedWorks.length})
+                </h3>                <div className="space-y-2">
+                  {relatedWorks.slice(0, 5).map((work, index) => (
+                    <div
+                      key={work.id}
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      onClick={() => navigate(`/lucrari/${work.id}`)}
+                    >
+                      <i className="fas fa-book text-indigo-500 w-4 mr-2"></i>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {cleanText(work.name_original || work.name_ro || work.title || work.name)}
+                        </p>
+                        {work.author && (
+                          <p className="text-xs text-gray-500">de {work.author}</p>
+                        )}
+                        {work.year && (
+                          <p className="text-xs text-indigo-600">{work.year}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-external-link-alt text-xs text-gray-400"></i>
+                    </div>
+                  ))}
+                  {relatedWorks.length > 5 && (
+                    <p className="text-xs text-gray-500 text-center pt-2">
+                      ... și încă {relatedWorks.length - 5} lucrări
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Spectacole asociate */}
+            {relatedProductions && relatedProductions.length > 0 && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                  Spectacole ({relatedProductions.length})
+                </h3>
+                
+                <div className="space-y-2">
+                  {relatedProductions.slice(0, 5).map((production, index) => (
+                    <div
+                      key={production.id}
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      onClick={() => navigate(`/spectacole/${production.id}`)}
+                    >
+                      <i className="fas fa-theater-masks text-indigo-500 w-4 mr-2"></i>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {production.title}
+                        </p>
+                        {production.institution_name && (
+                          <p className="text-xs text-gray-500">{production.institution_name}</p>
+                        )}
+                        {production.premiere_year && (
+                          <p className="text-xs text-gray-500">Premieră: {production.premiere_year}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-external-link-alt text-xs text-gray-400"></i>
+                    </div>
+                  ))}
+                  {relatedProductions.length > 5 && (
+                    <p className="text-xs text-gray-500 text-center pt-2">
+                      ... și încă {relatedProductions.length - 5} spectacole
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}{/* Galeria de imagini */}
             {gallery && gallery.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -443,11 +578,14 @@ const ProfileModal = ({ person, open, onClose }) => {
                       key={image.id}
                       className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                       onClick={() => setSelectedImage(image)}
-                    >
-                      <img
+                    >                      <SafeImage
                         src={image.url}
                         alt={image.title || `Gallery image ${index + 1}`}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        fallbackIcon="fas fa-image"
+                        onError={(e) => {
+                          externalImageService.handleImageError(image.url, 'person', `PersonProfileModal gallery image ${index + 1}`);
+                        }}
                       />
                       <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
                         <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
@@ -462,6 +600,14 @@ const ProfileModal = ({ person, open, onClose }) => {
                 </div>
               </div>
             )}
+
+            {/* Social Share Buttons */}
+            <SocialShareButtons 
+              type="person"
+              id={person.id}
+              title={`${person.first_name || ''} ${person.last_name || ''}`.trim()}
+              description={person.main_profession || person.biography || person.description || ''}
+            />
             
             {/* Loading state */}
             {loading && (

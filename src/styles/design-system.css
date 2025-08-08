@@ -11,10 +11,9 @@
   .page-wrapper {
     @apply min-h-screen bg-gray-50;
   }
-
   /* Standard container - consistent width and padding across all pages */
   .page-container {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8;
+    @apply max-w-none mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16;
   }
   /* Page header - consistent styling for all page headers */
   .page-header {
@@ -277,11 +276,12 @@
 
 /* Textarea standards */
 .textarea-standard {
-  @apply block w-full px-4 py-3 text-sm text-gray-900 bg-white border border-gray-300 
+  @apply block w-full px-4 py-4 text-base text-gray-900 bg-white border border-gray-300 
          rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 
          transition-all duration-200 disabled:bg-gray-50 disabled:text-gray-500 
-         disabled:cursor-not-allowed;
+         disabled:cursor-not-allowed leading-relaxed;
   resize: vertical;
+  min-height: 120px; /* Ensure minimum height for better UX */
 }
 
 /* =========================================================================

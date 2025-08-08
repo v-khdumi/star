@@ -1,7 +1,9 @@
-import React from 'react';
+﻿import React from 'react';
 import { useAuth } from '../../context/AuthContext';
+import SafeImage from '../common/SafeImage';
+import externalImageService from '../../services/externalImageService';
 
-const GalleryTab = ({ 
+const WorkGalleryTab = ({
   imageGallery,
   selectedGalleryImage,
   uploadingToGallery,
@@ -9,20 +11,29 @@ const GalleryTab = ({
   handleGalleryImageUpload,
   handleSelectFromGallery,
   handleDeleteFromGallery,
-  errors
+  handleSwitchToUrl,
+  errors,
+  // Image profile props
+  formData,
+  handleChange,
+  previewImage,
+  imageSourceType,
+  setImageSourceType,
+  textSizeOverride,
+  labelSizeOverride
 }) => {
-  const { isAdmin, isModerator } = useAuth();
+  const { isAdmin, isEditor } = useAuth();
 
-  if (!isAdmin() && !isModerator()) {
+  if (!isAdmin() && !isEditor()) {
     return (
-      <div className="space-y-4 bg-gray-50 rounded-lg p-0" style={{overflow: 'visible', maxHeight: 'none'}}>
+      <div className="space-y-4 bg-gray-50 rounded-lg p-4">
         <div className="bg-white p-8 rounded-lg border border-gray-200 text-center">
           <i className="fas fa-lock text-3xl text-gray-300 mb-3"></i>
           <h4 className="text-sm font-medium text-gray-700 mb-2">
             Acces restricționat
           </h4>
           <p className="text-xs text-gray-500">
-            Funcționalitatea galeriei de imagini este disponibilă doar pentru moderatori sau admini.
+            Funcționalitatea galeriei de imagini este disponibilă doar pentru editori sau admini.
           </p>
           <p className="text-xs text-gray-400 mt-2">
             Pentru a obține acces, contactați un administrator.
@@ -34,13 +45,120 @@ const GalleryTab = ({
 
   return (
     <div className="space-y-4 bg-gray-50 rounded-lg p-0" style={{overflow: 'visible', maxHeight: 'none'}}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
-          <i className="fas fa-images text-gray-500"></i>
-          Galeria de imagini
-        </h3>
-      </div>
       
+      {/* Profile Image Section - moved from BasicInfoTab */}
+      <div className="bg-white p-3 rounded-lg border border-gray-200">
+        <h4 className={`font-medium text-gray-700 mb-2 flex items-center gap-1 ${labelSizeOverride || 'text-xs'}`}>
+          <i className="fas fa-book text-gray-500"></i>
+          Copertă lucrare
+        </h4>
+          
+        {/* Image source type selector */}
+        <div className="flex gap-2 mb-3">
+          <button
+            type="button"
+            onClick={() => {
+              setImageSourceType('url');
+              handleSwitchToUrl();
+            }}
+            className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+              imageSourceType === 'url' 
+                ? 'bg-blue-100 border-blue-300 text-blue-700' 
+                : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            <i className="fas fa-link text-xs mr-1"></i>
+            URL
+          </button>
+          <button
+            type="button"
+            onClick={() => setImageSourceType('gallery')}
+            className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+              imageSourceType === 'gallery' 
+                ? 'bg-blue-100 border-blue-300 text-blue-700' 
+                : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
+            }`}
+          >
+            <i className="fas fa-images text-xs mr-1"></i>
+            Galerie
+          </button>
+        </div>
+        
+        <div className="flex gap-3 items-start">
+          {/* Image preview with book aspect ratio */}
+          <div className="relative w-20 h-28 rounded-md overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0">
+            <SafeImage
+              src={previewImage}
+              alt="Copertă lucrare"
+              className={`w-full h-full object-cover transition-opacity duration-200 ${
+                previewImage === '/images/profile-placeholder.jpg' ? 'opacity-50' : 'opacity-100'
+              }`}
+              fallbackSrc={externalImageService.getFallbackImage('work')}
+              fallbackIcon={externalImageService.getFallbackIcon('work')}
+              onError={(e) => {
+                externalImageService.handleImageError(
+                  previewImage, 
+                  'work', 
+                  'WorkGalleryTab cover preview'
+                );
+              }}
+            />
+            {selectedGalleryImage && (
+              <div className="absolute top-1 right-1 bg-blue-500 text-white rounded-full w-4 h-4 flex items-center justify-center">
+                <i className="fas fa-images text-xs"></i>
+              </div>
+            )}
+          </div>
+          
+          <div className="flex-1">
+            {/* URL input mode */}
+            {imageSourceType === 'url' && (
+              <div>
+                <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
+                  URL copertă lucrare
+                </label>
+                <input
+                  type="url"
+                  name="image_url"
+                  value={formData.image_url || ''}
+                  onChange={handleChange}
+                  placeholder="https://example.com/cover.jpg"
+                  className={`w-full px-2 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ${textSizeOverride || 'text-xs'}`}
+                />
+              </div>
+            )}
+              
+            {/* Gallery selection mode */}
+            {imageSourceType === 'gallery' && (
+              <div>
+                <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
+                  Selectează din galerie
+                </label>
+                {selectedGalleryImage ? (
+                  <div className="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-md">
+                    <i className="fas fa-check-circle text-green-600 text-xs"></i>
+                    <span className="text-xs text-green-700 flex-1">
+                      Copertă selectată din galerie
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSwitchToUrl}
+                      className="text-xs text-green-600 hover:text-green-800"
+                    >
+                      <i className="fas fa-times"></i>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-xs text-gray-500 p-2 border border-dashed border-gray-300 rounded-md text-center">
+                    Selectează o imagine din galeria de mai jos
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Upload section */}
       <div className="bg-white p-4 rounded-lg border border-gray-200">
         <h4 className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-1">
@@ -67,7 +185,7 @@ const GalleryTab = ({
             <i className="fas fa-images text-2xl text-gray-400"></i>
             <div className="text-xs text-gray-600">
               <p className="font-medium">
-                {uploadingToGallery ? 'Se încarcă...' : 'Faceți clic pentru a selecta imagini'}
+                {uploadingToGallery ? 'Se încarcă...' : 'Faceti click pentru a selecta imagini'}
               </p>
               <p className="text-xs text-gray-500 mt-1">
                 Acceptă: JPG, PNG, GIF • Maxim 5MB per imagine • Multiple imagini
@@ -88,7 +206,7 @@ const GalleryTab = ({
           )}
         </div>
         
-        {errors.galleryUpload && (
+        {errors?.galleryUpload && (
           <div className="mt-2 text-red-600 text-xs flex items-center gap-1">
             <i className="fas fa-exclamation-circle"></i>
             <span>{errors.galleryUpload}</span>
@@ -101,18 +219,30 @@ const GalleryTab = ({
         <h4 className="text-xs font-medium text-gray-700 mb-3 flex items-center justify-between">
           <span className="flex items-center gap-1">
             <i className="fas fa-th text-gray-500"></i>
-            Galeria imaginilor ({imageGallery.length})
+            Galeria imaginilor ({imageGallery?.length || 0})
           </span>
-          {selectedGalleryImage && (
-            <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-              <i className="fas fa-check-circle text-xs mr-1"></i>
-              Imagine de profil selectată
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {selectedGalleryImage && (
+              <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
+                <i className="fas fa-check-circle text-xs mr-1"></i>
+                Copertă selectată
+              </span>
+            )}
+            {selectedGalleryImage && (
+              <button
+                type="button"
+                onClick={handleSwitchToUrl}
+                className="text-xs text-gray-600 hover:text-gray-800 underline"
+                title="Reveniți la URL manual"
+              >
+                Folosește URL manual
+              </button>
+            )}
+          </div>
         </h4>
         
-        {imageGallery.length > 0 ? (
-          <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+        {imageGallery && imageGallery.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {imageGallery.map((image) => (
               <div
                 key={image.id}
@@ -122,11 +252,21 @@ const GalleryTab = ({
                     : 'border-gray-200 hover:border-blue-300'
                 }`}
                 onClick={() => handleSelectFromGallery(image)}
+                title={`${selectedGalleryImage?.id === image.id ? 'Copertă activă' : 'Faceți clic pentru a selecta ca copertă'} - ${image.name || image.filename}`}
               >
-                <img
+                <SafeImage
                   src={image.url}
-                  alt="Gallery"
+                  alt={image.title || "Gallery image"}
                   className="w-full h-full object-cover"
+                  fallbackSrc={externalImageService.getFallbackImage('work')}
+                  fallbackIcon={externalImageService.getFallbackIcon('work')}
+                  onError={(e) => {
+                    externalImageService.handleImageError(
+                      image.url, 
+                      'work', 
+                      `WorkGalleryTab gallery for ${image.title || 'image'}`
+                    );
+                  }}
                 />
                 
                 {/* Selection indicator */}
@@ -147,7 +287,7 @@ const GalleryTab = ({
                       handleSelectFromGallery(image);
                     }}
                     className="bg-blue-500 text-white p-1.5 rounded-full hover:bg-blue-600 transition-colors"
-                    title="Selectează ca imagine reprezentativă"
+                    title="Selectează ca copertă"
                   >
                     <i className="fas fa-check text-xs"></i>
                   </button>
@@ -168,8 +308,8 @@ const GalleryTab = ({
                 
                 {/* Image info overlay */}
                 <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-1 text-xs opacity-0 group-hover:opacity-100 transition-opacity">
-                  <p className="truncate" title={image.filename}>
-                    {image.filename}
+                  <p className="truncate" title={image.name || image.filename}>
+                    {image.name || image.filename || 'Imagine'}
                   </p>
                   {image.size && (
                     <p className="text-xs opacity-75">
@@ -190,7 +330,7 @@ const GalleryTab = ({
           </div>
         )}
         
-        {errors.galleryDelete && (
+        {errors?.galleryDelete && (
           <div className="mt-3 text-red-600 text-xs flex items-center gap-1">
             <i className="fas fa-exclamation-circle"></i>
             <span>{errors.galleryDelete}</span>
@@ -202,24 +342,28 @@ const GalleryTab = ({
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
         <h4 className="text-xs font-medium text-blue-800 mb-2 flex items-center gap-1">
           <i className="fas fa-info-circle text-blue-600"></i>
-          Cum să folosești galeria
+          Cum să folosești galeria pentru coperte
         </h4>
         <ul className="text-xs text-blue-700 space-y-1">
           <li className="flex items-start gap-1">
             <span className="text-blue-500 mt-0.5">•</span>
-            <span>Încărcați multiple imagini deodată pentru a crea o galerie</span>
+            <span>Încărcați coperta oficială a lucrării sau imagini reprezentative</span>
           </li>
           <li className="flex items-start gap-1">
             <span className="text-blue-500 mt-0.5">•</span>
-            <span>Faceți clic pe o imagine pentru a o selecta ca imagine reprezentativă</span>
+            <span><strong>Faceți clic pe oricare imagine</strong> pentru a o selecta ca copertă principală</span>
           </li>
           <li className="flex items-start gap-1">
             <span className="text-blue-500 mt-0.5">•</span>
-            <span>Imaginile vor fi afișate în profilul lucrării</span>
+            <span>Prima imagine încărcată este setată automat, dar <strong>puteți schimba oricând</strong></span>
           </li>
           <li className="flex items-start gap-1">
             <span className="text-blue-500 mt-0.5">•</span>
-            <span>Puteți include imagini cu coperți, ediții, ilustrații, manuscrise etc.</span>
+            <span>Imaginea selectată (cu bifa albastră) va fi folosită ca copertă principală</span>
+          </li>
+          <li className="flex items-start gap-1">
+            <span className="text-blue-500 mt-0.5">•</span>
+            <span>Alternativ, puteți introduce manual URL-ul unei coperte externe</span>
           </li>
         </ul>
       </div>
@@ -227,4 +371,4 @@ const GalleryTab = ({
   );
 };
 
-export default GalleryTab;
+export default WorkGalleryTab;

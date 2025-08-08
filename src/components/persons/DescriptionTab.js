@@ -1,15 +1,17 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
 
-const DescriptionTab = ({ formData, handleChange, errors }) => {
+const DescriptionTab = ({ 
+  formData, 
+  handleChange, 
+  errors,
+  textSizeOverride,
+  labelSizeOverride
+}) => {
   return (
-    <div className="max-h-[calc(100vh-300px)] overflow-y-auto pr-2">
-      <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-        <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
-          <i className="fas fa-book-open text-gray-500"></i>
-          Informații biografice
-        </h3>
-        <div className="w-full">
+    <div className="h-full">
+      <div className="space-y-6 bg-gray-50 rounded-lg p-4">
+        <div className="w-full">          
           <FormInput
             label="Descriere scurtă"
             name="description"
@@ -18,15 +20,16 @@ const DescriptionTab = ({ formData, handleChange, errors }) => {
             onChange={handleChange}
             error={errors.description}
             placeholder="O scurtă descriere a persoanei (1-2 propoziții)"
-            className="w-full"
-            textareaRows={2}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            textareaRows={3}
+            maxRows={12}
             autoResize={true}
             compact={true}
           />
         </div>
 
-        <div className="w-full">
-          <FormInput
+        <div className="w-full">          <FormInput
             label="Biografie detaliată"
             name="biography"
             type="textarea"
@@ -34,14 +37,16 @@ const DescriptionTab = ({ formData, handleChange, errors }) => {
             onChange={handleChange}
             error={errors.biography}
             placeholder="Biografie detaliată a persoanei..."
-            className="w-full"
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             textareaRows={4}
+            maxRows={15}
             autoResize={true}
             compact={true}
           />
-        </div>{/* Educational background field */}
-        <div className="w-full">
-          <FormInput
+        </div>
+
+        <div className="w-full">          <FormInput
             label="Educație"
             name="education"
             type="textarea"
@@ -49,13 +54,16 @@ const DescriptionTab = ({ formData, handleChange, errors }) => {
             onChange={handleChange}
             error={errors.education}
             placeholder="ex: Absolvent al Conservatorului din București, Facultatea de Arte Dramatice..."
-            className="w-full"
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             textareaRows={3}
+            maxRows={12}
             autoResize={true}
             compact={true}
           />
-        </div><div className="w-full">
-          <FormInput
+        </div>
+
+        <div className="w-full">          <FormInput
             label="Premii și distincții"
             name="awards"
             type="textarea"
@@ -63,15 +71,16 @@ const DescriptionTab = ({ formData, handleChange, errors }) => {
             onChange={handleChange}
             error={errors.awards}
             placeholder="Premii și distincții importante..."
-            className="w-full"
-            textareaRows={2}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            textareaRows={3}
+            maxRows={12}
             autoResize={true}
             compact={true}
           />
         </div>
 
-        <div className="w-full">
-          <FormInput
+        <div className="w-full">          <FormInput
             label="Realizări importante"
             name="careerHighlights"
             type="textarea"
@@ -79,8 +88,27 @@ const DescriptionTab = ({ formData, handleChange, errors }) => {
             onChange={handleChange}
             error={errors.careerHighlights}
             placeholder="Roluri importante, spectacole memorabile, colaborări semnificative..."
-            className="w-full"
-            textareaRows={2}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            textareaRows={3}
+            maxRows={12}
+            autoResize={true}
+            compact={true}
+          />
+        </div>
+
+        <div className="w-full">          <FormInput
+            label="Bibliografie"
+            name="bibliography"
+            type="textarea"
+            value={formData.bibliography}
+            onChange={handleChange}
+            error={errors.bibliography}
+            placeholder="Bibliografie și surse de referință despre această persoană..."
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            textareaRows={3}
+            maxRows={12}
             autoResize={true}
             compact={true}
           />

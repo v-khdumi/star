@@ -123,7 +123,7 @@ const HomePage = () => {
       showBreadcrumbs={false}
       showHeader={false}
     >      {/* HERO SECTION - REDESIGN ADAPTAT STAR.CIMEC.RO */}
-      <section className="relative mt-6 md:mt-10 mb-16 rounded-xl overflow-hidden bg-gradient-to-br from-blue-50 via-blue-100 to-sky-200 shadow-modern-lg">
+      <section className="relative mt-6 md:mt-10 mb-16 rounded-xl overflow-hidden bg-gradient-to-br from-sky-50 via-sky-100 to-cyan-200 shadow-modern-lg">
         <div className="absolute inset-0 w-full h-full opacity-25">
           <div className="absolute inset-0 bg-gradient-to-br from-primary-100 to-primary-300"></div>
           <div
@@ -322,16 +322,16 @@ const HomePage = () => {
             
             {/* Decorative elements */}
             <div className="absolute -top-4 -right-4 w-24 h-24 bg-primary-100 rounded-full opacity-50 blur-xl"></div>
-            <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-blue-100 rounded-full opacity-30 blur-2xl"></div>
+            <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>
           </div>
         </div>
-      </section>      
-        {/* Recent Productions - modernized */}
+      </section>          {/* Recent Productions - modernized */}
       <StandardCard 
         className="mb-12 border-0 shadow-modern-md bg-gradient-to-b from-gray-50 to-white"
-        title={<span className="flex items-center"><i className="fas fa-star-of-life text-primary-500 mr-2"></i>Premiere recente</span>}
-        headerAction={
+        title="Premiere recente"
+        headerActions={
           <Link to="/spectacole" className="text-primary-600 font-medium hover:text-primary-700 flex items-center text-sm bg-white px-3 py-1 rounded-full shadow-modern-sm hover:shadow-modern-md transition-all duration-200">
+            <i className="fas fa-star-of-life text-primary-500 mr-2"></i>
             Vezi toate <i className="fas fa-arrow-right ml-2"></i>
           </Link>
         }

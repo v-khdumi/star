@@ -1,196 +1,259 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
 import { useAuth } from '../../context/AuthContext';
+import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 
 const BasicInfoTab = ({ 
   formData, 
   handleChange, 
   errors, 
-  professionOptions, 
+  professionOptions = [], 
+  qualificationOptions = [],
   countryOptions,
   newCountry,
   setNewCountry,
   handleAddCountry,
   handleRemoveCountry,
-  previewImage,
-  imageSourceType,
-  setImageSourceType,
-  handleSwitchToUrl,
-  selectedGalleryImage,
   setFormData,
   // Institution fields
   availableInstitutions,
-  loadingInstitutions
+  loadingInstitutions,
+  userRole = '',
+  // Text size override props
+  textSizeOverride,
+  labelSizeOverride
 }) => {
-  const { isAdmin, isModerator } = useAuth();
+  const { isAdmin, isEditor } = useAuth();
+
+  // Convert professionOptions to the format expected by VocabularyRequestDropdown
+  // Add default options if array is empty
+  const defaultProfessions = [
+    'Actor', 'Actriță', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
+    'Compozitor', 'Director artistic', 'Director executiv', 'Critic teatral', 
+    'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet'
+  ];
+  
+  const effectiveProfessions = Array.isArray(professionOptions) && professionOptions.length > 0 
+    ? professionOptions 
+    : defaultProfessions;
+
+  const formattedProfessionOptions = effectiveProfessions.map(profession => ({
+    value: profession,
+    label: profession
+  }));
+  
+  // Convert qualificationOptions to the format expected by VocabularyRequestDropdown
+  // Add default options if array is empty
+  const defaultQualifications = [
+    'Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent',
+    'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 'Director artistic',
+    'Director executiv', 'Critic teatral', 'Profesor', 'Altele'
+  ];
+  
+  const effectiveQualifications = Array.isArray(qualificationOptions) && qualificationOptions.length > 0 
+    ? qualificationOptions 
+    : defaultQualifications;
+
+  const formattedQualificationOptions = effectiveQualifications.map(qualification => ({
+    value: qualification,
+    label: qualification
+  }));
+
   return (
-    <div className="max-h-[calc(100vh-300px)] overflow-y-auto pr-2">
-      <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-        {/* Name section - Fixed layout */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-2">
-          <FormInput
-            label="Prenume"
-            name="firstName"
-            value={formData.firstName}
-            onChange={handleChange}
-            required={true}
-            autoCapitalize={true}
-            error={errors.firstName}
-            compact={true}
-          />
-          
-          <FormInput
-            label="Nume"
-            name="lastName"
-            value={formData.lastName}
-            onChange={handleChange}
-            required={true}
-            autoCapitalize={true}
-            error={errors.lastName}
-            compact={true}
-          />
-          
-          <FormInput
-            label="Alte nume"
-            name="otherNames"
-            value={formData.otherNames}
-            onChange={handleChange}
-            error={errors.otherNames}
-            placeholder="Ex: pseudonime..."
-            compact={true}
-          />
-        </div>      {/* Professional and personal information - 4 columns uniform layout */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 md:gap-2">
-          <FormInput
-            label="Calificare/Rol"
-            name="qualification"
-            value={formData.qualification}
-            onChange={handleChange}
-            error={errors.qualification}
-            placeholder="Ex: Actor, Regizor..."
-            compact={true}
-          />
-            <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              Profesie *
-            </label>
-            <select
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+      
+        {/* Two-column layout for basic info fields */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-4">            
+            <FormInput
+              label="Prenume"
+              name="firstName"
+              value={formData.firstName}
+              onChange={handleChange}
+              required={true}
+              autoCapitalize={true}
+              error={errors.firstName}
+              placeholder="ex: Ion"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+              <FormInput
+              label="Nume"
+              name="lastName"
+              value={formData.lastName}
+              onChange={handleChange}
+              required={true}
+              autoCapitalize={true}
+              error={errors.lastName}
+              placeholder="ex: Popescu"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+              <FormInput
+              label="Alte nume"
+              name="otherNames"
+              value={formData.otherNames}
+              onChange={handleChange}
+              error={errors.otherNames}
+              placeholder="ex: pseudonime, nume de scenă..."
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+          </div>
+            <div className="space-y-4">            
+            <VocabularyRequestDropdown
+              label="Calificare/Rol"
+              name="qualification"
+              value={formData.qualification}
+              onChange={handleChange}
+              options={formattedQualificationOptions}
+              placeholder="Selectează calificarea..."
+              error={errors.qualification}
+              entityType="person"
+              requestType="qualification"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+
+            <VocabularyRequestDropdown
+              label="Profesie"
               name="profession"
               value={formData.profession}
               onChange={handleChange}
-              className="w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs"
-            >
-              <option value="">Selectează...</option>
-              {Array.isArray(professionOptions) && professionOptions.map((profession, index) => (
-                <option key={index} value={profession}>{profession}</option>
-              ))}
-            </select>
-            {errors.profession && (
-              <p className="mt-1 text-xs text-red-600">{errors.profession}</p>
-            )}
+              options={formattedProfessionOptions}
+              error={errors.profession}
+              entityType="person"
+              requestType="profession"
+              required
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
+                  Sex
+                </label>
+                <select
+                  name="sex"
+                  value={formData.sex}
+                  onChange={handleChange}
+                  className={`w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'} disabled:bg-gray-50 disabled:text-gray-500`}
+                >
+                  <option value="">Selectează...</option>
+                  <option value="M">Masculin</option>
+                  <option value="F">Feminin</option>
+                  <option value="X">Alt/Nedefinit</option>
+                </select>
+                {errors.sex && (
+                  <p className="mt-1 text-xs text-red-600">{errors.sex}</p>
+                )}
+              </div>              
+              <FormInput
+                label="Naționalitate"
+                name="nationality"
+                value={formData.nationality}
+                onChange={handleChange}
+                error={errors.nationality}
+                placeholder="ex: Română..."
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+            </div>
           </div>
-          
-          <div>                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Instituția
-                          </label>
+        </div>        
+        {/* Institution - simple dropdown without header like in ProductionBasicInfoTab */}
+        <div className="grid grid-cols-1 gap-3">
+          <div>
+            <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
+              Instituție *
+            </label>
             <select
               name="institution_id"
-              value={formData.institution_id}
+              value={formData.institution_id || ''}
               onChange={handleChange}
-              className="w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs"
-              disabled={loadingInstitutions}
+              required={true}
+              disabled={loadingInstitutions || (userRole === 'editor' && availableInstitutions?.length === 1)}
+              className={`w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'} disabled:bg-gray-50 disabled:text-gray-500`}
             >
-              <option value="">            {loadingInstitutions ? 'Se încarcă...' : 'Selectează instituția...'}
-              </option>
-              {Array.isArray(availableInstitutions) && availableInstitutions.map((institution) => (
-                <option key={institution.id} value={institution.id}>
-                  {institution.name}
+              <option value="">{loadingInstitutions ? 'Se încarcă...' : 'Selectează instituția...'}</option>
+              {Array.isArray(availableInstitutions) && availableInstitutions.map(inst => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.name}
                 </option>
               ))}
             </select>
             {errors.institution_id && (
               <p className="mt-1 text-xs text-red-600">{errors.institution_id}</p>
             )}
-            {!isAdmin() && !isModerator() && (
-              <p className="mt-1 text-xs text-gray-500">
-                Câmpul este disponibil doar pentru moderatori și administratori
-              </p>
-            )}
           </div>
-          
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              Sex
-            </label>
-            <select
-              name="sex"
-              value={formData.sex}
-              onChange={handleChange}
-              className="w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs"
-            >
-              <option value="">Selectează...</option>
-              <option value="M">Masculin</option>
-              <option value="F">Feminin</option>
-              <option value="X">Alt/Nedefinit</option>
-            </select>
-            {errors.sex && (
-              <p className="mt-1 text-xs text-red-600">{errors.sex}</p>
-            )}
-          </div>
-          
-          <FormInput
-            label="Naționalitate"
-            name="nationality"
-            value={formData.nationality}
-            onChange={handleChange}
-            error={errors.nationality}
-            placeholder="Ex: Română..."
-            compact={true}
-          />
-        </div>      {/* Birth and death information - 4 columns uniform layout */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 md:gap-2">
-          <FormInput
-            label="Data nașterii"
-            name="birthDate"
-            type="date"
-            value={formData.birthDate}
-            onChange={handleChange}
-            error={errors.birthDate}
-            compact={true}
-          />
-          
-          <FormInput
-            label="Locul nașterii"
-            name="birthPlace"
-            value={formData.birthPlace}
-            onChange={handleChange}
-            error={errors.birthPlace}
-            compact={true}
-          />
-          
-          <FormInput
-            label="Data decesului"
-            name="deathDate"
-            type="date"
-            value={formData.deathDate}
-            onChange={handleChange}
-            error={errors.deathDate}
-            compact={true}
-          />
-          
-          <FormInput
-            label="Locul decesului"
-            name="deathPlace"
-            value={formData.deathPlace}
-            onChange={handleChange}
-            error={errors.deathPlace}
-            compact={true}
-          />
         </div>
+
+        {/* Birth and death information - without header like in ProductionBasicInfoTab */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
+          <div className="space-y-4">              
+              <FormInput
+                label="Data nașterii"
+                name="birthDate"
+                type="date"
+                value={formData.birthDate}
+                onChange={handleChange}
+                error={errors.birthDate}
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+                
+              <FormInput
+                label="Locul nașterii"
+                name="birthPlace"
+                value={formData.birthPlace}
+                onChange={handleChange}
+                error={errors.birthPlace}
+                placeholder="ex: București, România"
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+            </div>
+            
+            <div className="space-y-4">              
+              <FormInput
+                label="Data decesului"
+                name="deathDate"
+                type="date"
+                value={formData.deathDate}
+                onChange={handleChange}
+                error={errors.deathDate}
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+                
+              <FormInput
+                label="Locul decesului"
+                name="deathPlace"
+                value={formData.deathPlace}
+                onChange={handleChange}
+                error={errors.deathPlace}
+                placeholder="ex: București, România"
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+            </div>
+          </div>
         
         {/* Countries of activity */}
         <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
+          <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
             Țări de activitate
           </label>
           
@@ -220,7 +283,7 @@ const BasicInfoTab = ({
             <select
               value={newCountry}
               onChange={(e) => setNewCountry(e.target.value)}
-              className="flex-1 py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-l-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs"
+              className={`flex-1 py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-l-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'}`}
             >
               <option value="">Selectează o țară...</option>
               {(Array.isArray(countryOptions) ? countryOptions : [])
@@ -241,116 +304,6 @@ const BasicInfoTab = ({
             </button>
           </div>
         </div>
-
-        {/* Images section with gallery support */}
-        <div className="bg-white p-3 rounded-lg border border-gray-200">
-          <h4 className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-1">
-            <i className="fas fa-image text-gray-500"></i>
-            Imagine de profil
-          </h4>
-            {/* Image source type selector */}
-          {(isAdmin() || isModerator()) && (
-            <div className="flex gap-2 mb-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setImageSourceType('url');
-                  handleSwitchToUrl();
-                }}
-                className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
-                  imageSourceType === 'url' 
-                    ? 'bg-blue-100 border-blue-300 text-blue-700' 
-                    : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                <i className="fas fa-link text-xs mr-1"></i>
-                URL
-              </button>
-              <button
-                type="button"
-                onClick={() => setImageSourceType('gallery')}
-                className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
-                  imageSourceType === 'gallery' 
-                    ? 'bg-blue-100 border-blue-300 text-blue-700' 
-                    : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
-                }`}
-              >
-                <i className="fas fa-images text-xs mr-1"></i>
-                Galerie
-              </button>
-            </div>
-          )}
-          
-          <div className="flex gap-3 items-start">
-            {/* Image preview */}
-            <div className="relative w-20 h-20 rounded-md overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0">
-              <img
-                src={previewImage}
-                alt="Profil"
-                className={`w-full h-full object-cover transition-opacity duration-200 ${
-                  previewImage === '/images/profile-placeholder.jpg' ? 'opacity-50' : 'opacity-100'
-                }`}
-              />
-              {selectedGalleryImage && (
-                <div className="absolute top-1 right-1 bg-blue-500 text-white rounded-full w-4 h-4 flex items-center justify-center">
-                  <i className="fas fa-images text-xs"></i>
-                </div>
-              )}
-            </div>
-            
-            <div className="flex-1">
-              {/* URL input mode */}
-              {imageSourceType === 'url' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    URL imagine de profil
-                  </label>
-                  <input
-                    type="url"
-                    name="imageUrl"
-                    value={formData.imageUrl}
-                    onChange={handleChange}
-                    placeholder="https://example.com/image.jpg"
-                    className="w-full px-2 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
-                  />
-                </div>
-              )}
-                {/* Gallery selection mode */}
-              {imageSourceType === 'gallery' && (isAdmin() || isModerator()) && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Selectează din galerie
-                  </label>
-                  {selectedGalleryImage ? (
-                    <div className="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-md">
-                      <i className="fas fa-check-circle text-green-600 text-xs"></i>
-                      <span className="text-xs text-green-700 flex-1">
-                        Imagine selectată din galerie
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleSwitchToUrl}
-                        className="text-xs text-green-600 hover:text-green-800"
-                      >
-                        <i className="fas fa-times"></i>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-xs text-gray-500 p-2 border border-dashed border-gray-300 rounded-md text-center">
-                      Mergi la tab-ul "Galerie" pentru a selecta o imagine
-                    </div>
-                  )}
-                </div>
-              )}
-                {/* Gallery mode for non-moderators */}
-              {imageSourceType === 'gallery' && !(isAdmin() || isModerator()) && (
-                <div className="text-xs text-gray-500 p-2 border border-dashed border-gray-300 rounded-md text-center">
-                  Funcționalitatea galeriei este disponibilă doar pentru moderatori
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
         
         {/* Active status */}
         <div className="flex items-center">
@@ -362,7 +315,7 @@ const BasicInfoTab = ({
             onChange={(e) => setFormData(prev => ({ ...prev, isActive: e.target.checked }))}
             className="h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
           />
-          <label htmlFor="isActive" className="ml-1.5 block text-xs text-gray-700">
+          <label htmlFor="isActive" className={`ml-1.5 block text-gray-700 ${labelSizeOverride || 'text-xs'}`}>
             Persoană activă în baza de date
           </label>
         </div>
@@ -377,19 +330,16 @@ BasicInfoTab.defaultProps = {
   handleChange: () => {},
   errors: {},
   professionOptions: [],
+  qualificationOptions: [],
   countryOptions: [],
   newCountry: '',
   setNewCountry: () => {},
   handleAddCountry: () => {},
   handleRemoveCountry: () => {},
-  previewImage: '/images/profile-placeholder.jpg',
-  imageSourceType: 'url',
-  setImageSourceType: () => {},
-  handleSwitchToUrl: () => {},
-  selectedGalleryImage: null,
   setFormData: () => {},
   availableInstitutions: [], // Ensure this is always an array
-  loadingInstitutions: false
+  loadingInstitutions: false,
+  userRole: ''
 };
 
 export default BasicInfoTab;

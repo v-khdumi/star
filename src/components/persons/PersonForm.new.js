@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import { useContentAccess } from '../../services/contentAccessService';
 import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
+
+// Import API adapter - same as ProductionForm
+import apiAdapter from '../../services/apiAdapter';
 
 // Import form components
 import FormInput from '../form/FormInput';
@@ -14,6 +18,7 @@ import TabsNavigation from './TabsNavigation';
 import BasicInfoTab from './BasicInfoTab';
 import DescriptionTab from './DescriptionTab';
 import ExternalLinksTab from './ExternalLinksTab';
+import GalleryTab from './GalleryTab';
 
 const PersonForm = ({ 
   person = null, 
@@ -23,10 +28,11 @@ const PersonForm = ({
   onCancel,
   buttonText = 'Salvează' 
 }) => {
-  const { isAdmin, isModerator } = useAuth();
+  const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const { getAvailableInstitutions, getDefaultInstitution, addUserContext } = useContentAccess();
   const { aiEnabled } = useAIEnabled();
   const { fields: dynamicFields, loading: fieldsLoading, getInitialFormData, validateDynamicFields } = useDynamicFields('person');
+  const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
@@ -35,7 +41,7 @@ const PersonForm = ({
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-user' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    ...(isAdmin() || isModerator() ? [
+    ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
     ...(dynamicFields.length > 0 ? [
@@ -86,11 +92,8 @@ const PersonForm = ({
     isActive: true,
     showAiSearch: false,
     // **NEW**: Gallery fields
-    imageSourceType: 'url', // 'url' or 'gallery'
-    selectedGalleryImageId: null,
-    profileImageFromGallery: null,
+    imageSourceType: 'url' // 'url' or 'gallery'
     // Dynamic fields will be added here via useEffect
-    ...getInitialFormData()
   });
 
   // Handler for dynamic field changes
@@ -112,7 +115,7 @@ const PersonForm = ({
 
   // **NEW**: Gallery image upload functionality
   const handleGalleryImageUpload = async (files) => {
-    if (!files || files.length === 0 || (!isAdmin() && !isModerator())) return;
+    if (!files || files.length === 0 || (!isAdmin() && !isEditor())) return;
 
     setUploadingToGallery(true);
     setGalleryUploadProgress(0);
@@ -222,7 +225,7 @@ const PersonForm = ({
   };
   // **NEW**: Select image from gallery as profile image
   const handleSelectFromGallery = (galleryImage) => {
-    if (!isAdmin() && !isModerator()) return;
+    if (!isAdmin() && !isEditor()) return;
     setSelectedGalleryImage(galleryImage);
     setFormData(prev => ({
       ...prev,
@@ -248,7 +251,7 @@ const PersonForm = ({
   };
   // **NEW**: Delete image from gallery
   const handleDeleteFromGallery = async (imageId) => {
-    if (!isAdmin() && !isModerator()) return;
+    if (!isAdmin() && !isEditor()) return;
 
     try {
       await axios.delete(`/api/images/gallery/${imageId}`);
@@ -273,9 +276,8 @@ const PersonForm = ({
       setErrors(prev => ({ ...prev, galleryDelete: 'Eroare la ștergerea imaginii din galerie' }));
     }
   };
-
   // **NEW**: Load existing gallery images
-  const loadGalleryImages = async (personId) => {
+  const loadGalleryImages = useCallback(async (personId) => {
     if (!personId) return;
 
     try {
@@ -286,7 +288,7 @@ const PersonForm = ({
     } catch (error) {
       console.error('❌ Failed to load gallery images:', error);
     }
-  };
+  }, []);
   // State for person variants (from person_variants table)
   const [personVariants, setPersonVariants] = useState([]);
   const [newVariant, setNewVariant] = useState({ firstName: '', lastName: '', variantType: 'alias' });
@@ -310,7 +312,14 @@ const PersonForm = ({
   const [professionOptions, setProfessionOptions] = useState([
     'Actor', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
     'Compozitor', 'Director', 'Critic', 'Producător', 'Scenograf sunet',
-    'Scenograf lumini', 'Traducător', 'Profesor', 'Critic teatral', 'Altele'
+    'Scenograf lumini', 'Traducător', 'Profesor', 'Critic theatrical', 'Altele'
+  ]);
+  
+  // Qualification options - Add this state
+  const [qualificationOptions, setQualificationOptions] = useState([
+    'Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent',
+    'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 'Director artistic',
+    'Director executiv', 'Critic theatrical', 'Professor', 'Altele'
   ]);
   
   // Variant type options
@@ -325,45 +334,65 @@ const PersonForm = ({
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
-      try {        // Load institutions with access control
+      try {        // Load institutions with access control - SAME AS ProductionForm
         setLoadingInstitutions(true);
+        console.log('🏛️ PersonForm - Starting to load institutions using apiAdapter...');
+        
         try {
-          const institutionsResponse = await axios.get('/api/institutions');
-          console.log('🏛️ Raw institutions response:', institutionsResponse.data);
+          // Use same method as ProductionForm
+          const institutionsResponse = await apiAdapter.getInstitutions({ limit: 100 });
+          console.log('🏛️ PersonForm - Raw institutions response from apiAdapter:', institutionsResponse);
           
-          // Handle different response formats
-          let allInstitutions = [];
-          if (Array.isArray(institutionsResponse.data)) {
-            allInstitutions = institutionsResponse.data;
-          } else if (institutionsResponse.data?.institutions && Array.isArray(institutionsResponse.data.institutions)) {
-            allInstitutions = institutionsResponse.data.institutions;
-          } else if (institutionsResponse.data?.data && Array.isArray(institutionsResponse.data.data)) {
-            allInstitutions = institutionsResponse.data.data;
-          } else {
-            console.warn('⚠️ Unexpected institutions API response format:', institutionsResponse.data);
-            allInstitutions = [];
-          }
-          
-          console.log('🏛️ Processed institutions array:', allInstitutions);
-          const filteredInstitutions = getAvailableInstitutions(allInstitutions);
-          console.log('🏛️ Filtered institutions for user:', filteredInstitutions);
-          setAvailableInstitutions(filteredInstitutions || []);
-          
-          // Set default institution for new persons
-          if (!person && filteredInstitutions && filteredInstitutions.length > 0) {
-            const defaultInstitution = getDefaultInstitution();
-            if (defaultInstitution) {
+          if (institutionsResponse.success && institutionsResponse.data) {
+            let allInstitutions = institutionsResponse.data;
+            console.log('🏛️ PersonForm - Institutions from apiAdapter:', allInstitutions);
+            
+            // Apply access control based on user role - same as ProductionForm
+            const userInstitution = getUserInstitution();
+            
+            if (isEditor() && userInstitution) {
+              // editors can only see their own institution
+              allInstitutions = allInstitutions.filter(inst => inst.id === userInstitution);
+              console.log('🏛️ PersonForm - Filtered institutions for editor:', allInstitutions);
+            }
+            
+            setAvailableInstitutions(allInstitutions);
+            
+            // Set default institution for new persons if user is editor - same logic as ProductionForm
+            if (!person && isEditor() && allInstitutions.length > 0) {
+              const selectedInstitutionId = String(allInstitutions[0].id); // Ensure string consistency
+              console.log('🏛️ PersonForm - Auto-selecting institution for editor:', {
+                institution: allInstitutions[0],
+                id: allInstitutions[0].id,
+                idAsString: selectedInstitutionId,
+                idType: typeof allInstitutions[0].id
+              });
+              
               setFormData(prev => ({
                 ...prev,
-                institution_id: defaultInstitution
+                institution_id: selectedInstitutionId
               }));
+              console.log('🏛️ PersonForm - Auto-selected institution for editor:', allInstitutions[0].name, selectedInstitutionId);
             }
+            
+            console.log('🏛️ PersonForm - Available institutions loaded:', allInstitutions.map(i => ({ 
+              id: i.id, 
+              name: i.name,
+              idType: typeof i.id 
+            })));
+          } else {
+            console.warn('⚠️ PersonForm - No institutions data received from apiAdapter');
+            setAvailableInstitutions([]);
           }
         } catch (error) {
-          console.error('Error loading institutions:', error);
+          console.error('❌ PersonForm - Error loading institutions from apiAdapter:', error);
           setAvailableInstitutions([]); // Ensure it's always an array
         } finally {
           setLoadingInstitutions(false);
+          console.log('🏛️ PersonForm - Finished loading institutions. Final state:', {
+            availableInstitutions: availableInstitutions?.length || 0,
+            loadingInstitutions: false
+          });
         }
         
         const countriesResponse = await axios.get('/api/countries').catch(() => ({
@@ -384,7 +413,18 @@ const PersonForm = ({
         } catch (err) {
           console.log('Using default professions list');
         }
-          if (person) {
+        
+        // Load qualifications from API if available
+        try {
+          const qualificationsResponse = await axios.get('/api/qualifications');
+          if (qualificationsResponse?.data && Array.isArray(qualificationsResponse.data) && qualificationsResponse.data.length > 0) {
+            setQualificationOptions(qualificationsResponse.data);
+          }
+        } catch (err) {
+          console.log('Using default qualifications list');
+        }
+        
+        if (person) {
           const data = {
             firstName: person.firstName || person.first_name || '',
             lastName: person.lastName || person.last_name || '',
@@ -455,7 +495,7 @@ const PersonForm = ({
         console.error('Error loading form data:', error);
       }
       setIsLoading(false);    };    fetchData();
-  }, [person]); // Removed function dependencies to prevent infinite loop
+  }, [person, getAvailableInstitutions, getDefaultInstitution, loadGalleryImages]);
 
   // Handle edit mode with initialData
   useEffect(() => {
@@ -997,22 +1037,25 @@ const PersonForm = ({
         {/* Tab Content - Scrollable area */}
         <div className="flex-1 overflow-y-auto p-4">
           {/* Basic Information Tab */}
-          {activeTab === 'basic' && (            <BasicInfoTab 
-              formData={formData}              setFormData={setFormData}
+          {activeTab === 'basic' && (
+            <BasicInfoTab 
+              formData={formData}
               handleChange={handleChange}
               errors={errors}
               professionOptions={professionOptions}
+              qualificationOptions={qualificationOptions}
               countryOptions={countryOptions}
               newCountry={newCountry}
               setNewCountry={setNewCountry}
               handleAddCountry={handleAddCountry}
               handleRemoveCountry={handleRemoveCountry}
-              previewImage={previewImage}
-              imageSourceType={imageSourceType}
-              setImageSourceType={setImageSourceType}
-              selectedGalleryImage={selectedGalleryImage}              handleSwitchToUrl={handleSwitchToUrl}
+              setFormData={setFormData}
               availableInstitutions={availableInstitutions}
               loadingInstitutions={loadingInstitutions}
+              isAdmin={isAdmin()}
+              isEditor={isEditor()}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}
 
@@ -1061,225 +1104,25 @@ const PersonForm = ({
 
           {/* Gallery Tab */}
           {activeTab === 'gallery' && (
-            <div className="space-y-4 bg-gray-50 rounded-lg p-0" style={{overflow: 'visible', maxHeight: 'none'}}>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
-                  <i className="fas fa-images text-gray-500"></i>
-                  Galeria de imagini
-                </h3>
-              </div>
-              {isAdmin() || isModerator() ? (
-                <>
-                  {/* Upload section */}
-                  <div className="bg-white p-4 rounded-lg border border-gray-200">
-                    <h4 className="text-xs font-medium text-gray-700 mb-2 flex items-center gap-1">
-                      <i className="fas fa-cloud-upload-alt text-gray-500"></i>
-                      Încarcă imagini noi
-                    </h4>
-                    
-                    <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-blue-400 transition-colors">
-                      <input
-                        type="file"
-                        id="gallery-upload"
-                        multiple
-                        accept="image/*"
-                        onChange={(e) => handleGalleryImageUpload(e.target.files)}
-                        className="hidden"
-                        disabled={uploadingToGallery}
-                      />
-                      <label
-                        htmlFor="gallery-upload"
-                        className={`cursor-pointer flex flex-col items-center gap-2 ${
-                          uploadingToGallery ? 'pointer-events-none opacity-50' : ''
-                        }`}
-                      >
-                        <i className="fas fa-images text-2xl text-gray-400"></i>
-                        <div className="text-xs text-gray-600">
-                          <p className="font-medium">
-                            {uploadingToGallery ? 'Se încarcă...' : 'Faceți clic pentru a selecta imagini'}
-                          </p>
-                          <p className="text-xs text-gray-500 mt-1">
-                            Acceptă: JPG, PNG, GIF • Maxim 5MB per imagine • Multiple imagini
-                          </p>
-                        </div>
-                      </label>
-                      
-                      {uploadingToGallery && (
-                        <div className="mt-3">
-                          <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div 
-                              className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                              style={{ width: `${galleryUploadProgress}%` }}
-                            ></div>
-                          </div>
-                          <p className="text-xs text-gray-600 mt-1">{galleryUploadProgress}% încărcat</p>
-                        </div>
-                      )}
-                    </div>
-                    
-                    {errors.galleryUpload && (
-                      <div className="mt-2 text-red-600 text-xs flex items-center gap-1">
-                        <i className="fas fa-exclamation-circle"></i>
-                        <span>{errors.galleryUpload}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Gallery grid */}
-                  <div className="bg-white p-4 rounded-lg border border-gray-200">                    <h4 className="text-xs font-medium text-gray-700 mb-3 flex items-center justify-between">
-                      <span className="flex items-center gap-1">
-                        <i className="fas fa-th text-gray-500"></i>
-                        Galeria imaginilor ({imageGallery.length})
-                      </span>
-                      <div className="flex items-center gap-2">
-                        {selectedGalleryImage && (
-                          <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                            <i className="fas fa-check-circle text-xs mr-1"></i>
-                            Imagine de profil selectată
-                          </span>
-                        )}
-                        {selectedGalleryImage && (
-                          <button
-                            type="button"
-                            onClick={handleSwitchToUrl}
-                            className="text-xs text-gray-600 hover:text-gray-800 underline"
-                            title="Reveniți la URL manual"
-                          >
-                            Folosește URL manual
-                          </button>
-                        )}
-                      </div>
-                    </h4>
-                    
-                    {imageGallery.length > 0 ? (
-                      <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">                        {imageGallery.map((image) => (
-                          <div
-                            key={image.id}
-                            className={`relative group aspect-square rounded-lg overflow-hidden border-2 transition-all duration-200 cursor-pointer ${
-                              selectedGalleryImage?.id === image.id
-                                ? 'border-blue-500 shadow-lg'
-                                : 'border-gray-200 hover:border-blue-300'
-                            }`}
-                            onClick={() => handleSelectFromGallery(image)}
-                            title={`${selectedGalleryImage?.id === image.id ? 'Imagine de profil activă' : 'Faceți clic pentru a selecta ca imagine de profil'} - ${image.filename}`}
-                          >
-                            <img
-                              src={image.url}
-                              alt="Gallery"
-                              className="w-full h-full object-cover"
-                            />
-                            
-                            {/* Selection indicator */}
-                            {selectedGalleryImage?.id === image.id && (
-                              <div className="absolute inset-0 bg-blue-500 bg-opacity-20 flex items-center justify-center">
-                                <div className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center">
-                                  <i className="fas fa-check text-xs"></i>
-                                </div>
-                              </div>
-                            )}
-                            
-                            {/* Hover overlay with actions */}
-                            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-all duration-200 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectFromGallery(image);
-                                }}
-                                className="bg-blue-500 text-white p-1.5 rounded-full hover:bg-blue-600 transition-colors"
-                                title="Selectează ca imagine de profil"
-                              >
-                                <i className="fas fa-check text-xs"></i>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (window.confirm('Ștergeți această imagine din galerie?')) {
-                                    handleDeleteFromGallery(image.id);
-                                  }
-                                }}
-                                className="bg-red-500 text-white p-1.5 rounded-full hover:bg-red-600 transition-colors"
-                                title="Șterge din galerie"
-                              >
-                                <i className="fas fa-trash text-xs"></i>
-                              </button>
-                            </div>
-                            
-                            {/* Image info overlay */}
-                            <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-1 text-xs opacity-0 group-hover:opacity-100 transition-opacity">
-                              <p className="truncate" title={image.filename}>
-                                {image.filename}
-                              </p>
-                              {image.size && (
-                                <p className="text-xs opacity-75">
-                                  {(image.size / 1024).toFixed(1)} KB
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500">
-                        <i className="fas fa-images text-3xl text-gray-300 mb-2"></i>
-                        <p className="text-xs">Nu există imagini în galerie</p>
-                        <p className="text-xs text-gray-400 mt-1">
-                          Încărcați prima imagine folosind zona de mai sus
-                        </p>
-                      </div>
-                    )}
-                    
-                    {errors.galleryDelete && (
-                      <div className="mt-3 text-red-600 text-xs flex items-center gap-1">
-                        <i className="fas fa-exclamation-circle"></i>
-                        <span>{errors.galleryDelete}</span>
-                      </div>
-                    )}
-                  </div>                  {/* Gallery instructions */}
-                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                    <h4 className="text-xs font-medium text-blue-800 mb-2 flex items-center gap-1">
-                      <i className="fas fa-info-circle text-blue-600"></i>
-                      Cum să folosești galeria
-                    </h4>                    <ul className="text-xs text-blue-700 space-y-1">
-                      <li className="flex items-start gap-1">
-                        <span className="text-blue-500 mt-0.5">•</span>
-                        <span>Încărcați multiple imagini deodată pentru a crea o galerie</span>
-                      </li>
-                      <li className="flex items-start gap-1">
-                        <span className="text-blue-500 mt-0.5">•</span>
-                        <span><strong>Faceți clic pe oricare imagine</strong> pentru a o selecta ca imagine de profil</span>
-                      </li>
-                      <li className="flex items-start gap-1">
-                        <span className="text-blue-500 mt-0.5">•</span>
-                        <span>Prima imagine încărcată este setată automat, dar <strong>puteți schimba oricând</strong></span>
-                      </li>
-                      <li className="flex items-start gap-1">
-                        <span className="text-blue-500 mt-0.5">•</span>
-                        <span>Imaginea selectată (cu bifa albastră) va fi folosită ca imagine de profil</span>
-                      </li>
-                      <li className="flex items-start gap-1">
-                        <span className="text-blue-500 mt-0.5">•</span>
-                        <span>Treceți cursorul peste imagini pentru a vedea opțiunile de ștergere</span>
-                      </li>
-                    </ul>
-                  </div>
-                </>
-              ) : (
-                <div className="bg-white p-8 rounded-lg border border-gray-200 text-center">
-                  <i className="fas fa-lock text-3xl text-gray-300 mb-3"></i>
-                  <h4 className="text-sm font-medium text-gray-700 mb-2">
-                    Acces restricționat
-                  </h4>
-                  <p className="text-xs text-gray-500">
-                    Funcționalitatea galeriei de imagini este disponibilă doar pentru moderatori sau admini.
-                  </p>
-                  <p className="text-xs text-gray-400 mt-2">
-                    Pentru a obține acces, contactați un administrator.
-                  </p>
-                </div>
-              )}
-            </div>
+            <GalleryTab
+              imageGallery={imageGallery}
+              selectedGalleryImage={selectedGalleryImage}
+              uploadingToGallery={uploadingToGallery}
+              galleryUploadProgress={galleryUploadProgress}
+              handleGalleryImageUpload={handleGalleryImageUpload}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleDeleteFromGallery={handleDeleteFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              errors={errors}
+              // Image profile props
+              formData={formData}
+              handleChange={handleChange}
+              previewImage={previewImage}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
+            />
           )}
 
           {/* Name Variants Tab */}

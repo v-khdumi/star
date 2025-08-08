@@ -22,32 +22,85 @@ class ApiAdapter {
       .replace(/ț/g, 't');
   }
 
+  /**
+   * Map field names from frontend to backend for each entity type
+   * Acest mecanism ajută la remedierea problemelor cu filtrele
+   * @param {string} entityType Type of entity ('productions', 'works', 'persons', 'institutions')
+   * @returns {Object} Mapping of field names
+   */
+  getFieldMapping(entityType) {
+    const mappings = {
+      productions: {
+        title: ['title', 'title_ro', 'name'],
+        genre: ['genre', 'genre_name', 'genres'],
+        type: ['production_type', 'production_type_display', 'type_name', 'type'],
+        city: ['city', 'institution_city', 'venue_city', 'venue'],
+        year: ['premiere_year', 'year', 'premiere_date'],
+        institution: ['institution_name', 'institution_id', 'theater_name']
+      },
+      works: {
+        title: ['name_ro', 'title', 'name'],
+        author: ['author', 'writer', 'creator'],
+        category: ['category', 'category_name', 'work_category'],
+        genre: ['genre', 'literary_movement'],
+        publicationPlace: ['publication_place', 'publicationPlace', 'publisher_location'],
+        year: ['year_written', 'publication_year', 'year'],
+        language: ['language', 'original_language']
+      },
+      persons: {
+        name: ['first_name', 'last_name', 'full_name'],
+        profession: ['profession', 'qualifier', 'occupation'],
+        country: ['country_name', 'nationality', 'country'],
+        sex: ['sex', 'gender']
+      },
+      institutions: {
+        name: ['name', 'short_name'],
+        type: ['type', 'type_name', 'institution_type'],
+        city: ['city', 'location_city', 'address.city'],
+        country: ['country', 'location_country', 'address.country']
+      }
+    };
+    
+    return mappings[entityType] || {};
+  }
   // Productions API adapter
   async getProductions(params = {}) {
     try {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
+      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
+      const fieldMappings = this.getFieldMapping('productions');
+      
       // Map frontend 'title' parameter to backend 'search' parameter
-      if (transformedParams.title) {
+      if (transformedParams.title || transformedParams.search) {
+        const searchTerm = transformedParams.title || transformedParams.search;
         // Add the original term for exact matching
-        transformedParams.search = transformedParams.title;
+        transformedParams.search = searchTerm;
         // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
+        transformedParams.normalizedSearch = this.normalizeText(searchTerm);
         delete transformedParams.title;
       }
       
+      // Asigură-te că toate filtrele sunt mapate corect
+      Object.keys(fieldMappings).forEach(frontendField => {
+        if (transformedParams[frontendField] && frontendField !== 'title') {
+          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
+          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
+        }
+      });
+      
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
-        
-        // Map frontend sort values to backend sort + order
+          // Map frontend sort values to backend sort + order
         const sortMappings = {
           'titleAsc': { sort: 'title', order: 'asc' },
           'titleDesc': { sort: 'title', order: 'desc' },
           'premiereAsc': { sort: 'premiere_date', order: 'asc' },
           'premiereDesc': { sort: 'premiere_date', order: 'desc' },
           'idAsc': { sort: 'id', order: 'asc' },
-          'idDesc': { sort: 'id', order: 'desc' }
+          'idDesc': { sort: 'id', order: 'desc' },
+          'recentlyAdded': { sort: 'id', order: 'desc' }
         };
         
         if (sortMappings[sortValue]) {
@@ -72,12 +125,14 @@ class ApiAdapter {
       console.error('Error fetching productions:', error);
       throw error;
     }
-  }
-  // Works API adapter
+  }  // Works API adapter
   async getWorks(params = {}) {
     try {
       // Transform frontend parameters
       const transformedParams = { ...params };
+      
+      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
+      const fieldMappings = this.getFieldMapping('works');
       
       // Map frontend 'title' parameter to backend 'search' parameter and add normalized version
       if (transformedParams.title) {
@@ -86,6 +141,39 @@ class ApiAdapter {
         // Also add the normalized version (without diacritics)
         transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
         delete transformedParams.title;
+      }
+      
+      // Asigură-te că toate filtrele sunt mapate corect
+      Object.keys(fieldMappings).forEach(frontendField => {
+        if (transformedParams[frontendField] && frontendField !== 'title') {
+          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
+          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
+        }
+      });
+      
+      // Add sort mapping for Works
+      if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;
+        
+        // Map frontend sort values to backend sort + order
+        const sortMappings = {
+          'titleAsc': { sort: 'name_ro', order: 'asc' },
+          'titleDesc': { sort: 'name_ro', order: 'desc' },
+          'yearAsc': { sort: 'year_written', order: 'asc' },
+          'yearDesc': { sort: 'year_written', order: 'desc' },
+          'idAsc': { sort: 'id', order: 'asc' },
+          'idDesc': { sort: 'id', order: 'desc' },
+          'recentlyAdded': { sort: 'id', order: 'desc' }
+        };
+        
+        if (sortMappings[sortValue]) {
+          transformedParams.sort = sortMappings[sortValue].sort;
+          transformedParams.order = sortMappings[sortValue].order;
+        } else {
+          // Fallback to id descending (newest first)
+          transformedParams.sort = 'id';
+          transformedParams.order = 'desc';
+        }
       }
       
       const response = await apiClient.get('/works', { params: transformedParams });
@@ -104,6 +192,9 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
+      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
+      const fieldMappings = this.getFieldMapping('persons');
+      
       // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
         // Add the original term for exact matching
@@ -113,10 +204,17 @@ class ApiAdapter {
         delete transformedParams.name;
       }
       
+      // Asigură-te că toate filtrele sunt mapate corect
+      Object.keys(fieldMappings).forEach(frontendField => {
+        if (transformedParams[frontendField] && frontendField !== 'name') {
+          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
+          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
+        }
+      });
+      
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
-        
-        // Map frontend sort values to backend sort + order
+          // Map frontend sort values to backend sort + order
         const sortMappings = {
           'lastNameAsc': { sort: 'last_name', order: 'asc' },
           'lastNameDesc': { sort: 'last_name', order: 'desc' },
@@ -125,7 +223,8 @@ class ApiAdapter {
           'id_desc': { sort: 'id', order: 'desc' },
           'id_asc': { sort: 'id', order: 'asc' },
           'datesAsc': { sort: 'dates', order: 'asc' },
-          'datesDesc': { sort: 'dates', order: 'desc' }
+          'datesDesc': { sort: 'dates', order: 'desc' },
+          'recentlyAdded': { sort: 'id', order: 'desc' }
         };
         
         if (sortMappings[sortValue]) {
@@ -150,12 +249,14 @@ class ApiAdapter {
       console.error('Error fetching persons:', error);
       throw error;
     }
-  }
-  // Institutions API adapter
+  }  // Institutions API adapter
   async getInstitutions(params = {}) {
     try {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
+      
+      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
+      const fieldMappings = this.getFieldMapping('institutions');
       
       // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
@@ -166,17 +267,25 @@ class ApiAdapter {
         delete transformedParams.name;
       }
       
+      // Asigură-te că toate filtrele sunt mapate corect
+      Object.keys(fieldMappings).forEach(frontendField => {
+        if (transformedParams[frontendField] && frontendField !== 'name') {
+          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
+          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
+        }
+      });
+      
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
-        
-        // Map frontend sort values to backend sort + order
+          // Map frontend sort values to backend sort + order
         const sortMappings = {
           'nameAsc': { sort: 'name', order: 'asc' },
           'nameDesc': { sort: 'name', order: 'desc' },
           'cityAsc': { sort: 'city', order: 'asc' },
           'cityDesc': { sort: 'city', order: 'desc' },
           'idAsc': { sort: 'id', order: 'asc' },
-          'idDesc': { sort: 'id', order: 'desc' }
+          'idDesc': { sort: 'id', order: 'desc' },
+          'recentlyAdded': { sort: 'id', order: 'desc' }
         };
         
         if (sortMappings[sortValue]) {
@@ -325,7 +434,7 @@ class ApiAdapter {
         registration_token: userData.registration_token
       };
       
-      const response = await apiClient.post('/auth/register-moderator', registrationData);
+      const response = await apiClient.post('/auth/register-editor', registrationData);
       return response.data;
     } catch (error) {
       console.error('Registration error via apiAdapter:', error);
@@ -618,7 +727,7 @@ class ApiAdapter {
         users: {
           total: backendData.users?.total || 0,
           admins: backendData.users?.admins || 0,
-          moderators: backendData.users?.moderators || 0,
+          editors: backendData.users?.editors || 0,
           pending: backendData.users?.pending || 0
         },
         content: {
@@ -863,6 +972,84 @@ class ApiAdapter {
     } catch (error) {
       console.error('Error fetching featured blog posts:', error);
       throw error;
+    }
+  }
+
+  // Filter Options API adapters
+  async getProductionFilterOptions() {
+    try {
+      const response = await apiClient.get('/filter-options/productions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching production filter options:', error);
+      // Return fallback options
+      return {
+        success: true,
+        data: {
+          genres: ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet'],
+          types: ['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital'],
+          cities: ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța'],
+          institutions: ['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra'],
+          years: []
+        }
+      };
+    }
+  }
+
+  async getPersonFilterOptions() {
+    try {
+      const response = await apiClient.get('/filter-options/persons');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching person filter options:', error);
+      // Return fallback options
+      return {
+        success: true,
+        data: {
+          professions: ['Actor', 'Regizor', 'Compozitor', 'Libretist', 'Coregraf'],
+          countries: ['România', 'Germania', 'Franța', 'Italia', 'Austria'],
+          firstLetters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
+        }
+      };
+    }
+  }
+
+  async getInstitutionFilterOptions() {
+    try {
+      const response = await apiClient.get('/filter-options/institutions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching institution filter options:', error);
+      // Return fallback options
+      return {
+        success: true,
+        data: {
+          types: ['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală'],
+          cities: ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța'],
+          countries: ['România', 'Germania', 'Franța', 'Italia', 'Austria']
+        }
+      };
+    }
+  }
+
+  async getWorkFilterOptions() {
+    try {
+      const response = await apiClient.get('/filter-options/works');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching work filter options:', error);
+      // Return fallback options
+      return {
+        success: true,
+        data: {
+          categories: ['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu'],
+          genres: ['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism'],
+          languages: ['română', 'franceză', 'germană', 'engleză', 'italiană'],
+          publicationPlaces: ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța'],
+          authors: [],
+          years: []
+        }
+      };
     }
   }
 }

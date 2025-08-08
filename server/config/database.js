@@ -13,9 +13,8 @@ const pool = new Pool({
   // Connection pooling optimization
   max: 20, // Maximum number of connections in the pool
   idleTimeoutMillis: 30000, // Close idle connections after 30 seconds
-  connectionTimeoutMillis: 2000, // Timeout after 2 seconds if no connection available
-  // Query optimization
-  query_timeout: 10000, // 10 seconds query timeout
+  connectionTimeoutMillis: 2000, // Timeout after 2 seconds if no connection available  // Query optimization
+  query_timeout: 30000, // 30 seconds query timeout for complex duplicate detection
   // Error handling
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000

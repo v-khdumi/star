@@ -142,10 +142,10 @@ export function mapProductionDataToFormFields(data) {
     website: data.website || data.website_url || data.websiteUrl || '',
     facebook: data.facebook || data.facebook_url || '',
     instagram: data.instagram || data.instagram_url || '',
-    twitter: data.twitter || data.twitter_url || '',
-    youtube: data.youtube || data.youtube_url || '',
+    twitter: data.twitter || data.twitter_url || '',    youtube: data.youtube || data.youtube_url || '',
     wikipedia_url: data.wikipedia_url || data.wikipediaUrl || '',
     imdb_url: data.imdb_url || data.imdbUrl || '',
+    digital_library_url: data.digital_library_url || '',
     trailer_url: data.trailer_url || data.trailerUrl || '',
     
     // Status

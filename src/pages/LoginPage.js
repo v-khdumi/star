@@ -88,7 +88,7 @@ const LoginPage = () => {
           <StandardButton 
             type="submit"
             variant="primary"
-            size="large"
+            size="lg"
             fullWidth          >
             Autentificare
           </StandardButton>

@@ -20,7 +20,7 @@ router.get('/dashboard/stats', async (req, res) => {
         (SELECT COUNT(*) FROM directus_users WHERE status = 'active') as active_users,
         (SELECT COUNT(*) FROM directus_users WHERE status = 'pending') as pending_users,
         (SELECT COUNT(*) FROM directus_users WHERE role = (SELECT id FROM directus_roles WHERE name = 'Administrator')) as admin_users,
-        (SELECT COUNT(*) FROM directus_users WHERE role = (SELECT id FROM directus_roles WHERE name = 'Moderator')) as moderator_users,
+        (SELECT COUNT(*) FROM directus_users WHERE role = (SELECT id FROM directus_roles WHERE name = 'editor')) as editor_users,
         (SELECT COUNT(*) FROM directus_users) as total_users,
         (SELECT COUNT(*) FROM __institution) as total_institutions,
         (SELECT COUNT(*) FROM __person) as total_persons,
@@ -64,7 +64,7 @@ router.get('/dashboard/stats', async (req, res) => {
           active: parseInt(stats.active_users),
           pending: parseInt(stats.pending_users),
           admins: parseInt(stats.admin_users),
-          moderators: parseInt(stats.moderator_users)
+          editors: parseInt(stats.editor_users)
         },
         institutions: {
           total: parseInt(stats.total_institutions)
@@ -304,8 +304,8 @@ router.get('/users', async (req, res) => {
   }
 });
 
-// Create new moderator
-router.post('/users/moderator', async (req, res) => {
+// Create new editor
+router.post('/users/editor', async (req, res) => {
   try {
     const { email, first_name, last_name, institution_id, auto_approve = false } = req.body;
 
@@ -329,18 +329,18 @@ router.post('/users/moderator', async (req, res) => {
       });
     }
 
-    // Get moderator role ID
+    // Get editor role ID
     const roleResult = await pool.query(
       'SELECT id FROM directus_roles WHERE name = $1',
-      ['Moderator']
+      ['editor']
     );
 
     if (roleResult.rows.length === 0) {
       return res.status(500).json({ 
         success: false, 
-        error: 'Moderator role not found' 
+        error: 'editor role not found' 
       });
-    }    const moderatorRoleId = roleResult.rows[0].id;
+    }    const editorRoleId = roleResult.rows[0].id;
     const status = auto_approve ? 'active' : 'pending';
 
     // Create the user
@@ -349,16 +349,74 @@ router.post('/users/moderator', async (req, res) => {
       (id, email, first_name, last_name, role, institution_id, status)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)
       RETURNING *
-    `, [email, first_name, last_name, moderatorRoleId, institution_id, status]);
+    `, [email, first_name, last_name, editorRoleId, institution_id, status]);    res.json({
+      success: true,
+      data: userResult.rows[0],
+      message: auto_approve ? 'Editor created and approved' : 'Editor created, pending approval'
+    });
+  } catch (error) {
+    console.error('Error creating editor:', error);
+    res.status(500).json({ success: false, error: 'Failed to create editor' });
+  }
+});
+
+// Create new administrator
+router.post('/users/admin', async (req, res) => {
+  try {
+    const { email, first_name, last_name, institution_id, auto_approve = true } = req.body; // Admins are usually auto-approved
+
+    if (!email || !first_name || !last_name) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Email, first name, and last name are required' 
+      });
+    }
+
+    // Check if user already exists
+    const existingUser = await pool.query(
+      'SELECT id FROM directus_users WHERE email = $1',
+      [email]
+    );
+
+    if (existingUser.rows.length > 0) {
+      return res.status(409).json({ 
+        success: false, 
+        error: 'A user with this email already exists' 
+      });
+    }
+
+    // Get Administrator role ID
+    const roleResult = await pool.query(
+      'SELECT id FROM directus_roles WHERE name = $1',
+      ['Administrator']
+    );
+
+    if (roleResult.rows.length === 0) {
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Administrator role not found' 
+      });
+    }
+
+    const adminRoleId = roleResult.rows[0].id;
+    const status = auto_approve ? 'active' : 'pending';
+
+    // Create the user (institution_id is optional for admins)
+    const userResult = await pool.query(`
+      INSERT INTO directus_users 
+      (id, email, first_name, last_name, role, institution_id, status)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)
+      RETURNING *
+    `, [email, first_name, last_name, adminRoleId, institution_id || null, status]);
 
     res.json({
       success: true,
       data: userResult.rows[0],
-      message: auto_approve ? 'Moderator created and approved' : 'Moderator created, pending approval'
+      message: auto_approve ? 'Administrator created and approved' : 'Administrator created, pending approval'
     });
   } catch (error) {
-    console.error('Error creating moderator:', error);
-    res.status(500).json({ success: false, error: 'Failed to create moderator' });
+    console.error('Error creating administrator:', error);
+    res.status(500).json({ success: false, error: 'Failed to create administrator' });
   }
 });
 
@@ -780,8 +838,8 @@ router.get('/verify-access', async (req, res) => {
   }
 });
 
-// Fix institution assignment for moderators
-router.post('/fix-moderator-institution/:userId', authenticateToken, requireAdmin, async (req, res) => {
+// Fix institution assignment for editors
+router.post('/fix-editor-institution/:userId', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const { userId } = req.params;
     const { institution_id } = req.body;
@@ -789,7 +847,7 @@ router.post('/fix-moderator-institution/:userId', authenticateToken, requireAdmi
     console.log('🔧 Fixing institution for user:', userId);
     console.log('🏛️ Setting institution to:', institution_id);
     
-    // Verify user exists and is a moderator
+    // Verify user exists and is a editor
     const userCheck = await pool.query(`
       SELECT u.id, u.email, u.first_name, u.last_name, u.institution_id, r.name as role_name
       FROM directus_users u
@@ -836,7 +894,7 @@ router.post('/fix-moderator-institution/:userId', authenticateToken, requireAdmi
     }
     
   } catch (error) {
-    console.error('❌ Error fixing moderator institution:', error);
+    console.error('❌ Error fixing editor institution:', error);
     res.status(500).json({ success: false, error: 'Failed to fix institution assignment' });
   }
 });
@@ -1078,7 +1136,9 @@ router.get('/reports/institutions', async (req, res) => {
       institutions: result.rows
     };
 
-    if (format === 'csv') {      // Convert to CSV format      const csvHeaders = 'Name,Type,City,County,Phone,Email,Website,Persons,Productions,Works\\n';
+    if (format === 'csv') {
+      // Convert to CSV format
+      const csvHeaders = 'Name,Type,City,County,Phone,Email,Website,Persons,Productions,Works\\n';
       const csvRows = result.rows.map(inst => 
         `"${inst.name}","${inst.institution_type || ''}","${inst.city || ''}","${inst.county || ''}","${inst.phone || ''}","${inst.email || ''}","${inst.website || ''}","${inst.person_count}","${inst.production_count}","${inst.work_count}"`
       ).join('\\n');
@@ -1096,912 +1156,6 @@ router.get('/reports/institutions', async (req, res) => {
     console.error('Error generating institution report:', error);
     res.status(500).json({ success: false, error: 'Failed to generate institution report' });
   }
-});
-
-// ============= AI MANAGEMENT =============
-
-// Get AI settings
-router.get('/ai/settings', async (req, res) => {
-  try {
-    console.log('🤖 Getting AI settings...');
-      // Get AI settings from database (create table if it doesn't exist)
-    const createTableQuery = `
-      CREATE TABLE IF NOT EXISTS ai_settings (
-        id SERIAL PRIMARY KEY,
-        enabled BOOLEAN DEFAULT true,
-        max_tokens INTEGER DEFAULT 1500,
-        temperature DECIMAL(3,2) DEFAULT 0.7,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `;
-    
-    await pool.query(createTableQuery);
-    
-    // Get current settings or create default
-    let settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
-      if (settingsResult.rows.length === 0) {
-      // Create default settings
-      await pool.query(`
-        INSERT INTO ai_settings (enabled, max_tokens, temperature)
-        VALUES (true, 1500, 0.7)
-      `);
-      settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
-    }
-      const settings = settingsResult.rows[0];
-    const config = require('../config');
-    
-    res.json({
-      success: true,
-      data: {
-        enabled: settings.enabled,
-        maxTokens: settings.max_tokens,
-        temperature: parseFloat(settings.temperature),
-        // Add environment configuration info
-        environmentModel: config.AZURE_OPENAI_DEPLOYMENT
-      }
-    });
-  } catch (error) {
-    console.error('Error getting AI settings:', error);
-    res.status(500).json({ success: false, error: 'Failed to get AI settings' });
-  }
-});
-
-// Update AI settings
-router.put('/ai/settings', async (req, res) => {
-  try {
-    const { enabled, maxTokens, temperature } = req.body;
-    
-    console.log('🤖 Updating AI settings:', { enabled, maxTokens, temperature });
-    
-    // Update AI settings
-    await pool.query(`
-      UPDATE ai_settings 
-      SET enabled = $1, max_tokens = $2, temperature = $3, updated_at = CURRENT_TIMESTAMP
-      WHERE id = (SELECT id FROM ai_settings ORDER BY id DESC LIMIT 1)
-    `, [enabled, maxTokens, temperature]);
-    
-    res.json({
-      success: true,
-      message: 'AI settings updated successfully'
-    });
-  } catch (error) {
-    console.error('Error updating AI settings:', error);
-    res.status(500).json({ success: false, error: 'Failed to update AI settings' });
-  }
-});
-
-// Get AI token usage
-router.get('/ai/token-usage', async (req, res) => {
-  try {
-    console.log('📊 Getting AI token usage...');
-    
-    // Create AI usage table if it doesn't exist
-    const createTableQuery = `
-      CREATE TABLE IF NOT EXISTS ai_usage (
-        id SERIAL PRIMARY KEY,
-        user_id UUID REFERENCES directus_users(id),
-        model VARCHAR(50),
-        prompt_tokens INTEGER,
-        completion_tokens INTEGER,
-        total_tokens INTEGER,
-        request_type VARCHAR(50),
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `;
-    
-    await pool.query(createTableQuery);
-    
-    // Get current month usage
-    const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM format
-    
-    const usageQuery = `
-      SELECT 
-        COUNT(*) as request_count,
-        SUM(prompt_tokens) as prompt_tokens,
-        SUM(completion_tokens) as completion_tokens,
-        SUM(total_tokens) as total_tokens
-      FROM ai_usage
-      WHERE created_at >= $1::date
-      AND created_at < ($1::date + interval '1 month')
-    `;
-    
-    const usageResult = await pool.query(usageQuery, [currentMonth + '-01']);
-    const usage = usageResult.rows[0];
-    
-    res.json({
-      success: true,
-      data: {
-        requestCount: parseInt(usage.request_count) || 0,
-        promptTokens: parseInt(usage.prompt_tokens) || 0,
-        completionTokens: parseInt(usage.completion_tokens) || 0,
-        totalTokens: parseInt(usage.total_tokens) || 0
-      }
-    });
-  } catch (error) {
-    console.error('Error getting AI token usage:', error);
-    res.status(500).json({ success: false, error: 'Failed to get AI token usage' });
-  }
-});
-
-// Get AI cost estimate
-router.get('/ai/cost-estimate', async (req, res) => {
-  try {
-    console.log('💰 Getting AI cost estimate...');
-    
-    // Get current month usage
-    const currentMonth = new Date().toISOString().slice(0, 7); // YYYY-MM format
-    
-    const usageQuery = `
-      SELECT 
-        model,
-        SUM(prompt_tokens) as prompt_tokens,
-        SUM(completion_tokens) as completion_tokens,
-        SUM(total_tokens) as total_tokens
-      FROM ai_usage
-      WHERE created_at >= $1::date
-      AND created_at < ($1::date + interval '1 month')
-      GROUP BY model
-    `;
-    
-    const usageResult = await pool.query(usageQuery, [currentMonth + '-01']);
-      // Azure OpenAI pricing (per 1K tokens) - updated with correct GPT-4.1-nano prices
-    const pricing = {
-      'gpt-4': { prompt: 0.03, completion: 0.06 },
-      'gpt-4o': { prompt: 0.005, completion: 0.015 },
-      'gpt-4o-mini': { prompt: 0.00015, completion: 0.0006 },
-      'gpt-4.1-nano': { prompt: 0.0001, completion: 0.0004 }, // Input: $0.10/1M tokens = $0.0001/1K, Output: $0.40/1M tokens = $0.0004/1K
-      'gpt-3.5-turbo': { prompt: 0.0015, completion: 0.002 }
-    };
-    
-    let totalPromptCost = 0;
-    let totalCompletionCost = 0;
-      for (const row of usageResult.rows) {
-      const modelPricing = pricing[row.model] || pricing['gpt-4.1-nano']; // Use GPT-4.1-nano as fallback
-      const promptTokens = parseInt(row.prompt_tokens) || 0;
-      const completionTokens = parseInt(row.completion_tokens) || 0;
-      
-      totalPromptCost += (promptTokens / 1000) * modelPricing.prompt;
-      totalCompletionCost += (completionTokens / 1000) * modelPricing.completion;
-    }
-    
-    const totalCost = totalPromptCost + totalCompletionCost;
-    
-    res.json({
-      success: true,
-      data: {
-        totalCost,
-        promptCost: totalPromptCost,
-        completionCost: totalCompletionCost,
-        currency: 'USD'
-      }
-    });
-  } catch (error) {
-    console.error('Error getting AI cost estimate:', error);
-    res.status(500).json({ success: false, error: 'Failed to get AI cost estimate' });
-  }
-});
-
-// Get AI daily usage data for chart
-router.get('/ai/daily-usage', async (req, res) => {
-  try {
-    console.log('📊 Getting AI daily usage data...');
-    
-    // Get last 30 days of usage
-    const dailyUsageQuery = `
-      SELECT 
-        DATE(created_at) as date,
-        COUNT(*) as request_count,
-        SUM(prompt_tokens) as prompt_tokens,
-        SUM(completion_tokens) as completion_tokens,
-        SUM(total_tokens) as total_tokens
-      FROM ai_usage
-      WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'
-      GROUP BY DATE(created_at)
-      ORDER BY date DESC
-    `;
-    
-    const result = await pool.query(dailyUsageQuery);
-    
-    // Create array of last 30 days (including days with no usage)
-    const dailyData = [];
-    const today = new Date();
-    
-    for (let i = 29; i >= 0; i--) {
-      const date = new Date(today);
-      date.setDate(today.getDate() - i);
-      const dateStr = date.toISOString().split('T')[0];
-      
-      const dayUsage = result.rows.find(row => row.date === dateStr);
-      
-      dailyData.push({
-        date: dateStr,
-        day: date.toLocaleDateString('ro-RO', { weekday: 'short' }),
-        requestCount: dayUsage ? parseInt(dayUsage.request_count) : 0,
-        promptTokens: dayUsage ? parseInt(dayUsage.prompt_tokens) : 0,
-        completionTokens: dayUsage ? parseInt(dayUsage.completion_tokens) : 0,
-        totalTokens: dayUsage ? parseInt(dayUsage.total_tokens) : 0
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: dailyData
-    });
-  } catch (error) {
-    console.error('Error getting AI daily usage:', error);
-    res.status(500).json({ success: false, error: 'Failed to get AI daily usage' });
-  }
-});
-
-// Test endpoint to check current AI status (for debugging)
-router.get('/ai/status', async (req, res) => {
-  try {
-    console.log('🔍 Debug: Checking AI status...');
-    
-    const result = await pool.query(`
-      SELECT enabled, model, max_tokens, temperature, updated_at
-      FROM ai_settings 
-      ORDER BY updated_at DESC 
-      LIMIT 1
-    `);
-    
-    const settings = result.rows[0] || { enabled: true, model: 'gpt-4o-mini', max_tokens: 1500, temperature: 0.7 };
-    
-    console.log('🔍 Debug: Current AI settings:', settings);
-    
-    res.json({
-      success: true,
-      data: {
-        enabled: settings.enabled,
-        model: settings.model,
-        maxTokens: settings.max_tokens || settings.maxTokens,
-        temperature: parseFloat(settings.temperature),
-        lastUpdated: settings.updated_at
-      }
-    });
-  } catch (error) {
-    console.error('Error checking AI status:', error);
-    res.status(500).json({ success: false, error: 'Failed to check AI status' });
-  }
-});
-
-// ===== DYNAMIC FORM FIELDS MANAGEMENT =====
-
-// Get all form fields for a specific entity type
-router.get('/form-fields/:entityType', async (req, res) => {
-  try {
-    const { entityType } = req.params;
-    const { management } = req.query;
-    console.log(`📝 Getting form fields for entity: ${entityType}, management: ${management}`);    let query;
-    if (management === 'true') {
-      // Pentru gestionare, returnează TOATE câmpurile personalizate (active și inactive)
-      query = `
-        SELECT 
-          id, field_id, label, field_type, required, editable, 
-          custom, options, display_order, is_active,
-          created_at, updated_at
-        FROM form_fields 
-        WHERE entity_type = $1
-        ORDER BY display_order ASC, created_at ASC
-      `;
-    } else {
-      // Pentru formulare, returnează doar câmpurile active și personalizate
-      query = `
-        SELECT 
-          id, field_id, label, field_type, required, editable, 
-          custom, options, display_order, is_active,
-          created_at, updated_at
-        FROM form_fields 
-        WHERE entity_type = $1 AND is_active = true AND custom = true
-        ORDER BY display_order ASC, created_at ASC
-      `;
-    }
-
-    const result = await pool.query(query, [entityType]);
-    
-    console.log(`✅ Found ${result.rows.length} form fields for ${entityType}`);
-    
-    res.json({
-      success: true,
-      data: result.rows
-    });
-  } catch (error) {
-    console.error('Error fetching form fields:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch form fields'
-    });
-  }
-});
-
-// Create a new form field
-router.post('/form-fields', async (req, res) => {
-  const client = await pool.connect();
-  
-  try {
-    await client.query('BEGIN');
-    
-    const {
-      entity_type,
-      field_id,
-      label,
-      field_type,
-      required,
-      options
-    } = req.body;
-    
-    // Check if field_id already exists for this entity type
-    const existingField = await client.query(
-      'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2',
-      [entity_type, field_id]
-    );
-    
-    if (existingField.rows.length > 0) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({
-        success: false,
-        error: 'Field ID already exists for this entity type'
-      });
-    }
-    
-    // Get the max display_order for this entity type
-    const maxOrderResult = await client.query(
-      'SELECT COALESCE(MAX(display_order), 0) as max_order FROM form_fields WHERE entity_type = $1',
-      [entity_type]
-    );
-    
-    const newOrder = maxOrderResult.rows[0].max_order + 10;
-    
-    // Insert the new field
-    const insertQuery = `
-      INSERT INTO form_fields (
-        entity_type, field_id, label, field_type, required, 
-        is_active, display_order, custom, editable, options
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      RETURNING *
-    `;
-    
-    const values = [
-      entity_type,
-      field_id,
-      label,
-      field_type,
-      required || false,
-      true, // is_active
-      newOrder,
-      true, // custom
-      true, // editable
-      options ? JSON.stringify(options) : null
-    ];
-    
-    const result = await client.query(insertQuery, values);
-    
-    await client.query('COMMIT');
-    
-    console.log(`✅ Created new form field: ${field_id} for ${entity_type}`);
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    await client.query('ROLLBACK');
-    console.error('Error creating form field:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create form field'
-    });
-  } finally {
-    client.release();
-  }
-});
-
-// Update form field (toggle active/inactive) - SOFT DELETE ONLY
-router.put('/form-fields/:fieldId', async (req, res) => {
-  try {
-    const { fieldId } = req.params;
-    const { is_active } = req.body;
-    
-    // Only allow toggling is_active status - NO HARD DELETE
-    const result = await pool.query(
-      'UPDATE form_fields SET is_active = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
-      [is_active, fieldId]
-    );
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Field not found'
-      });
-    }
-    
-    const action = is_active ? 'activated' : 'deactivated';
-    console.log(`✅ Form field ${fieldId} ${action}`);
-    
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: `Field ${action} successfully`
-    });
-  } catch (error) {
-    console.error('Error updating form field:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update form field'
-    });
-  }
-});
-
-// DELETE endpoint - ONLY for complete removal (optional, for admin use)
-router.delete('/form-fields/:fieldId', async (req, res) => {
-  const client = await pool.connect();
-  
-  try {
-    await client.query('BEGIN');
-    
-    const { fieldId } = req.params;
-    
-    // First, delete any field values associated with this field
-    await client.query(
-      'DELETE FROM form_field_values WHERE field_id = $1',
-      [fieldId]
-    );
-    
-    // Then delete the field definition
-    const result = await client.query(
-      'DELETE FROM form_fields WHERE id = $1 RETURNING *',
-      [fieldId]
-    );
-    
-    if (result.rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({
-        success: false,
-        error: 'Field not found'
-      });
-    }
-    
-    await client.query('COMMIT');
-    
-    console.log(`🗑️ Form field ${fieldId} permanently deleted`);
-    
-    res.json({
-      success: true,
-      message: 'Field permanently deleted',
-      data: result.rows[0]
-    });
-  } catch (error) {
-    await client.query('ROLLBACK');
-    console.error('Error deleting form field:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete form field'
-    });
-  } finally {
-    client.release();
-  }
-});
-
-// Save field values for an entity
-router.post('/form-fields/values/:entityType/:entityId', authenticateToken, async (req, res) => {
-  const client = await pool.connect();
-  
-  try {
-    await client.query('BEGIN');
-    
-    const { entityType, entityId } = req.params;
-    const { values } = req.body;
-    
-    // Delete existing values for this entity
-    await client.query(
-      'DELETE FROM form_field_values WHERE entity_type = $1 AND entity_id = $2',
-      [entityType, entityId]
-    );
-    
-    // Insert new values
-    if (values && Object.keys(values).length > 0) {
-      for (const [fieldId, fieldValue] of Object.entries(values)) {
-        if (fieldValue !== null && fieldValue !== '') {
-          // Get the actual field database ID from field_id string
-          const fieldResult = await client.query(
-            'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2',
-            [entityType, fieldId]
-          );
-          
-          if (fieldResult.rows.length > 0) {
-            await client.query(
-              'INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value) VALUES ($1, $2, $3, $4)',
-              [entityType, entityId, fieldResult.rows[0].id, fieldValue]
-            );
-          }
-        }
-      }
-    }
-    
-    await client.query('COMMIT');
-    
-    console.log(`✅ Saved form field values for ${entityType} ${entityId}`);
-    
-    res.json({
-      success: true,
-      message: 'Field values saved successfully'
-    });
-  } catch (error) {
-    await client.query('ROLLBACK');
-    console.error('Error saving field values:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to save field values'
-    });
-  } finally {
-    client.release();
-  }
-});
-
-// Get field values for an entity
-router.get('/form-fields/values/:entityType/:entityId', authenticateToken, async (req, res) => {
-  try {
-    const { entityType, entityId } = req.params;
-    
-    const query = `
-      SELECT 
-        ff.field_id,
-        ffv.field_value,
-        ff.label,
-        ff.field_type
-      FROM form_field_values ffv
-      JOIN form_fields ff ON ff.id = ffv.field_id
-      WHERE ffv.entity_type = $1 AND ffv.entity_id = $2 AND ff.is_active = true
-    `;
-    
-    const result = await pool.query(query, [entityType, entityId]);
-    
-    // Convert to object format
-    const values = {};
-    result.rows.forEach(row => {
-      values[row.field_id] = row.field_value;
-    });
-    
-    res.json({
-      success: true,
-      values
-    });
-  } catch (error) {
-    console.error('Error fetching field values:', error);
-  res.status(500).json({
-      success: false,
-      error: 'Failed to fetch field values'
-    });
-  }
-});
-
-// ============= BLOG MANAGEMENT =============
-
-// Get all blog categories
-router.get('/blog/categories', async (req, res) => {
-  try {
-    console.log('📝 Fetching blog categories');
-    
-    const result = await pool.query(`
-      SELECT id, name, slug, description, color, 
-             created_at, updated_at
-      FROM blog_categories 
-      ORDER BY name ASC
-    `);
-    
-    res.json({
-      success: true,
-      data: result.rows
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog categories:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog categories'
-    });
-  }
-});
-
-// Create blog category
-router.post('/blog/categories', async (req, res) => {
-  try {
-    const { name, description, color } = req.body;
-    
-    if (!name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Category name is required'
-      });
-    }
-    
-    // Generate slug from name
-    const slug = name.toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-    
-    const result = await pool.query(`
-      INSERT INTO blog_categories (name, slug, description, color)
-      VALUES ($1, $2, $3, $4)
-      RETURNING *
-    `, [name, slug, description, color || '#3B82F6']);
-    
-    console.log('✅ Blog category created:', result.rows[0]);
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    console.error('❌ Error creating blog category:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create blog category'
-    });
-  }
-});
-
-// Get all blog posts with pagination
-router.get('/blog/posts', async (req, res) => {
-  try {
-    console.log('📝 Fetching admin blog posts with query:', req.query);
-    
-    const { page = 1, limit = 10, status, category_id, search } = req.query;
-    const offset = (page - 1) * limit;
-    
-    let whereClause = '1=1';
-    const params = [];
-    let paramCount = 0;
-      if (status && status !== 'all') {
-      paramCount++;
-      whereClause += ` AND bp.status = $${paramCount}`;
-      params.push(status);
-    }
-    
-    if (category_id && category_id !== 'all') {
-      paramCount++;
-      whereClause += ` AND bp.category_id = $${paramCount}`;
-      params.push(category_id);
-    }
-    
-    if (search) {
-      paramCount++;
-      whereClause += ` AND (bp.title ILIKE $${paramCount} OR bp.content ILIKE $${paramCount})`;
-      params.push(`%${search}%`);
-    }
-    
-    console.log('📝 WhereClause:', whereClause);
-    console.log('📝 Params before pagination:', params);
-    
-    // Add pagination params
-    params.push(limit, offset);
-      const result = await pool.query(`
-      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.status, 
-             bp.is_featured, bp.view_count, bp.published_at, 
-             bp.created_at, bp.updated_at, bp.tags,
-             bc.name as category_name, bc.color as category_color,
-             u.first_name || ' ' || u.last_name as author_name
-      FROM blog_posts bp
-      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id::text = u.id::text
-      WHERE ${whereClause}
-      ORDER BY bp.created_at DESC
-      LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}    `, params);
-    
-    console.log('✅ Admin blog posts query result:', result.rows.length, 'rows');
-    result.rows.forEach(post => {
-      console.log(`- ${post.title} (${post.status}) by ${post.author_name || 'Unknown'}`);
-    });
-    
-    // Get total count
-    const countResult = await pool.query(`
-      SELECT COUNT(*) as total
-      FROM blog_posts bp
-      WHERE ${whereClause}
-    `, params.slice(0, paramCount));
-    
-    console.log('📊 Total count:', countResult.rows[0].total);
-    
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total: parseInt(countResult.rows[0].total),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog posts:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog posts'
-    });
-  }
-});
-
-// Get single blog post
-router.get('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT bp.*, 
-             bc.name as category_name, bc.color as category_color,
-             u.first_name || ' ' || u.last_name as author_name,
-             u.email as author_email      FROM blog_posts bp
-      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id = u.id
-      WHERE bp.id = $1
-    `, [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog post'
-    });
-  }
-});
-
-// Create blog post
-router.post('/blog/posts', async (req, res) => {
-  try {
-    const { 
-      title, content, excerpt, category_id, featured_image, 
-      status = 'draft', is_featured = false, tags = []
-    } = req.body;
-    
-    if (!title || !content) {
-      return res.status(400).json({
-        success: false,
-        error: 'Title and content are required'
-      });
-    }
-    
-    // Generate slug from title
-    const slug = title.toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-    
-    const author_id = req.user.id;
-    const published_at = status === 'published' ? new Date() : null;
-    
-    // Convert empty string to null for category_id
-    const cleanCategoryId = category_id && category_id !== '' ? category_id : null;    
-    const result = await pool.query(`
-      INSERT INTO blog_posts (
-        title, slug, content, excerpt, category_id, featured_image,
-        author_id, status, is_featured, published_at, tags
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      RETURNING *
-    `, [
-      title, slug, content, excerpt, cleanCategoryId, featured_image,
-      author_id, status, is_featured, published_at, tags
-    ]);
-    
-    console.log('✅ Blog post created:', result.rows[0]);
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    console.error('❌ Error creating blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to create blog post'
-    });
-  }
-});
-
-// Update blog post
-router.put('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { 
-      title, content, excerpt, category_id, featured_image,
-      status, is_featured, tags
-    } = req.body;
-    
-    // Check if post exists
-    const existingPost = await pool.query('SELECT * FROM blog_posts WHERE id = $1', [id]);
-    if (existingPost.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    // Generate new slug if title changed
-    let slug = existingPost.rows[0].slug;
-    if (title && title !== existingPost.rows[0].title) {
-      slug = title.toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-    }
-      // Set published_at if status is changing to published
-    let published_at = existingPost.rows[0].published_at;
-    if (status === 'published' && existingPost.rows[0].status !== 'published') {
-      published_at = new Date();
-    }
-    
-    // Convert empty string to null for category_id
-    const cleanCategoryId = category_id && category_id !== '' ? category_id : null;
-    
-    const result = await pool.query(`
-      UPDATE blog_posts SET
-        title = COALESCE($1, title),
-        slug = COALESCE($2, slug),
-        content = COALESCE($3, content),
-        excerpt = COALESCE($4, excerpt),
-        category_id = COALESCE($5, category_id),
-        featured_image = COALESCE($6, featured_image),
-        status = COALESCE($7, status),
-        is_featured = COALESCE($8, is_featured),
-        published_at = COALESCE($9, published_at),
-        tags = COALESCE($10, tags),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $11
-      RETURNING *
-    `, [
-      title, slug, content, excerpt, cleanCategoryId, featured_image,
-      status, is_featured, published_at, tags, id
-    ]);
-    
-    console.log('✅ Blog post updated:', result.rows[0]);
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    console.error('❌ Error updating blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update blog post'
-    });
-  }
-});
-
-// Delete blog post
-router.delete('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query('DELETE FROM blog_posts WHERE id = $1 RETURNING *', [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    console.log('✅ Blog post deleted:', result.rows[0]);
-    
-    res.json({
-      success: true,
-      message: 'Blog post deleted successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error deleting blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete blog post'
-    });  }
 });
 
 // ============= AI MANAGEMENT =============
@@ -2101,24 +1255,21 @@ router.put('/ai/settings', async (req, res) => {
         error: 'temperature must be a number between 0 and 2'
       });
     }
-    
-    // Update AI settings
+      // Update AI settings
     const updateQuery = `
       UPDATE ai_settings 
       SET 
         enabled = $1, 
         max_tokens = $2, 
         temperature = $3, 
-        updated_at = CURRENT_TIMESTAMP,
-        updated_by = $4
+        updated_at = CURRENT_TIMESTAMP
       WHERE id = (SELECT id FROM ai_settings ORDER BY id DESC LIMIT 1)
     `;
     
     await pool.query(updateQuery, [
       enabled,
       maxTokens || 1500,
-      temperature || 0.7,
-      req.user.id
+      temperature || 0.7
     ]);
     
     console.log('✅ AI settings updated successfully');
@@ -2162,22 +1313,77 @@ router.get('/ai/token-usage', async (req, res) => {
   }
 });
 
-// Get AI cost estimate (mock data for now)
+// Get AI cost estimate (monthly calculation)
 router.get('/ai/cost-estimate', async (req, res) => {
   try {
     console.log('💰 Getting AI cost estimate for user:', req.user?.email);
     
-    // Mock cost calculation
-    const mockCost = {
-      totalCost: (Math.random() * 50 + 10).toFixed(2),
-      promptCost: (Math.random() * 25 + 5).toFixed(2),
-      completionCost: (Math.random() * 25 + 5).toFixed(2),
+    // Get current month start and end dates
+    const now = new Date();
+    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    
+    // Try to get actual usage data from ai_usage table if it exists
+    let actualCost = {
+      totalCost: 0,
+      promptCost: 0,
+      completionCost: 0,
       currency: 'USD'
     };
     
+    try {
+      // Check if ai_usage table exists and get current month usage
+      const usageQuery = `
+        SELECT 
+          SUM(prompt_tokens) as total_prompt_tokens,
+          SUM(completion_tokens) as total_completion_tokens,
+          COUNT(*) as total_requests
+        FROM ai_usage
+        WHERE created_at >= $1 AND created_at < $2
+      `;
+      
+      const usageResult = await pool.query(usageQuery, [currentMonthStart, nextMonthStart]);
+      
+      if (usageResult.rows.length > 0 && usageResult.rows[0].total_requests > 0) {
+        const usage = usageResult.rows[0];
+        const promptTokens = parseInt(usage.total_prompt_tokens) || 0;
+        const completionTokens = parseInt(usage.total_completion_tokens) || 0;
+        
+        // Azure OpenAI pricing for GPT-4.1-nano (per 1K tokens)
+        const promptPricePerK = 0.0001; // $0.10 per 1M tokens = $0.0001 per 1K tokens
+        const completionPricePerK = 0.0004; // $0.40 per 1M tokens = $0.0004 per 1K tokens
+        
+        actualCost.promptCost = (promptTokens / 1000) * promptPricePerK;
+        actualCost.completionCost = (completionTokens / 1000) * completionPricePerK;
+        actualCost.totalCost = actualCost.promptCost + actualCost.completionCost;
+        
+        console.log('📊 Calculated costs from actual usage:', {
+          promptTokens,
+          completionTokens,
+          promptCost: actualCost.promptCost,
+          completionCost: actualCost.completionCost,
+          totalCost: actualCost.totalCost
+        });
+      } else {
+        console.log('ℹ️ No AI usage data found for current month, using zero costs');
+      }
+    } catch (tableError) {
+      console.log('ℹ️ AI usage table not found, using zero costs:', tableError.message);
+    }
+    
+    // Format costs to 2 decimal places
+    actualCost.totalCost = actualCost.totalCost.toFixed(4);
+    actualCost.promptCost = actualCost.promptCost.toFixed(4);
+    actualCost.completionCost = actualCost.completionCost.toFixed(4);
+    
     res.json({
       success: true,
-      data: mockCost
+      data: {
+        ...actualCost,
+        monthStart: currentMonthStart.toISOString(),
+        monthEnd: nextMonthStart.toISOString(),
+        isCurrentMonth: true
+      }
     });
   } catch (error) {
     console.error('❌ Error getting AI cost estimate:', error);
@@ -2219,6 +1425,882 @@ router.get('/ai/daily-usage', async (req, res) => {
       success: false,
       error: 'Failed to get AI daily usage'
     });
+  }
+});
+
+// ============= ABOUT US CONTENT MANAGEMENT =============
+
+// Get about us content
+router.get('/about-content', async (req, res) => {
+  try {
+    console.log('📄 Getting about us content');
+    
+    // Create table if it doesn't exist
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS about_content (
+        id SERIAL PRIMARY KEY,
+        content TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT NOW(),
+        updated_by UUID REFERENCES directus_users(id)
+      )
+    `);
+    
+    const result = await pool.query(`
+      SELECT content, updated_at, 
+             u.first_name || ' ' || u.last_name as updated_by_name
+      FROM about_content ac
+      LEFT JOIN directus_users u ON ac.updated_by = u.id
+      ORDER BY ac.updated_at DESC
+      LIMIT 1
+    `);
+    
+    if (result.rows.length === 0) {
+      return res.json({
+        success: true,
+        content: null
+      });
+    }
+    
+    res.json({
+      success: true,
+      content: result.rows[0].content,
+      lastUpdated: result.rows[0].updated_at,
+      updatedBy: result.rows[0].updated_by_name
+    });
+  } catch (error) {
+    console.error('❌ Error fetching about content:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch about content'
+    });
+  }
+});
+
+// Update about us content
+router.put('/about-content', async (req, res) => {
+  try {
+    const { content } = req.body;
+    
+    console.log('📄 Updating about us content by user:', req.user?.email);
+    
+    if (!content || content.trim() === '') {
+      return res.status(400).json({
+        success: false,
+        error: 'Content is required'
+      });
+    }
+    
+    // Create table if it doesn't exist
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS about_content (
+        id SERIAL PRIMARY KEY,
+        content TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT NOW(),
+        updated_by UUID REFERENCES directus_users(id)
+      )
+    `);
+    
+    // Check if content exists, update or insert
+    const existingResult = await pool.query('SELECT id FROM about_content LIMIT 1');
+    
+    let result;
+    if (existingResult.rows.length > 0) {
+      // Update existing content
+      result = await pool.query(`
+        UPDATE about_content 
+        SET content = $1, updated_at = NOW(), updated_by = $2
+        WHERE id = $3
+        RETURNING *
+      `, [content.trim(), req.user.id, existingResult.rows[0].id]);
+    } else {
+      // Insert new content
+      result = await pool.query(`
+        INSERT INTO about_content (content, updated_by)
+        VALUES ($1, $2)
+        RETURNING *
+      `, [content.trim(), req.user.id]);
+    }
+    
+    console.log('✅ About content updated successfully');
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'About content updated successfully'
+    });  } catch (error) {
+    console.error('❌ Error updating about content:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update about content'
+    });
+  }
+});
+
+// ============= FORM FIELDS MANAGEMENT =============
+
+// Get form fields for an entity
+router.get('/form-fields/:entityType', async (req, res) => {
+  try {
+    const { entityType } = req.params;
+    const { management } = req.query;
+    
+    console.log(`📋 Getting form fields for ${entityType} (management: ${management})`);
+    
+    let query = `
+      SELECT 
+        id,
+        field_id,
+        entity_type,
+        label,
+        field_type,
+        required,
+        editable,
+        custom,
+        options,
+        display_order,
+        is_active,
+        created_at,
+        updated_at
+      FROM form_fields 
+      WHERE entity_type = $1
+    `;
+    
+    // If not in management mode, only return active fields
+    if (!management) {
+      query += ' AND is_active = true';
+    }
+    
+    query += ' ORDER BY display_order ASC, label ASC';
+    
+    const result = await pool.query(query, [entityType]);
+    
+    console.log(`✅ Found ${result.rows.length} form fields for ${entityType}`);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+
+  } catch (error) {
+    console.error('❌ Error getting form fields:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get form fields'
+    });
+  }
+});
+
+// Create new form field
+router.post('/form-fields', async (req, res) => {
+  try {    const { 
+      entity_type, 
+      field_id, 
+      display_name, 
+      field_type, 
+      is_required, 
+      field_options 
+    } = req.body;
+    
+    console.log('📋 Creating new form field:', req.body);
+    
+    if (!entity_type || !field_id || !display_name) {
+      return res.status(400).json({
+        success: false,
+        error: 'Entity type, field ID, and display name are required'
+      });
+    }
+    
+    // Check if field already exists
+    const existingField = await pool.query(
+      'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2',
+      [entity_type, field_id]
+    );
+    
+    if (existingField.rows.length > 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'Field with this ID already exists for this entity'
+      });
+    }
+    
+    // Get next display order
+    const orderResult = await pool.query(
+      'SELECT COALESCE(MAX(display_order), 0) + 1 as next_order FROM form_fields WHERE entity_type = $1',
+      [entity_type]
+    );
+    const nextOrder = orderResult.rows[0].next_order;
+    
+    const result = await pool.query(`
+      INSERT INTO form_fields (
+        entity_type, field_id, label, field_type, required, 
+        editable, custom, options, display_order, is_active
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *
+    `, [
+      entity_type,
+      field_id,
+      display_name,
+      field_type || 'text',
+      is_required || false,
+      true, // editable
+      true, // custom (user-created fields are custom)
+      field_options || null,
+      nextOrder,
+      true // is_active
+    ]);
+    
+    console.log('✅ Form field created successfully:', result.rows[0]);
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Form field created successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error creating form field:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to create form field'
+    });
+  }
+});
+
+// Update form field (including field_id editing)
+router.put('/form-fields/:fieldId', async (req, res) => {
+  try {
+    const { fieldId } = req.params;
+    const updates = req.body;
+    
+    console.log(`📋 Updating form field ${fieldId}:`, updates);
+    
+    // Get current field data
+    const currentField = await pool.query(
+      'SELECT * FROM form_fields WHERE id = $1',
+      [fieldId]
+    );
+    
+    if (currentField.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Form field not found'
+      });
+    }
+    
+    const field = currentField.rows[0];
+      // Check if field_id is being updated
+    if (updates.field_id && updates.field_id !== field.field_id) {
+      // Validate that the new field_id doesn't already exist for this entity
+      const existingField = await pool.query(
+        'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2 AND id != $3',
+        [field.entity_type, updates.field_id, fieldId]
+      );
+      
+      if (existingField.rows.length > 0) {
+        return res.status(409).json({
+          success: false,
+          error: 'Field with this ID already exists for this entity'
+        });
+      }
+      
+      console.log(`🔄 Allowing field_id change from ${field.field_id} to ${updates.field_id} (system fields now editable)`);
+    }
+    
+    // Build update query dynamically based on provided fields
+    const updateFields = [];
+    const values = [];
+    let paramIndex = 1;
+    
+    if (updates.field_id !== undefined) {
+      updateFields.push(`field_id = $${paramIndex}`);
+      values.push(updates.field_id);
+      paramIndex++;
+    }
+    
+    if (updates.label !== undefined) {
+      updateFields.push(`label = $${paramIndex}`);
+      values.push(updates.label);
+      paramIndex++;
+    }
+    
+    if (updates.field_type !== undefined) {
+      updateFields.push(`field_type = $${paramIndex}`);
+      values.push(updates.field_type);
+      paramIndex++;
+    }
+    
+    if (updates.required !== undefined) {
+      updateFields.push(`required = $${paramIndex}`);
+      values.push(updates.required);
+      paramIndex++;
+    }
+    
+    if (updates.is_active !== undefined) {
+      updateFields.push(`is_active = $${paramIndex}`);
+      values.push(updates.is_active);
+      paramIndex++;
+    }
+    
+    if (updates.options !== undefined) {
+      updateFields.push(`options = $${paramIndex}`);
+      values.push(updates.options);
+      paramIndex++;
+    }
+    
+    if (updates.display_order !== undefined) {
+      updateFields.push(`display_order = $${paramIndex}`);
+      values.push(updates.display_order);
+      paramIndex++;
+    }
+    
+    if (updateFields.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No valid fields to update'
+      });
+    }
+    
+    // Add updated_at timestamp
+    updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
+    
+    // Add field ID to values for WHERE clause
+    values.push(fieldId);
+    
+    const updateQuery = `
+      UPDATE form_fields 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex}
+      RETURNING *
+    `;
+    
+    const result = await pool.query(updateQuery, values);
+    
+    console.log('✅ Form field updated successfully:', result.rows[0]);
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Form field updated successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error updating form field:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update form field'
+    });
+  }
+});
+
+// Delete form field (only custom fields)
+router.delete('/form-fields/:fieldId', async (req, res) => {
+  try {
+    const { fieldId } = req.params;
+    
+    console.log(`📋 Deleting form field ${fieldId}`);
+    
+    // Get field info first
+    const fieldResult = await pool.query(
+      'SELECT * FROM form_fields WHERE id = $1',
+      [fieldId]
+    );
+    
+    if (fieldResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Form field not found'
+      });
+    }
+    
+    const field = fieldResult.rows[0];
+    
+    // Only allow deletion of custom fields
+    if (!field.custom) {
+      return res.status(403).json({
+        success: false,
+        error: 'Cannot delete system fields'
+      });
+    }
+    
+    // Delete the field
+    const deleteResult = await pool.query(
+      'DELETE FROM form_fields WHERE id = $1 RETURNING *',
+      [fieldId]
+    );
+    
+    // Also delete any associated field values
+    try {
+      await pool.query(
+        'DELETE FROM form_field_values WHERE field_id = $1',
+        [field.field_id]
+      );
+    } catch (error) {
+      console.warn('Warning: Could not delete field values (table may not exist):', error.message);
+    }
+    
+    console.log('✅ Form field deleted successfully:', deleteResult.rows[0]);
+    
+    res.json({
+      success: true,
+      data: deleteResult.rows[0],
+      message: 'Form field deleted successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error deleting form field:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to delete form field'
+    });
+  }
+});
+
+// ============= VOCABULARY MANAGEMENT =============
+
+// Get all vocabulary requests
+router.get('/vocabulary-requests', async (req, res) => {
+  try {
+    const { status = 'all', page = 1, limit = 20 } = req.query;
+    const offset = (page - 1) * limit;
+
+    let whereClause = '';
+    let params = [];
+
+    if (status !== 'all') {
+      whereClause = 'WHERE vr.status = $1';
+      params.push(status);
+    }
+
+    const query = `
+      SELECT 
+        vr.*,
+        du_requester.first_name || ' ' || du_requester.last_name as requester_name,
+        du_requester.email as requester_email,
+        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
+        i.name as requester_institution
+      FROM vocabulary_requests vr
+      LEFT JOIN directus_users du_requester ON vr.requested_by = du_requester.id
+      LEFT JOIN directus_users du_reviewer ON vr.reviewed_by = du_reviewer.id
+      LEFT JOIN __institution i ON du_requester.institution_id = i.id
+      ${whereClause}
+      ORDER BY vr.created_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    params.push(limit, offset);
+    const result = await pool.query(query, params);
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as total FROM vocabulary_requests vr ${whereClause}`;
+    const countParams = status !== 'all' ? [status] : [];
+    const countResult = await pool.query(countQuery, countParams);
+
+    res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        total: parseInt(countResult.rows[0].total),
+        page: parseInt(page),
+        limit: parseInt(limit),
+        pages: Math.ceil(countResult.rows[0].total / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching vocabulary requests:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch vocabulary requests' });
+  }
+});
+
+// Approve vocabulary request
+router.post('/vocabulary-requests/:id/approve', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const adminId = req.user.id;
+
+    const client = await pool.connect();
+    
+    try {
+      await client.query('BEGIN');
+
+      // Get the request details
+      const requestResult = await client.query(`
+        SELECT * FROM vocabulary_requests WHERE id = $1
+      `, [id]);
+
+      if (requestResult.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Request not found' });
+      }
+
+      const request = requestResult.rows[0];
+
+      // Update request status
+      await client.query(`
+        UPDATE vocabulary_requests 
+        SET status = 'approved', reviewed_by = $1, review_notes = $2, approved_at = NOW()
+        WHERE id = $3
+      `, [adminId, review_notes, id]);
+
+      // Add the new vocabulary item
+      const categoryResult = await client.query(`
+        SELECT id FROM vocabulary_categories 
+        WHERE category_name = $1 AND entity_type = $2
+      `, [`${request.entity_type}_${request.request_type}s`, request.entity_type]);
+
+      if (categoryResult.rows.length > 0) {
+        await client.query(`
+          INSERT INTO vocabulary_items (category_id, value, display_name, description, created_by)
+          VALUES ($1, $2, $3, $4, $5)
+          ON CONFLICT (category_id, value) DO NOTHING
+        `, [
+          categoryResult.rows[0].id,
+          request.requested_value.toLowerCase(),
+          request.requested_value,
+          request.description,
+          adminId
+        ]);
+      }
+
+      // Update notification
+      await client.query(`
+        UPDATE admin_notifications 
+        SET status = 'read', read_at = NOW()
+        WHERE related_entity_type = 'vocabulary_request' AND related_entity_id = $1
+      `, [id]);
+
+      await client.query('COMMIT');
+
+      res.json({ success: true, message: 'Vocabulary request approved successfully' });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error approving vocabulary request:', error);
+    res.status(500).json({ success: false, error: 'Failed to approve vocabulary request' });
+  }
+});
+
+// Reject vocabulary request
+router.post('/vocabulary-requests/:id/reject', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const adminId = req.user.id;
+
+    await pool.query(`
+      UPDATE vocabulary_requests 
+      SET status = 'rejected', reviewed_by = $1, review_notes = $2
+      WHERE id = $3
+    `, [adminId, review_notes, id]);
+
+    // Update notification
+    await pool.query(`
+      UPDATE admin_notifications 
+      SET status = 'read', read_at = NOW()
+      WHERE related_entity_type = 'vocabulary_request' AND related_entity_id = $1
+    `, [id]);
+
+    res.json({ success: true, message: 'Vocabulary request rejected' });
+  } catch (error) {
+    console.error('Error rejecting vocabulary request:', error);
+    res.status(500).json({ success: false, error: 'Failed to reject vocabulary request' });
+  }
+});
+
+// ============= NOTIFICATIONS MANAGEMENT =============
+
+// Get admin notifications
+router.get('/notifications', async (req, res) => {
+  try {
+    const { status = 'all', type = 'all', page = 1, limit = 20 } = req.query;
+    const offset = (page - 1) * limit;
+
+    let whereClause = 'WHERE (recipient_id IS NULL OR recipient_id = $1)';
+    let params = [req.user.id];
+
+    if (status !== 'all') {
+      whereClause += ` AND status = $${params.length + 1}`;
+      params.push(status);
+    }
+
+    if (type !== 'all') {
+      whereClause += ` AND type = $${params.length + 1}`;
+      params.push(type);
+    }
+
+    const query = `
+      SELECT 
+        an.*,
+        du.first_name || ' ' || du.last_name as created_by_name,
+        du.email as created_by_email
+      FROM admin_notifications an
+      LEFT JOIN directus_users du ON an.created_by = du.id
+      ${whereClause}
+      ORDER BY 
+        CASE WHEN an.status = 'unread' THEN 0 ELSE 1 END,
+        CASE an.priority 
+          WHEN 'urgent' THEN 0 
+          WHEN 'high' THEN 1 
+          WHEN 'normal' THEN 2 
+          WHEN 'low' THEN 3 
+        END,
+        an.created_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+    params.push(limit, offset);
+    const result = await pool.query(query, params);
+
+    // Get counts by status
+    const countsQuery = `
+      SELECT 
+        status,
+        COUNT(*) as count
+      FROM admin_notifications 
+      WHERE (recipient_id IS NULL OR recipient_id = $1)
+      GROUP BY status
+    `;
+    const countsResult = await pool.query(countsQuery, [req.user.id]);
+
+    const statusCounts = countsResult.rows.reduce((acc, row) => {
+      acc[row.status] = parseInt(row.count);
+      return acc;
+    }, { unread: 0, read: 0, dismissed: 0 });
+
+    res.json({
+      success: true,
+      data: result.rows,
+      counts: statusCounts,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch notifications' });
+  }
+});
+
+// Mark notification as read
+router.post('/notifications/:id/read', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    await pool.query(`
+      UPDATE admin_notifications 
+      SET status = 'read', read_at = NOW()
+      WHERE id = $1 AND (recipient_id IS NULL OR recipient_id = $2)
+    `, [id, req.user.id]);
+
+    res.json({ success: true, message: 'Notification marked as read' });
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ success: false, error: 'Failed to mark notification as read' });
+  }
+});
+
+// Mark all notifications as read
+router.post('/notifications/mark-all-read', async (req, res) => {
+  try {
+    await pool.query(`
+      UPDATE admin_notifications 
+      SET status = 'read', read_at = NOW()
+      WHERE status = 'unread' AND (recipient_id IS NULL OR recipient_id = $1)
+    `, [req.user.id]);
+
+    res.json({ success: true, message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
+    res.status(500).json({ success: false, error: 'Failed to mark all notifications as read' });
+  }
+});
+
+// ============= CONTENT APPROVAL MANAGEMENT =============
+
+// Get content approval requests
+router.get('/content-approvals', async (req, res) => {
+  try {
+    const { status = 'all', content_type = 'all', page = 1, limit = 20 } = req.query;
+    const offset = (page - 1) * limit;
+
+    let whereClause = '';
+    let params = [];
+
+    const conditions = [];
+    if (status !== 'all') {
+      conditions.push(`car.status = $${params.length + 1}`);
+      params.push(status);
+    }
+
+    if (content_type !== 'all') {
+      conditions.push(`car.content_type = $${params.length + 1}`);
+      params.push(content_type);
+    }
+
+    if (conditions.length > 0) {
+      whereClause = 'WHERE ' + conditions.join(' AND ');
+    }
+
+    const query = `
+      SELECT 
+        car.*,
+        du_submitter.first_name || ' ' || du_submitter.last_name as submitter_name,
+        du_submitter.email as submitter_email,
+        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
+        i.name as submitter_institution
+      FROM content_approval_requests car
+      LEFT JOIN directus_users du_submitter ON car.submitted_by = du_submitter.id
+      LEFT JOIN directus_users du_reviewer ON car.reviewed_by = du_reviewer.id
+      LEFT JOIN __institution i ON du_submitter.institution_id = i.id
+      ${whereClause}
+      ORDER BY car.created_at DESC
+      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+    `;
+
+
+
+    params.push(limit, offset);
+    const result = await pool.query(query, params);
+
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as total FROM content_approval_requests car ${whereClause}`;
+    const countParams = status !== 'all' || content_type !== 'all' ? 
+      params.slice(0, params.length - 2) : [];
+    
+    const countResult = await pool.query(countQuery, countParams);
+
+    res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        total: parseInt(countResult.rows[0].total),
+        page: parseInt(page),
+        limit: parseInt(limit),
+        pages: Math.ceil(countResult.rows[0].total / limit)
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching content approval requests:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch content approval requests' });
+  }
+});
+
+// Approve content
+router.post('/content-approvals/:id/approve', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const adminId = req.user.id;
+
+    const client = await pool.connect();
+    
+    try {
+      await client.query('BEGIN');
+
+      // Get the approval request
+      const requestResult = await client.query(`
+        SELECT * FROM content_approval_requests WHERE id = $1
+      `, [id]);
+
+      if (requestResult.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Approval request not found' });
+      }
+
+      const request = requestResult.rows[0];
+      const contentData = request.content_data;
+
+      // Insert or update the actual content based on type
+      let insertedId = request.content_id;
+        if (request.content_type === 'person') {
+        if (request.is_update && request.content_id) {
+          // Update existing person
+          await client.query(`
+            UPDATE __person SET
+              first_name = $1, last_name = $2, birth_year = $3, death_year = $4,
+              birth_place = $5, biography = $6, image_url = $7, updated_at = NOW()
+            WHERE id = $8
+          `, [
+            contentData.first_name, contentData.last_name, contentData.birth_year,
+            contentData.death_year, contentData.birth_place, contentData.biography,
+            contentData.image_url, request.content_id
+          ]);
+        } else {
+          // Insert new person
+          const insertResult = await client.query(`
+            INSERT INTO __person (first_name, last_name, birth_year, death_year, birth_place, biography, image_url)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING id
+          `, [
+            contentData.first_name, contentData.last_name, contentData.birth_year,
+            contentData.death_year, contentData.birth_place, contentData.biography,
+            contentData.image_url
+          ]);
+          insertedId = insertResult.rows[0].id;
+        }
+      }
+      // Add similar logic for work, production, institution...
+
+      // Update approval request status
+      await client.query(`
+        UPDATE content_approval_requests 
+        SET status = 'approved', reviewed_by = $1, review_notes = $2, approved_at = NOW()
+        WHERE id = $3
+      `, [adminId, review_notes, id]);
+
+      // Update notification
+      await client.query(`
+        UPDATE admin_notifications 
+        SET status = 'read', read_at = NOW()
+        WHERE related_entity_type = 'content_approval_request' AND related_entity_id = $1
+      `, [id]);
+
+      await client.query('COMMIT');
+
+      res.json({ 
+        success: true, 
+        message: 'Content approved successfully',
+        content_id: insertedId
+      });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Error approving content:', error);
+    res.status(500).json({ success: false, error: 'Failed to approve content' });
+  }
+});
+
+// Reject content approval
+router.post('/content-approvals/:id/reject', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const adminId = req.user.id;
+
+    await pool.query(`
+      UPDATE content_approval_requests 
+      SET status = 'rejected', reviewed_by = $1, review_notes = $2
+      WHERE id = $3
+    `, [adminId, review_notes, id]);
+
+    // Update notification
+    await pool.query(`
+      UPDATE admin_notifications 
+      SET status = 'read', read_at = NOW()
+      WHERE related_entity_type = 'content_approval_request' AND related_entity_id = $1
+    `, [id]);
+
+    res.json({ success: true, message: 'Content rejected' });
+  } catch (error) {
+    console.error('Error rejecting content:', error);
+    res.status(500).json({ success: false, error: 'Failed to reject content' });
   }
 });
 

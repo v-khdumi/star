@@ -33,7 +33,7 @@ const PageLayout = ({
       {/* Page Header */}
       {(title || breadcrumbs.length > 0) && (
         <div className="bg-white border-b border-gray-200 shadow-sm">
-          <div className={`${fullWidth ? 'w-full px-6' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}`}>
+          <div className={`${fullWidth ? 'w-full px-6' : 'max-w-none mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16'}`}>
             <div className="py-6 md:py-8">
               {/* Breadcrumbs */}
               {breadcrumbs.length > 0 && (
@@ -97,7 +97,7 @@ const PageLayout = ({
 
       {/* Main Content */}
       <main className={withPadding ? 'py-6 md:py-8' : ''}>
-        <div className={`${fullWidth ? 'w-full px-6' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'}`}>
+        <div className={`${fullWidth ? 'w-full px-6' : 'max-w-none mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16'}`}>
           {children}
         </div>
       </main>

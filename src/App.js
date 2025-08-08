@@ -18,6 +18,7 @@ import InstitutionDetailPage from './pages/InstitutionDetailPage';
 import ContactPage from './pages/ContactPage';
 import SearchPage from './pages/SearchPage';
 import AiChatPage from './pages/AiChatPage';
+import AboutPage from './pages/AboutPage';
 import { useAIEnabled } from './hooks/useAIEnabled';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import UserManagement from './pages/admin/UserManagement';
@@ -26,10 +27,15 @@ import Reports from './pages/admin/Reports';
 import AIManagement from './pages/admin/AIManagement';
 import FormFieldsManagement from './pages/admin/FormFieldsManagement';
 import BlogManagement from './pages/admin/BlogManagement';
+import AboutContentManagement from './pages/admin/AboutContentManagement';
+import DuplicateDetection from './pages/admin/DuplicateDetection';
+import AdminNotifications from './pages/admin/AdminNotifications';
 import BlogPage from './pages/BlogPage';
 import BlogPostPage from './pages/BlogPostPage';
-import ModeratorDashboard from './pages/ModeratorDashboard';
-import { AdminRoute, ModeratorRoute } from './components/auth/ProtectedRoute';
+import EditorDashboard from './pages/EditorDashboard';
+import { AdminRoute, EditorRoute } from './components/auth/ProtectedRoute';
+import FloatingAIChat from './components/ai/FloatingAIChat';
+import BackToTop from './components/common/BackToTop';
 
 function App() {
   const { loading } = useAuth();
@@ -39,7 +45,7 @@ function App() {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-screen">
-        <div className="animate-spin rounded-full h-32 w-32 border-t-2 border-b-2 border-blue-500"></div>
+        <div className="animate-spin rounded-full h-32 w-32 border-t-2 border-b-2 border-sky-500"></div>
       </div>
     );
   }
@@ -57,9 +63,9 @@ function App() {
             <Route path="/lucrari/:id" element={<WorkDetailPage />} />
             <Route path="/persoane" element={<PersonsPage />} />
             <Route path="/persoane/:id" element={<PersonDetailPage />} />          <Route path="/institutii" element={<InstitutionsPage />} />          <Route path="/institutii/:id" element={<InstitutionDetailPage />} />          <Route path="/contact" element={<ContactPage />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/blog" element={<BlogPage />} />
+            <Route path="/search" element={<SearchPage />} />            <Route path="/blog" element={<BlogPage />} />
             <Route path="/blog/:slug" element={<BlogPostPage />} />
+            <Route path="/despre-noi" element={<AboutPage />} />
             {/* AI Chat route - only show if AI is enabled */}
             {aiEnabled && <Route path="/ai-chat" element={<AiChatPage />} />}<Route path="/admin" element={
               <AdminRoute>
@@ -88,28 +94,65 @@ function App() {
               <AdminRoute>
                 <BlogManagement />
               </AdminRoute>
-            } />
-            <Route path="/admin/form-fields" element={
+            } />            <Route path="/admin/form-fields" element={
               <AdminRoute>
                 <FormFieldsManagement />
               </AdminRoute>
+            } />            <Route path="/admin/about-content" element={
+              <AdminRoute>
+                <AboutContentManagement />
+              </AdminRoute>
+            } />            <Route path="/admin/duplicates" element={
+              <AdminRoute>
+                <DuplicateDetection />
+              </AdminRoute>
             } />
-            <Route path="/moderator" element={
-              <ModeratorRoute>
-                <ModeratorDashboard />
-              </ModeratorRoute>
+            <Route path="/admin/notifications" element={
+              <AdminRoute>
+                <AdminNotifications />
+              </AdminRoute>
+            } />            <Route path="/editor" element={
+              <EditorRoute>
+                <EditorDashboard />
+              </EditorRoute>
             } />
-            {/* Temporarily comment out test routes to debug */}
-            {/* <Route path="/test-ai" element={<TestAI />} />
-            <Route path="/test-person-form" element={<TestPersonForm />} />
-            <Route path="/test-simple-ai" element={<TestSimpleAI />} />
-            <Route path="/test-direct-api" element={<TestDirectAPI />} /> */}
+            
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forbidden" element={
+              <div className="container mx-auto mt-8 px-4">
+                <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded max-w-2xl mx-auto">
+                  <h4 className="font-bold text-lg mb-2">Acces Interzis</h4>
+                  <p className="mb-2">Nu aveți permisiunea de a accesa această resursă.</p>
+                  <p className="mb-4">Acest lucru poate fi cauzat de:</p>
+                  <ul className="list-disc ml-6 mb-4">
+                    <li>Lipsa permisiunilor necesare</li>
+                    <li>Sesiune expirată</li>
+                    <li>Restricții de acces bazate pe rol</li>
+                  </ul>
+                  <div className="flex gap-2">
+                    <button 
+                      onClick={() => window.history.back()} 
+                      className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+                    >
+                      Înapoi
+                    </button>
+                    <a 
+                      href="/" 
+                      className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
+                    >
+                      Acasă
+                    </a>
+                  </div>
+                </div>
+              </div>
+            } />
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </main>
-        <Footer />
+          </Routes>        </main>        <Footer />
+        {/* Back to top button */}
+        <BackToTop />
+        {/* Floating AI Chat - available on all pages when AI is enabled */}
+        <FloatingAIChat />
       </div>
     </Router>
   );

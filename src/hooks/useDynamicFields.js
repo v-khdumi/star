@@ -12,7 +12,6 @@ export const useDynamicFields = (entityType) => {
   const [values, setValues] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-
   const loadFields = useCallback(async () => {
     if (!entityType) {
       setFields([]);
@@ -23,8 +22,9 @@ export const useDynamicFields = (entityType) => {
       setLoading(true);
       setError(null);
       
-      const response = await apiClient.get(`/admin/form-fields/${entityType}`);
-        if (response.data.success) {
+      const response = await apiClient.get(`/editor/form-fields/${entityType}`);
+      
+      if (response.data.success) {
         // Pentru useDynamicFields, folosim doar câmpurile active și personalizate
         const activeFields = response.data.data
           .filter(field => field.is_active && field.custom)
@@ -47,7 +47,8 @@ export const useDynamicFields = (entityType) => {
           }
         });
         setValues(initialValues);
-      }    } catch (err) {
+      }
+    } catch (err) {
       console.error(`Error loading dynamic fields for ${entityType}:`, err);
       setError(err.response?.data?.error || 'Eroare la încărcarea câmpurilor');
     } finally {
@@ -55,9 +56,24 @@ export const useDynamicFields = (entityType) => {
     }
   }, [entityType]);
 
+  // Adaugă listener pentru actualizări de câmpuri
   useEffect(() => {
     loadFields();
-  }, [loadFields]);
+    
+    // Listener pentru actualizări din admin panel
+    const handleFieldsUpdated = (event) => {
+      if (event.detail.entityType === entityType) {
+        console.log(`🔄 Reloading fields for ${entityType} due to admin update`);
+        loadFields();
+      }
+    };
+    
+    window.addEventListener('formFieldsUpdated', handleFieldsUpdated);
+    
+    return () => {
+      window.removeEventListener('formFieldsUpdated', handleFieldsUpdated);
+    };
+  }, [loadFields, entityType]);
 
   /**
    * Separă câmpurile în categorii pentru organizarea în tabs

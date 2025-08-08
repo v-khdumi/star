@@ -139,7 +139,7 @@ const RegistrationLinks = () => {
           value === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
         }`}>
           <i className={`${value === 'admin' ? 'fas fa-crown' : 'fas fa-user-shield'} mr-1`}></i>
-          {value === 'admin' ? 'Administrator' : 'Moderator'}
+          {value === 'admin' ? 'Administrator' : 'editor'}
         </span>
       )
     },
@@ -167,27 +167,30 @@ const RegistrationLinks = () => {
       header: 'Creat la',
       render: (value) => new Date(value).toLocaleDateString('ro-RO')
     },
-    {
-      key: 'actions',
+    {      key: 'actions',
       header: 'Acțiuni',
       render: (value, link) => (
-        <div className="flex space-x-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <StandardButton
             size="small"
             variant="primary"
             onClick={() => handleCopyLink(link.token)}
+            className="w-full sm:w-auto"
           >
             <i className="fas fa-copy mr-1"></i>
-            Copiază link
+            <span className="hidden sm:inline">Copiază link</span>
+            <span className="sm:hidden">Copiază</span>
           </StandardButton>
           {link.status === 'active' && new Date(link.expires_at) > new Date() && (
             <StandardButton
               size="small"
               variant="warning"
               onClick={() => handleDeactivateLink(link.id)}
+              className="w-full sm:w-auto"
             >
               <i className="fas fa-ban mr-1"></i>
-              Dezactivează
+              <span className="hidden sm:inline">Dezactivează</span>
+              <span className="sm:hidden">Stop</span>
             </StandardButton>
           )}
         </div>
@@ -198,7 +201,7 @@ const RegistrationLinks = () => {
   return (
     <AdminLayout 
       title="Link-uri de înregistrare" 
-      subtitle="Creează și gestionează link-uri unice pentru înregistrarea moderatorilor"
+      subtitle="Creează și gestionează link-uri unice pentru înregistrarea editorilor"
     >
       <div className="space-y-6">
         {/* Alerts */}
@@ -221,7 +224,7 @@ const RegistrationLinks = () => {
                   Despre link-urile de înregistrare
                 </h3>
                 <p className="text-sm text-gray-600 mb-4">
-                  Link-urile de înregistrare permit crearea de conturi de moderator fără necesitatea aprobării manuale. 
+                  Link-urile de înregistrare permit crearea de conturi de editor fără necesitatea aprobării manuale. 
                   Utilizatorii care se înregistrează folosind aceste link-uri vor fi automat aprobați și atribuiți instituției specificate.
                 </p>
                 <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3">
@@ -229,43 +232,143 @@ const RegistrationLinks = () => {
                     <i className="fas fa-exclamation-triangle text-yellow-400 mr-2 mt-0.5"></i>
                     <div className="text-sm text-yellow-700">
                       <strong>Important:</strong> Distribuiți aceste link-uri doar persoanelor de încredere, 
-                      deoarece oricine are acces la link poate crea un cont de moderator pentru instituția specificată.
+                      deoarece oricine are acces la link poate crea un cont de editor pentru instituția specificată.
                     </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </StandardCard>
-
-        {/* Actions */}
-        <div className="flex justify-between items-center">
+        </StandardCard>        {/* Actions */}
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">
               Link-uri active ({links.filter(link => link.status === 'active' && new Date(link.expires_at) > new Date()).length})
             </h2>
             <p className="text-sm text-gray-500">
-              Gestionează link-urile de înregistrare pentru moderatori
+              Gestionează link-urile de înregistrare pentru editori
             </p>
           </div>
           <StandardButton
             variant="primary"
             onClick={() => setShowCreateModal(true)}
+            className="w-full sm:w-auto"
           >
             <i className="fas fa-plus mr-2"></i>
             Creează link nou
           </StandardButton>
-        </div>
-
-        {/* Links Table */}
+        </div>{/* Links Table */}
         <StandardCard>
           <div className="p-6">
-            <StandardTable
-              data={links}
-              columns={linkColumns}
-              loading={loading}
-              emptyMessage="Nu există link-uri de înregistrare"
-            />
+            {/* Desktop Table View */}
+            <div className="hidden md:block">
+              <StandardTable
+                data={links}
+                columns={linkColumns}
+                loading={loading}
+                emptyMessage="Nu există link-uri de înregistrare"
+              />
+            </div>
+
+            {/* Mobile Card View */}
+            <div className="md:hidden">
+              {loading ? (
+                <div className="space-y-4">
+                  {[...Array(3)].map((_, i) => (
+                    <div key={i} className="border border-gray-200 rounded-lg p-4 animate-pulse">
+                      <div className="space-y-3">
+                        <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                        <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+                        <div className="h-3 bg-gray-200 rounded w-2/3"></div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : links.length === 0 ? (
+                <div className="text-center py-12">
+                  <i className="fas fa-link text-gray-300 text-4xl mb-4"></i>
+                  <p className="text-gray-500 text-lg">Nu există link-uri de înregistrare</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {links.map((link) => (
+                    <div key={link.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                      {/* Link Header */}
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium text-gray-900 truncate">
+                            {(() => {
+                              const institution = institutions.find(inst => inst.id === link.institution_id);
+                              return institution ? institution.name : 'Instituție necunoscută';
+                            })()}
+                          </div>
+                          <div className="text-xs text-gray-500 truncate">
+                            {(() => {
+                              const institution = institutions.find(inst => inst.id === link.institution_id);
+                              return institution ? institution.short_name : '';
+                            })()}
+                          </div>
+                        </div>
+                        <div className="flex-shrink-0 ml-2">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                            link.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                          }`}>
+                            <i className={`${link.role === 'admin' ? 'fas fa-crown' : 'fas fa-user-shield'} mr-1`}></i>
+                            {link.role === 'admin' ? 'Admin' : 'editor'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Link Details */}
+                      <div className="space-y-2 mb-4">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="text-gray-500">Status:</span>
+                          <span>{getStatusBadge(link.status, link.expires_at)}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-gray-500">Utilizări:</span>
+                          <span className="text-gray-900">
+                            {link.uses_count} / {link.max_uses || '∞'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-gray-500">Expiră:</span>
+                          <span className="text-gray-900">
+                            {link.expires_at ? new Date(link.expires_at).toLocaleDateString('ro-RO') : 'Niciodată'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-gray-500">Creat:</span>
+                          <span className="text-gray-900">
+                            {new Date(link.created_at).toLocaleDateString('ro-RO')}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => handleCopyLink(link.token)}
+                          className="flex-1 bg-blue-600 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+                        >
+                          <i className="fas fa-copy mr-1"></i>
+                          Copiază
+                        </button>
+                        {link.status === 'active' && new Date(link.expires_at) > new Date() && (
+                          <button
+                            onClick={() => handleDeactivateLink(link.id)}
+                            className="flex-1 bg-yellow-600 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-yellow-700 transition-colors"
+                          >
+                            <i className="fas fa-ban mr-1"></i>
+                            Dezactivează
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </StandardCard>
       </div>
@@ -286,7 +389,7 @@ const RegistrationLinks = () => {
 const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
   const [formData, setFormData] = useState({
     institution_id: '',
-    role: 'moderator',
+    role: 'editor',
     max_uses: '',
     expires_at: '',
     description: ''
@@ -323,14 +426,21 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
       setLoading(false);
     }
   };
-
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-        <div className="p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Creează link de înregistrare
-          </h3>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+        <div className="p-4 sm:p-6">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-lg font-semibold text-gray-900">
+              Creează link de înregistrare
+            </h3>
+            <button
+              onClick={onClose}
+              className="text-gray-500 hover:text-gray-700 p-2"
+            >
+              <i className="fas fa-times"></i>
+            </button>
+          </div>
           
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
@@ -367,7 +477,7 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
                 onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
                 className="w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
               >
-                <option value="moderator">Moderator</option>
+                <option value="editor">editor</option>
                 <option value="admin">Administrator</option>
               </select>
             </div>
@@ -414,8 +524,7 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
                 placeholder="Descriere pentru a identifica link-ul..."
               />
             </div>
-            
-            <div className="flex space-x-3 mt-6">
+              <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 mt-6">
               <StandardButton
                 type="submit"
                 variant="primary"
@@ -430,6 +539,7 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
                 variant="ghost"
                 onClick={onClose}
                 disabled={loading}
+                className="w-full sm:w-auto"
               >
                 Anulează
               </StandardButton>

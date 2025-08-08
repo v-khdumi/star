@@ -2,6 +2,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 
 // Import API client for institutions
 import apiAdapter from '../../services/apiAdapter';
@@ -17,6 +18,7 @@ import ProductionTeamTab from './ProductionTeamTab';
 import ProductionGalleryTab from './ProductionGalleryTab';
 import ProductionExternalLinksTab from './ProductionExternalLinksTab';
 import DynamicFields from '../common/DynamicFields';
+import SizeToggleButton from '../common/SizeToggleButton';
 
 const ProductionForm = ({ 
   production = null, 
@@ -24,7 +26,7 @@ const ProductionForm = ({
   onSubmit, 
   onCancel,
   buttonText = 'Salvează' 
-}) => {  const { isAdmin, isModerator, user, getUserInstitution } = useAuth();
+}) => {  const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const { aiEnabled } = useAIEnabled();
   const { 
     fields: dynamicFields, 
@@ -32,7 +34,8 @@ const ProductionForm = ({
     setValues: setDynamicValues, 
     validateFields,
     loading: dynamicFieldsLoading 
-  } = useDynamicFields('production'); // Changed from 'productions' to 'production'
+  } = useDynamicFields('production');
+  const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();// Changed from 'productions' to 'production'
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
   
@@ -40,9 +43,13 @@ const ProductionForm = ({
   const [aiSearchQuery, setAiSearchQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchResults, setAiSearchResults] = useState(null);
-  
-  const [errors, setErrors] = useState({});
+    const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+
+  // Duplicate detection state
+  const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);
 
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
@@ -87,11 +94,12 @@ const ProductionForm = ({
     facebook: '',
     instagram: '',
     youtube: '',
-    twitter: '',
-    wikipedia_url: '',
+    twitter: '',    wikipedia_url: '',
     imdb_url: '',
+    digital_library_url: '',
     trailer_url: '',
     institution_id: '', // Add institution selection
+    works: [], // Add works selection
     isActive: true
   });
 
@@ -114,7 +122,7 @@ const ProductionForm = ({
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-theater-masks' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
     { id: 'team', label: 'Echipă', icon: 'fas fa-users' },
-    ...(isAdmin() || isModerator() ? [
+    ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
@@ -154,11 +162,12 @@ const ProductionForm = ({
         website: production.website || '',
         facebook: production.facebook || '',
         instagram: production.instagram || '',
-        youtube: production.youtube || '',
-        twitter: production.twitter || '',        wikipedia_url: production.wikipedia_url || '',
+        youtube: production.youtube || '',        twitter: production.twitter || '',        wikipedia_url: production.wikipedia_url || '',
         imdb_url: production.imdb_url || '',
+        digital_library_url: production.digital_library_url || '',
         trailer_url: production.trailer_url || '',
         institution_id: production.institution_id || '',
+        works: production.works || [],
         isActive: production.isActive !== undefined ? production.isActive : true
       });
 
@@ -368,9 +377,9 @@ const ProductionForm = ({
           instagram: result.data.instagram || '',
           youtube: result.data.youtube || '',          twitter: result.data.twitter || '',
           wikipedia_url: result.data.wikipedia_url || '',
-          imdb_url: result.data.imdb_url || '',
-          trailer_url: result.data.trailer_url || '',
+          imdb_url: result.data.imdb_url || '',          trailer_url: result.data.trailer_url || '',
           institution_id: formData.institution_id || '', // Preserve existing institution selection
+          works: formData.works || [], // Preserve existing works selection
           isActive: true
         };
         
@@ -448,9 +457,9 @@ const ProductionForm = ({
         instagram: production.instagram || '',
         youtube: production.youtube || '',        twitter: production.twitter || '',
         wikipedia_url: production.wikipedia_url || '',
-        imdb_url: production.imdb_url || '',
-        trailer_url: production.trailer_url || '',
+        imdb_url: production.imdb_url || '',        trailer_url: production.trailer_url || '',
         institution_id: production.institution_id || '',
+        works: production.works || [],
         isActive: production.isActive !== undefined ? production.isActive : true
       });
     } else {
@@ -486,9 +495,9 @@ const ProductionForm = ({
         instagram: '',
         youtube: '',        twitter: '',
         wikipedia_url: '',
-        imdb_url: '',
-        trailer_url: '',
+        imdb_url: '',        trailer_url: '',
         institution_id: '',
+        works: [],
         isActive: true
       });
     }
@@ -502,20 +511,18 @@ const ProductionForm = ({
       
       if (response.success && response.data) {
         let institutions = response.data;
-        
-        // Apply access control
+          // Apply access control based on user role
         const userInstitution = getUserInstitution();
-        const isModerator = user?.role === 'moderator' && userInstitution;
         
-        if (isModerator) {
-          // Moderators can only see their own institution
+        if (isEditor() && userInstitution) {
+          // editors can only see their own institution
           institutions = institutions.filter(inst => inst.id === userInstitution);
         }
         
-        setAvailableInstitutions(institutions);        // Auto-select institution for new productions if user is moderator
-        if (!production && isModerator && institutions.length > 0) {
+        setAvailableInstitutions(institutions);        // Auto-select institution for new productions if user is editor
+        if (!production && isEditor() && institutions.length > 0) {
           const selectedInstitutionId = String(institutions[0].id); // Ensure string consistency
-          console.log('🏛️ Auto-selecting institution for moderator:', {
+          console.log('🏛️ Auto-selecting institution for editor:', {
             institution: institutions[0],
             id: institutions[0].id,
             idAsString: selectedInstitutionId,
@@ -526,7 +533,7 @@ const ProductionForm = ({
             ...prev,
             institution_id: selectedInstitutionId
           }));
-          console.log('🏛️ Auto-selected institution for moderator:', institutions[0].name, selectedInstitutionId);
+          console.log('🏛️ Auto-selected institution for editor:', institutions[0].name, selectedInstitutionId);
         }
         
         console.log('🏛️ Available institutions loaded:', institutions.map(i => ({ 
@@ -541,7 +548,7 @@ const ProductionForm = ({
     } finally {
       setLoadingInstitutions(false);
     }
-  }, [getUserInstitution, user, production]);
+  }, [isEditor, getUserInstitution, production]);
   // Load institutions on component mount
   useEffect(() => {
     loadInstitutions();
@@ -554,8 +561,7 @@ const ProductionForm = ({
       title: formData.title,
       production_type: formData.production_type
     });
-  }, [formData.institution_id, formData.title, formData.production_type]);
-  // Handle form submission
+  }, [formData.institution_id, formData.title, formData.production_type]);  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     console.log('🚀 Form submission started');
@@ -565,6 +571,23 @@ const ProductionForm = ({
       institution_id: formData.institution_id,
       allFormData: formData
     });
+    
+    // Debug token information
+    try {
+      const userData = localStorage.getItem('userData');
+      if (userData) {
+        const tokenData = JSON.parse(userData);
+        console.log('🔐 Token info:', {
+          hasToken: !!tokenData.token,
+          tokenLength: tokenData.token?.length || 0,
+          tokenStart: tokenData.token ? tokenData.token.substring(0, 20) + '...' : 'none'
+        });
+      } else {
+        console.log('❌ No userData found in localStorage');
+      }
+    } catch (e) {
+      console.error('❌ Error reading token from localStorage:', e);
+    }
     
     setIsLoading(true);
     setErrors({});
@@ -598,11 +621,12 @@ const ProductionForm = ({
         setActiveTab('basic');
       }
       return;
-    }
-      try {
+    }      try {
       const submissionData = {
         ...formData,
-        dynamicFields: dynamicValues
+        dynamicFields: dynamicValues,
+        // Add force flag if user chose to proceed with duplicate
+        forceDuplicateCreation: proceedWithDuplicate
       };
       
       console.log('✅ Validation passed, calling onSubmit with:', submissionData);
@@ -614,13 +638,45 @@ const ProductionForm = ({
       
       const result = await onSubmit(submissionData);
       console.log('✅ onSubmit completed successfully:', result);
-      
-    } catch (error) {
+        } catch (error) {
       console.error('❌ Error submitting form:', error);
+      
+      // Handle duplicate detection errors (HTTP 409)
+      if (error.status === 409 && error.data) {
+        console.log('🔍 Duplicate detected:', error.data);
+        setDuplicateWarning(error.data);
+        setShowDuplicateModal(true);
+        setIsLoading(false);
+        return; // Don't show other errors when duplicate is detected
+      }
+      
       setErrors({ form: error.message || 'Eroare la salvarea producției' });
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Duplicate detection handlers
+  const handleProceedWithDuplicate = () => {
+    setProceedWithDuplicate(true);
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    
+    // Automatically resubmit the form with force flag
+    setTimeout(() => {
+      handleSubmit(new Event('submit', { bubbles: true, cancelable: true }));
+    }, 100);
+  };
+  
+  const handleCancelDuplicate = () => {
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    setProceedWithDuplicate(false);
+  };
+  
+  const handleViewDuplicate = (duplicateId) => {
+    // Open the duplicate production in a new tab
+    window.open(`/productions/${duplicateId}`, '_blank');
   };
 
   // Debug log to see what's happening with dynamic fields
@@ -723,14 +779,25 @@ const ProductionForm = ({
               </div>
             )}
           </div>
-        )}
+        )}        {/* Tabs Navigation with Size Toggle */}
+        <div className="flex items-center justify-between mb-4">
+          <TabsNavigation 
+            tabs={tabs} 
+            activeTab={activeTab} 
+            setActiveTab={setActiveTab} 
+          />
+          
+          {/* Size Toggle Button */}
+          <div className="flex items-center gap-2">
+            <SizeToggleButton 
+              isLargeSize={isLargeSize}
+              onToggle={toggleTextSize}
+              className="flex-shrink-0"
+            />
+          </div>
+        </div>
 
-        {/* Tabs Navigation */}
-        <TabsNavigation 
-          tabs={tabs} 
-          activeTab={activeTab} 
-          setActiveTab={setActiveTab} 
-        />        {/* Tab Content */}
+        {/* Tab Content */}
         <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">
           {activeTab === 'basic' && (
             <ProductionBasicInfoTab 
@@ -742,11 +809,12 @@ const ProductionForm = ({
               previewImage={previewImage}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
-              handleSwitchToUrl={handleSwitchToUrl}
-              selectedGalleryImage={selectedGalleryImage}
+              handleSwitchToUrl={handleSwitchToUrl}              selectedGalleryImage={selectedGalleryImage}
               availableInstitutions={availableInstitutions}
               loadingInstitutions={loadingInstitutions}
               isLoading={isLoading}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}
 
@@ -755,12 +823,16 @@ const ProductionForm = ({
               formData={formData}
               handleChange={handleChange}
               errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}          {activeTab === 'team' && (
             <ProductionTeamTab 
               formData={formData}
               handleChange={handleChange}
               errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}
 
@@ -773,13 +845,24 @@ const ProductionForm = ({
               handleGalleryImageUpload={handleGalleryImageUpload}
               handleSelectFromGallery={handleSelectFromGallery}
               handleDeleteFromGallery={handleDeleteFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
               errors={errors}
+              // Image profile props
+              formData={formData}
+              handleChange={handleChange}
+              previewImage={previewImage}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}          {activeTab === 'external' && (
             <ProductionExternalLinksTab 
               formData={formData}
               handleChange={handleChange}
               errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}
 
@@ -827,6 +910,108 @@ const ProductionForm = ({
           </button>
         </div>
       </form>
+      
+      {/* Duplicate detection modal */}
+      {showDuplicateModal && duplicateWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-96 overflow-y-auto">
+            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-t-lg">
+              <div className="flex items-center gap-2">
+                <i className="fas fa-exclamation-triangle text-yellow-600"></i>
+                <h3 className="text-lg font-medium text-yellow-800">
+                  Atenție: Spectacol similar găsit
+                </h3>
+              </div>
+            </div>
+            
+            <div className="p-6">
+              <p className="text-sm text-gray-700 mb-4">
+                {duplicateWarning.message}
+              </p>
+              
+              {duplicateWarning.duplicates && duplicateWarning.duplicates.length > 0 && (
+                <div className="mb-6">
+                  <h4 className="text-sm font-medium text-gray-900 mb-3">
+                    Spectacole similare găsite:
+                  </h4>
+                  <div className="space-y-3">
+                    {duplicateWarning.duplicates.map((duplicate, index) => (
+                      <div key={index} className="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-gray-900">
+                              {duplicate.title || duplicate.name}
+                            </p>
+                            {duplicate.premiere_date && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-calendar-alt mr-1"></i>
+                                Premiera: {duplicate.premiere_date}
+                              </p>
+                            )}
+                            {duplicate.institution_name && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-building mr-1"></i>
+                                {duplicate.institution_name}
+                              </p>
+                            )}
+                            {duplicate.director && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-user-tie mr-1"></i>
+                                Regizor: {duplicate.director}
+                              </p>
+                            )}
+                            {duplicate.description && (
+                              <p className="text-xs text-gray-500 mt-2">
+                                {duplicate.description}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleViewDuplicate(duplicate.id)}
+                            className="ml-3 px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                          >
+                            Vezi detalii
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {duplicateWarning.suggestion && (
+                <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4">
+                  <p className="text-xs text-blue-700">
+                    <i className="fas fa-lightbulb mr-1"></i>
+                    <strong>Sugestie:</strong> {duplicateWarning.suggestion}
+                  </p>
+                </div>
+              )}
+              
+              <p className="text-sm font-medium text-gray-900 mb-4">
+                Ce doriți să faceți?
+              </p>
+              
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleCancelDuplicate}
+                  className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors text-sm flex items-center justify-center gap-2"
+                >
+                  <i className="fas fa-arrow-left"></i>
+                  Înapoi la formular
+                </button>
+                <button
+                  onClick={handleProceedWithDuplicate}
+                  className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors text-sm flex items-center justify-center gap-2"
+                >
+                  <i className="fas fa-plus-circle"></i>
+                  Adaugă oricum spectacolul
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       
       <style>{`
         .custom-scrollbar {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard, StandardInput, StandardButton, StandardAlert } from '../components/common';
+import { StandardCard, StandardInput, StandardButton } from '../components/common';
 
 const ContactPage = () => {
   const [formData, setFormData] = useState({
@@ -27,7 +27,6 @@ const ContactPage = () => {
     { label: 'Acasă', to: '/' },
     { label: 'Contact' },
   ];
-
   return (
     <StandardPageLayout 
       backgroundColor="bg-[#f7f8fa]"
@@ -35,8 +34,9 @@ const ContactPage = () => {
       subtitle="Intră în legătură cu echipa noastră pentru întrebări sau colaborări"
       icon="fas fa-envelope"
       breadcrumbs={breadcrumbs}
+      fullWidth={true}
     >
-      <div className="max-w-4xl mx-auto">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {submitted ? (
           <StandardCard className="text-center">
             <div className="py-8">
@@ -106,7 +106,7 @@ const ContactPage = () => {
                 <StandardButton 
                   type="submit"
                   variant="primary"
-                  size="large"
+                  size="lg"
                   fullWidth
                 >
                   <i className="fas fa-paper-plane mr-2"></i>

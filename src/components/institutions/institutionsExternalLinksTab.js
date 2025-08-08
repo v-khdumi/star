@@ -4,84 +4,97 @@ import FormInput from '../form/FormInput';
 const ExternalLinksTab = ({ 
   formData, 
   handleChange, 
-  errors 
+  errors,
+  textSizeOverride,
+  labelSizeOverride
 }) => {
   return (
-    <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-      <div>
-        <h3 className="text-sm font-medium text-gray-900 mb-3 flex items-center">
-          <i className="fas fa-link text-indigo-500 mr-2 text-xs"></i>
-          Linkuri externe
-        </h3>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-2">
-          <FormInput
-            label="Website oficial"
-            name="website"
-            value={formData.website || ''}
-            onChange={handleChange}
-            error={errors.website}
-            placeholder="https://www.teatru.ro"
-            type="url"
-            compact={true}
-          />
-
-          <FormInput
-            label="Facebook"
-            name="facebook"
-            value={formData.facebook || ''}
-            onChange={handleChange}
-            error={errors.facebook}
-            placeholder="https://www.facebook.com/..."
-            type="url"
-            compact={true}
-          />
-
-          <FormInput
-            label="Instagram"
-            name="instagram"
-            value={formData.instagram || ''}
-            onChange={handleChange}
-            error={errors.instagram}
-            placeholder="https://www.instagram.com/..."
-            type="url"
-            compact={true}
-          />
-
-          <FormInput
-            label="Twitter"
-            name="twitter"
-            value={formData.twitter || ''}
-            onChange={handleChange}
-            error={errors.twitter}
-            placeholder="https://www.twitter.com/..."
-            type="url"
-            compact={true}
-          />
-
-          <FormInput
-            label="YouTube"
-            name="youtube"
-            value={formData.youtube || ''}
-            onChange={handleChange}
-            error={errors.youtube}
-            placeholder="https://www.youtube.com/..."
-            type="url"
-            compact={true}
-          />
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+        {/* Two-column layout for external links */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">          <div className="space-y-4">            <FormInput
+              label="Website oficial"
+              name="website"
+              value={formData.website || ''}
+              onChange={handleChange}
+              error={errors.website}
+              placeholder="https://www.teatru.ro"
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />            <FormInput
+              label="Facebook"
+              name="facebook"
+              value={formData.facebook || ''}
+              onChange={handleChange}
+              error={errors.facebook}
+              placeholder="https://www.facebook.com/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />            <FormInput
+              label="Instagram"
+              name="instagram"
+              value={formData.instagram || ''}
+              onChange={handleChange}
+              error={errors.instagram}
+              placeholder="https://www.instagram.com/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+          </div>
+          
+          <div className="space-y-4">            <FormInput
+              label="X (Twitter)"
+              name="twitter"
+              value={formData.twitter || ''}
+              onChange={handleChange}
+              error={errors.twitter}
+              placeholder="https://x.com/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />            <FormInput
+              label="YouTube"
+              name="youtube"
+              value={formData.youtube || ''}
+              onChange={handleChange}
+              error={errors.youtube}
+              placeholder="https://www.youtube.com/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />            <FormInput
+              label="Bibliotecă Digitală"
+              name="digital_library_url"
+              value={formData.digital_library_url || ''}
+              onChange={handleChange}
+              error={errors.digital_library_url}
+              placeholder="https://digital.lib.ro/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />            <FormInput
+              label="Wikipedia"
+              name="wikipedia_url"
+              value={formData.wikipedia_url || ''}
+              onChange={handleChange}
+              error={errors.wikipedia_url}
+              placeholder="https://ro.wikipedia.org/..."
+              type="url"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+          </div>
         </div>
 
-        <div className="mt-3 p-3 bg-blue-50 rounded-lg">
-          <h4 className="text-xs font-medium text-blue-800 mb-2">
-            <i className="fas fa-info-circle text-blue-600 mr-1 text-xs"></i>
-            Cum să completezi linkurile
-          </h4>
-          <ul className="text-xs text-blue-700 space-y-1">
-            <li>• Pentru social media: folosește URL-urile complete</li>
-            <li>• Verifică că linkurile sunt funcționale înainte de salvare</li>
-            <li>• Poți lăsa câmpurile goale dacă nu sunt aplicabile</li>
-          </ul>
-        </div>
       </div>
     </div>
   );

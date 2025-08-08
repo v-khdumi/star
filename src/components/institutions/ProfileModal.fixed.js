@@ -3,6 +3,7 @@ import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SocialShareButtons from '../common/SocialShareButtons';
 
 const ProfileModal = ({ institution, open, onClose }) => {
   // State for additional information
@@ -150,8 +151,6 @@ const ProfileModal = ({ institution, open, onClose }) => {
             {/* Basic information */}
             <div className="bg-gray-50 rounded-lg p-3">
               <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
-                Informații de bază
               </h3>
               
               <div className="space-y-2 text-sm">
@@ -304,16 +303,19 @@ const ProfileModal = ({ institution, open, onClose }) => {
                       <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                     </a>
                   )}
-                  
-                  {socialMedia.twitter && (
+                    {socialMedia.twitter && (
                     <a 
                       href={formatSocialMediaUrl(socialMedia.twitter)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                     >
-                      <i className="fab fa-twitter text-blue-400 w-6"></i>
-                      <span className="text-sm text-indigo-600 ml-2">Twitter</span>
+                      <div className="w-6 flex items-center justify-center">
+                        <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current text-gray-800">
+                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                        </svg>
+                      </div>
+                      <span className="text-sm text-indigo-600 ml-2">X (Twitter)</span>
                       <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                     </a>
                   )}
@@ -447,9 +449,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
                   title="Informații suplimentare"
                 />
               </div>
-            )}
-
-            {/* Image gallery */}
+            )}            {/* Image gallery */}
             {(gallery.length > 0 || images.length > 0) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
@@ -485,6 +485,14 @@ const ProfileModal = ({ institution, open, onClose }) => {
                 </div>
               </div>
             )}
+
+            {/* Social Share Buttons */}
+            <SocialShareButtons 
+              type="institution"
+              id={institution.id}
+              title={institution.name || ''}
+              description={institution.description || institution.narrative || ''}
+            />
             
             {/* Loading state */}
             {loading && (

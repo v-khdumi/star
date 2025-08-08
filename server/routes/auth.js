@@ -1,5 +1,5 @@
 const express = require('express');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const config = require('../config');
@@ -225,8 +225,8 @@ router.get('/validate-token/:token', async (req, res) => {
   }
 });
 
-// Moderator self-registration
-router.post('/register-moderator', async (req, res) => {
+// editor self-registration
+router.post('/register-editor', async (req, res) => {
   try {
     const { 
       email, 
@@ -237,7 +237,7 @@ router.post('/register-moderator', async (req, res) => {
       registration_token 
     } = req.body;
 
-    console.log('📝 Moderator registration attempt:', { 
+    console.log('📝 editor registration attempt:', { 
       email, 
       first_name, 
       last_name, 
@@ -309,25 +309,25 @@ router.post('/register-moderator', async (req, res) => {
     if (!finalInstitutionId) {
       return res.status(400).json({ 
         success: false, 
-        error: 'Institution is required for moderator registration' 
+        error: 'Institution is required for editor registration' 
       });
     }
 
-    // Get moderator role ID
+    // Get editor role ID
     const roleResult = await pool.query(
       'SELECT id FROM directus_roles WHERE name = $1',
-      ['Moderator']
+      ['editor']
     );
 
     if (roleResult.rows.length === 0) {
-      console.error('❌ Moderator role not found in database');
+      console.error('❌ editor role not found in database');
       return res.status(500).json({ 
         success: false, 
-        error: 'Moderator role not configured' 
+        error: 'editor role not configured' 
       });
     }
 
-    const moderatorRoleId = roleResult.rows[0].id;
+    const editorRoleId = roleResult.rows[0].id;
 
     // Hash password
     const saltRounds = 12;
@@ -338,11 +338,11 @@ router.post('/register-moderator', async (req, res) => {
       (id, email, password, first_name, last_name, role, institution_id, status)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7)
       RETURNING id, email, first_name, last_name, status
-    `, [email, hashedPassword, first_name, last_name, moderatorRoleId, finalInstitutionId, status]);
+    `, [email, hashedPassword, first_name, last_name, editorRoleId, finalInstitutionId, status]);
 
     const newUser = userResult.rows[0];
 
-    console.log('✅ Moderator created:', {
+    console.log('✅ editor created:', {
       id: newUser.id,
       email: newUser.email,
       status: newUser.status,
@@ -361,15 +361,15 @@ router.post('/register-moderator', async (req, res) => {
         }
       },
       message: autoApprove 
-        ? 'Moderator account created and approved successfully'
-        : 'Moderator account created successfully. Awaiting administrator approval.'
+        ? 'editor account created and approved successfully'
+        : 'editor account created successfully. Awaiting administrator approval.'
     });
 
   } catch (error) {
-    console.error('❌ Error registering moderator:', error);
+    console.error('❌ Error registering editor:', error);
     res.status(500).json({ 
       success: false, 
-      error: 'Failed to register moderator account' 
+      error: 'Failed to register editor account' 
     });
   }
 });
@@ -487,11 +487,11 @@ router.get('/test-institution-lookup', async (req, res) => {
   try {
     console.log('🧪 Test endpoint called');
     
-    // Get moderator2@test.com user
+    // Get editor2@test.com user
     const userResult = await pool.query(`
       SELECT id, email, first_name, last_name, institution_id, status
       FROM directus_users 
-      WHERE email = 'moderator2@test.com'
+      WHERE email = 'editor2@test.com'
     `);
     
     if (userResult.rows.length === 0) {

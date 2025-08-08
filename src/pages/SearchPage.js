@@ -540,7 +540,7 @@ const SearchPage = () => {
       icon="fas fa-search"
       breadcrumbs={breadcrumbs}
     >
-      <div className="max-w-7xl mx-auto">
+      <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
         {/* Search Tab */}
         <div className="mb-6">
           <SearchTabs initialQuery={searchQuery} />

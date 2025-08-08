@@ -1,17 +1,17 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
 
-const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, errors = {} }) => {
+const ProductionDescriptionTab = ({ 
+  formData = {}, 
+  handleChange = () => {}, 
+  errors = {},
+  textSizeOverride,
+  labelSizeOverride
+}) => {
   return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-        <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
-          <i className="fas fa-file-alt text-gray-500"></i>
-          Descrieri și note
-        </h3>
-        
-        <div className="space-y-3">
-          <FormInput
+          <div className="space-y-6">          <FormInput
             label="Sinopsis"
             name="synopsis"
             type="textarea"
@@ -19,12 +19,14 @@ const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, erro
             onChange={handleChange}
             error={errors.synopsis}
             placeholder="Descrierea pe scurt a spectacolului..."
-            textareaRows={6}
+            textareaRows={4}
+            maxRows={15}
             autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-          
-          <FormInput
+            <FormInput
             label="Sinopsis în engleză"
             name="synopsis_en"
             type="textarea"
@@ -32,8 +34,11 @@ const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, erro
             onChange={handleChange}
             error={errors.synopsis_en}
             placeholder="Synopsis in English..."
-            textareaRows={6}
+            textareaRows={4}
+            maxRows={15}
             autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             compact={true}
           />
           
@@ -45,8 +50,11 @@ const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, erro
             onChange={handleChange}
             error={errors.program_notes}
             placeholder="Note pentru caietul program..."
-            textareaRows={4}
+            textareaRows={3}
+            maxRows={12}
             autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             compact={true}
           />
           
@@ -57,13 +65,14 @@ const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, erro
             value={formData.internal_notes}
             onChange={handleChange}
             error={errors.internal_notes}
-            placeholder="Note interne, nu vor fi publicate..."
-            textareaRows={3}
+            placeholder="Note interne, nu vor fi publicate..."            textareaRows={3}
+            maxRows={10}
             autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-          
-          <FormInput
+            <FormInput
             label="Premii și distincții"
             name="awards"
             type="textarea"
@@ -72,7 +81,26 @@ const ProductionDescriptionTab = ({ formData = {}, handleChange = () => {}, erro
             error={errors.awards}
             placeholder="Premii primite de această producție..."
             textareaRows={3}
+            maxRows={10}
             autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
+          />
+          
+          <FormInput
+            label="Bibliografie"
+            name="bibliography"
+            type="textarea"
+            value={formData.bibliography}
+            onChange={handleChange}
+            error={errors.bibliography}
+            placeholder="Surse bibliografice, referințe și materiale de documentare..."
+            textareaRows={3}
+            maxRows={12}
+            autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
             compact={true}
           />
         </div>

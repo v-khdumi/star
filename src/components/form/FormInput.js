@@ -23,14 +23,20 @@ const FormInput = ({
   modern = false, // NEW: for modern style
   compact = false, // NEW: for compact style with reduced margins and padding
   hideLabel = false, // NEW: option to hide label
-  textareaRows = 4, // NEW: control textarea rows - default to 4
+  textareaRows = 4, // NEW: control textarea rows - compact default
   maxRows = 15, // NEW: control maximum rows before scrolling - default to 15
   autoResize = false, // NEW: enable auto-resize for textareas
   append, // NEW: append content to the right side of input
   onClick, // NEW: onClick handler for inputs
-}) => {
-  const [focused, setFocused] = useState(false);
+  // NEW: Text size override props
+  textSizeOverride = null, // 'text-sm', 'text-base', etc.
+  labelSizeOverride = null, // 'text-xs', 'text-sm', etc.
+}) => {  const [focused, setFocused] = useState(false); // eslint-disable-line no-unused-vars
   const [showTooltip, setShowTooltip] = useState(false);
+  
+  // Determine actual text size classes to use
+  const actualTextSize = textSizeOverride || (compact ? 'text-xs' : className || 'text-base');
+  const actualLabelSize = labelSizeOverride || (compact ? 'text-xs' : 'text-sm');
   
   // Handler for auto-capitalization of first letter
   const handleChange = (e) => {
@@ -59,8 +65,7 @@ const FormInput = ({
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <i className={`${iconLeft} text-gray-400`}></i>
                 </div>
-              )}
-              <AutoResizeTextarea
+              )}              <AutoResizeTextarea
                 id={name}
                 name={name}
                 value={value || ''}
@@ -68,13 +73,13 @@ const FormInput = ({
                 onClick={onClick}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
-                className={`form-input ${compact ? 'py-1.5 text-xs' : ''} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl text-sm transition-all' : ''} ${
+                className={`textarea-standard ${compact ? 'py-1.5' : 'py-4'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
                   iconLeft ? 'pl-10' : ''
                 } ${
-                  error ? 'border-danger-500 ring-danger-100' : focused ? 'border-primary-500 ring-primary-100' : 'border-secondary-300'
+                  error ? 'input-error' : ''
                 } ${
                   fixSpacing ? 'fixed-spacing' : ''
-                } ${className}`}
+                }`}
                 placeholder={placeholder}
                 required={required}
                 disabled={disabled}
@@ -91,22 +96,21 @@ const FormInput = ({
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <i className={`${iconLeft} text-gray-400`}></i>
               </div>
-            )}
-            <textarea
-              id={name}
-              name={name}
-              value={value || ''}
-              onChange={fixSpacing ? handleChange : onChange}
-              onClick={onClick}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              className={`form-input ${compact ? 'py-1.5 text-xs' : ''} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl text-sm transition-all' : ''} ${
-                iconLeft ? 'pl-10' : ''
-              } ${
-                error ? 'border-danger-500 ring-danger-100' : focused ? 'border-primary-500 ring-primary-100' : 'border-secondary-300'
-              } ${
-                fixSpacing ? 'fixed-spacing' : ''
-              } ${className}`}
+            )}              <textarea
+                id={name}
+                name={name}
+                value={value || ''}
+                onChange={fixSpacing ? handleChange : onChange}
+                onClick={onClick}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                className={`textarea-standard ${compact ? 'py-1.5' : 'py-4'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
+                  iconLeft ? 'pl-10' : ''
+                } ${
+                  error ? 'input-error' : ''
+                } ${
+                  fixSpacing ? 'fixed-spacing' : ''
+                }`}
               placeholder={placeholder}
               required={required}
               disabled={disabled}
@@ -126,8 +130,7 @@ const FormInput = ({
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <i className={`${iconLeft} text-gray-400`}></i>
               </div>
-            )}
-            <select
+            )}            <select
               id={name}
               name={name}
               value={value || ''}
@@ -135,11 +138,11 @@ const FormInput = ({
               onClick={onClick}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              className={`form-select ${compact ? 'py-1.5 text-xs' : ''} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl text-sm transition-all' : ''} ${
+              className={`select-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
                 iconLeft ? 'pl-10' : ''
               } ${
-                error ? 'border-danger-500 ring-danger-100' : focused ? 'border-primary-500 ring-primary-100' : 'border-secondary-300'
-              } ${className}`}
+                error ? 'input-error' : ''
+              }`}
               required={required}
               disabled={disabled}
             >
@@ -161,8 +164,7 @@ const FormInput = ({
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <i className={`${iconLeft} text-gray-400`}></i>
               </div>
-            )}
-            <input
+            )}            <input
               type="date"
               id={name}
               name={name}
@@ -171,11 +173,11 @@ const FormInput = ({
               onClick={onClick}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              className={`form-input ${compact ? 'py-1.5 text-xs' : ''} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl text-sm transition-all' : ''} ${
+              className={`input-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
                 iconLeft ? 'pl-10' : ''
               } ${
-                error ? 'border-danger-500 ring-danger-100' : focused ? 'border-primary-500 ring-primary-100' : 'border-secondary-300'
-              } ${className}`}
+                error ? 'input-error' : ''
+              }`}
               placeholder={placeholder}
               required={required}
               disabled={disabled}
@@ -219,8 +221,7 @@ const FormInput = ({
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <i className={`${iconLeft} text-gray-400`}></i>
               </div>
-            )}
-            <input
+            )}            <input
               type={type}
               id={name}
               name={name}
@@ -243,13 +244,13 @@ const FormInput = ({
               onClick={onClick}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              className={`form-input ${compact ? 'py-1.5 text-xs' : ''} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl text-sm transition-all' : ''} ${
+              className={`input-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
                 iconLeft ? 'pl-10' : ''
               } ${
                 iconRight ? 'pr-10' : ''
               } ${
-                error ? 'border-danger-500 ring-danger-100' : focused ? 'border-primary-500 ring-primary-100' : 'border-secondary-300'
-              } ${className}`}
+                error ? 'input-error' : ''
+              }`}
               placeholder={placeholder}
               required={required}
               disabled={disabled}
@@ -265,10 +266,9 @@ const FormInput = ({
   };
 
   return (
-    <div className={`${compact ? 'mb-2' : 'mb-4'} ${type === 'checkbox' ? 'flex items-center' : ''}`}>
-      {type !== 'checkbox' && !hideLabel && (
+    <div className={`${compact ? 'mb-2' : 'mb-4'} ${type === 'checkbox' ? 'flex items-center' : ''}`}>      {type !== 'checkbox' && !hideLabel && (
         <div className="flex items-center mb-1">
-          <label htmlFor={name} className={`form-label ${compact ? 'text-xs' : ''}`}>
+          <label htmlFor={name} className={`form-label ${actualLabelSize}`}>
             {label}
             {required && <span className="text-danger-500 ml-1">*</span>}
           </label>
