@@ -1,17 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
 import { 
   StandardCard, 
   StandardButton,
   StandardAlert
 } from '../components/common';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const WorksPage = () => {
   const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  const { handleFormSubmission } = useContentApproval();
   
   // Helper function to normalize text for search (remove diacritics)
   const normalizeText = (text) => {
@@ -47,7 +51,7 @@ const WorksPage = () => {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
   const [showFilters, setShowFilters] = useState(false); // State for filter visibility on mobile
-  const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'list'
+  const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
   
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -58,70 +62,69 @@ const WorksPage = () => {
   const [editWork, setEditWork] = useState(null);
     // Profile modal state
   const [selectedWork, setSelectedWork] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-
-  // Fetch filter options on mount
+  const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        console.log('🔍 Loading filter options from Directus...');
+        console.log('🔍 Setting up work filter options...');
         
-        // Load filter options from Directus
-        const [worksData, authorsData] = await Promise.all([
-          apiAdapter.getWorks({ limit: 1000 }),
-          apiAdapter.getPersons({ limit: 1000 })
-        ]);
+        // Use the new dedicated filter options endpoint
+        const filterOptionsResponse = await apiAdapter.getWorkFilterOptions();
         
-        if (worksData && worksData.works) {
-          const uniqueAuthors = [...new Set(worksData.works.map(w => ({
-            id: w.author?.id,
-            name: w.author?.name
-          })).filter(a => a.id && a.name).map(JSON.stringify))].map(JSON.parse);
-            const uniqueCategories = [...new Set(worksData.works.map(w => w.category).filter(Boolean))];
-          const uniqueGenres = [...new Set(worksData.works.map(w => w.genre).filter(Boolean))];
-          const uniquePublicationPlaces = [...new Set(worksData.works.map(w => w.publicationPlace).filter(Boolean))];
-          const uniqueFirstLetters = [...new Set(worksData.works.map(w => w.title?.charAt(0).toUpperCase()).filter(Boolean))].sort();
+        if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { categories, genres, languages, publicationPlaces, authors, years } = filterOptionsResponse.data;
           
-          setAuthors(uniqueAuthors);
-          setCategories(uniqueCategories.length ? uniqueCategories : ['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu']);
-          setGenres(uniqueGenres.length ? uniqueGenres : ['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism']);
-          setPublicationPlaces(uniquePublicationPlaces.length ? uniquePublicationPlaces : ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-          setFirstLetters(uniqueFirstLetters);        } else {
-          // Fallback data
-          setAuthors(authorsData?.persons || []);
+          setCategories(categories || []);
+          setGenres(genres || []);
+          setPublicationPlaces(publicationPlaces || []);
+          setAuthors(authors || []);
+          setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
+          
+          console.log('✅ Work filter options loaded from dedicated endpoint:', {
+            categories: categories?.length || 0,
+            genres: genres?.length || 0,
+            languages: languages?.length || 0,
+            publicationPlaces: publicationPlaces?.length || 0,
+            authors: authors?.length || 0,
+            years: years?.length || 0
+          });
+        } else {
+          // Fallback if endpoint fails
           setCategories(['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu']);
           setGenres(['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism']);
           setPublicationPlaces(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+          setAuthors([]);
           setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
+          
+          console.log('⚠️ Using fallback work filter options');
         }
-        
-        console.log('✅ Filter options loaded');
       } catch (error) {
-        console.error('❌ Error loading filter options:', error);        // Set fallback options
-        setAuthors([]);
+        console.error('❌ Error loading work filter options:', error);
+        
+        // Fallback options
         setCategories(['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu']);
         setGenres(['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism']);
         setPublicationPlaces(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+        setAuthors([]);
         setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
       }
     };
     fetchOptions();
-  }, []);
-  // Define fetchWorks function
-  const fetchWorks = async () => {
+  }, []);  // Define fetchWorks function
+  const fetchWorks = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       console.log('🔍 Loading works from API...', { filters, sort });
-        // Add institution filter for moderators (only if user is authenticated)
-      const moderatorFilters = { ...filters };
+        // Add institution filter for editors (only if user is authenticated)
+      const editorFilters = { ...filters };
       
-      // If user is authenticated and is a moderator (not admin), filter by their institution
-      if (user && user.role === 'moderator') {
+      // If user is authenticated and is a editor (not admin), filter by their institution
+      if (user && user.role === 'editor') {
         const userInstitution = getUserInstitution();
         if (userInstitution) {
-          moderatorFilters.institutionId = userInstitution;
-          console.log('🔒 Filtering for moderator institution:', userInstitution);
+          editorFilters.institutionId = userInstitution;
+          console.log('🔒 Filtering for editor institution:', userInstitution);
         }
       }
 
@@ -129,7 +132,7 @@ const WorksPage = () => {
       const apiData = await apiAdapter.getWorks({
         limit: 10000, // Load more records to show real data
         sort,
-        ...moderatorFilters
+        ...editorFilters
       });
       
       if (apiData && apiData.success && apiData.data) {
@@ -159,16 +162,13 @@ const WorksPage = () => {
       console.error('❌ Error fetching works:', err);
       setError('Eroare la încărcarea lucrărilor.');
       setWorks([]);
-      setTotal(0);
-    }
+      setTotal(0);    }
     setLoading(false);
-  };
-
+  }, [filters, sort, user, getUserInstitution]);
   // Fetch works when filters/sort change
   useEffect(() => {
     fetchWorks();
-    // eslint-disable-next-line
-  }, [filters, sort]);
+  }, [fetchWorks]);
 
   // Handlers
   const handleFilterChange = (e) => {
@@ -227,21 +227,45 @@ const WorksPage = () => {
         setError(null);
       }, 3000);
     }
-  };
-  const handleFormSubmit = async (data) => {
+  };  const handleFormSubmit = async (data) => {
     if (!canManageContent()) return;
     
     try {
       console.log('📝 Form submitted:', data);
       
       if (editWork) {
-        // Update existing work
-        await apiAdapter.updateWork(editWork.id, data);
-        setSuccess('Lucrarea a fost actualizată cu succes.');
+        // Update existing work - handle through approval service
+        const result = await handleFormSubmission('work', data, async (formData) => {
+          return await apiAdapter.updateWork(editWork.id, formData);
+        }, {
+          metadata: { 
+            action: 'update',
+            entity_id: editWork.id,
+            entity_name: editWork.name_ro || editWork.title
+          }
+        });
+        
+        if (result.status === 'pending_approval') {
+          setSuccess('Modificările la lucrare au fost trimise pentru aprobare. Veți fi notificat când vor fi aprobate.');
+        } else {
+          setSuccess('Lucrarea a fost actualizată cu succes.');
+        }
       } else {
-        // Create new work
-        await apiAdapter.createWork(data);
-        setSuccess('Lucrarea a fost adăugată cu succes.');
+        // Create new work - handle through approval service
+        const result = await handleFormSubmission('work', data, async (formData) => {
+          return await apiAdapter.createWork(formData);
+        }, {
+          metadata: { 
+            action: 'create',
+            entity_name: data.name_ro || data.title
+          }
+        });
+        
+        if (result.status === 'pending_approval') {
+          setSuccess('Lucrarea a fost trimisă pentru aprobare. Veți fi notificat când va fi aprobată.');
+        } else {
+          setSuccess('Lucrarea a fost adăugată cu succes.');
+        }
       }
       
       setShowForm(false);
@@ -254,7 +278,7 @@ const WorksPage = () => {
       }, 5000);
     } catch (error) {
       console.error('❌ Error saving work:', error);
-      setError(error.response?.data?.message || 'Eroare la salvare.');
+      setError(error.response?.data?.message || error.error || 'Eroare la salvare.');
       
       // Clear error message after 3 seconds
       setTimeout(() => {
@@ -262,8 +286,7 @@ const WorksPage = () => {
       }, 3000);
     }
   };
-  
-  const breadcrumbs = [
+    const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/works' }
   ];
@@ -271,7 +294,7 @@ const WorksPage = () => {
   // UI
   return (
     <StandardPageLayout 
-      className="bg-gradient-to-b from-primary-50 via-blue-50 to-white"
+      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Lucrări"
       subtitle="Descoperă lucrările și textele din literatura română"
       icon="fas fa-book"
@@ -282,7 +305,7 @@ const WorksPage = () => {
             variant="primary"
             onClick={handleAdd}
             icon="fas fa-plus"
-            size="small"
+            size="sm"
             className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
           >
             Adaugă lucrare
@@ -318,10 +341,8 @@ const WorksPage = () => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Content wrapper with better centering and responsive max-width */}
-        <div className="max-w-6xl mx-auto px-4">
+        </div>        {/* Content wrapper with better centering and responsive max-width */}
+        <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
             <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
@@ -494,8 +515,7 @@ const WorksPage = () => {
                       </div>
                     )}
                   </div>
-                  
-                  <div className="flex flex-col md:flex-row md:items-center gap-3 w-full md:w-auto">
+                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
                     {/* View Mode Toggle */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
@@ -524,7 +544,7 @@ const WorksPage = () => {
                       </div>
                     </div>
 
-                    {/* Sorting - styled like view toggle */}
+                    {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
@@ -548,6 +568,17 @@ const WorksPage = () => {
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
+                        </button>
+                        <button
+                          onClick={() => setSort('recentlyAdded')}
+                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                            sort === 'recentlyAdded'
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-white text-gray-700 hover:bg-primary-50'
+                          }`}
+                        >
+                          <i className="fas fa-clock mr-1"></i>
+                          Recent
                         </button>
                       </div>
                     </div>
@@ -588,12 +619,11 @@ const WorksPage = () => {
                     Nu există lucrări disponibile.
                   </div>
                 ) : (
-                  <>
-                    {/* Paginated Works Display */}
+                  <>                    {/* Paginated Works Display */}
                     {viewMode === 'cards' ? (
-                      <div className={`grid gap-4 p-4 ${showFilters 
+                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-                        : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
                         {(() => {
                           const startIndex = (currentPage - 1) * itemsPerPage;
@@ -605,24 +635,26 @@ const WorksPage = () => {
                               hoverable
                               noPadding
                               onClick={(e) => handleViewWork(work, e)}
-                            >                              <div className="relative h-40 bg-gradient-to-br from-gray-50 to-blue-50">
+                            >                              <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
                                 {(work.image || work.image_url) ? (
-                                  <img 
+                                  <SafeImage 
                                     src={work.image || work.image_url} 
                                     alt={work.title} 
                                     className="w-full h-full object-cover"
+                                    fallbackSrc={externalImageService.getFallbackImage('work')}
+                                    fallbackIcon={externalImageService.getFallbackIcon('work')}
                                     onError={(e) => {
-                                      e.target.onerror = null;
-                                      e.target.src = '/images/work-placeholder.jpg';
-                                      e.target.className = "w-full h-full object-cover opacity-50";
-                                    }}
-                                  />
+                                      externalImageService.handleImageError(
+                                        work.image || work.image_url, 
+                                        'work', 
+                                        `WorksPage card for ${work.title}`
+                                      );
+                                    }}                                  />
                                 ) : (
                                   <div className="flex justify-center items-center h-full text-gray-300">
                                     <i className="fas fa-book text-4xl"></i>
                                   </div>
-                                )}
-                                {canEditContent(work.institution_id) && (
+                                )}                                {canEditContent(work.institution_id) && (
                                   <div className="absolute top-2 right-2 flex space-x-1">
                                     <StandardButton
                                       onClick={(e) => {
@@ -630,8 +662,8 @@ const WorksPage = () => {
                                         handleEdit(work);
                                       }}
                                       variant="ghost"
-                                      size="small"
-                                      className="bg-white bg-opacity-90 rounded-full"
+                                      size="sm"
+                                      className="bg-white bg-opacity-90 rounded-full min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                       icon="fas fa-edit"
                                     />
                                     <StandardButton
@@ -640,15 +672,14 @@ const WorksPage = () => {
                                         handleDelete(work.id);
                                       }}
                                       variant="ghost"
-                                      size="small"
-                                      className="bg-white bg-opacity-90 rounded-full hover:text-red-600"
+                                      size="sm"
+                                      className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                       icon="fas fa-trash-alt"
                                     />
                                   </div>
-                                )}
-                              </div>
-                              <div className="p-4">
-                                <h3 className="text-sm font-semibold text-gray-900 leading-tight">
+                                )}</div>
+                              <div className="p-3 sm:p-4">
+                                <h3 className="text-sm sm:text-base font-semibold text-gray-900 leading-tight line-clamp-2">
                                   {work.title}
                                 </h3>
                                 
@@ -667,7 +698,7 @@ const WorksPage = () => {
                                 
                                 <div className="text-xs text-gray-600 mt-2 space-y-1">
                                   {work.author && (
-                                    <p>Autor: {work.author.name}</p>
+                                    <p className="line-clamp-1">Autor: {work.author.name}</p>
                                   )}
                                   {work.publicationDate && (
                                     <p>Publicat: {work.publicationDate}</p>
@@ -677,48 +708,80 @@ const WorksPage = () => {
                             </StandardCard>
                           ));
                         })()}
-                      </div>
-                    ) : (
+                      </div>                    ) : (
                       <div className="p-4 space-y-2">
                         {(() => {
                           const startIndex = (currentPage - 1) * itemsPerPage;
                           const endIndex = startIndex + itemsPerPage;
-                          return works.slice(startIndex, endIndex).map((work) => (
-                            <div key={work.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                          return works.slice(startIndex, endIndex).map((work) => (                            <div key={work.id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors cursor-pointer"
                                onClick={(e) => handleViewWork(work, e)}>
-                              <div className="flex justify-between items-start">
-                                <div className="flex-1">
-                                  <h3 className="text-sm font-semibold text-gray-900">
+                              <div className="flex items-start gap-3">
+                                {/* Image/Logo - Smaller on mobile */}
+                                <div className="w-12 h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                  {(work.image || work.image_url) ? (
+                                    <SafeImage 
+                                      src={work.image || work.image_url} 
+                                      alt={work.title}
+                                      className="w-full h-full object-cover"
+                                      fallbackSrc={externalImageService.getFallbackImage('work')}
+                                      fallbackIcon={externalImageService.getFallbackIcon('work')}
+                                      onError={(e) => {
+                                        externalImageService.handleImageError(
+                                          work.image || work.image_url, 
+                                          'work', 
+                                          `WorksPage list for ${work.title}`
+                                        );
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="flex justify-center items-center h-full text-gray-300">
+                                      <i className="fas fa-book text-lg"></i>
+                                    </div>
+                                  )}
+                                </div>
+                                
+                                {/* Content - Flexible width */}
+                                <div className="flex-1 min-w-0">
+                                  <h3 className="text-sm font-semibold text-gray-900 line-clamp-2 leading-tight">
                                     {work.title}
                                   </h3>
-                                  <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-600">
-                                    {work.author && <span>Autor: {work.author.name}</span>}
-                                    {work.category && <span>Categorie: {work.category}</span>}
-                                    {work.genre && <span>Gen: {work.genre}</span>}
-                                    {work.publicationDate && <span>Publicat: {work.publicationDate}</span>}
+                                  <div className="mt-1 space-y-0.5">
+                                    {work.author && (
+                                      <div className="text-xs text-gray-600 truncate">
+                                        Autor: {work.author.name}
+                                      </div>
+                                    )}
+                                    {work.category && (
+                                      <div className="text-xs text-gray-600 truncate">
+                                        Categorie: {work.category}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
+                                
+                                {/* Action Buttons - Compact vertical stack */}
                                 {canEditContent(work.institution_id) && (
-                                  <div className="flex space-x-1">
-                                    <StandardButton
+                                  <div className="flex flex-col gap-1 flex-shrink-0">
+                                    <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
                                       }}
-                                      variant="ghost"
-                                      size="small"
-                                      icon="fas fa-edit"
-                                    />
-                                    <StandardButton
+                                      className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                      title="Editează"
+                                    >
+                                      <i className="fas fa-edit text-xs"></i>
+                                    </button>
+                                    <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleDelete(work.id);
                                       }}
-                                      variant="ghost"
-                                      size="small"
-                                      className="hover:text-red-600"
-                                      icon="fas fa-trash-alt"
-                                    />
+                                      className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                                      title="Șterge"
+                                    >
+                                      <i className="fas fa-trash-alt text-xs"></i>
+                                    </button>
                                   </div>
                                 )}
                               </div>
@@ -735,7 +798,7 @@ const WorksPage = () => {
                           onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                           disabled={currentPage === 1}
                           variant="ghost"
-                          size="small"
+                          size="sm"
                           className="text-primary-600 disabled:text-gray-400"
                         >
                           <i className="fas fa-chevron-left mr-1"></i>
@@ -760,13 +823,12 @@ const WorksPage = () => {
                                 pages.push(1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages);
                               }
                             }
-                            
-                            return pages.map((page, index) => (
+                              return pages.map((page, index) => (
                               page === '...' ? (
-                                <span key={index} className="px-3 py-1 text-gray-500">...</span>
+                                <span key={`ellipsis-${index}`} className="px-3 py-1 text-gray-500">...</span>
                               ) : (
                                 <button
-                                  key={page}
+                                  key={`page-${index}-${page}`}
                                   onClick={() => setCurrentPage(page)}
                                   className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
                                     currentPage === page
@@ -785,7 +847,7 @@ const WorksPage = () => {
                           onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / itemsPerPage)))}
                           disabled={currentPage === Math.ceil(total / itemsPerPage)}
                           variant="ghost"
-                          size="small"
+                          size="sm"
                           className="text-primary-600 disabled:text-gray-400"
                         >
                           Următor
@@ -799,9 +861,7 @@ const WorksPage = () => {
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Form Modal */}
+      </div>      {/* Form Modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4 overflow-auto backdrop-blur-sm">
           <StandardCard className="w-full max-w-4xl max-h-screen overflow-y-auto shadow-2xl border-0 rounded-lg">
@@ -811,16 +871,16 @@ const WorksPage = () => {
               </h3>
               <StandardButton
                 variant="ghost"
-                size="small"
+                size="sm"
                 onClick={() => setShowForm(false)}
                 className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
               >
                 <i className="fas fa-times"></i>
               </StandardButton>
-            </div>
-            <WorkForm 
+            </div>            <WorkForm 
               work={editWork} 
               onSubmit={handleFormSubmit} 
+              onCancel={() => setShowForm(false)}
               buttonText={editWork ? 'Salvează modificările' : 'Adaugă'} 
             />
           </StandardCard>

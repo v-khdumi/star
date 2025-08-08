@@ -3,6 +3,8 @@ import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SafeImage from '../common/SafeImage';
+import externalImageService from '../../services/externalImageService';
 
 const ProfileModal = ({ production, open, onClose }) => {
   // State pentru informații suplimentare
@@ -140,15 +142,16 @@ const ProfileModal = ({ production, open, onClose }) => {
     <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
       <div className="bg-white rounded-lg max-h-[90vh] overflow-y-auto">
         {/* Header Section */}
-        <div className="relative">
-          {imageUrl && (
+        <div className="relative">          {imageUrl && (
             <div className="w-full h-64 bg-gray-100 rounded-t-lg overflow-hidden">
-              <img
+              <SafeImage
                 src={imageUrl}
                 alt={title}
                 className="w-full h-full object-cover"
+                fallbackSrc={externalImageService.getFallbackImage('production')}
+                fallbackIcon="fas fa-theater-masks"
                 onError={(e) => {
-                  e.target.style.display = 'none';
+                  externalImageService.handleImageError(imageUrl, 'production', 'ProductionProfileModal header');
                 }}
               />
             </div>

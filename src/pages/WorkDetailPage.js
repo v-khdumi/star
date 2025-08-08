@@ -1,26 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard, StandardAlert } from '../components/common';
+import { StandardCard } from '../components/common';
 import apiClient from '../services/apiClient';
+import { cleanText } from '../utils/htmlUtils';
+import SocialShareButtons from '../components/common/SocialShareButtons';
 
 const WorkDetailPage = () => {
   const { id } = useParams();
   const [work, setWork] = useState(null);
+  const [relatedPersons, setRelatedPersons] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
   useEffect(() => {
     const fetchWorkDetails = async () => {
       try {
         setLoading(true);
-        
-        // Fetch work details directly from API endpoint
-        const workResponse = await apiClient.get(`/works/${id}`);
-        if (workResponse.data && workResponse.data.data) {
+          // Fetch work details directly from API endpoint
+        const workResponse = await apiClient.get(`/works/${id}`);        if (workResponse.data && workResponse.data.data) {
           setWork(workResponse.data.data);
         } else {
           setError('Lucrarea nu a fost găsită.');
+        }        // Fetch related persons using same endpoint as ProfileModal
+        try {
+          const personsResponse = await apiClient.get(`/works/${id}/persons`);
+          if (personsResponse.data && personsResponse.data.success) {
+            setRelatedPersons(personsResponse.data.persons || []);
+          }
+        } catch (personsError) {
+          console.warn('❌ WorkDetailPage: Could not load related persons:', personsError);
+        }        // Fetch related productions using same endpoint as ProfileModal
+        try {
+          const productionsResponse = await apiClient.get(`/works/${id}/productions`);
+          if (productionsResponse.data && productionsResponse.data.success) {
+            setRelatedProductions(productionsResponse.data.productions || []);
+          }
+        } catch (productionsError) {
+          console.warn('❌ WorkDetailPage: Could not load related productions:', productionsError);
         }
         
       } catch (err) {
@@ -40,11 +57,10 @@ const WorkDetailPage = () => {
         backgroundColor="bg-[#f7f8fa]"
         title="Detalii Lucrare" 
         subtitle="Încărcăm informațiile lucrării..."
-        icon="fas fa-book"
-        breadcrumbs={[
+        icon="fas fa-book"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Lucrări', to: '/lucrari' },
-          { label: 'Detalii' },
+          { label: 'Detalii', to: null },
         ]}
         showBackButton={true}
       >
@@ -64,11 +80,10 @@ const WorkDetailPage = () => {
         backgroundColor="bg-[#f7f8fa]"
         title="Eroare" 
         subtitle="Nu s-au putut încărca informațiile"
-        icon="fas fa-exclamation-triangle"
-        breadcrumbs={[
+        icon="fas fa-exclamation-triangle"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Lucrări', to: '/lucrari' },
-          { label: 'Eroare' },
+          { label: 'Eroare', to: null },
         ]}
         showBackButton={true}
       >
@@ -82,44 +97,26 @@ const WorkDetailPage = () => {
         </StandardCard>
       </StandardPageLayout>
     );
-  }
-
-  const breadcrumbs = [
+  }  const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/lucrari' },
-    { label: work.name_ro || work.title || 'Detalii' },
-  ];
-
-  // Format dates
-  const getFormattedDate = (dateString) => {
-    if (!dateString) return null;
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('ro-RO', { 
-        day: 'numeric', 
-        month: 'long', 
-        year: 'numeric' 
-      });
-    } catch (e) {
-      return dateString;
-    }
-  };
+    { label: work.name_original || work.name_ro || work.title || 'Titlu original', to: null },  ];
 
   return (
     <StandardPageLayout
       backgroundColor="bg-[#f7f8fa]"
-      title={work.name_ro || work.title || 'Lucrare'}
+      title={cleanText(work.name_original || work.name_ro || work.title) || 'Lucrare'}
       subtitle={work.author_name || 'Detalii lucrare'}
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
-      showBackButton={true}
-    >
-      <div className="space-y-8">
+      showBackButton={true}    >
+      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
         {/* Profile Header Card */}
         <StandardCard>
           <div className="relative">
-            {/* Header Background */}
-            <div className="relative h-32 bg-gradient-to-r from-indigo-700 to-blue-500 -mx-6 -mt-6 rounded-t-lg">
+            {/* Header Background */}            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+              background: 'rgb(44, 82, 130)'
+            }}>
               <div className="absolute inset-0 opacity-20" style={{ 
                 backgroundImage: 'url(/assets/images/pattern.png)',
                 backgroundRepeat: 'repeat',
@@ -127,47 +124,79 @@ const WorkDetailPage = () => {
               }}></div>
               
               {/* Book Icon */}
-              <div className="absolute -bottom-12 left-6 w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white flex items-center justify-center">
-                <i className="fas fa-book text-4xl text-indigo-600"></i>
+              <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white flex items-center justify-center">
+                <i className="fas fa-book text-2xl sm:text-4xl text-indigo-600"></i>
               </div>
-              
-              {/* Title and Author */}
-              <div className="absolute bottom-3 left-32 right-6 text-white">
-                <h1 className="text-xl font-bold">{work.name_ro || work.title || 'Lucrare'}</h1>
+                {/* Title and Author */}
+              <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold truncate">{cleanText(work.name_original || work.name_ro || work.title) || 'Lucrare'}</h1>
                 {work.author_name && (
-                  <p className="text-indigo-100 font-medium text-sm">{work.author_name}</p>
+                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{work.author_name}</p>
                 )}
               </div>
             </div>
             
             {/* Space for book icon */}
-            <div className="h-12"></div>
+            <div className="h-8 sm:h-12"></div>
           </div>
         </StandardCard>
 
         {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
           {/* Left Column - Quick Information */}
-          <div className="lg:col-span-1 space-y-6">
+          <div className="xl:col-span-1 space-y-4 sm:space-y-6">
             {/* Basic Information */}
             <StandardCard>
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
-              </h3>
-              
-              <div className="space-y-3 text-sm">
+              </h3>                <div className="space-y-3 text-sm">
                 {work.name_original && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Titlu original:</div>
-                    <div className="text-gray-900 font-medium flex-1">{work.name_original}</div>
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Titlu original:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.name_original}</div>
                   </div>
                 )}
                 
-                {(work.yearWritten || work.year_written) && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">An publicare:</div>
-                    <div className="text-gray-900 font-medium flex-1">{work.yearWritten || work.year_written}</div>
+                {(work.name_en || work.english_title) && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Titlu englez:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.name_en || work.english_title}</div>
+                  </div>
+                )}
+
+                {(work.subtitle || work.subtitle_ro) && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Subtitlu:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.subtitle || work.subtitle_ro}</div>
+                  </div>
+                )}
+
+                {work.original_language && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Limba originală:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.original_language}</div>
+                  </div>
+                )}
+
+                {work.short_desc && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Descriere scurtă:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.short_desc}</div>
+                  </div>
+                )}
+                
+                {(work.yearWritten || work.year_written || work.creation_year) && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">An creație:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.yearWritten || work.year_written || work.creation_year}</div>
+                  </div>
+                )}
+
+                {(work.premiere_year || work.first_performance_year) && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">An premieră:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.premiere_year || work.first_performance_year}</div>
                   </div>
                 )}
                 
@@ -184,11 +213,48 @@ const WorkDetailPage = () => {
                     <div className="text-gray-900 font-medium flex-1">{work.genre}</div>
                   </div>
                 )}
+
+                {(work.subgenre || work.sub_genre) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Subgen:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.subgenre || work.sub_genre}</div>
+                  </div>
+                )}
                 
                 {work.language && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Limbă:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.language}</div>
+                  </div>
+                )}
+
+                {(work.duration_minutes || work.duration) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Durată:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {work.duration_minutes || work.duration} minute
+                    </div>
+                  </div>
+                )}
+
+                {(work.acts_count || work.number_of_acts) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. acte:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.acts_count || work.number_of_acts}</div>
+                  </div>
+                )}
+
+                {(work.scenes_count || work.number_of_scenes) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. scene:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.scenes_count || work.number_of_scenes}</div>
+                  </div>
+                )}
+
+                {(work.characters_count || work.number_of_characters) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. personaje:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.characters_count || work.number_of_characters}</div>
                   </div>
                 )}
               </div>
@@ -238,61 +304,390 @@ const WorkDetailPage = () => {
                     </div>
                   )}
                 </div>
+              </StandardCard>            )}
+
+            {/* External References */}
+            {(work.wikipedia_url || work.imdb_url || work.goodreads_url || work.official_website || work.digital_library_url || work.library_url || work.academia_url || work.jstor_url || work.youtube_url || work.podcast_url || work.amazon_url || work.cinemagia_url) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-link text-indigo-500 mr-2"></i>
+                  Referințe externe
+                </h3>
+                
+                <div className="space-y-2">
+                  {work.wikipedia_url && (
+                    <a 
+                      href={work.wikipedia_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-wikipedia-w text-lg w-6 text-gray-700"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Wikipedia</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+                  
+                  {work.imdb_url && (
+                    <a 
+                      href={work.imdb_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-imdb text-lg w-6 text-yellow-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">IMDb</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.goodreads_url && (
+                    <a 
+                      href={work.goodreads_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-book text-lg w-6 text-green-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Goodreads</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.official_website && (
+                    <a 
+                      href={work.official_website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-globe text-lg w-6 text-blue-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Site oficial</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.digital_library_url && (
+                    <a 
+                      href={work.digital_library_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-book-open text-lg w-6 text-purple-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Bibliotecă Digitală</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.library_url && (
+                    <a 
+                      href={work.library_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-university text-lg w-6 text-green-600"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Biblioteca Universitară</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.academia_url && (
+                    <a 
+                      href={work.academia_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-graduation-cap text-lg w-6 text-purple-600"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Academia.edu</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.jstor_url && (
+                    <a 
+                      href={work.jstor_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-journal-whills text-lg w-6 text-orange-600"></i>
+                      <span className="text-sm text-indigo-600 ml-2">JSTOR</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.youtube_url && (
+                    <a 
+                      href={work.youtube_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-youtube text-lg w-6 text-red-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">YouTube</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.podcast_url && (
+                    <a 
+                      href={work.podcast_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-podcast text-lg w-6 text-purple-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Podcast</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.amazon_url && (
+                    <a 
+                      href={work.amazon_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-amazon text-lg w-6 text-orange-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Amazon</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {work.cinemagia_url && (
+                    <a 
+                      href={work.cinemagia_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fas fa-film text-lg w-6 text-red-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Cinemagia</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+                </div>
+              </StandardCard>
+            )}          </div>
+            
+          {/* Right Column - Detailed Information */}
+          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
+            {/* Synopsis */}
+            {work.synopsis && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
+                  Sinopsis
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.synopsis)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Plot Summary */}
+            {work.plot_summary && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-list-ol text-indigo-500 mr-2"></i>
+                  Rezumat intrigă
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.plot_summary)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Characters */}
+            {work.characters && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-users text-indigo-500 mr-2"></i>
+                  Personaje
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.characters)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Themes */}
+            {work.themes && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-lightbulb text-indigo-500 mr-2"></i>
+                  Teme principale
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.themes)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Historical Context */}
+            {work.historical_context && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-history text-indigo-500 mr-2"></i>
+                  Context istoric
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.historical_context)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Literary Analysis */}
+            {work.literary_analysis && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-search text-indigo-500 mr-2"></i>
+                  Analiză literară
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.literary_analysis)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Cultural Impact */}
+            {work.cultural_impact && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-globe-americas text-indigo-500 mr-2"></i>
+                  Impact cultural
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.cultural_impact)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Adaptations */}
+            {work.adaptations && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-film text-indigo-500 mr-2"></i>
+                  Adaptări
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.adaptations)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Awards */}
+            {work.awards && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-award text-indigo-500 mr-2"></i>
+                  Premii și distincții
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.awards)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Reception Impact */}
+            {work.reception_impact && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-chart-line text-indigo-500 mr-2"></i>
+                  Impact și recepție
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.reception_impact)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Notable Quotes */}
+            {work.notable_quotes && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-quote-left text-indigo-500 mr-2"></i>
+                  Citate notabile
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.notable_quotes)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Other URLs Text */}
+            {work.other_urls_text && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-link text-indigo-500 mr-2"></i>
+                  Alte resurse online
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.other_urls_text)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Reviews */}
+            {work.reviews && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-star-half-alt text-indigo-500 mr-2"></i>
+                  Recenzii
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.reviews)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Critical Reception */}
+            {work.critical_reception && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-star text-indigo-500 mr-2"></i>
+                  Recepție critică
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.critical_reception)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Bibliography */}
+            {work.bibliography && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-list text-indigo-500 mr-2"></i>
+                  Bibliografie
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.bibliography)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Translation History */}
+            {work.translation_history && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-language text-indigo-500 mr-2"></i>
+                  Istoric traduceri
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.translation_history)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Performance History */}
+            {work.performance_history && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                  Istoric reprezentații
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.performance_history)}
+                </div>
               </StandardCard>
             )}
             
-            {/* Metadata */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                <i className="fas fa-cog text-indigo-500 mr-2"></i>
-                Metadata
-              </h3>
-              
-              <div className="space-y-3 text-sm">
-                <div className="flex items-start">
-                  <div className="text-gray-500 w-28 flex-shrink-0">ID:</div>
-                  <div className="text-gray-900 font-medium flex-1">#{work.id}</div>
-                </div>
-                
-                {work.status && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Status:</div>
-                    <div className="text-gray-900 font-medium flex-1">{work.status}</div>
-                  </div>
-                )}
-                
-                {(work.createdAt || work.created_at) && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Creat la:</div>
-                    <div className="text-gray-900 font-medium flex-1">
-                      {getFormattedDate(work.createdAt || work.created_at)}
-                    </div>
-                  </div>
-                )}
-                
-                {(work.updatedAt || work.updated_at) && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Actualizat la:</div>
-                    <div className="text-gray-900 font-medium flex-1">
-                      {getFormattedDate(work.updatedAt || work.updated_at)}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </StandardCard>
-          </div>
-          
-          {/* Right Column - Detailed Information */}
-          <div className="lg:col-span-2 space-y-6">
             {/* Description */}
             {work.description && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {work.description}
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.description)}
                 </div>
               </StandardCard>
             )}
@@ -303,16 +698,120 @@ const WorkDetailPage = () => {
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
                   Note
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {work.notes}
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.notes)}
                 </div>
               </StandardCard>
             )}
-            
+
+            {/* English Description */}
+            {work.description_en && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-language text-indigo-500 mr-2"></i>
+                  Descriere în engleză
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.description_en)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* English Short Description */}
+            {work.short_desc_en && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-language text-indigo-500 mr-2"></i>
+                  Descriere scurtă în engleză
+                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(work.short_desc_en)}
+                </div>
+              </StandardCard>            )}
+
+            {/* Related Persons */}
+            {relatedPersons.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-users text-indigo-500 mr-2"></i>
+                  Persoane asociate ({relatedPersons.length})
+                </h3>
+                <div className="grid grid-cols-1 gap-3">
+                  {relatedPersons.slice(0, 5).map((person, index) => (
+                    <Link
+                      key={person.id || index}
+                      to={`/persoane/${person.id}`}
+                      className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-user text-indigo-600 text-sm"></i>
+                      </div>
+                      <div className="ml-3 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {person.first_name && person.last_name
+                            ? `${person.first_name} ${person.last_name}`
+                            : person.name || person.full_name || 'Persoană necunoscută'}
+                        </p>
+                        {person.role && (
+                          <p className="text-xs text-gray-500 truncate">{person.role}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </Link>
+                  ))}
+                  {relatedPersons.length > 5 && (
+                    <div className="text-center pt-2">
+                      <p className="text-sm text-gray-500">
+                        și încă {relatedPersons.length - 5} persoane...
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Related Productions */}
+            {relatedProductions.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                  Spectacole asociate ({relatedProductions.length})
+                </h3>
+                <div className="grid grid-cols-1 gap-3">
+                  {relatedProductions.slice(0, 5).map((production, index) => (
+                    <Link
+                      key={production.id || index}
+                      to={`/spectacole/${production.id}`}
+                      className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-theater-masks text-indigo-600 text-sm"></i>
+                      </div>
+                      <div className="ml-3 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {production.title || production.name || 'Spectacol necunoscut'}
+                        </p>
+                        {production.year && (
+                          <p className="text-xs text-gray-500">{production.year}</p>
+                        )}
+                        {production.institution && (
+                          <p className="text-xs text-gray-500 truncate">{production.institution}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </Link>
+                  ))}
+                  {relatedProductions.length > 5 && (
+                    <div className="text-center pt-2">
+                      <p className="text-sm text-gray-500">
+                        și încă {relatedProductions.length - 5} spectacole...
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </StandardCard>
+            )}
+
             {/* Actions */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+            <StandardCard>              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-tools text-indigo-500 mr-2"></i>
                 Acțiuni
               </h3>
@@ -325,6 +824,14 @@ const WorkDetailPage = () => {
                   Înapoi la lucrări
                 </Link>
               </div>
+              
+              {/* Social Share Buttons */}
+              <SocialShareButtons 
+                type="work"
+                id={work.id}
+                title={cleanText(work.name_original || work.name_ro || work.title)}
+                description={cleanText(work.synopsis || work.plot_summary || work.characters || '')}
+              />
             </StandardCard>
           </div>
         </div>

@@ -54,14 +54,15 @@ const DynamicFields = ({
       compact: compact
     };
 
-    switch (field.field_type) {
-      case 'textarea':
+    switch (field.field_type) {      case 'textarea':
         return (
           <FormInput
             {...fieldProps}
             type="textarea"
-            textareaRows={4}
+            textareaRows={6}
+            maxRows={20}
             autoResize={true}
+            className="text-base leading-relaxed"
           />
         );
       

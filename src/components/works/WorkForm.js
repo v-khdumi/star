@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
+import apiAdapter from '../../services/apiAdapter';
 
 // Import new component files
 import TabsNavigation from './TabsNavigation';
@@ -10,6 +12,7 @@ import WorkDescriptionTab from './WorkDescriptionTab';
 import WorkGalleryTab from './WorkGalleryTab';
 import WorkExternalLinksTab from './WorkExternalLinksTab';
 import DynamicFields from '../common/DynamicFields';
+import SizeToggleButton from '../common/SizeToggleButton';
 
 const WorkForm = ({ 
   work = null, 
@@ -18,7 +21,7 @@ const WorkForm = ({
   onSubmit, 
   onCancel,
   buttonText = 'Salvează' 
-}) => {  const { isAdmin, isModerator } = useAuth();
+}) => {  const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const { aiEnabled } = useAIEnabled();
   const { 
     fields: dynamicFields, 
@@ -27,12 +30,21 @@ const WorkForm = ({
     validateFields,
     loading: dynamicFieldsLoading 
   } = useDynamicFields('work'); // Changed from 'works' to 'work'
+  const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
-  
-  // State for errors
+    // State for errors
   const [errors, setErrors] = useState({});
+  
+  // Duplicate detection state
+  const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);
+  
+  // State for institutions
+  const [availableInstitutions, setAvailableInstitutions] = useState([]);
+  const [loadingInstitutions, setLoadingInstitutions] = useState(false);
   
   // State for image handling
   const [imageSourceType, setImageSourceType] = useState('url');
@@ -54,7 +66,6 @@ const WorkForm = ({
   const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);
     // Options for dropdowns (matching database __work_category table)
   const categoryOptions = [
-    { value: '', label: 'Selectează categoria' },
     { value: 1, label: 'Teatru' },
     { value: 2, label: 'Muzică' },
     { value: 3, label: 'Roman' },
@@ -70,7 +81,6 @@ const WorkForm = ({
   ];
   
   const genreOptions = [
-    { value: '', label: 'Selectează genul' },
     { value: 'drama', label: 'Dramă' },
     { value: 'comedie', label: 'Comedie' },
     { value: 'tragedie', label: 'Tragedie' },
@@ -80,7 +90,6 @@ const WorkForm = ({
   ];
   
   const languageOptions = [
-    { value: '', label: 'Selectează limba' },
     { value: 'romana', label: 'Română' },
     { value: 'engleza', label: 'Engleză' },
     { value: 'franceza', label: 'Franceză' },
@@ -92,7 +101,7 @@ const WorkForm = ({
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-book' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    ...(isAdmin() || isModerator() ? [
+    ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
@@ -119,8 +128,7 @@ const WorkForm = ({
     isbn: '',
     description: '',
     notes: '',
-    image_url: '',
-    // Additional fields for enhanced AI data from DB
+    image_url: '',    // Additional fields for enhanced AI data from DB
     awards: '',
     synopsis: '',
     reviews: '',
@@ -132,6 +140,8 @@ const WorkForm = ({
     notable_quotes: '',
     is_active: true,
     show_ai_search: false,
+    // Institution field
+    institution_id: '',
     // Gallery fields
     imageSourceType: 'url', // 'url' or 'gallery'
     selectedGalleryImageId: null,
@@ -148,7 +158,9 @@ const WorkForm = ({
     library_url: '',
     academia_url: '',    jstor_url: '',
     youtube_url: '',
-    podcast_url: '',    other_urls_text: ''
+    podcast_url: '',
+    digital_library_url: '',
+    other_urls_text: ''
   });
 
   // Handle edit mode with initialData
@@ -185,8 +197,49 @@ const WorkForm = ({
         const imageUrl = initialData.imageUrl || initialData.image_url;
         setPreviewImage(imageUrl);
       }
+    }  }, [editMode, initialData]);
+
+  // Load institutions based on user role
+  useEffect(() => {
+    const loadInstitutions = async () => {
+      setLoadingInstitutions(true);
+      try {
+        const response = await apiAdapter.getInstitutions({ limit: 100 });
+        
+        if (response.success && response.data) {
+          let institutions = response.data;
+          
+          // Apply access control based on user role
+          const userInstitution = getUserInstitution();
+          
+          if (isEditor() && userInstitution) {
+            // Editors can only see their own institution
+            institutions = institutions.filter(inst => inst.id === userInstitution);
+          }
+          
+          setAvailableInstitutions(institutions);
+          
+          // Auto-select institution for new works if user is editor
+          if (!work && isEditor() && institutions.length > 0) {
+            const selectedInstitutionId = String(institutions[0].id);
+            setFormData(prev => ({
+              ...prev,
+              institution_id: selectedInstitutionId
+            }));
+          }
+        }
+      } catch (error) {
+        console.error('Error loading institutions:', error);
+        setAvailableInstitutions([]);
+      } finally {
+        setLoadingInstitutions(false);
+      }
+    };
+
+    if (isAdmin() || isEditor()) {
+      loadInstitutions();
     }
-  }, [editMode, initialData]);
+  }, [isAdmin, isEditor, getUserInstitution, work]);
 
   // Handle input changes
   const handleChange = (e) => {
@@ -200,18 +253,31 @@ const WorkForm = ({
     e.preventDefault();
     
     try {
+      // Basic validation
+      const validationErrors = {};
+      
+      // Validate institution selection for admins and editors
+      if ((isAdmin() || isEditor()) && !formData.institution_id) {
+        validationErrors.institution_id = 'Selectarea instituției este obligatorie.';
+      }
+      
       // Validate dynamic fields
       const dynamicFieldValidation = validateFields(); // Changed from validateDynamicFields()
       if (!dynamicFieldValidation.isValid) {
-        setErrors(prev => ({
-          ...prev,
-          ...dynamicFieldValidation.errors
-        }));
+        Object.assign(validationErrors, dynamicFieldValidation.errors);
+      }
+      
+      if (Object.keys(validationErrors).length > 0) {
+        setErrors(validationErrors);
         return;
-      }      const submissionData = {
+      }
+      
+      const submissionData = {
         ...formData,
         authors: authors,
-        dynamicFields: dynamicValues
+        dynamicFields: dynamicValues,
+        // Add force flag if user chose to proceed with duplicate
+        forceDuplicateCreation: proceedWithDuplicate
       };
 
       console.log('Submitting work data:', submissionData);
@@ -219,8 +285,40 @@ const WorkForm = ({
       
     } catch (error) {
       console.error('Form submission error:', error);
+      
+      // Handle duplicate detection errors (HTTP 409)
+      if (error.status === 409 && error.data) {
+        console.log('🔍 Duplicate detected:', error.data);
+        setDuplicateWarning(error.data);
+        setShowDuplicateModal(true);
+        return; // Don't show other errors when duplicate is detected
+      }
+      
       setErrors({ form: 'A apărut o eroare la salvarea datelor.' });
     }
+  };
+
+  // Duplicate detection handlers
+  const handleProceedWithDuplicate = () => {
+    setProceedWithDuplicate(true);
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    
+    // Automatically resubmit the form with force flag
+    setTimeout(() => {
+      handleSubmit(new Event('submit', { bubbles: true, cancelable: true }));
+    }, 100);
+  };
+  
+  const handleCancelDuplicate = () => {
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    setProceedWithDuplicate(false);
+  };
+  
+  const handleViewDuplicate = (duplicateId) => {
+    // Open the duplicate work in a new tab
+    window.open(`/works/${duplicateId}`, '_blank');
   };
 
   // Handle image source switch
@@ -243,7 +341,7 @@ const WorkForm = ({
 
   // Gallery management functions
   const handleGalleryImageUpload = async (files) => {
-    if (!isAdmin() && !isModerator()) return;
+    if (!isAdmin() && !isEditor()) return;
     if (!files || files.length === 0) return;
 
     setUploadingToGallery(true);
@@ -278,7 +376,7 @@ const WorkForm = ({
   };
 
   const handleSelectFromGallery = (image) => {
-    if (!isAdmin() && !isModerator()) return;
+    if (!isAdmin() && !isEditor()) return;
     setSelectedGalleryImage(image);
     setFormData(prev => ({
       ...prev,
@@ -290,7 +388,7 @@ const WorkForm = ({
   };
 
   const handleDeleteFromGallery = async (imageId) => {
-    if (!isAdmin() && !isModerator()) return;
+    if (!isAdmin() && !isEditor()) return;
 
     try {
       const response = await fetch(`/api/images/gallery/${imageId}`, {
@@ -548,17 +646,15 @@ const WorkForm = ({
       loading: dynamicFieldsLoading,
       entityType: 'work'
     });
-  }, [dynamicFields, dynamicFieldsLoading]);
-
-  return (
-    <div className="flex flex-col bg-white rounded-lg shadow h-full">
+  }, [dynamicFields, dynamicFieldsLoading]);  return (
+    <div className="flex flex-col bg-white rounded-lg shadow h-[85vh] max-h-[800px]">
       {errors.form && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
         </div>
       )}
         
-      <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
           {/* AI Search Area - Only show if AI is enabled */}
         {aiEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
@@ -631,14 +727,19 @@ const WorkForm = ({
             </div>
           )}
           </div>
-        )}{/* Tabs Navigation */}
-        <TabsNavigation 
-          tabs={tabs} 
-          activeTab={activeTab} 
-          setActiveTab={setActiveTab} 
-        />{/* Tab Content - Flexbox to fill remaining space */}
-        <div className="flex-1 overflow-y-auto">
-          {activeTab === 'basic' && (
+        )}        {/* Tabs Navigation */}
+        <div className="flex items-center justify-between">
+          <TabsNavigation 
+            tabs={tabs} 
+            activeTab={activeTab} 
+            setActiveTab={setActiveTab} 
+          />
+          <SizeToggleButton 
+            isLargeSize={isLargeSize}
+            onToggle={toggleTextSize}
+          />
+        </div>{/* Tab Content - Flexbox to fill remaining space */}
+        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (
             <WorkBasicInfoTab 
               formData={formData}
               setFormData={setFormData}
@@ -658,24 +759,28 @@ const WorkForm = ({
               setImageSourceType={setImageSourceType}
               selectedGalleryImage={selectedGalleryImage}
               handleSwitchToUrl={handleSwitchToUrl}
+              availableInstitutions={availableInstitutions}
+              loadingInstitutions={loadingInstitutions}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
-          )}
-
-          {activeTab === 'description' && (
+          )}          {activeTab === 'description' && (
             <WorkDescriptionTab 
               formData={formData}
               handleChange={handleChange}
               errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}          {activeTab === 'external' && (
             <WorkExternalLinksTab 
               formData={formData}
               handleChange={handleChange}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
-          )}
-
-          {activeTab === 'custom' && dynamicFields && dynamicFields.length > 0 && (
-            <div className="h-full overflow-y-auto custom-scrollbar">
+          )}{activeTab === 'custom' && dynamicFields && dynamicFields.length > 0 && (
+            <div className="h-full">
               <div className="space-y-3 bg-gray-50 rounded-lg p-4">
                 <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
                   <i className="fas fa-plus-circle text-gray-500"></i>
@@ -701,7 +806,7 @@ const WorkForm = ({
             </div>
           )}
 
-          {activeTab === 'gallery' && (isAdmin() || isModerator()) && (
+          {activeTab === 'gallery' && (isAdmin() || isEditor()) && (
             <WorkGalleryTab 
               imageGallery={imageGallery}
               selectedGalleryImage={selectedGalleryImage}
@@ -710,16 +815,23 @@ const WorkForm = ({
               handleGalleryImageUpload={handleGalleryImageUpload}
               handleSelectFromGallery={handleSelectFromGallery}
               handleDeleteFromGallery={handleDeleteFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
               errors={errors}
+              // Image profile props
+              formData={formData}
+              handleChange={handleChange}
+              previewImage={previewImage}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           )}
-        </div>
-
-        {/* Form Actions - Fixed at bottom */}
+        </div>        {/* Form Actions - Fixed at bottom */}
         <div className="flex justify-end space-x-4 pt-4 border-t bg-gray-50 px-4 py-3 flex-shrink-0">
           <button
             type="button"
-            onClick={() => window.history.back()}
+            onClick={onCancel || (() => window.history.back())}
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
@@ -728,10 +840,111 @@ const WorkForm = ({
             type="submit"
             className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
           >
-            {buttonText}
-          </button>
+            {buttonText}          </button>
         </div>
       </form>
+      
+      {/* Duplicate detection modal */}
+      {showDuplicateModal && duplicateWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-96 overflow-y-auto">
+            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-t-lg">
+              <div className="flex items-center gap-2">
+                <i className="fas fa-exclamation-triangle text-yellow-600"></i>
+                <h3 className="text-lg font-medium text-yellow-800">
+                  Atenție: Lucrare similară găsită
+                </h3>
+              </div>
+            </div>
+            
+            <div className="p-6">
+              <p className="text-sm text-gray-700 mb-4">
+                {duplicateWarning.message}
+              </p>
+              
+              {duplicateWarning.duplicates && duplicateWarning.duplicates.length > 0 && (
+                <div className="mb-6">
+                  <h4 className="text-sm font-medium text-gray-900 mb-3">
+                    Lucrări similare găsite:
+                  </h4>
+                  <div className="space-y-3">
+                    {duplicateWarning.duplicates.map((duplicate, index) => (
+                      <div key={index} className="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-gray-900">
+                              {duplicate.title || duplicate.name}
+                            </p>
+                            {duplicate.author && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-user mr-1"></i>
+                                Autor: {duplicate.author}
+                              </p>
+                            )}
+                            {duplicate.publication_year && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-calendar-alt mr-1"></i>
+                                An publicare: {duplicate.publication_year}
+                              </p>
+                            )}
+                            {duplicate.genre && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-tags mr-1"></i>
+                                Gen: {duplicate.genre}
+                              </p>
+                            )}
+                            {duplicate.description && (
+                              <p className="text-xs text-gray-500 mt-2">
+                                {duplicate.description}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleViewDuplicate(duplicate.id)}
+                            className="ml-3 px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                          >
+                            Vezi detalii
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              {duplicateWarning.suggestion && (
+                <div className="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4">
+                  <p className="text-xs text-blue-700">
+                    <i className="fas fa-lightbulb mr-1"></i>
+                    <strong>Sugestie:</strong> {duplicateWarning.suggestion}
+                  </p>
+                </div>
+              )}
+              
+              <p className="text-sm font-medium text-gray-900 mb-4">
+                Ce doriți să faceți?
+              </p>
+              
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleCancelDuplicate}
+                  className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors text-sm flex items-center justify-center gap-2"
+                >
+                  <i className="fas fa-arrow-left"></i>
+                  Înapoi la formular
+                </button>
+                <button
+                  onClick={handleProceedWithDuplicate}
+                  className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors text-sm flex items-center justify-center gap-2"
+                >
+                  <i className="fas fa-plus-circle"></i>
+                  Adaugă oricum lucrarea
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

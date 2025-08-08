@@ -6,8 +6,10 @@ import { StandardCard } from '../../components/common';
 import apiAdapter from '../../services/apiAdapter';
 
 const AdminDashboard = () => {
-  const { user, isAdmin } = useAuth();  const [stats, setStats] = useState({
-    users: { total: 0, admins: 0, moderators: 0, pending: 0 },
+  const { user, isAdmin } = useAuth();
+
+  const [stats, setStats] = useState({
+    users: { total: 0, admins: 0, editors: 0, pending: 0 },
     content: { persons: 0, institutions: 0, productions: 0, works: 0 },
     completeness: { 
       personsWithMissingInfo: 0, 
@@ -35,6 +37,7 @@ const AdminDashboard = () => {
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
   }
+
   const fetchDashboardStats = async () => {
     try {
       setLoading(true);
@@ -68,20 +71,20 @@ const AdminDashboard = () => {
       className={`cursor-pointer transition-all hover:shadow-lg ${onClick ? 'hover:scale-105' : ''}`}
       onClick={onClick}
     >
-      <div className="p-6">
+      <div className="p-4 sm:p-5 md:p-6">
         <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-500">{title}</p>
-            <p className={`text-3xl font-bold ${color || 'text-gray-900'}`}>{value}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm sm:text-base font-medium text-gray-500 mb-1">{title}</p>
+            <p className={`text-2xl sm:text-3xl md:text-4xl font-bold ${color || 'text-gray-900'} mb-1`}>{value}</p>
             {subtitle && (
-              <p className="text-xs text-gray-400 mt-1">{subtitle}</p>
+              <p className="text-sm text-gray-400 mt-1">{subtitle}</p>
             )}
           </div>
-          <div className={`p-3 rounded-full ${color?.includes('blue') ? 'bg-blue-50' : 
+          <div className={`p-3 sm:p-4 rounded-full flex-shrink-0 ml-4 ${color?.includes('blue') ? 'bg-blue-50' : 
                                               color?.includes('green') ? 'bg-green-50' :
                                               color?.includes('yellow') ? 'bg-yellow-50' :
                                               color?.includes('red') ? 'bg-red-50' : 'bg-gray-50'}`}>
-            <i className={`${icon} text-2xl ${color || 'text-gray-600'}`}></i>
+            <i className={`${icon} text-2xl sm:text-3xl ${color || 'text-gray-600'}`}></i>
           </div>
         </div>
       </div>
@@ -116,21 +119,22 @@ const AdminDashboard = () => {
 
   return (
     <AdminLayout title="Dashboard" subtitle="Prezentare generală a platformei">
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
+
         {/* Welcome Section */}
         <div className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-lg p-6 text-white">
-          <h2 className="text-2xl font-bold mb-2">
-            Bun venit, {user?.name || user?.email}!
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-bold mb-3">
+            Bună, {user?.name ? user.name.split(' ')[0] : user?.email}!
           </h2>
-          <p className="text-primary-100">
+          <p className="text-primary-100 text-base sm:text-lg">
             Administrezi platforma STAR-CEMEC cu {stats.content.persons + stats.content.institutions + stats.content.productions + stats.content.works} înregistrări totale.
           </p>
         </div>
 
         {/* User Statistics */}
         <div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Utilizatori</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Utilizatori</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             <StatCard
               title="Total utilizatori"
               value={stats.users.total}
@@ -144,8 +148,8 @@ const AdminDashboard = () => {
               color="text-purple-600"
             />
             <StatCard
-              title="Moderatori"
-              value={stats.users.moderators}
+              title="Editori"
+              value={stats.users.editors}
               icon="fas fa-user-shield"
               color="text-green-600"
             />
@@ -154,7 +158,7 @@ const AdminDashboard = () => {
               value={stats.users.pending}
               icon="fas fa-clock"
               color="text-yellow-600"
-              subtitle="Necesită aprobare"
+              subtitle="Necesită aprobat"
               onClick={() => window.location.href = '/admin/users?filter=pending'}
             />
           </div>
@@ -162,8 +166,8 @@ const AdminDashboard = () => {
 
         {/* Content Statistics */}
         <div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Conținut</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Conținut</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             <StatCard
               title="Persoane"
               value={stats.content.persons}
@@ -197,16 +201,17 @@ const AdminDashboard = () => {
 
         {/* Quick Actions */}
         <div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Acțiuni rapide</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Acțiuni rapide</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+
             <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/users'}>
               <div className="flex items-center">
-                <div className="p-3 bg-blue-50 rounded-full">
+                <div className="p-3 bg-blue-50 rounded-full flex-shrink-0">
                   <i className="fas fa-users-cog text-blue-600 text-xl"></i>
                 </div>
-                <div className="ml-4">
-                  <h4 className="font-semibold text-gray-900">Gestionare utilizatori</h4>
+                <div className="ml-4 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-base mb-1">Gestionare utilizatori</h4>
                   <p className="text-sm text-gray-500">Administrează utilizatori și permisiuni</p>
                 </div>
               </div>
@@ -215,12 +220,12 @@ const AdminDashboard = () => {
             <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/registration-links'}>
               <div className="flex items-center">
-                <div className="p-3 bg-green-50 rounded-full">
+                <div className="p-3 bg-green-50 rounded-full flex-shrink-0">
                   <i className="fas fa-link text-green-600 text-xl"></i>
                 </div>
-                <div className="ml-4">
-                  <h4 className="font-semibold text-gray-900">Link-uri de înregistrare</h4>
-                  <p className="text-sm text-gray-500">Creează link-uri unice pentru moderatori</p>
+                <div className="ml-4 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-base mb-1">Link-uri de înregistrare</h4>
+                  <p className="text-sm text-gray-500">Creează link-uri unice pentru editori</p>
                 </div>
               </div>
             </StandardCard>
@@ -228,11 +233,11 @@ const AdminDashboard = () => {
             <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/reports'}>
               <div className="flex items-center">
-                <div className="p-3 bg-purple-50 rounded-full">
+                <div className="p-3 bg-purple-50 rounded-full flex-shrink-0">
                   <i className="fas fa-chart-bar text-purple-600 text-xl"></i>
                 </div>
-                <div className="ml-4">
-                  <h4 className="font-semibold text-gray-900">Rapoarte</h4>
+                <div className="ml-4 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-base mb-1">Rapoarte</h4>
                   <p className="text-sm text-gray-500">Vezi rapoarte detaliate și analize</p>
                 </div>
               </div>

@@ -117,34 +117,33 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
       setError('Eroare la încărcarea imaginii');
     }
   };
-
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4">
+      <div className="bg-white rounded-lg w-full max-w-4xl max-h-[95vh] sm:max-h-[90vh] overflow-y-auto">
+        <div className="sticky top-0 bg-white border-b border-gray-200 px-4 sm:px-6 py-3 sm:py-4">
           <div className="flex justify-between items-center">
-            <h3 className="text-lg font-semibold text-gray-900">
+            <h3 className="text-base sm:text-lg font-semibold text-gray-900">
               {post ? 'Editează articol' : 'Articol nou'}
             </h3>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
+              className="text-gray-400 hover:text-gray-600 p-1"
             >
-              <i className="fas fa-times text-xl"></i>
+              <i className="fas fa-times text-lg sm:text-xl"></i>
             </button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-6">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg">
+            <div className="bg-red-50 border border-red-200 text-red-600 px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-sm">
               {error}
             </div>
           )}
 
           {/* Basic Information */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div className="lg:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Titlu *
               </label>
@@ -153,7 +152,7 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
                 required
                 value={formData.title}
                 onChange={handleTitleChange}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                 placeholder="Introdu titlul articolului"
               />
             </div>
@@ -167,7 +166,7 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
                 required
                 value={formData.slug}
                 onChange={(e) => setFormData(prev => ({ ...prev, slug: e.target.value }))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                 placeholder="slug-articol"
               />
               <p className="text-xs text-gray-500 mt-1">
@@ -182,7 +181,7 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
               <select
                 value={formData.category_id}
                 onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               >
                 <option value="">Selectează categoria</option>
                 {categories.map(category => (
@@ -198,12 +197,11 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Rezumat
-            </label>
-            <textarea
+            </label>            <textarea
               value={formData.excerpt}
               onChange={(e) => setFormData(prev => ({ ...prev, excerpt: e.target.value }))}
-              rows={3}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              rows={4}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="Scurt rezumat al articolului..."
             />
           </div>
@@ -217,8 +215,8 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
               required
               value={formData.content}
               onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
-              rows={12}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              rows={8}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="Conținutul articolului..."
             />
           </div>
@@ -228,7 +226,7 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Imagine principală
             </label>
-            <div className="flex items-center space-x-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
               <input
                 type="file"
                 accept="image/*"
@@ -238,17 +236,17 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
               />
               <label
                 htmlFor="featured-image"
-                className="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 cursor-pointer transition-colors"
+                className="bg-gray-200 text-gray-700 px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-300 cursor-pointer transition-colors text-sm sm:text-base text-center sm:text-left"
               >
                 <i className="fas fa-upload mr-2"></i>
                 Încarcă imagine
               </label>
               {formData.featured_image && (
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center gap-2 sm:gap-3">
                   <img
                     src={formData.featured_image}
                     alt="Preview"
-                    className="h-10 w-10 rounded object-cover"
+                    className="h-10 w-10 sm:h-12 sm:w-12 rounded object-cover"
                   />
                   <button
                     type="button"
@@ -356,11 +354,10 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Meta Description
-                </label>
-                <textarea
+                </label>                <textarea
                   value={formData.meta_description}
                   onChange={(e) => setFormData(prev => ({ ...prev, meta_description: e.target.value }))}
-                  rows={3}
+                  rows={4}
                   className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   placeholder="Descriere pentru motoarele de căutare"
                 />

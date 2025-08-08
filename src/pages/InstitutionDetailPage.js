@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard, StandardAlert } from '../components/common';
+import { StandardCard } from '../components/common';
 import apiAdapter from '../services/apiAdapter';
+import apiClient from '../services/apiClient';
+import SocialShareButtons from '../components/common/SocialShareButtons';
 
 const InstitutionDetailPage = () => {
   const { id } = useParams();
   const [institution, setInstitution] = useState(null);
+  const [relatedPersons, setRelatedPersons] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
   useEffect(() => {
     const fetchInstitutionDetails = async () => {
       try {
@@ -36,6 +39,30 @@ const InstitutionDetailPage = () => {
           }
         } else {
           setError('Eroare la încărcarea datelor.');
+        }        // Fetch related persons using same endpoint as ProfileModal
+        try {
+          console.log('🔍 InstitutionDetailPage: Fetching related persons for institution ID:', id);
+          const personsResponse = await apiClient.get(`/institutions/${id}/persons`);
+          console.log('👥 InstitutionDetailPage: Related persons response:', personsResponse.data);
+          if (personsResponse.data && personsResponse.data.success) {
+            setRelatedPersons(personsResponse.data.persons || []);
+            console.log('✅ InstitutionDetailPage: Set related persons:', personsResponse.data.persons?.length || 0, 'items');
+          }
+        } catch (personsError) {
+          console.warn('❌ InstitutionDetailPage: Could not load related persons:', personsError);
+        }
+
+        // Fetch related productions using same endpoint as ProfileModal
+        try {
+          console.log('🔍 InstitutionDetailPage: Fetching related productions for institution ID:', id);
+          const productionsResponse = await apiClient.get(`/institutions/${id}/productions`);
+          console.log('🎭 InstitutionDetailPage: Related productions response:', productionsResponse.data);
+          if (productionsResponse.data && productionsResponse.data.success) {
+            setRelatedProductions(productionsResponse.data.productions || []);
+            console.log('✅ InstitutionDetailPage: Set related productions:', productionsResponse.data.productions?.length || 0, 'items');
+          }
+        } catch (productionsError) {
+          console.warn('❌ InstitutionDetailPage: Could not load related productions:', productionsError);
         }
         
       } catch (err) {
@@ -55,11 +82,10 @@ const InstitutionDetailPage = () => {
         backgroundColor="bg-[#f7f8fa]"
         title="Detalii Instituție" 
         subtitle="Încărcăm informațiile instituției..."
-        icon="fas fa-building"
-        breadcrumbs={[
+        icon="fas fa-building"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Instituții', to: '/institutii' },
-          { label: 'Detalii' },
+          { label: 'Detalii', to: null },
         ]}
         showBackButton={true}
       >
@@ -79,11 +105,10 @@ const InstitutionDetailPage = () => {
         backgroundColor="bg-[#f7f8fa]"
         title="Eroare" 
         subtitle="Nu s-au putut încărca informațiile"
-        icon="fas fa-exclamation-triangle"
-        breadcrumbs={[
+        icon="fas fa-exclamation-triangle"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Instituții', to: '/institutii' },
-          { label: 'Eroare' },
+          { label: 'Eroare', to: null },
         ]}
         showBackButton={true}
       >
@@ -98,27 +123,10 @@ const InstitutionDetailPage = () => {
       </StandardPageLayout>
     );
   }
-
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Instituții', to: '/institutii' },
-    { label: institution.name || 'Detalii' },
-  ];
-
-  // Format dates
-  const getFormattedDate = (dateString) => {
-    if (!dateString) return null;
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('ro-RO', { 
-        day: 'numeric', 
-        month: 'long', 
-        year: 'numeric' 
-      });
-    } catch (e) {
-      return dateString;
-    }
-  };
+    { label: institution.name || 'Detalii', to: null },  ];
 
   return (
     <StandardPageLayout
@@ -127,14 +135,14 @@ const InstitutionDetailPage = () => {
       subtitle={institution.type || 'Detalii instituție'}
       icon="fas fa-building"
       breadcrumbs={breadcrumbs}
-      showBackButton={true}
-    >
-      <div className="space-y-8">
+      showBackButton={true}    >
+      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
         {/* Profile Header Card */}
         <StandardCard>
           <div className="relative">
-            {/* Header Background */}
-            <div className="relative h-32 bg-gradient-to-r from-indigo-700 to-blue-500 -mx-6 -mt-6 rounded-t-lg">
+            {/* Header Background */}            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+              background: 'rgb(44, 82, 130)'
+            }}>
               <div className="absolute inset-0 opacity-20" style={{ 
                 backgroundImage: 'url(/assets/images/pattern.png)',
                 backgroundRepeat: 'repeat',
@@ -142,7 +150,7 @@ const InstitutionDetailPage = () => {
               }}></div>
               
               {/* Institution Icon or Image */}
-              <div className="absolute -bottom-12 left-6 w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white">
+              <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white">
                 {(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
                   <img 
                     src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
@@ -155,28 +163,28 @@ const InstitutionDetailPage = () => {
                   />
                 ) : null}
                 <div className={`w-full h-full ${(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? 'hidden' : 'flex'} items-center justify-center`}>
-                  <i className="fas fa-building text-4xl text-indigo-600"></i>
+                  <i className="fas fa-building text-2xl sm:text-4xl text-indigo-600"></i>
                 </div>
               </div>
               
               {/* Name and Type */}
-              <div className="absolute bottom-3 left-32 right-6 text-white">
-                <h1 className="text-xl font-bold">{institution.name || 'Instituție'}</h1>
+              <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold truncate">{institution.name || 'Instituție'}</h1>
                 {institution.type && (
-                  <p className="text-indigo-100 font-medium text-sm">{institution.type}</p>
+                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{institution.type}</p>
                 )}
               </div>
             </div>
             
             {/* Space for institution icon */}
-            <div className="h-12"></div>
+            <div className="h-8 sm:h-12"></div>
           </div>
         </StandardCard>
 
         {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
           {/* Left Column - Quick Information */}
-          <div className="lg:col-span-1 space-y-6">
+          <div className="xl:col-span-1 space-y-4 sm:space-y-6">
             {/* Basic Information */}
             <StandardCard>
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
@@ -247,13 +255,39 @@ const InstitutionDetailPage = () => {
                     <div className="text-gray-900 font-medium flex-1">
                       {institution.legal_status || institution.legalStatus}
                     </div>
-                  </div>
-                )}
+                  </div>                )}
                 
                 {institution.subordination && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Subordonare:</div>
                     <div className="text-gray-900 font-medium flex-1">{institution.subordination}</div>
+                  </div>
+                )}
+
+                {(institution.capacity || institution.theatre_capacity) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Capacitate:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {institution.capacity || institution.theatre_capacity} locuri
+                    </div>
+                  </div>
+                )}
+
+                {(institution.budget || institution.annual_budget) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Buget:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {institution.budget || institution.annual_budget}
+                    </div>
+                  </div>
+                )}
+
+                {(institution.dissolved_year || institution.closed_year) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">An desființare:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {institution.dissolved_year || institution.closed_year}
+                    </div>
                   </div>
                 )}
               </div>
@@ -375,18 +409,56 @@ const InstitutionDetailPage = () => {
               </StandardCard>
             )}
             
+            {/* Awards */}
+            {institution.awards && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-award text-indigo-500 mr-2"></i>
+                  Premii și distincții
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {institution.awards}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Activities */}
+            {institution.activities && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
+                  Activități
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {institution.activities}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Achievements */}
+            {institution.achievements && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-trophy text-indigo-500 mr-2"></i>
+                  Realizări
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {institution.achievements}
+                </div>
+              </StandardCard>
+            )}
+
             {/* Social Media */}
-            {(institution.facebook || institution.instagram || institution.twitter || institution.youtube) && (
+            {(institution.facebook_url || institution.instagram_url || institution.youtube_url || institution.social_media) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                   Rețele sociale
                 </h3>
-                
                 <div className="space-y-2">
-                  {institution.facebook && (
+                  {institution.facebook_url && (
                     <a 
-                      href={institution.facebook.startsWith('http') ? institution.facebook : `https://facebook.com/${institution.facebook}`}
+                      href={institution.facebook_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -396,139 +468,47 @@ const InstitutionDetailPage = () => {
                       <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                     </a>
                   )}
-                  
-                  {institution.instagram && (
+
+                  {institution.instagram_url && (
                     <a 
-                      href={institution.instagram.startsWith('http') ? institution.instagram : `https://instagram.com/${institution.instagram}`}
+                      href={institution.instagram_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                     >
-                      <i className="fab fa-instagram text-lg w-6 text-pink-600"></i>
+                      <i className="fab fa-instagram text-lg w-6 text-pink-500"></i>
                       <span className="text-sm text-indigo-600 ml-2">Instagram</span>
                       <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                     </a>
                   )}
-                  
-                  {institution.twitter && (
+
+                  {institution.youtube_url && (
                     <a 
-                      href={institution.twitter.startsWith('http') ? institution.twitter : `https://twitter.com/${institution.twitter}`}
+                      href={institution.youtube_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
                     >
-                      <i className="fab fa-twitter text-lg w-6 text-blue-400"></i>
-                      <span className="text-sm text-indigo-600 ml-2">Twitter</span>
-                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
-                    </a>
-                  )}
-                  
-                  {institution.youtube && (
-                    <a 
-                      href={institution.youtube.startsWith('http') ? institution.youtube : `https://youtube.com/${institution.youtube}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
-                    >
-                      <i className="fab fa-youtube text-lg w-6 text-red-600"></i>
+                      <i className="fab fa-youtube text-lg w-6 text-red-500"></i>
                       <span className="text-sm text-indigo-600 ml-2">YouTube</span>
                       <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                     </a>
                   )}
+
+                  {institution.social_media && (
+                    <div className="p-2 rounded-md bg-gray-50">
+                      <p className="text-sm text-gray-700 whitespace-pre-line">{institution.social_media}</p>
+                    </div>
+                  )}
                 </div>
               </StandardCard>
             )}
-            
-            {/* Facilities */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
-                Facilități
-              </h3>
-              
-              <div className="space-y-3 text-sm">
-                {institution.capacity && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Capacitate:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.capacity} locuri</div>
-                  </div>
-                )}
-                
-                {institution.halls_count && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Număr săli:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.halls_count}</div>
-                  </div>
-                )}
-                
-                {institution.main_hall_capacity && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Sala principală:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.main_hall_capacity} locuri</div>
-                  </div>
-                )}
-                
-                {institution.accessibility && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Accesibilitate:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.accessibility}</div>
-                  </div>
-                )}
-              </div>
-            </StandardCard>
-            
-            {/* Metadata */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                <i className="fas fa-cog text-indigo-500 mr-2"></i>
-                Metadata
-              </h3>
-              
-              <div className="space-y-3 text-sm">
-                <div className="flex items-start">
-                  <div className="text-gray-500 w-28 flex-shrink-0">ID:</div>
-                  <div className="text-gray-900 font-medium flex-1">#{institution.id}</div>
-                </div>
-                
-                {institution.status && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Status:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.status}</div>
-                  </div>
-                )}
-                
-                {institution.source && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Sursă:</div>
-                    <div className="text-gray-900 font-medium flex-1">{institution.source}</div>
-                  </div>
-                )}
-                
-                {(institution.createdAt || institution.created_at || institution.date_created) && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Creat la:</div>
-                    <div className="text-gray-900 font-medium flex-1">
-                      {getFormattedDate(institution.createdAt || institution.created_at || institution.date_created)}
-                    </div>
-                  </div>
-                )}
-                
-                {(institution.updatedAt || institution.updated_at || institution.date_updated) && (
-                  <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Actualizat la:</div>
-                    <div className="text-gray-900 font-medium flex-1">
-                      {getFormattedDate(institution.updatedAt || institution.updated_at || institution.date_updated)}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </StandardCard>
 
 
           </div>
           
           {/* Right Column - Detailed Information */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Narrative/Description - Primary content field */}
             {(institution.narrative || institution.description || institution.descriere || institution.content || institution.about) && (
               <StandardCard>
@@ -542,131 +522,303 @@ const InstitutionDetailPage = () => {
               </StandardCard>
             )}
             
-            {/* English Description/Narrative */}
-            {(institution.narrative_en || institution.description_en || institution.content_en) && (
+            {/* English Name */}
+            {institution.name_en && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
-                  Description (English)
+                  Nume în engleză
                 </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.narrative_en || institution.description_en || institution.content_en}
+                <div className="text-gray-700 text-sm leading-relaxed">
+                  {institution.name_en}
                 </div>
               </StandardCard>
             )}
-            
-            {/* History - Check multiple possible field names */}
-            {(institution.history || institution.istoric || institution.history_description) && (
+
+            {/* English Narrative */}
+            {institution.narrative_en && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-history text-indigo-500 mr-2"></i>
-                  Istoric
+                  <i className="fas fa-language text-indigo-500 mr-2"></i>
+                  Descriere în engleză
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.history || institution.istoric || institution.history_description}
+                  {institution.narrative_en}
                 </div>
               </StandardCard>
             )}
-            
-            {/* Mission - Check multiple possible field names */}
-            {(institution.mission || institution.misiune || institution.mission_statement) && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-bullseye text-indigo-500 mr-2"></i>
-                  Misiune
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.mission || institution.misiune || institution.mission_statement}
-                </div>
-              </StandardCard>
-            )}
-            
+
             {/* Awards */}
-            {(institution.awards || institution.premii) && (
+            {institution.awards && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-trophy text-indigo-500 mr-2"></i>
+                  <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.awards || institution.premii}
+                  {institution.awards}
                 </div>
               </StandardCard>
             )}
-            
-            {/* Key People - Check multiple variations */}
-            {(institution.director || institution.artistic_director || institution.artisticDirector || institution.manager || institution.director_general) && (
+
+            {/* Activities */}
+            {institution.activities && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
+                  Activități
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {institution.activities}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Achievements */}
+            {institution.achievements && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-trophy text-indigo-500 mr-2"></i>
+                  Realizări
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {institution.achievements}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Social Media */}
+            {(institution.facebook_url || institution.instagram_url || institution.youtube_url || institution.social_media) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
+                  Rețele sociale
+                </h3>
+                <div className="space-y-2">
+                  {institution.facebook_url && (
+                    <a 
+                      href={institution.facebook_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-facebook text-lg w-6 text-blue-600"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Facebook</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {institution.instagram_url && (
+                    <a 
+                      href={institution.instagram_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-instagram text-lg w-6 text-pink-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">Instagram</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {institution.youtube_url && (
+                    <a 
+                      href={institution.youtube_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
+                    >
+                      <i className="fab fa-youtube text-lg w-6 text-red-500"></i>
+                      <span className="text-sm text-indigo-600 ml-2">YouTube</span>
+                      <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
+                    </a>
+                  )}
+
+                  {institution.social_media && (
+                    <div className="p-2 rounded-md bg-gray-50">
+                      <p className="text-sm text-gray-700 whitespace-pre-line">{institution.social_media}</p>
+                    </div>
+                  )}
+                </div>              </StandardCard>
+            )}
+
+            {/* Stages */}
+            {institution.stages && institution.stages.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                  Săli / Scene
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {institution.stages.map((stage, index) => (
+                    <div key={index} className="p-3 border border-gray-200 rounded-lg bg-white">
+                      <h4 className="font-medium text-indigo-600">{stage.name}</h4>
+                      {stage.capacity && (
+                        <p className="text-sm text-gray-600 mt-1">
+                          <i className="fas fa-chair text-gray-500 mr-1"></i> 
+                          {stage.capacity} locuri
+                        </p>
+                      )}
+                      {stage.description && (
+                        <p className="text-sm text-gray-600 mt-1">{stage.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Facilities */}
+            {institution.facilities && institution.facilities.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-concierge-bell text-indigo-500 mr-2"></i>
+                  Facilități
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {institution.facilities.map((facility, index) => (
+                    <div key={index} className="p-3 border border-gray-200 rounded-lg bg-white">
+                      <h4 className="font-medium text-indigo-600">{facility.name}</h4>
+                      {facility.description && (
+                        <p className="text-sm text-gray-600 mt-1">{facility.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Awards & Recognition */}
+            {institution.awards && institution.awards.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-trophy text-indigo-500 mr-2"></i>
+                  Premii și recunoașteri
+                </h3>
+                <div className="space-y-3">
+                  {institution.awards.map((award, index) => (
+                    <div key={index} className="p-3 border border-gray-200 rounded-lg bg-white">
+                      <h4 className="font-medium text-indigo-600">{award.name}</h4>
+                      {award.year && (
+                        <p className="text-sm text-gray-600 mt-1">
+                          <i className="fas fa-calendar text-gray-500 mr-1"></i>
+                          {award.year}
+                        </p>
+                      )}
+                      {award.description && (
+                        <p className="text-sm text-gray-600 mt-1">{award.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Key Personnel */}
+            {institution.key_personnel && institution.key_personnel.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-user-tie text-indigo-500 mr-2"></i>
+                  Personal cheie
+                </h3>
+                <div className="space-y-3">
+                  {institution.key_personnel.map((person, index) => (
+                    <div key={index} className="p-3 border border-gray-200 rounded-lg bg-white">
+                      <h4 className="font-medium text-indigo-600">{person.name}</h4>
+                      {person.position && (
+                        <div className="flex items-center text-sm text-gray-600 mt-1">
+                          <i className="fas fa-briefcase text-gray-500 mr-1"></i>
+                          <span>{person.position}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Related Persons */}
+            {relatedPersons.length > 0 && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
-                  Conducere
+                  Persoane asociate ({relatedPersons.length})
                 </h3>
-                
-                <div className="space-y-3 text-sm">
-                  {(institution.director || institution.director_general) && (
-                    <div className="flex items-start">
-                      <div className="text-gray-500 w-36 flex-shrink-0">Director general:</div>
-                      <div className="text-gray-900 font-medium flex-1">{institution.director || institution.director_general}</div>
+                <div className="grid grid-cols-1 gap-3">
+                  {relatedPersons.slice(0, 5).map((person, index) => (
+                    <Link
+                      key={person.id || index}
+                      to={`/persoane/${person.id}`}
+                      className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-user text-indigo-600 text-sm"></i>
+                      </div>
+                      <div className="ml-3 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {person.first_name && person.last_name
+                            ? `${person.first_name} ${person.last_name}`
+                            : person.name || person.full_name || 'Persoană necunoscută'}
+                        </p>
+                        {person.role && (
+                          <p className="text-xs text-gray-500 truncate">{person.role}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </Link>
+                  ))}
+                  {relatedPersons.length > 5 && (
+                    <div className="text-center pt-2">
+                      <p className="text-sm text-gray-500">
+                        și încă {relatedPersons.length - 5} persoane...
+                      </p>
                     </div>
                   )}
-                  
-                  {(institution.artistic_director || institution.artisticDirector || institution.director_artistic) && (
-                    <div className="flex items-start">
-                      <div className="text-gray-500 w-36 flex-shrink-0">Director artistic:</div>
-                      <div className="text-gray-900 font-medium flex-1">{institution.artistic_director || institution.artisticDirector || institution.director_artistic}</div>
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Related Productions */}
+            {relatedProductions.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                  Spectacole asociate ({relatedProductions.length})
+                </h3>
+                <div className="grid grid-cols-1 gap-3">
+                  {relatedProductions.slice(0, 5).map((production, index) => (
+                    <Link
+                      key={production.id || index}
+                      to={`/spectacole/${production.id}`}
+                      className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-colors"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-theater-masks text-indigo-600 text-sm"></i>
+                      </div>
+                      <div className="ml-3 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {production.title || production.name || 'Spectacol necunoscut'}
+                        </p>
+                        {production.year && (
+                          <p className="text-xs text-gray-500">{production.year}</p>
+                        )}
+                        {production.director && (
+                          <p className="text-xs text-gray-500 truncate">Regia: {production.director}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </Link>
+                  ))}
+                  {relatedProductions.length > 5 && (
+                    <div className="text-center pt-2">
+                      <p className="text-sm text-gray-500">
+                        și încă {relatedProductions.length - 5} spectacole...
+                      </p>
                     </div>
                   )}
-                  
-                  {institution.manager && (
-                    <div className="flex items-start">
-                      <div className="text-gray-500 w-36 flex-shrink-0">Manager:</div>
-                      <div className="text-gray-900 font-medium flex-1">{institution.manager}</div>
-                    </div>
-                  )}
                 </div>
               </StandardCard>
-            )}
-            
-            {/* Opening Hours */}
-            {(institution.opening_hours || institution.openingHours || institution.schedule || institution.program) && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-clock text-indigo-500 mr-2"></i>
-                  Program de funcționare
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.opening_hours || institution.openingHours || institution.schedule || institution.program}
-                </div>
-              </StandardCard>
-            )}
-            
-            {/* Ticket Info */}
-            {(institution.ticket_info || institution.ticketInfo || institution.bilete) && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-ticket-alt text-indigo-500 mr-2"></i>
-                  Informații bilete
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.ticket_info || institution.ticketInfo || institution.bilete}
-                </div>
-              </StandardCard>
-            )}
-            
-            {/* Notes - Check multiple field names */}
-            {(institution.notes || institution.note || institution.observations || institution.observatii) && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
-                  Note
-                </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {institution.notes || institution.note || institution.observations || institution.observatii}
-                </div>
-              </StandardCard>
-            )}
-            
-            {/* Actions */}
+            )}            {/* Actions */}
             <StandardCard>
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-tools text-indigo-500 mr-2"></i>
@@ -681,6 +833,14 @@ const InstitutionDetailPage = () => {
                   Înapoi la instituții
                 </Link>
               </div>
+              
+              {/* Social Share Buttons */}
+              <SocialShareButtons 
+                type="institution"
+                id={institution.id}
+                title={institution.name || institution.title || ''}
+                description={institution.description || institution.address || ''}
+              />
             </StandardCard>
           </div>
         </div>

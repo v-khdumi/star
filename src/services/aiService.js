@@ -747,7 +747,6 @@ const aiService = {  // Search for person data using AI
       return null;
     }
   },
-
   // Utility method to clear performance metrics
   clearPerformanceMetrics() {
     try {
@@ -757,6 +756,50 @@ const aiService = {  // Search for person data using AI
     } catch (error) {
       console.warn('Failed to clear performance metrics:', error);
       return false;
+    }
+  },
+
+  // Chat with AI functionality for the floating chat
+  async chatWithAI(message, entityType = 'general', entityData = null) {
+    const startTime = Date.now();
+    
+    try {
+      console.log('🤖 AI Service: Chat request:', message.substring(0, 50));
+      
+      if (!message || !message.trim()) {
+        throw new Error('Message is required');
+      }
+
+      const response = await retryWithExponentialBackoff(async () => {
+        return await apiClient.post('/ai/chat', {
+          message: message.trim(),
+          entityType,
+          entityData
+        }, {
+          timeout: 30000 // 30 seconds timeout
+        });
+      });
+      
+      if (response.data && response.data.success) {
+        console.log('✅ AI Service: Chat response received');
+        trackPerformance('chatWithAI', startTime, true);
+        return {
+          success: true,
+          response: response.data.message || response.data.response
+        };
+      } else {
+        throw new Error(response.data?.error || 'Chat failed');
+      }
+    } catch (error) {
+      console.error('❌ AI Service: Chat failed:', error);
+      trackPerformance('chatWithAI', startTime, false, error);
+      
+      const { userMessage, technicalDetails } = getErrorMessage(error);
+      return {
+        success: false,
+        error: userMessage,
+        details: technicalDetails
+      };
     }
   }
 };

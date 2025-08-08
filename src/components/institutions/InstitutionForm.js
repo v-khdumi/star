@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import { useAIEnabled } from '../../hooks/useAIEnabled';
+import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 
 // Import utils
 // Using inline implementation instead of imported mapInstitutionType
@@ -9,13 +10,13 @@ import { useAIEnabled } from '../../hooks/useAIEnabled';
 
 // Import form components
 import DynamicFields from '../common/DynamicFields';
+import SizeToggleButton from '../common/SizeToggleButton';
 
 // Import tab components
 import TabsNavigation from './TabsNavigation';
 import BasicInfoTab from './institutionsBasicInfoTab';
 import DescriptionTab from './institutionsDescriptionTab';
 import ExternalLinksTab from './institutionsExternalLinksTab';
-import AddressContactTab from './institutionsAddressContactTab';
 import GalleryTab from './institutionsGalleryTab';
 
 const InstitutionForm = ({ 
@@ -25,9 +26,10 @@ const InstitutionForm = ({
   onSubmit, 
   onCancel,
   buttonText = 'Salvează' 
-}) => {  const { isAdmin, isModerator } = useAuth();
+}) => {  const { isAdmin, iseditor } = useAuth();
   const { aiEnabled } = useAIEnabled();
   const { fields: dynamicFields, loading: fieldsLoading, getInitialFormData, validateFields } = useDynamicFields('institution');
+  const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
@@ -37,7 +39,7 @@ const InstitutionForm = ({
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-building' },
     { id: 'address', label: 'Adresă & Contact', icon: 'fas fa-map-marker-alt' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    ...(isAdmin() || isModerator() ? [
+    ...(isAdmin() || iseditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
@@ -57,15 +59,18 @@ const InstitutionForm = ({
   const [aiSearchResults, setAiSearchResults] = useState(null);
   
   const [previewImage, setPreviewImage] = useState('/images/profile-placeholder.jpg');
-
   // State for dynamic form validation errors
   const [dynamicFieldsErrors, setDynamicFieldsErrors] = useState({});
-
-  const [formData, setFormData] = useState({
+  
+  // Duplicate detection state
+  const [duplicateWarning, setDuplicateWarning] = useState(null);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);  const [formData, setFormData] = useState({
     name: '',
     name_en: '',
     short_name: '',
     type: '',
+    is_public: null, // Default to null (unselected)
     founded_year: '',
     closed_year: '',
     description: '',
@@ -79,6 +84,9 @@ const InstitutionForm = ({
     facebook: '',
     instagram: '',
     twitter: '',
+    youtube: '',
+    digital_library_url: '',
+    wikipedia_url: '',
     image_url: '',
     isActive: true,
     // Dynamic fields will be added here via useEffect
@@ -103,7 +111,6 @@ const InstitutionForm = ({
 
   // Options for dropdowns
   const typeOptions = [
-    { value: '', label: 'Selectează tipul' },
     { value: '1', label: 'Teatru' },
     { value: '2', label: 'Operă' },
     { value: '3', label: 'Filarmonică' },
@@ -112,33 +119,32 @@ const InstitutionForm = ({
     { value: '6', label: 'Conservator' },
     { value: '7', label: 'Centru Cultural' },
     { value: '8', label: 'Muzeu' },
-    { value: '9', label: 'Altele' }
-  ];
+    { value: '9', label: 'Altele' }  ];
   
-  const countryOptions = [
-    { value: '', label: 'Selectează țara' },
-    { value: 'România', label: 'România' },
-    { value: 'Germania', label: 'Germania' },
-    { value: 'Franța', label: 'Franța' },
-    { value: 'Italia', label: 'Italia' },
-    { value: 'Austria', label: 'Austria' },
-    { value: 'Ungaria', label: 'Ungaria' },
-    { value: 'Spania', label: 'Spania' },
-    { value: 'Marea Britanie', label: 'Marea Britanie' },
-    { value: 'SUA', label: 'SUA' }
-  ];
+  // const countryOptions = [
+  //   { value: '', label: 'Selectează țara' },
+  //   { value: 'România', label: 'România' },
+  //   { value: 'Germania', label: 'Germania' },
+  //   { value: 'Franța', label: 'Franța' },
+  //   { value: 'Italia', label: 'Italia' },
+  //   { value: 'Austria', label: 'Austria' },
+  //   { value: 'Ungaria', label: 'Ungaria' },
+  //   { value: 'Spania', label: 'Spania' },
+  //   { value: 'Marea Britanie', label: 'Marea Britanie' },
+  //   { value: 'SUA', label: 'SUA' }
+  // ];
+  
   // State for errors
   const [errors, setErrors] = useState({
     aiSearch: '',
     form: '',
   });
-  const [isLoading, setIsLoading] = useState(false);
-  // Initialize form data - FIXED: Proper data mapping and preservation
+  const [isLoading, setIsLoading] = useState(false);  // Initialize form data - FIXED: Proper data mapping and preservation
   useEffect(() => {
     console.log('🔄 Initializing form data with institution:', institution);
     
-    // Only initialize if we have an institution and haven't already set AI search results
-    if (institution && !aiSearchResults) {
+    // Only initialize if we have an institution
+    if (institution) {
       // Enhanced mapping that handles different field names from backend
       const mappedData = {
         // Basic Information tab fields - Handle multiple possible field names
@@ -148,6 +154,7 @@ const InstitutionForm = ({
         
         // Handle type mapping - could be text or ID
         type: institution.type_id || institution.typeId || institution.type || '',
+        is_public: institution.is_public !== undefined ? institution.is_public : null,
         
         founded_year: institution.founded_year || institution.foundedYear || '',
         closed_year: institution.closed_year || institution.closedYear || '',
@@ -172,6 +179,7 @@ const InstitutionForm = ({
         instagram: institution.instagram || institution.instagram_url || '',
         twitter: institution.twitter || institution.twitter_url || '',
         youtube: institution.youtube || institution.youtube_url || '',
+        digital_library_url: institution.digital_library_url || '',
         wikipedia_url: institution.wikipedia_url || '',
         
         // Media fields
@@ -186,16 +194,13 @@ const InstitutionForm = ({
         capacity: institution.capacity || '',
         notable_productions: institution.notable_productions || '',
         activities: institution.activities || '',
-        achievements: institution.achievements || '',
-        
-        // Include any custom/dynamic fields
-        ...getInitialFormData()
+        achievements: institution.achievements || ''
       };
       
       console.log('✅ Mapped institution data for form:', mappedData);
       setFormData(mappedData);
-    } else if (!institution && !aiSearchResults) {
-      // Reset to empty form only if we don't have AI search results
+    } else if (!institution) {
+      // Reset to empty form
       setFormData({
         name: '',
         name_en: '',
@@ -215,12 +220,23 @@ const InstitutionForm = ({
         instagram: '',
         twitter: '',
         youtube: '',
+        digital_library_url: '',
+        wikipedia_url: '',
         image_url: '',
-        isActive: true,
-        ...getInitialFormData()
+        isActive: true
       });
+    }  }, [institution]); // Simplified dependencies to prevent infinite loop
+
+  // Initialize dynamic fields separately to prevent conflicts
+  useEffect(() => {
+    if (!fieldsLoading && dynamicFields.length > 0) {
+      const dynamicData = getInitialFormData();
+      setFormData(prev => ({
+        ...prev,
+        ...dynamicData
+      }));
     }
-  }, [institution, getInitialFormData]); // Remove aiSearchResults from dependencies
+  }, [fieldsLoading, dynamicFields.length, getInitialFormData]);
 
   // Handle edit mode with initialData - FIXED: Only apply if no institution data
   useEffect(() => {
@@ -548,7 +564,7 @@ const InstitutionForm = ({
     // Default to '1' (Teatru) if not found
     console.log(`⚠️ No match found for institution type: "${typeText}", defaulting to "Teatru"`);
     return '1';
-  };  // AI Search functionality for auto-completion with form pre-population
+  };  // AI Search functionality for auto-completion
   const handleAiSearch = async () => {
     if (!aiSearchQuery.trim()) {
       setErrors(prev => ({ ...prev, aiSearch: 'Introduceți un nume pentru căutare' }));
@@ -668,6 +684,7 @@ const InstitutionForm = ({
         instagram: institution.instagram || institution.instagram_url || '',
         twitter: institution.twitter || institution.twitter_url || '',
         youtube: institution.youtube || institution.youtube_url || '',
+        digital_library_url: institution.digital_library_url || '',
         wikipedia_url: institution.wikipedia_url || '',
         
         // Media fields
@@ -725,8 +742,7 @@ const InstitutionForm = ({
     console.log('- country present:', !!formData.country);
     console.log('- phone present:', !!formData.phone);
     console.log('- description present:', !!formData.description, 'length:', formData.description?.length || 0);
-    
-    return {
+      return {
       name: formData.name || '',
       name_en: formData.name_en || '',
       // Ensure type_id is properly parsed as a number with fallback
@@ -756,9 +772,11 @@ const InstitutionForm = ({
       history: formData.history || '',
       notable_productions: formData.notable_productions || '',
       activities: formData.activities || '',
-      achievements: formData.achievements || '',      // Include dynamic fields
+      achievements: formData.achievements || '',
+      is_public: formData.is_public, // Include public/private status
+      // Include dynamic fields
       ...Object.keys(formData)
-        .filter(key => !['name', 'name_en', 'short_name', 'type', 'county', 'city', 'postal_code', 'address', 'phone', 'fax', 'email', 'website', 'description', 'description_en', 'founded_year', 'director', 'capacity', 'wikipedia_url', 'image_url', 'facebook', 'instagram', 'youtube', 'awards', 'history', 'notable_productions', 'activities', 'achievements', 'isActive', 'country', 'twitter'].includes(key))
+        .filter(key => !['name', 'name_en', 'short_name', 'type', 'county', 'city', 'postal_code', 'address', 'phone', 'fax', 'email', 'website', 'description', 'description_en', 'founded_year', 'director', 'capacity', 'wikipedia_url', 'image_url', 'facebook', 'instagram', 'youtube', 'awards', 'history', 'notable_productions', 'activities', 'achievements', 'isActive', 'country', 'twitter', 'is_public'].includes(key))
         .reduce((obj, key) => {
           obj[key] = formData[key];
           return obj;
@@ -867,23 +885,58 @@ const InstitutionForm = ({
         console.warn('⚠️ telephone is missing in backend data, setting to empty string');
         backendData.telephone = '';
       }
-      
-      if (!backendData.narrative) {
+        if (!backendData.narrative) {
         console.warn('⚠️ narrative (description) is missing in backend data, setting to empty string');
         backendData.narrative = '';
+      }
+      
+      // Add forceDuplicateCreation flag if we're proceeding with duplicate
+      if (proceedWithDuplicate) {
+        backendData.forceDuplicateCreation = true;
       }
       
       await onSubmit(backendData);
     } catch (error) {
       console.error('❌ Error submitting form:', error);
+      
+      // Handle duplicate detection
+      if (error.status === 409 && error.data) {
+        console.log('🔍 Duplicate detected:', error.data);
+        setDuplicateWarning(error.data);
+        setShowDuplicateModal(true);
+        setIsLoading(false);
+        return; // Don't show other errors when duplicate is detected
+      }
+      
       setErrors({ form: 'Eroare la salvarea instituției' });
-    } finally {
-      setIsLoading(false);
+    } finally {      setIsLoading(false);
     }
   };
-
+  
+  // Duplicate detection handlers
+  const handleProceedWithDuplicate = () => {
+    setProceedWithDuplicate(true);
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    
+    // Automatically resubmit the form with force flag
+    setTimeout(() => {
+      handleSubmit(new Event('submit', { bubbles: true, cancelable: true }));
+    }, 100);
+  };
+  
+  const handleCancelDuplicate = () => {
+    setShowDuplicateModal(false);
+    setDuplicateWarning(null);
+    setProceedWithDuplicate(false);
+  };
+  
+  const handleViewDuplicate = (duplicateId) => {
+    // Open the duplicate institution in a new tab
+    window.open(`/institutions/${duplicateId}`, '_blank');
+  };
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col bg-white rounded-lg shadow h-[85vh] max-h-[800px]">
       {errors.form ? (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
@@ -972,16 +1025,26 @@ const InstitutionForm = ({
             )}
           </div>
         ) : null}
-        
-        {/* Tabs Navigation - Fixed below AI search */}          <TabsNavigation 
-          tabs={tabs} 
-          activeTab={activeTab} 
-          setActiveTab={setActiveTab} 
-        />
+          {/* Tabs Navigation with Size Toggle - Fixed below AI search */}
+        <div className="flex items-center justify-between mb-4">
+          <TabsNavigation 
+            tabs={tabs} 
+            activeTab={activeTab} 
+            setActiveTab={setActiveTab} 
+          />
+          
+          {/* Size Toggle Button */}
+          <div className="flex items-center gap-2">
+            <SizeToggleButton 
+              isLargeSize={isLargeSize}
+              onToggle={toggleTextSize}
+              className="flex-shrink-0"
+            />
+          </div>
+        </div>
 
         {/* Tab Content - Scrollable area with proper height management */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0">
-          {/* Basic Information Tab */}          {activeTab === 'basic' ? (
+        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {/* Basic Information Tab */}          {activeTab === 'basic' ? (
             <BasicInfoTab 
               formData={formData}
               handleChange={handleChange}
@@ -992,16 +1055,176 @@ const InstitutionForm = ({
               setImageSourceType={setImageSourceType}
               handleSwitchToUrl={handleSwitchToUrl}
               selectedGalleryImage={selectedGalleryImage}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
-          ) : null}{/* Address & Contact Tab */}          {activeTab === 'address' ? (
-            <AddressContactTab
-              formData={formData}
-              handleChange={handleChange}
-              errors={errors}
-              countryOptions={countryOptions}
-            />          ) : null}
-          
-          {/* Description Tab */}
+          ) : null}          {/* Address & Contact Tab */}
+          {activeTab === 'address' ? (
+            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+                {/* Address section */}
+                <div>
+                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-center gap-2">
+                  </h3>
+                  
+                  {/* Two-column layout for address fields */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Adresa completă
+                        </label>
+                        <input
+                          type="text"
+                          name="address"
+                          value={formData.address || ''}
+                          onChange={handleChange}
+                          placeholder="ex: Strada Teatrului Nr. 5"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.address && <p className="text-red-500 text-sm">{errors.address}</p>}
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Orașul
+                        </label>
+                        <input
+                          type="text"
+                          name="city"
+                          value={formData.city || ''}
+                          onChange={handleChange}
+                          placeholder="ex: București"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.city && <p className="text-red-500 text-sm">{errors.city}</p>}
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Județul
+                        </label>
+                        <input
+                          type="text"
+                          name="county"
+                          value={formData.county || ''}
+                          onChange={handleChange}
+                          placeholder="ex: Ilfov"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.county && <p className="text-red-500 text-sm">{errors.county}</p>}
+                      </div>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                            Cod poștal
+                          </label>
+                          <input
+                            type="text"
+                            name="postal_code"
+                            value={formData.postal_code || ''}
+                            onChange={handleChange}
+                            placeholder="ex: 010101"
+                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          />
+                          {errors.postal_code && <p className="text-red-500 text-sm">{errors.postal_code}</p>}
+                        </div>
+                        
+                        <div className="space-y-2">
+                          <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                            Țara
+                          </label>
+                          <input
+                            type="text"
+                            name="country"
+                            value={formData.country || 'România'}
+                            onChange={handleChange}
+                            placeholder="ex: România"
+                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          />
+                          {errors.country && <p className="text-red-500 text-sm">{errors.country}</p>}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contact section */}
+                <div>
+                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-center gap-2">
+                  </h3>
+                  
+                  {/* Two-column layout for contact fields */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Telefon principal
+                        </label>
+                        <input
+                          type="tel"
+                          name="phone"
+                          value={formData.phone || ''}
+                          onChange={handleChange}
+                          placeholder="ex: +40 21 123 4567"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.phone && <p className="text-red-500 text-sm">{errors.phone}</p>}
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Email oficial
+                        </label>
+                        <input
+                          type="email"
+                          name="email"
+                          value={formData.email || ''}
+                          onChange={handleChange}
+                          placeholder="ex: contact@teatru.ro"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.email && <p className="text-red-500 text-sm">{errors.email}</p>}
+                      </div>
+                    </div>
+                    
+                    <div className="space-y-4">
+                      <div className="space-y-2">
+                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          Fax
+                        </label>
+                        <input
+                          type="tel"
+                          name="fax"
+                          value={formData.fax || ''}
+                          onChange={handleChange}
+                          placeholder="ex: +40 21 123 4568"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                        />
+                        {errors.fax && <p className="text-red-500 text-sm">{errors.fax}</p>}
+                      </div>
+                      
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                        <h4 className="text-sm font-medium text-blue-800 mb-2 flex items-center gap-2">
+                          <i className="fas fa-info-circle text-blue-600"></i>
+                          Informații utile
+                        </h4>
+                        <ul className="text-sm text-blue-700 space-y-1">
+                          <li>• Folosește format internațional pentru telefon (+40)</li>
+                          <li>• Verifică corectitudinea adresei de email</li>
+                          <li>• Câmpurile opționale pot fi lăsate goale</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+            {/* Description Tab */}
           {activeTab === 'description' ? (
             <DescriptionTab 
               formData={formData}
@@ -1014,6 +1237,8 @@ const InstitutionForm = ({
                   description: suggestion
                 }));
               }}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           ) : null}{/* Gallery Tab */}          {activeTab === 'gallery' ? (
             <GalleryTab
@@ -1024,13 +1249,24 @@ const InstitutionForm = ({
               handleGalleryImageUpload={handleGalleryImageUpload}
               handleSelectFromGallery={handleSelectFromGallery}
               handleDeleteFromGallery={handleDeleteFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
               errors={errors}
+              // Image profile props
+              formData={formData}
+              handleChange={handleChange}
+              previewImage={previewImage}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
-          ) : null}{/* External Links Tab */}          {activeTab === 'external' ? (
+          ) : null}          {/* External Links Tab */}          {activeTab === 'external' ? (
             <ExternalLinksTab
               formData={formData}
               handleChange={handleChange}
               errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
             />
           ) : null}
 
@@ -1074,9 +1310,103 @@ const InstitutionForm = ({
             className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
           >
             {buttonText}
-          </button>
-        </div>
+          </button>        </div>
       </form>
+      
+      {/* Duplicate detection modal */}
+      {showDuplicateModal && duplicateWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-96 overflow-y-auto">
+            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-t-lg">
+              <div className="flex items-center gap-2">
+                <i className="fas fa-exclamation-triangle text-yellow-600"></i>
+                <h3 className="text-lg font-medium text-yellow-800">
+                  Atenție: Instituție similară găsită
+                </h3>
+              </div>
+            </div>
+            
+            <div className="p-6">
+              <p className="text-sm text-gray-700 mb-4">
+                {duplicateWarning.message}
+              </p>
+              
+              {duplicateWarning.duplicates && duplicateWarning.duplicates.length > 0 && (
+                <div className="mb-6">
+                  <h4 className="text-sm font-medium text-gray-900 mb-3">
+                    Instituții similare găsite:
+                  </h4>
+                  <div className="space-y-3">
+                    {duplicateWarning.duplicates.map((duplicate, index) => (
+                      <div key={index} className="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium text-gray-900">
+                              {duplicate.name}
+                            </p>
+                            {duplicate.nameEn && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-language mr-1"></i>
+                                EN: {duplicate.nameEn}
+                              </p>
+                            )}
+                            {duplicate.city && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-map-marker-alt mr-1"></i>
+                                {duplicate.city}
+                                {duplicate.county && `, ${duplicate.county}`}
+                              </p>
+                            )}
+                            {duplicate.type && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-building mr-1"></i>
+                                Tip: {duplicate.type}
+                              </p>
+                            )}
+                            {duplicate.foundedYear && (
+                              <p className="text-xs text-gray-600 mt-1">
+                                <i className="fas fa-calendar-alt mr-1"></i>
+                                Înființată: {duplicate.foundedYear}
+                              </p>
+                            )}
+                            {duplicate.address && (
+                              <p className="text-xs text-gray-500 mt-2">
+                                {duplicate.address}
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => handleViewDuplicate(duplicate.id)}
+                            className="ml-3 px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                          >
+                            Vezi detalii
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              
+              <div className="flex justify-end space-x-3 pt-6 border-t">
+                <button 
+                  onClick={handleCancelDuplicate}
+                  className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
+                >
+                  Anulează
+                </button>
+                <button 
+                  onClick={handleProceedWithDuplicate}
+                  className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 transition-colors text-sm flex items-center gap-2"
+                >
+                  <i className="fas fa-exclamation-triangle mr-2"></i>
+                  Adaugă oricum
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

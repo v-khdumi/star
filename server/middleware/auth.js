@@ -65,8 +65,7 @@ const authenticateToken = async (req, res, next) => {
           console.log('❌ Fallback role query failed too:', fallbackErr.message);
         }
       }}
-    
-    req.user = {
+      req.user = {
       ...user,
       role: roleName // Use the fetched role name
     };
@@ -75,7 +74,9 @@ const authenticateToken = async (req, res, next) => {
       id: user.id,
       email: user.email,
       role: req.user.role,
-      status: user.status
+      status: user.status,
+      raw_role_id: user.role,
+      institution_id: user.institution_id
     });
     
     next();
@@ -90,29 +91,44 @@ const requireAdmin = (req, res, next) => {
   console.log('👑 Admin middleware - Checking user:', {
     hasUser: !!req.user,
     userRole: req.user?.role,
-    userId: req.user?.id
+    userId: req.user?.id,
+    userEmail: req.user?.email
   });
   
-  if (req.user && (req.user.role === 'Administrator' || req.user.role === 'admin')) {
-    console.log('✅ Admin middleware - Access granted');
+  // Check for various admin role names (case insensitive)
+  const adminRoles = ['Administrator', 'admin', 'Admin', 'ADMIN', 'administrator', 'ADMINISTRATOR'];
+  
+  if (req.user && adminRoles.includes(req.user.role)) {
+    console.log('✅ Admin middleware - Access granted for role:', req.user.role);
     next();
   } else {
-    console.log('❌ Admin middleware - Access denied');
+    console.log('❌ Admin middleware - Access denied. User role:', req.user?.role, 'not in allowed roles:', adminRoles);
     res.status(403).json({ error: 'Admin access required' });
   }
 };
 
-// Middleware pentru verificarea rolului de moderator sau admin
-const requireModerator = (req, res, next) => {
-  if (req.user && (
-    req.user.role === 'Administrator' || 
-    req.user.role === 'admin' ||
-    req.user.role === 'Moderator' ||
-    req.user.role === 'moderator'
-  )) {
+// Middleware pentru verificarea rolului de editor sau admin
+const requireeditor = (req, res, next) => {
+  console.log('🔍 Editor middleware - Checking user:', {
+    hasUser: !!req.user,
+    userRole: req.user?.role,
+    userId: req.user?.id,
+    userEmail: req.user?.email
+  });
+  
+  // Check for various admin and editor role names (case insensitive)
+  const allowedRoles = [
+    'Administrator', 'admin', 'Admin', 'ADMIN', 'administrator', 'ADMINISTRATOR',
+    'editor', 'Editor', 'EDITOR', 
+    'Moderator', 'moderator', 'MODERATOR'
+  ];
+  
+  if (req.user && allowedRoles.includes(req.user.role)) {
+    console.log('✅ Editor middleware - Access granted for role:', req.user.role);
     next();
   } else {
-    res.status(403).json({ error: 'Moderator or admin access required' });
+    console.log('❌ Editor middleware - Access denied. User role:', req.user?.role, 'not in allowed roles:', allowedRoles);
+    res.status(403).json({ error: 'Editor, Moderator or admin access required' });
   }
 };
 
@@ -135,9 +151,8 @@ const applyInstitutionFilter = (req, res, next) => {
     req.institutionFilter = {}; // No filter
     return next();
   }
-
-  // Moderators can only see content from their institution or content they created
-  if (req.user.role === 'Moderator' || req.user.role === 'moderator') {
+  // editors can only see content from their institution or content they created
+  if (req.user.role === 'editor' || req.user.role === 'editor' || req.user.role === 'Moderator' || req.user.role === 'moderator') {
     req.institutionFilter = {
       institution_id: req.user.institution_id,
       created_by: req.user.id
@@ -155,9 +170,8 @@ const canEditContent = (user, content) => {
   if (user.role === 'Administrator' || user.role === 'admin') {
     return true;
   }
-
-  // Moderators can edit content from their institution or content they created
-  if (user.role === 'Moderator' || user.role === 'moderator') {
+  // editors can edit content from their institution or content they created
+  if (user.role === 'editor' || user.role === 'editor' || user.role === 'Moderator' || user.role === 'moderator') {
     return (
       content.institution_id === user.institution_id ||
       content.created_by === user.id
@@ -170,7 +184,7 @@ const canEditContent = (user, content) => {
 module.exports = {
   authenticateToken,
   requireAdmin,
-  requireModerator,
+  requireeditor,
   requireApproved,
   applyInstitutionFilter,
   canEditContent

@@ -127,8 +127,7 @@ const Reports = () => {
 
     return (
       <StandardCard>
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
+        <div className="p-6">          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 gap-4">
             <h3 className="text-lg font-semibold text-gray-900">
               <i className={`${selectedReport.icon} mr-2 text-gray-500`}></i>
               {selectedReport.title}
@@ -138,21 +137,21 @@ const Reports = () => {
               size="small"
               onClick={() => downloadCSV(selectedReport)}
               disabled={loading}
+              className="w-full sm:w-auto"
             >
               <i className="fas fa-download mr-2"></i>
               Descarcă CSV
             </StandardButton>
           </div>
-          
-          {/* Report Summary */}
+            {/* Report Summary */}
           {reportData.summary && (
             <div className="mb-6 p-4 bg-gray-50 rounded-lg">
               <h4 className="text-sm font-medium text-gray-700 mb-2">Sumar raport</h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
                 {Object.entries(reportData.summary).map(([key, value]) => (
-                  <div key={key} className="text-center">
+                  <div key={key} className="text-center p-2 bg-white rounded border">
                     <div className="text-lg font-semibold text-gray-900">{value}</div>
-                    <div className="text-gray-600">{key.replace(/_/g, ' ')}</div>
+                    <div className="text-gray-600 text-xs sm:text-sm">{key.replace(/_/g, ' ')}</div>
                   </div>
                 ))}
               </div>
@@ -178,27 +177,27 @@ const Reports = () => {
               dataToDisplay = reportData.institutions;
             } else if (Array.isArray(reportData)) {
               dataToDisplay = reportData;
-            }
-              return Array.isArray(dataToDisplay) && dataToDisplay.length > 0 ? (              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200 text-sm">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      {Object.keys(dataToDisplay[0] || {}).map(key => {
-                        // Hide certain columns on small screens for institution reports
-                        const isHiddenOnSmall = selectedReport.id === 'institution-stats' && 
-                          ['founded_year', 'county', 'phone', 'email', 'website'].includes(key);
-                        
-                        return (
-                          <th
-                            key={key}
-                            className={`px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${
-                              isHiddenOnSmall ? 'hidden lg:table-cell' : ''
-                            }`}
-                          >
-                            {key.replace(/_/g, ' ')}
-                          </th>
-                        );
-                      })}
+            }              return Array.isArray(dataToDisplay) && dataToDisplay.length > 0 ? (              <div className="overflow-x-auto -mx-4 sm:mx-0">
+                <div className="min-w-full inline-block align-middle">
+                  <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        {Object.keys(dataToDisplay[0] || {}).map(key => {
+                          // Hide certain columns on small screens for institution reports
+                          const isHiddenOnSmall = selectedReport.id === 'institution-stats' && 
+                            ['founded_year', 'county', 'phone', 'email', 'website'].includes(key);
+                          
+                          return (
+                            <th
+                              key={key}
+                              className={`px-3 py-3 sm:px-6 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${
+                                isHiddenOnSmall ? 'hidden lg:table-cell' : ''
+                              }`}
+                            >
+                              {key.replace(/_/g, ' ')}
+                            </th>
+                          );
+                        })}
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -217,8 +216,8 @@ const Reports = () => {
                           
                           return (
                             <td 
-                              key={cellIndex} 
-                              className={`px-2 py-2 text-xs text-gray-900 ${
+                              key={cellIndex}
+                              className={`px-3 py-3 sm:px-6 sm:py-4 text-xs sm:text-sm text-gray-900 ${
                                 isHiddenOnSmall ? 'hidden lg:table-cell' : ''
                               } ${key === 'email' || key === 'website' ? 'max-w-xs' : ''}`}
                               title={value} // Show full value on hover
@@ -233,7 +232,8 @@ const Reports = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                  </table>
+                </div>
               </div>
             ) : (
               <div className="text-center py-8">
@@ -267,16 +267,14 @@ const Reports = () => {
         )}
         {success && (
           <StandardAlert type="success" message={success} onClose={() => setSuccess('')} />
-        )}
-
-        {/* Date Range Selector */}
+        )}        {/* Date Range Selector */}
         <StandardCard>
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">
               <i className="fas fa-calendar-alt mr-2 text-gray-500"></i>
               Perioada de analiză
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Data de început
@@ -285,7 +283,7 @@ const Reports = () => {
                   type="date"
                   value={dateRange.startDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
               </div>
               <div>
@@ -296,11 +294,10 @@ const Reports = () => {
                   type="date"
                   value={dateRange.endDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
               </div>
-            </div>
-            <div className="mt-4 flex space-x-2">
+            </div>            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
               <StandardButton
                 variant="outline"
                 size="small"
@@ -308,8 +305,10 @@ const Reports = () => {
                   startDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
                   endDate: new Date().toISOString().split('T')[0]
                 })}
+                className="w-full"
               >
-                Ultima săptămână
+                <span className="hidden sm:inline">Ultima săptămână</span>
+                <span className="sm:hidden">7 zile</span>
               </StandardButton>
               <StandardButton
                 variant="outline"
@@ -318,8 +317,10 @@ const Reports = () => {
                   startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
                   endDate: new Date().toISOString().split('T')[0]
                 })}
+                className="w-full"
               >
-                Ultima lună
+                <span className="hidden sm:inline">Ultima lună</span>
+                <span className="sm:hidden">30 zile</span>
               </StandardButton>
               <StandardButton
                 variant="outline"
@@ -328,24 +329,24 @@ const Reports = () => {
                   startDate: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
                   endDate: new Date().toISOString().split('T')[0]
                 })}
+                className="w-full"
               >
-                Ultimele 3 luni
+                <span className="hidden sm:inline">Ultimele 3 luni</span>
+                <span className="sm:hidden">90 zile</span>
               </StandardButton>
             </div>
           </div>
-        </StandardCard>
-
-        {/* Report Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        </StandardCard>        {/* Report Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
           {reportTypes.map((reportType) => (
             <StandardCard key={reportType.id}>
-              <div className="p-6">
+              <div className="p-4 sm:p-6">
                 <div className="flex items-center mb-4">
-                  <div className={`flex-shrink-0 w-12 h-12 rounded-lg bg-gradient-to-r ${reportType.color} flex items-center justify-center`}>
-                    <i className={`${reportType.icon} text-white text-xl`}></i>
+                  <div className={`flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-r ${reportType.color} flex items-center justify-center`}>
+                    <i className={`${reportType.icon} text-white text-lg sm:text-xl`}></i>
                   </div>
-                  <div className="ml-4">
-                    <h3 className="text-lg font-semibold text-gray-900">{reportType.title}</h3>
+                  <div className="ml-3 sm:ml-4 min-w-0 flex-1">
+                    <h3 className="text-base sm:text-lg font-semibold text-gray-900 truncate">{reportType.title}</h3>
                   </div>
                 </div>
                   <p className="text-sm text-gray-600 mb-4">
@@ -357,17 +358,17 @@ const Reports = () => {
                     </span>
                   )}
                 </p>
-                
-                <div className="flex space-x-2 mt-2">
+                  <div className="flex flex-col gap-2 mt-4">
                   <StandardButton
                     onClick={() => generateReport(reportType)}
                     disabled={loading}
-                    className="flex-1"
+                    className="w-full"
                   >
                     {loading && selectedReport?.id === reportType.id ? (
                       <>
                         <i className="fas fa-spinner fa-spin mr-2"></i>
-                        Generare...
+                        <span className="hidden sm:inline">Generare...</span>
+                        <span className="sm:hidden">Se generează...</span>
                       </>
                     ) : (
                       <>
@@ -380,8 +381,11 @@ const Reports = () => {
                     variant="outline"
                     onClick={() => downloadCSV(reportType)}
                     disabled={loading}
+                    className="w-full"
                   >
-                    <i className="fas fa-download"></i>
+                    <i className="fas fa-download mr-2"></i>
+                    <span className="hidden sm:inline">Descarcă CSV</span>
+                    <span className="sm:hidden">CSV</span>
                   </StandardButton>
                 </div>
               </div>

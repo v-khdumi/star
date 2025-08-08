@@ -79,16 +79,28 @@ class AdminApiService {
       throw this.handleError(error);
     }
   }
-
   /**
-   * Create a new moderator
+   * Create a new editor
    */
-  async createModerator(userData) {
+  async createEditor(userData) {
     try {
-      const response = await apiClient.post('/admin/users/moderator', userData);
+      const response = await apiClient.post('/admin/users/editor', userData);
       return response.data;
     } catch (error) {
-      console.error('Error creating moderator:', error);
+      console.error('Error creating editor:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Create a new administrator
+   */
+  async createAdmin(userData) {
+    try {
+      const response = await apiClient.post('/admin/users/admin', userData);
+      return response.data;
+    } catch (error) {
+      console.error('Error creating admin:', error);
       throw this.handleError(error);
     }
   }
@@ -513,6 +525,125 @@ class AdminApiService {
     }
   }
 
+  // ============= DUPLICATE DETECTION =============
+
+  /**
+   * Get duplicate persons
+   */
+  async getDuplicatePersons() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/persons');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching duplicate persons:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get duplicate productions
+   */
+  async getDuplicateProductions() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/productions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching duplicate productions:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get duplicate works
+   */
+  async getDuplicateWorks() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/works');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching duplicate works:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get duplicate institutions
+   */
+  async getDuplicateInstitutions() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/institutions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching duplicate institutions:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get duplicate detection summary
+   */
+  async getDuplicateSummary() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/summary');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching duplicate summary:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Delete a duplicate person
+   */
+  async deleteDuplicatePerson(id) {
+    try {
+      const response = await apiClient.delete(`/admin/duplicates/persons/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting duplicate person:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Delete a duplicate production
+   */
+  async deleteDuplicateProduction(id) {
+    try {
+      const response = await apiClient.delete(`/admin/duplicates/productions/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting duplicate production:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Delete a duplicate work
+   */
+  async deleteDuplicateWork(id) {
+    try {
+      const response = await apiClient.delete(`/admin/duplicates/works/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting duplicate work:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Delete a duplicate institution
+   */
+  async deleteDuplicateInstitution(id) {
+    try {
+      const response = await apiClient.delete(`/admin/duplicates/institutions/${id}`);
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting duplicate institution:', error);
+      throw this.handleError(error);
+    }
+  }
+
   // ============= UTILITY METHODS =============
 
   /**
@@ -695,7 +826,6 @@ class AdminApiService {
       throw this.handleError(error);
     }
   }
-
   /**
    * Get blog statistics
    */
@@ -705,6 +835,34 @@ class AdminApiService {
       return response.data;
     } catch (error) {
       console.error('Error fetching blog stats:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  // ============= ABOUT US CONTENT MANAGEMENT =============
+
+  /**
+   * Get about us content for editing
+   */
+  async getAboutContent() {
+    try {
+      const response = await apiClient.get('/admin/about-content');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching about content:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Update about us content
+   */
+  async updateAboutContent(content) {
+    try {
+      const response = await apiClient.put('/admin/about-content', { content });
+      return response.data;
+    } catch (error) {
+      console.error('Error updating about content:', error);
       throw this.handleError(error);
     }
   }
@@ -723,3 +881,14 @@ export const updateAISettings = (settings) => adminApiService.updateAISettings(s
 export const getAITokenUsage = () => adminApiService.getAITokenUsage();
 export const getAICostEstimate = () => adminApiService.getAICostEstimate();
 export const getAIDailyUsage = () => adminApiService.getAIDailyUsage();
+
+// Duplicate detection exports
+export const getDuplicatePersons = () => adminApiService.getDuplicatePersons();
+export const getDuplicateProductions = () => adminApiService.getDuplicateProductions();
+export const getDuplicateWorks = () => adminApiService.getDuplicateWorks();
+export const getDuplicateInstitutions = () => adminApiService.getDuplicateInstitutions();
+export const getDuplicateSummary = () => adminApiService.getDuplicateSummary();
+export const deleteDuplicatePerson = (id) => adminApiService.deleteDuplicatePerson(id);
+export const deleteDuplicateProduction = (id) => adminApiService.deleteDuplicateProduction(id);
+export const deleteDuplicateWork = (id) => adminApiService.deleteDuplicateWork(id);
+export const deleteDuplicateInstitution = (id) => adminApiService.deleteDuplicateInstitution(id);

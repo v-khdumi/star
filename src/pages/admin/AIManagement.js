@@ -28,27 +28,38 @@ const AIManagement = () => {
     promptTokens: 0,
     completionTokens: 0,
     requestCount: 0
-  });  const [costEstimate, setCostEstimate] = useState({
+  });
+  
+  const [costEstimate, setCostEstimate] = useState({
     totalCost: 0,
     promptCost: 0,
     completionCost: 0,
     currency: 'USD'
   });
+
   const loadAIData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-        const [settingsResponse, usageResponse, costResponse] = await Promise.all([
+      
+      const [settingsResponse, usageResponse, costResponse] = await Promise.all([
         getAISettings(),
         getAITokenUsage(),
         getAICostEstimate()
       ]);
       
       if (settingsResponse.success) {
-        setAiSettings(settingsResponse.data.settings || {
+        const settings = settingsResponse.data.settings || {
           enabled: true,
           maxTokens: 1500,
           temperature: 0.7
+        };
+        
+        // Ensure proper type conversion
+        setAiSettings({
+          enabled: Boolean(settings.enabled),
+          maxTokens: parseInt(settings.maxTokens) || 1500,
+          temperature: parseFloat(settings.temperature) || 0.7
         });
         setEnvironmentModel(settingsResponse.data.environmentModel || '');
       }
@@ -76,11 +87,21 @@ const AIManagement = () => {
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
   }
-  
+
   const handleUpdateSettings = async () => {
     try {
       setLoading(true);
-      const response = await updateAISettings(aiSettings);
+      
+      // Ensure proper type conversion before sending to backend
+      const settingsToUpdate = {
+        enabled: Boolean(aiSettings.enabled),
+        maxTokens: parseInt(aiSettings.maxTokens) || 1500,
+        temperature: parseFloat(aiSettings.temperature) || 0.7
+      };
+      
+      console.log('🔍 Updating settings with properly typed values:', settingsToUpdate);
+      
+      const response = await updateAISettings(settingsToUpdate);
       
       if (response.success) {
         setSuccess('Setări AI actualizate cu succes');
@@ -106,16 +127,21 @@ const AIManagement = () => {
     } finally {
       setLoading(false);
     }
-  };  const handleToggleAI = async () => {
+  };
+
+  const handleToggleAI = async () => {
     try {
       setLoading(true);
       
       const newSettings = {
         ...aiSettings,
-        enabled: !aiSettings.enabled
+        enabled: !aiSettings.enabled,
+        maxTokens: parseInt(aiSettings.maxTokens) || 1500,
+        temperature: parseFloat(aiSettings.temperature) || 0.7
       };
       
       console.log('🔄 Toggling AI from', aiSettings.enabled, 'to', newSettings.enabled);
+      console.log('🔍 Settings being sent:', newSettings);
       
       const response = await updateAISettings(newSettings);
       
@@ -182,9 +208,9 @@ const AIManagement = () => {
 
         {/* AI Status Card */}
         <StandardCard>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-6">
-              <div>
+          <div className="p-4 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
+              <div className="mb-4 sm:mb-0">
                 <h3 className="text-lg font-semibold text-gray-900">
                   <i className="fas fa-robot mr-2 text-blue-500"></i>
                   Status Azure OpenAI
@@ -193,8 +219,8 @@ const AIManagement = () => {
                   Controlează disponibilitatea funcționalităților AI în aplicație
                 </p>
               </div>
-              <div className="flex items-center space-x-4">
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+              <div className="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-4">
+                <span className={`px-3 py-1 rounded-full text-xs font-medium self-start sm:self-auto ${
                   aiSettings.enabled 
                     ? 'bg-green-100 text-green-800' 
                     : 'bg-red-100 text-red-800'
@@ -205,6 +231,7 @@ const AIManagement = () => {
                   onClick={handleToggleAI}
                   disabled={loading}
                   variant={aiSettings.enabled ? 'danger' : 'primary'}
+                  className="w-full sm:w-auto"
                 >
                   {loading ? (
                     <i className="fas fa-spinner fa-spin mr-2"></i>
@@ -242,35 +269,36 @@ const AIManagement = () => {
 
         {/* Token Usage Statistics */}
         <StandardCard>
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-6">
               <i className="fas fa-chart-line mr-2 text-green-500"></i>
               Utilizare Token-uri (Luna Curentă)
             </h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">
+                <div className="text-xl sm:text-2xl font-bold text-blue-600">
                   {formatNumber(tokenUsage.totalTokens)}
                 </div>
-                <div className="text-sm text-gray-600">Total Token-uri</div>
+                <div className="text-xs sm:text-sm text-gray-600">Total Token-uri</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-green-600">
+                <div className="text-xl sm:text-2xl font-bold text-green-600">
                   {formatNumber(tokenUsage.promptTokens)}
                 </div>
-                <div className="text-sm text-gray-600">Token-uri Prompt</div>
+                <div className="text-xs sm:text-sm text-gray-600">Token-uri Prompt</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">
+                <div className="text-xl sm:text-2xl font-bold text-purple-600">
                   {formatNumber(tokenUsage.completionTokens)}
                 </div>
-                <div className="text-sm text-gray-600">Token-uri Răspuns</div>
-              </div>              <div className="text-center">
-                <div className="text-2xl font-bold text-orange-600">
+                <div className="text-xs sm:text-sm text-gray-600">Token-uri Răspuns</div>
+              </div>              
+              <div className="text-center">
+                <div className="text-xl sm:text-2xl font-bold text-orange-600">
                   {formatNumber(tokenUsage.requestCount)}
                 </div>
-                <div className="text-sm text-gray-600">Cereri AI</div>
+                <div className="text-xs sm:text-sm text-gray-600">Cereri AI</div>
               </div>
             </div>
           </div>
@@ -278,30 +306,30 @@ const AIManagement = () => {
 
         {/* Cost Estimate */}
         <StandardCard>
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-6">
               <i className="fas fa-dollar-sign mr-2 text-red-500"></i>
               Estimare Costuri (Luna Curentă)
             </h3>
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
               <div className="text-center">
-                <div className="text-3xl font-bold text-red-600">
+                <div className="text-2xl sm:text-3xl font-bold text-red-600">
                   {formatCurrency(costEstimate.totalCost)}
                 </div>
-                <div className="text-sm text-gray-600">Cost Total</div>
+                <div className="text-xs sm:text-sm text-gray-600">Cost Total</div>
               </div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">
+                <div className="text-xl sm:text-2xl font-bold text-blue-600">
                   {formatCurrency(costEstimate.promptCost)}
                 </div>
-                <div className="text-sm text-gray-600">Cost Prompt-uri</div>
-              </div>
+                <div className="text-xs sm:text-sm text-gray-600">Cost Prompt-uri</div>
+              </div>              
               <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">
+                <div className="text-xl sm:text-2xl font-bold text-purple-600">
                   {formatCurrency(costEstimate.completionCost)}
                 </div>
-                <div className="text-sm text-gray-600">Cost Răspunsuri</div>
+                <div className="text-xs sm:text-sm text-gray-600">Cost Răspunsuri</div>
               </div>
             </div>
 
@@ -318,59 +346,92 @@ const AIManagement = () => {
 
         {/* AI Settings */}
         <StandardCard>
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-6">
               <i className="fas fa-cog mr-2 text-gray-500"></i>
               Configurări AI
-            </h3>              <div className="space-y-4">
+            </h3>
+            
+            <div className="space-y-6">
               {/* Current AI Model */}
               {environmentModel && (
                 <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                  <div className="flex items-center text-green-700">
-                    <i className="fas fa-robot mr-2"></i>
-                    <span className="text-sm">
-                      <strong>Model AI Activ:</strong> {environmentModel}
-                    </span>
-                  </div>
-                  <div className="mt-2 text-xs text-green-600">
-                    Acest model este configurat în environment și se folosește pentru toate cererile AI.
+                  <div className="flex items-start sm:items-center text-green-700">
+                    <i className="fas fa-robot mr-2 mt-0.5 sm:mt-0 flex-shrink-0"></i>
+                    <div>
+                      <div className="text-sm">
+                        <strong>Model AI Activ:</strong> {environmentModel}
+                      </div>
+                      <div className="mt-2 text-xs text-green-600">
+                        Acest model este configurat în environment și se folosește pentru toate cererile AI.
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
               
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Token-uri Maximum per Cerere
-                </label>
-                <input
-                  type="number"
-                  value={aiSettings.maxTokens}
-                  onChange={(e) => handleUpdateSettings('maxTokens', parseInt(e.target.value))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={loading}
-                  min="100"
-                  max="4000"
-                />
+              {/* Settings Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Token-uri Maximum per Cerere
+                  </label>
+                  <input
+                    type="number"
+                    value={aiSettings.maxTokens}
+                    onChange={(e) => setAiSettings(prev => ({ ...prev, maxTokens: parseInt(e.target.value) }))}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={loading}
+                    min="100"
+                    max="4000"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Restricționează lungimea răspunsurilor AI (100-4000 tokens)
+                  </p>
+                </div>
+              
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Creativitate ({aiSettings.temperature})
+                  </label>
+                  <input
+                    type="range"
+                    value={aiSettings.temperature}
+                    onChange={(e) => setAiSettings(prev => ({ ...prev, temperature: parseFloat(e.target.value) }))}
+                    className="w-full"
+                    disabled={loading}
+                    min="0"
+                    max="2"
+                    step="0.1"
+                  />
+                  <div className="flex justify-between text-xs text-gray-500 mt-1">
+                    <span>Conservator (0)</span>
+                    <span>Echilibrat (1)</span>
+                    <span>Creativ (2)</span>
+                  </div>
+                </div>
               </div>
               
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Temperature ({aiSettings.temperature})
-                </label>
-                <input
-                  type="range"
-                  value={aiSettings.temperature}
-                  onChange={(e) => handleUpdateSettings('temperature', parseFloat(e.target.value))}
-                  className="w-full"
+              {/* Action Button */}
+              <div className="pt-4">
+                <StandardButton
+                  onClick={handleUpdateSettings}
                   disabled={loading}
-                  min="0"
-                  max="1"
-                  step="0.1"
-                />
-                <div className="flex justify-between text-xs text-gray-500 mt-1">
-                  <span>Mai precis</span>
-                  <span>Mai creativ</span>
-                </div>
+                  variant="primary"
+                  className="w-full sm:w-auto"
+                >
+                  {loading ? (
+                    <>
+                      <i className="fas fa-spinner fa-spin mr-2"></i>
+                      Salvează...
+                    </>
+                  ) : (
+                    <>
+                      <i className="fas fa-save mr-2"></i>
+                      Salvează Setările
+                    </>
+                  )}
+                </StandardButton>
               </div>
             </div>
           </div>

@@ -182,7 +182,6 @@ const BlogManagement = () => {
       </AdminLayout>
     );
   }
-
   return (
     <AdminLayout 
       title="Blog Management" 
@@ -190,7 +189,7 @@ const BlogManagement = () => {
       headerActions={
         <button
           onClick={() => setShowCreatePost(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
+          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto"
         >
           <i className="fas fa-plus mr-2"></i>
           Articol nou
@@ -201,149 +200,150 @@ const BlogManagement = () => {
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
           {error}
         </div>
-      )}
-
-      {/* Filters */}
+      )}      {/* Filters */}
       <StandardCard className="mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Status
-            </label>
-            <select
-              value={filter.status}
-              onChange={(e) => setFilter(prev => ({ ...prev, status: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all">Toate statusurile</option>
-              <option value="published">Publicate</option>
-              <option value="draft">Draft</option>
-              <option value="archived">Arhivate</option>
-            </select>
-          </div>
+        <div className="p-4 sm:p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Filtrare articole</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Status
+              </label>
+              <select
+                value={filter.status}
+                onChange={(e) => setFilter(prev => ({ ...prev, status: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Toate statusurile</option>
+                <option value="published">Publicate</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Arhivate</option>
+              </select>
+            </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Categorie
-            </label>
-            <select
-              value={filter.category}
-              onChange={(e) => setFilter(prev => ({ ...prev, category: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all">Toate categoriile</option>
-              {categories.map(category => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Categorie
+              </label>
+              <select
+                value={filter.category}
+                onChange={(e) => setFilter(prev => ({ ...prev, category: e.target.value }))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="all">Toate categoriile</option>
+                {categories.map(category => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Căutare
-            </label>
-            <input
-              type="text"
-              value={filter.search}
-              onChange={(e) => setFilter(prev => ({ ...prev, search: e.target.value }))}
-              placeholder="Căutare după titlu..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <div className="sm:col-span-2 lg:col-span-1">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Căutare
+              </label>
+              <input
+                type="text"
+                value={filter.search}
+                onChange={(e) => setFilter(prev => ({ ...prev, search: e.target.value }))}
+                placeholder="Căutare după titlu..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
           </div>
         </div>
-      </StandardCard>
-
-      {/* Posts List */}
+      </StandardCard>      {/* Posts List */}
       <StandardCard>
-        <div className="space-y-4">
-          {posts.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-gray-500">Nu există articole pentru filtrele selectate.</p>
-            </div>
-          ) : (
-            posts.map(post => (
-              <div
-                key={post.id}
-                className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
-              >
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-4 mb-2">
-                      <h3 className="text-lg font-semibold text-gray-900">
-                        {post.title}
-                      </h3>
-                      <span className={`px-2 py-1 text-xs rounded-full ${
-                        post.status === 'published' 
-                          ? 'bg-green-100 text-green-800'
-                          : post.status === 'draft'
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : 'bg-gray-100 text-gray-800'
-                      }`}>
-                        {post.status}
-                      </span>
-                      {post.is_featured && (
-                        <span className="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded-full">
-                          Promovat
+        <div className="p-4 sm:p-6">
+          <div className="space-y-4">
+            {posts.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-gray-500">Nu există articole pentru filtrele selectate.</p>
+              </div>
+            ) : (
+              posts.map(post => (
+                <div
+                  key={post.id}
+                  className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
+                >
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start">
+                    <div className="flex-1 mb-4 sm:mb-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-2">
+                        <h3 className="text-lg font-semibold text-gray-900">
+                          {post.title}
+                        </h3>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-1 text-xs rounded-full ${
+                            post.status === 'published' 
+                              ? 'bg-green-100 text-green-800'
+                              : post.status === 'draft'
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-gray-100 text-gray-800'
+                          }`}>
+                            {post.status}
+                          </span>
+                          {post.is_featured && (
+                            <span className="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded-full">
+                              Promovat
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      
+                      <p className="text-gray-600 text-sm mb-2">
+                        {post.excerpt}
+                      </p>
+                      
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-sm text-gray-500">
+                        <span className="flex items-center">
+                          <i className="fas fa-user mr-1"></i>
+                          {post.author_name}
                         </span>
-                      )}
-                    </div>
-                    
-                    <p className="text-gray-600 text-sm mb-2">
-                      {post.excerpt}
-                    </p>
-                    
-                    <div className="flex items-center gap-4 text-sm text-gray-500">
-                      <span>
-                        <i className="fas fa-user mr-1"></i>
-                        {post.author_name}
-                      </span>
-                      <span>
-                        <i className="fas fa-calendar mr-1"></i>
-                        {post.created_at ? new Date(post.created_at).toLocaleDateString('ro-RO') : '-'}
-                      </span>
-                      {post.category_name && (
-                        <span>
-                          <i className="fas fa-folder mr-1"></i>
-                          {post.category_name}
+                        <span className="flex items-center">
+                          <i className="fas fa-calendar mr-1"></i>
+                          {post.created_at ? new Date(post.created_at).toLocaleDateString('ro-RO') : '-'}
                         </span>
-                      )}
-                      <span>
-                        <i className="fas fa-eye mr-1"></i>
-                        {post.view_count || 0} vizualizări
-                      </span>
+                        {post.category_name && (
+                          <span className="flex items-center">
+                            <i className="fas fa-folder mr-1"></i>
+                            {post.category_name}
+                          </span>
+                        )}
+                        <span className="flex items-center">
+                          <i className="fas fa-eye mr-1"></i>
+                          {post.view_count || 0} viz.
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex gap-2 ml-4">
-                    <button
-                      onClick={() => handleEditPost(post)}
-                      className="text-blue-600 hover:text-blue-800 p-2"
-                      title="Editează"
-                    >
-                      <i className="fas fa-edit"></i>
-                    </button>
-                    <button
-                      onClick={() => handleDeletePost(post.id)}
-                      className="text-red-600 hover:text-red-800 p-2"
-                      title="Șterge"
-                    >
-                      <i className="fas fa-trash"></i>
-                    </button>
+                    <div className="flex gap-2 sm:ml-4">
+                      <button
+                        onClick={() => handleEditPost(post)}
+                        className="text-blue-600 hover:text-blue-800 p-2 rounded-md hover:bg-blue-50 transition-colors"
+                        title="Editează"
+                      >
+                        <i className="fas fa-edit"></i>
+                      </button>
+                      <button
+                        onClick={() => handleDeletePost(post.id)}
+                        className="text-red-600 hover:text-red-800 p-2 rounded-md hover:bg-red-50 transition-colors"
+                        title="Șterge"
+                      >
+                        <i className="fas fa-trash"></i>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
-          )}
+              ))
+            )}
+          </div>
         </div>
-      </StandardCard>
-
-      {/* Create/Edit Post Modal */}
+      </StandardCard>      {/* Create/Edit Post Modal */}
       {showCreatePost && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold">
                   {editingPost ? 'Editează articol' : 'Articol nou'}
@@ -354,14 +354,13 @@ const BlogManagement = () => {
                     setEditingPost(null);
                     resetPostForm();
                   }}
-                  className="text-gray-500 hover:text-gray-700"
+                  className="text-gray-500 hover:text-gray-700 p-2"
                 >
                   <i className="fas fa-times text-xl"></i>
                 </button>
               </div>
 
-              <form onSubmit={editingPost ? handleUpdatePost : handleCreatePost} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <form onSubmit={editingPost ? handleUpdatePost : handleCreatePost} className="space-y-4">                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Titlu *
@@ -371,7 +370,7 @@ const BlogManagement = () => {
                       required
                       value={postForm.title}
                       onChange={(e) => handleTitleChange(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     />
                   </div>
 
@@ -383,7 +382,7 @@ const BlogManagement = () => {
                       type="text"
                       value={postForm.slug}
                       onChange={(e) => setPostForm(prev => ({ ...prev, slug: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     />
                   </div>
                 </div>
@@ -391,29 +390,25 @@ const BlogManagement = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Rezumat
-                  </label>
-                  <textarea
+                  </label>                  <textarea
                     value={postForm.excerpt}
                     onChange={(e) => setPostForm(prev => ({ ...prev, excerpt: e.target.value }))}
                     rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Conținut *
-                  </label>
-                  <textarea
+                  </label>                  <textarea
                     required
                     value={postForm.content}
                     onChange={(e) => setPostForm(prev => ({ ...prev, content: e.target.value }))}
-                    rows={12}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    rows={8}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                   />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                </div>                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Categorie
@@ -421,7 +416,7 @@ const BlogManagement = () => {
                     <select
                       value={postForm.category_id}
                       onChange={(e) => setPostForm(prev => ({ ...prev, category_id: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     >
                       <option value="">Selectează categoria</option>
                       {categories.map(category => (
@@ -439,7 +434,7 @@ const BlogManagement = () => {
                     <select
                       value={postForm.status}
                       onChange={(e) => setPostForm(prev => ({ ...prev, status: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     >
                       <option value="draft">Draft</option>
                       <option value="published">Publicat</option>
@@ -447,7 +442,7 @@ const BlogManagement = () => {
                     </select>
                   </div>
 
-                  <div className="flex items-center">
+                  <div className="flex items-center sm:col-span-2 lg:col-span-1">
                     <input
                       type="checkbox"
                       id="is_featured"
@@ -469,11 +464,9 @@ const BlogManagement = () => {
                     type="url"
                     value={postForm.featured_image}
                     onChange={(e) => setPostForm(prev => ({ ...prev, featured_image: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                   />
-                </div>
-
-                <div className="flex justify-end gap-4 pt-6">
+                </div>                <div className="flex flex-col sm:flex-row justify-end gap-4 pt-6">
                   <button
                     type="button"
                     onClick={() => {
@@ -481,13 +474,13 @@ const BlogManagement = () => {
                       setEditingPost(null);
                       resetPostForm();
                     }}
-                    className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    className="w-full sm:w-auto px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
                   >
                     Anulează
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                    className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
                   >
                     {editingPost ? 'Actualizează' : 'Creează'} articol
                   </button>

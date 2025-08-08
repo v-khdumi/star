@@ -179,7 +179,7 @@ const RegisterPage = () => {
                   </h3>
                   <div className="mt-2 text-sm text-green-700">
                     <p>
-                      Vei fi înregistrat ca <strong>{tokenInfo.role === 'admin' ? 'Administrator' : 'Moderator'}</strong>
+                      Vei fi înregistrat ca <strong>{tokenInfo.role === 'admin' ? 'Administrator' : 'editor'}</strong>
                       {tokenInfo.institution && (
                         <span> pentru <strong>{tokenInfo.institution.name}</strong></span>
                       )}
@@ -236,7 +236,7 @@ const RegisterPage = () => {
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-gray-500">
-                  Selectează instituția pentru care vei fi moderator
+                  Selectează instituția pentru care vei fi editor
                 </p>
               </div>
             )}
@@ -284,7 +284,7 @@ const RegisterPage = () => {
                   </div>
                   <div className="ml-3">
                     <p className="text-sm text-blue-700">
-                      <strong>Notă:</strong> Contul de moderator necesită aprobare din partea administratorului. 
+                      <strong>Notă:</strong> Contul de editor necesită aprobare din partea administratorului. 
                       Vei primi un email când contul va fi aprobat.
                     </p>
                   </div>
@@ -295,7 +295,7 @@ const RegisterPage = () => {
             <StandardButton 
               type="submit"
               variant="primary"
-              size="large"
+              size="lg"
               fullWidth
               loading={loading}
             >

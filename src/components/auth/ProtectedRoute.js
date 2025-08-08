@@ -9,9 +9,9 @@ const ProtectedRoute = ({
   children, 
   requiredRoles = [], 
   requireAdmin = false, 
-  requireModerator = false 
+  requireEditor = false 
 }) => {
-  const { user, loading, isAdmin, isModerator, isApprovedUser } = useAuth();
+  const { user, loading, isAdmin, isEditor, isApprovedUser } = useAuth();
   const location = useLocation();
   if (loading) {
     return (
@@ -47,13 +47,12 @@ const ProtectedRoute = ({
         </div>
       </div>
     );
-  }
-  if (requireModerator && !isModerator() && !isAdmin()) {
+  }  if (requireEditor && !isEditor() && !isAdmin()) {
     return (
       <div className="container mx-auto mt-8 px-4">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
           <h4 className="font-bold text-lg mb-2">Acces Restricționat</h4>
-          <p>Nu aveți permisiunea de a accesa această pagină. Doar moderatorii și administratorii pot accesa această secțiune.</p>
+          <p>Nu aveți permisiunea de a accesa această pagină. Doar editorii și administratorii pot accesa această secțiune.</p>
         </div>
       </div>
     );
@@ -85,11 +84,11 @@ export const AdminRoute = ({ children }) => {
 };
 
 /**
- * Component for moderator and admin routes
+ * Component for editor and admin routes
  */
-export const ModeratorRoute = ({ children }) => {
+export const EditorRoute = ({ children }) => {
   return (
-    <ProtectedRoute requireModerator={true}>
+    <ProtectedRoute requireEditor={true}>
       {children}
     </ProtectedRoute>
   );

@@ -4,7 +4,7 @@ require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
 const config = {
   // Server configuration
-  PORT: process.env.PORT || 3001,
+  PORT: process.env.PORT || 8080,
   
   // JWT configuration
   JWT_SECRET: process.env.JWT_SECRET || 'Kha2025SecretPerformingArts!',

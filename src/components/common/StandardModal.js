@@ -31,7 +31,7 @@ const StandardModal = ({
     md: 'max-w-lg',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
-    full: 'max-w-7xl'
+    full: 'max-w-none'
   };
 
   const handleOverlayClick = (e) => {

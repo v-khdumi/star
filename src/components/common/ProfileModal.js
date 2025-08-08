@@ -3,6 +3,9 @@ import axios from 'axios';
 import { cleanText } from '../../utils/htmlUtils';
 import DynamicFieldsDisplay from './DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SocialShareButtons from './SocialShareButtons';
+import SafeImage from './SafeImage';
+import externalImageService from '../../services/externalImageService';
 
 const ProfileModal = ({ type, data, onClose, onEdit }) => {
   const [activeTab, setActiveTab] = useState('general');
@@ -485,26 +488,20 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
           
           return (
             <div className="space-y-4">
-              {/* Profile Image */}
-              {data.image_url && (
+              {/* Profile Image */}              {data.image_url && (
                 <div className="bg-gray-50 rounded-lg p-4">
                   <h4 className="text-sm font-semibold text-gray-700 mb-3">Fotografie</h4>
-                  <img 
+                  <SafeImage
                     src={data.image_url} 
                     alt={`${data.first_name} ${data.last_name}`} 
                     className="w-full max-w-md mx-auto rounded-lg shadow-lg cursor-pointer hover:opacity-90 transition-opacity"
+                    fallbackSrc={externalImageService.getFallbackImage('person')}
+                    fallbackIcon="fas fa-user"
                     onClick={() => setSelectedImage({ url: data.image_url, title: 'Fotografie de profil' })}
                     onError={(e) => {
-                      e.target.style.display = 'none';
-                      e.target.nextSibling.style.display = 'flex';
+                      externalImageService.handleImageError(data.image_url, 'person', 'ProfileModal media tab');
                     }}
                   />
-                  <div 
-                    className="w-full max-w-md mx-auto h-64 bg-gray-100 rounded-lg flex items-center justify-center"
-                    style={{ display: 'none' }}
-                  >
-                    <span className="text-gray-400">Imagine indisponibilă</span>
-                  </div>
                 </div>
               )}
               
@@ -573,13 +570,14 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                         key={image.id || index}
                         className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                         onClick={() => setSelectedImage(typeof image === 'string' ? { url: image } : image)}
-                      >
-                        <img
+                      >                        <SafeImage
                           src={typeof image === 'string' ? image : image.url || image.image_url || image.src}
                           alt={typeof image === 'string' ? `Gallery image ${index + 1}` : image.title || `Gallery image ${index + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          fallbackIcon="fas fa-image"
                           onError={(e) => {
-                            e.target.style.display = 'none';
+                            const imageUrl = typeof image === 'string' ? image : image.url || image.image_url || image.src;
+                            externalImageService.handleImageError(imageUrl, 'person', `ProfileModal gallery image ${index + 1}`);
                           }}
                         />
                         <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
@@ -593,8 +591,15 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                </div>              )}
+              
+              {/* Social Share Buttons */}
+              <SocialShareButtons 
+                type="person"
+                id={data.id}
+                title={`${data.first_name} ${data.last_name}`}
+                description={data.main_profession || data.biography || ''}
+              />
               
               {!data.image_url && !wikipediaUrl && !imdbUrl && !cinemagiaUrl && gallery.length === 0 && (!data.images || data.images.length === 0) && (
                 <div className="text-center py-8">
@@ -618,8 +623,6 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Basic information */}
                 <div className="bg-gray-50 rounded-lg p-3">
                   <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
-                    Informații de bază
                   </h3>
                   
                   <div className="space-y-2 text-sm">
@@ -760,16 +763,19 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                           <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                         </a>
                       )}
-                      
-                      {(data.twitter || data.twitter_url) && (
+                        {(data.twitter || data.twitter_url) && (
                         <a 
                           href={formatUrl(data.twitter || data.twitter_url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center p-2 -mx-2 rounded-md hover:bg-indigo-50 transition-colors"
                         >
-                          <i className="fab fa-twitter text-blue-400 w-6"></i>
-                          <span className="text-sm text-indigo-600 ml-2">Twitter</span>
+                          <div className="w-6 flex items-center justify-center">
+                            <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current text-gray-800">
+                              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                            </svg>
+                          </div>
+                          <span className="text-sm text-indigo-600 ml-2">X (Twitter)</span>
                           <i className="fas fa-external-link-alt text-xs ml-auto text-gray-400"></i>
                         </a>
                       )}
@@ -1070,38 +1076,33 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Profile Image */}
                 {data.image_url && (
                   <div className="bg-gray-50 rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Imagine de profil</h4>
-                    <img 
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Imagine de profil</h4>                    <SafeImage
                       src={data.image_url} 
                       alt={data.name || 'Imagine profil'} 
                       className="w-full rounded-lg shadow-lg cursor-pointer hover:opacity-90 transition-opacity"
+                      fallbackSrc={externalImageService.getFallbackImage('institution')}
+                      fallbackIcon="fas fa-building"
                       onClick={() => setSelectedImage({ url: data.image_url, title: 'Imagine de profil' })}
                       onError={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextSibling.style.display = 'flex';
+                        externalImageService.handleImageError(data.image_url, 'institution', 'ProfileModal media tab profile image');
                       }}
                     />
-                    <div 
-                      className="w-full h-64 bg-gray-100 rounded-lg flex items-center justify-center"
-                      style={{ display: 'none' }}
-                    >
-                      <span className="text-gray-400">Imagine indisponibilă</span>
-                    </div>
                   </div>
                 )}
 
                 {/* Logo */}
                 {data.logo_url && (
                   <div className="bg-gray-50 rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Logo</h4>
-                    <div className="flex items-center justify-center h-64">
-                      <img 
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Logo</h4>                    <div className="flex items-center justify-center h-64">
+                      <SafeImage
                         src={data.logo_url} 
                         alt={`Logo ${data.name || ''}`} 
                         className="max-h-full max-w-full object-contain cursor-pointer hover:opacity-90 transition-opacity"
+                        fallbackSrc={externalImageService.getFallbackImage('institution')}
+                        fallbackIcon="fas fa-building"
                         onClick={() => setSelectedImage({ url: data.logo_url, title: 'Logo' })}
                         onError={(e) => {
-                          e.target.style.display = 'none';
+                          externalImageService.handleImageError(data.logo_url, 'institution', 'ProfileModal logo');
                         }}
                       />
                     </div>
@@ -1127,22 +1128,16 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                         key={image.id || index}
                         className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                         onClick={() => setSelectedImage(typeof image === 'string' ? { url: image } : image)}
-                      >
-                        <img
+                      >                        <SafeImage
                           src={typeof image === 'string' ? image : image.url || image.image_url || image.src}
                           alt={typeof image === 'string' ? `Imagine ${index + 1}` : image.title || image.caption || `Imagine ${index + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          fallbackIcon="fas fa-image"
                           onError={(e) => {
-                            e.target.style.display = 'none';
-                            e.target.nextSibling.style.display = 'flex';
+                            const imageUrl = typeof image === 'string' ? image : image.url || image.image_url || image.src;
+                            externalImageService.handleImageError(imageUrl, 'general', `ProfileModal media gallery image ${index + 1}`);
                           }}
                         />
-                        <div 
-                          className="w-full h-full bg-gray-100 flex items-center justify-center"
-                          style={{ display: 'none' }}
-                        >
-                          <i className="fas fa-image text-gray-400"></i>
-                        </div>
                         <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
                           <i className="fas fa-search-plus text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
                         </div>
@@ -1150,14 +1145,20 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                     ))}
                   </div>
                 </div>
-              )}
-
-              {!data.image_url && !data.logo_url && gallery.length === 0 && (!data.images || data.images.length === 0) && (!data.galleryImages || data.galleryImages.length === 0) && (!data.media || data.media.length === 0) && (
+              )}              {!data.image_url && !data.logo_url && gallery.length === 0 && (!data.images || data.images.length === 0) && (!data.galleryImages || data.galleryImages.length === 0) && (!data.media || data.media.length === 0) && (
                 <div className="text-center py-8">
                   <i className="fas fa-images text-4xl text-gray-300 mb-3"></i>
                   <p className="text-gray-500">Nu există conținut media disponibil.</p>
                 </div>
               )}
+
+              {/* Social Share Buttons for institutions */}
+              <SocialShareButtons 
+                type="institution"
+                id={data.id}
+                title={data.name || ''}
+                description={data.description || data.narrative || data.short_description || ''}
+              />
               
               {/* Loading state */}
               {loading && (
@@ -1210,34 +1211,35 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
             <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 px-6 pt-6 border-b border-gray-200">
               {/* Profile image/logo */}
               <div className="flex-shrink-0">
-                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">
-                  {type === 'institution' && (data.logo_url || data.image_url) ? (
-                    <img 
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">                  {type === 'institution' && (data.logo_url || data.image_url) ? (
+                    <SafeImage
                       src={data.logo_url || data.image_url} 
                       alt={data.name} 
                       className="w-full h-full object-cover"
+                      fallbackSrc={externalImageService.getFallbackImage('institution')}
+                      fallbackIcon="fas fa-building"
+                      style={{ borderRadius: '50%' }}
                       onError={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextSibling.style.display = 'flex';
+                        externalImageService.handleImageError(data.logo_url || data.image_url, 'institution', 'ProfileModal header');
                       }}
                     />
                   ) : type === 'person' && data.image_url ? (
-                    <img 
+                    <SafeImage
                       src={data.image_url} 
                       alt={`${data.first_name} ${data.last_name}`} 
                       className="w-full h-full object-cover"
+                      fallbackSrc={externalImageService.getFallbackImage('person')}
+                      fallbackIcon="fas fa-user"
+                      style={{ borderRadius: '50%' }}
                       onError={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextSibling.style.display = 'flex';
+                        externalImageService.handleImageError(data.image_url, 'person', 'ProfileModal header');
                       }}
                     />
-                  ) : null}
-                  <div className={`w-full h-full flex justify-center items-center ${
-                    (type === 'institution' && (data.logo_url || data.image_url)) || 
-                    (type === 'person' && data.image_url) ? 'hidden' : 'flex'
-                  }`}>
-                    <i className={`${type === 'institution' ? 'fas fa-building' : 'fas fa-user'} text-xl text-gray-400`}></i>
-                  </div>
+                  ) : (
+                    <div className="w-full h-full flex justify-center items-center">
+                      <i className={`${type === 'institution' ? 'fas fa-building' : 'fas fa-user'} text-xl text-gray-400`}></i>
+                    </div>
+                  )}
                 </div>
               </div>
               

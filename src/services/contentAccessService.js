@@ -1,20 +1,20 @@
 // Content Access Control Service for STAR-CEMEC Platform
 import { useAuth } from '../context/AuthContext';
+import { useCallback, useMemo } from 'react';
 
 class ContentAccessService {
   /**
    * Apply data filtering for API requests based on user permissions
-   */
-  static applyDataFilter(apiParams = {}, userContext) {
-    const { isAdmin, isModerator, getUserInstitution, user } = userContext;
+   */  static applyDataFilter(apiParams = {}, userContext) {
+    const { isAdmin, isEditor, getUserInstitution, user } = userContext;
 
     // Admins can see everything
     if (isAdmin()) {
       return apiParams;
     }
 
-    // Moderators can only see content from their institution or content they created
-    if (isModerator()) {
+    // editors can only see content from their institution or content they created
+    if (isEditor()) {
       const userInstitution = getUserInstitution();
       const userId = user?.id;
 
@@ -47,11 +47,11 @@ class ContentAccessService {
    * Check if user can view specific content
    */
   static canViewContent(contentItem, userContext) {
-    const { isAdmin, isModerator, getUserInstitution, user } = userContext;
+    const { isAdmin, iseditor, getUserInstitution, user } = userContext;
 
     if (isAdmin()) return true;
 
-    if (isModerator()) {
+    if (iseditor()) {
       const userInstitution = getUserInstitution();
       const userId = user?.id;
 
@@ -68,11 +68,11 @@ class ContentAccessService {
    * Check if user can edit specific content
    */
   static canEditContent(contentItem, userContext) {
-    const { isAdmin, isModerator, getUserInstitution, user } = userContext;
+    const { isAdmin, iseditor, getUserInstitution, user } = userContext;
 
     if (isAdmin()) return true;
 
-    if (isModerator()) {
+    if (iseditor()) {
       const userInstitution = getUserInstitution();
       const userId = user?.id;
 
@@ -89,15 +89,15 @@ class ContentAccessService {
    * Check if user can delete specific content
    */
   static canDeleteContent(contentItem, userContext) {
-    const { isAdmin, isModerator, getUserInstitution, user } = userContext;
+    const { isAdmin, iseditor, getUserInstitution, user } = userContext;
 
     if (isAdmin()) return true;
 
-    if (isModerator()) {
+    if (iseditor()) {
       const userInstitution = getUserInstitution();
       const userId = user?.id;
 
-      // Moderators can delete content from their institution or that they created
+      // editors can delete content from their institution or that they created
       return (
         contentItem.institution_id === userInstitution ||
         contentItem.created_by === userId
@@ -124,13 +124,13 @@ class ContentAccessService {
    * Get institution options for forms based on user permissions
    */
   static getAvailableInstitutions(allInstitutions, userContext) {
-    const { isAdmin, isModerator, getUserInstitution } = userContext;
+    const { isAdmin, iseditor, getUserInstitution } = userContext;
 
     if (isAdmin()) {
       return allInstitutions;
     }
 
-    if (isModerator()) {
+    if (iseditor()) {
       const userInstitution = getUserInstitution();
       return allInstitutions.filter(inst => inst.id === userInstitution);
     }
@@ -142,9 +142,9 @@ class ContentAccessService {
    * Get default institution for new content based on user permissions
    */
   static getDefaultInstitution(userContext) {
-    const { isAdmin, isModerator, getUserInstitution } = userContext;
+    const { isAdmin, iseditor, getUserInstitution } = userContext;
 
-    if (isModerator()) {
+    if (iseditor()) {
       return getUserInstitution();
     }
 
@@ -172,7 +172,22 @@ class ContentAccessService {
 export function useContentAccess() {
   const authContext = useAuth();
 
-  return {
+  const getAvailableInstitutions = useCallback((allInstitutions) => 
+    ContentAccessService.getAvailableInstitutions(allInstitutions, authContext), 
+    [authContext]
+  );
+
+  const getDefaultInstitution = useCallback(() => 
+    ContentAccessService.getDefaultInstitution(authContext), 
+    [authContext]
+  );
+
+  const addUserContext = useCallback((contentData) => 
+    ContentAccessService.addUserContext(contentData, authContext), 
+    [authContext]
+  );
+
+  return useMemo(() => ({
     applyDataFilter: (apiParams) => 
       ContentAccessService.applyDataFilter(apiParams, authContext),
     
@@ -188,15 +203,10 @@ export function useContentAccess() {
     filterContentList: (contentList) => 
       ContentAccessService.filterContentList(contentList, authContext),
     
-    getAvailableInstitutions: (allInstitutions) => 
-      ContentAccessService.getAvailableInstitutions(allInstitutions, authContext),
-    
-    getDefaultInstitution: () => 
-      ContentAccessService.getDefaultInstitution(authContext),
-    
-    addUserContext: (contentData) => 
-      ContentAccessService.addUserContext(contentData, authContext)
-  };
+    getAvailableInstitutions,
+    getDefaultInstitution,
+    addUserContext
+  }), [authContext, getAvailableInstitutions, getDefaultInstitution, addUserContext]);
 }
 
 export default ContentAccessService;

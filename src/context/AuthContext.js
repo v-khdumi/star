@@ -9,9 +9,7 @@ export function useAuth() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  // Function to get current user data from Azure PostgreSQL database
+  const [loading, setLoading] = useState(true);  // Function to get current user data from Azure PostgreSQL database
   const getCurrentUser = async () => {
     try {
       console.log('🔄 Fetching current user from Azure PostgreSQL...');
@@ -33,17 +31,19 @@ export function AuthProvider({ children }) {
       } else {
         console.log('❌ No user data received from server');
         return null;
-      }
-    } catch (error) {
+      }    } catch (error) {
       console.error('❌ Error fetching user from database:', error);
       
       // If token is invalid, clear it
       if (error.response?.status === 401) {
-        console.log('🚨 Invalid token, clearing localStorage');
+        console.log('🚨 Invalid token from /auth/me, clearing localStorage');
         localStorage.removeItem('userData');
         setUser(null);
+        // Don't re-throw the error for 401 - this is expected for non-logged in users
+        return null;
       }
       
+      // For other errors, still throw
       throw error;
     }
   };
@@ -60,12 +60,17 @@ export function AuthProvider({ children }) {
         if (storedUserData) {
           try {
             const tokenData = JSON.parse(storedUserData);
-            
-            if (tokenData.token && typeof tokenData.token === 'string' && tokenData.token.trim() !== '') {
+              if (tokenData.token && typeof tokenData.token === 'string' && tokenData.token.trim() !== '') {
               console.log('✅ Valid token found in localStorage, fetching user from database...');
               
               // Fetch current user data from Azure PostgreSQL
-              await getCurrentUser();
+              try {
+                await getCurrentUser();
+              } catch (authError) {
+                // Handle auth errors gracefully - don't crash the app
+                console.log('ℹ️ Auth check failed (expected for non-logged users):', authError.message);
+                setUser(null);
+              }
             } else {
               console.log('❌ No valid token in localStorage');
               localStorage.removeItem('userData');
@@ -149,7 +154,7 @@ export function AuthProvider({ children }) {
     try {
       console.log('📝 Attempting registration for:', userData.email);
       
-      const response = await apiClient.post('/auth/register-moderator', userData);
+      const response = await apiClient.post('/auth/register-editor', userData);
       
       if (response.data.success) {
         console.log('✅ Registration successful in Azure PostgreSQL');
@@ -202,34 +207,33 @@ export function AuthProvider({ children }) {
       throw error;
     }
   }, []);
-
   // Enhanced role checking functions
   const userRole = useMemo(() => {
     if (!user) return { 
       userRole: undefined,
       userStatus: undefined,
       isAdmin: false, 
-      isModerator: false, 
+      isEditor: false, 
       isPending: false, 
       isApproved: false 
     };
     
     const isAdmin = user.role === 'admin' || 
                    user.role === 'administrator' ||
-                   user.role === 'Administrator';
-                   
-    const isModerator = user.role === 'moderator' || 
-                       user.role === 'Moderator' ||
-                       user.role === 'MODERATOR';
+                   user.role === 'Administrator';                     const isEditor = user.role === 'editor' || 
+                    user.role === 'Editor' ||
+                    user.role === 'EDITOR' ||
+                    user.role === 'moderator' ||
+                    user.role === 'Moderator' ||
+                    user.role === 'MODERATOR';
                        
     const isPending = user.status === 'pending';
     const isApproved = user.status === 'approved' || user.status === 'active';
-    
-    console.log('🔍 User role calculated from database:', { 
+      console.log('🔍 User role calculated from database:', { 
       userRole: user.role, 
       userStatus: user.status,
       isAdmin, 
-      isModerator, 
+      isEditor, 
       isPending, 
       isApproved 
     });
@@ -238,49 +242,49 @@ export function AuthProvider({ children }) {
       userRole: user.role,
       userStatus: user.status,
       isAdmin, 
-      isModerator, 
+      isEditor, 
       isPending, 
       isApproved 
     };
-  }, [user]);
+  }, [user]);  const isAdmin = useCallback(() => userRole.isAdmin, [userRole.isAdmin]);
+  const isEditor = useCallback(() => userRole.isEditor, [userRole.isEditor]);
+  const isPendingUser = useCallback(() => userRole.isPending, [userRole.isPending]);
+  const isApprovedUser = useCallback(() => userRole.isApproved, [userRole.isApproved]);
+  
+  const canAccessAdminArea = useCallback(() => userRole.isAdmin && userRole.isApproved, [userRole.isAdmin, userRole.isApproved]);
+  const canManageContent = useCallback(() => (userRole.isAdmin || userRole.isEditor) && userRole.isApproved, [userRole.isAdmin, userRole.isEditor, userRole.isApproved]);
+  const canManageUsers = useCallback(() => userRole.isAdmin && userRole.isApproved, [userRole.isAdmin, userRole.isApproved]);
 
-  const isAdmin = () => userRole.isAdmin;
-  const isModerator = () => userRole.isModerator;
-  const isPendingUser = () => userRole.isPending;
-  const isApprovedUser = () => userRole.isApproved;
-  const canAccessAdminArea = () => isAdmin() && isApprovedUser();
-  const canManageContent = () => (userRole.isAdmin || userRole.isModerator) && userRole.isApproved;
-  const canManageUsers = () => isAdmin() && isApprovedUser();
-
-  const getUserInstitution = () => user?.institution_id || null;
-  const getUserInstitutionName = () => user?.institution_name || null;
-  // Check if user can edit specific content based on institution (from database)
-  const canEditContent = (contentInstitutionId, contentCreatorId = null) => {
-    if (!user || !isApprovedUser()) return false;
-    if (isAdmin()) return true;
-    if (isModerator()) {
-      const userInstitution = getUserInstitution();
+  const getUserInstitution = useCallback(() => user?.institution_id || null, [user?.institution_id]);
+  const getUserInstitutionName = useCallback(() => user?.institution_name || null, [user?.institution_name]);  // Check if user can edit specific content based on institution (from database)
+  const canEditContent = useCallback((contentInstitutionId, contentCreatorId = null) => {
+    if (!user || !userRole.isApproved) return false;
+    if (userRole.isAdmin) return true;
+    if (userRole.isEditor) {
+      const userInstitution = user?.institution_id;
       return (userInstitution && userInstitution === contentInstitutionId) || 
              (contentCreatorId && contentCreatorId === user?.id);
     }
     return false;
-  };
-  const canViewContent = (contentInstitutionId, contentCreatorId = null) => {
-    if (!user || !isApprovedUser()) return false;
-    if (isAdmin()) return true;
-    if (isModerator()) {
-      const userInstitution = getUserInstitution();
+  }, [user, userRole.isApproved, userRole.isAdmin, userRole.isEditor]);
+  
+  const canViewContent = useCallback((contentInstitutionId, contentCreatorId = null) => {
+    if (!user || !userRole.isApproved) return false;
+    if (userRole.isAdmin) return true;
+    if (userRole.isEditor) {
+      const userInstitution = user?.institution_id;
       return (userInstitution && userInstitution === contentInstitutionId) || 
              (contentCreatorId && contentCreatorId === user?.id);
     }
     return false;
-  };
+  }, [user, userRole.isApproved, userRole.isAdmin, userRole.isEditor]);
+
   // Get data filter for API requests based on user permissions from database
-  const getDataFilter = () => {
+  const getDataFilter = useCallback(() => {
     if (!user) return { id: null };
-    if (isAdmin()) return {};
-    if (isModerator()) {
-      const userInstitution = getUserInstitution();
+    if (userRole.isAdmin) return {};
+    if (userRole.isEditor) {
+      const userInstitution = user?.institution_id;
       const userId = user?.id;
       return {
         $or: [
@@ -290,9 +294,7 @@ export function AuthProvider({ children }) {
       };
     }
     return { id: null };
-  };
-
-  const value = {
+  }, [user, userRole.isAdmin, userRole.isEditor]);const value = useMemo(() => ({
     user,
     login,
     logout,
@@ -300,7 +302,7 @@ export function AuthProvider({ children }) {
     refreshUser,
     loading,
     isAdmin,
-    isModerator,
+    isEditor,
     isPendingUser,
     isApprovedUser,
     canAccessAdminArea,
@@ -311,7 +313,22 @@ export function AuthProvider({ children }) {
     canEditContent,
     canViewContent,
     getDataFilter
-  };
+  }), [
+    user, 
+    loading, 
+    isAdmin, 
+    isEditor, 
+    isPendingUser, 
+    isApprovedUser, 
+    canAccessAdminArea, 
+    canManageContent, 
+    canManageUsers, 
+    getUserInstitution, 
+    getUserInstitutionName, 
+    canEditContent, 
+    canViewContent, 
+    getDataFilter
+  ]);
 
   console.log('🚀 AuthContext: rendering, loading:', loading, 'user from Azure PostgreSQL:', !!user);
   console.log('🚀 User role from database:', user?.role);

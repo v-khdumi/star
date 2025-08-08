@@ -1,101 +1,97 @@
 import React from 'react';
+import FormInput from '../form/FormInput';
 
 const DescriptionTab = ({ 
   formData, 
   handleChange, 
   errors,
   aiSuggestions,
-  handleAiSuggestionApply
-}) => {
-  return (
-    <div className="max-h-[calc(100vh-300px)] overflow-y-auto pr-2">
-      <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-        {/* Descriere instituție - main description field */}
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            <i className="fas fa-file-alt text-indigo-500 mr-1 text-xs"></i>
-            Descrierea instituției
-          </label>
-          <textarea
+  handleAiSuggestionApply,
+  textSizeOverride,
+  labelSizeOverride
+}) => {  return (
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+      <div className="space-y-6 bg-gray-50 rounded-lg p-6">{/* Descriere instituție - main description field */}
+        <div>          <FormInput
+            label="Descrierea instituției"
             name="description"
-            value={formData.description || ''}
+            type="textarea"
+            value={formData.description}
             onChange={handleChange}
-            rows={8}
-            className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs resize-y min-h-[150px]"
+            error={errors.description}
             placeholder="Descrieți istoricul, misiunea și activitățile instituției..."
+            textareaRows={4}
+            maxRows={12}
+            autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
           />
-          {errors.description && (
-            <p className="mt-1 text-xs text-red-600">{errors.description}</p>
-          )}
-        </div>
-
-        {/* Descriere în engleză */}
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            <i className="fas fa-language text-indigo-500 mr-1 text-xs"></i>
-            Descriere în engleză (opțional)
-          </label>
-          <textarea
+        </div>        {/* Descriere în engleză */}
+        <div>          <FormInput
+            label="Descriere în engleză (opțional)"
             name="description_en"
-            value={formData.description_en || ''}
+            type="textarea"
+            value={formData.description_en}
             onChange={handleChange}
-            rows={6}
-            className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs resize-y min-h-[120px]"
+            error={errors.description_en}
             placeholder="Description in English..."
+            textareaRows={4}
+            maxRows={10}
+            autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
           />
-          {errors.description_en && (
-            <p className="mt-1 text-xs text-red-600">{errors.description_en}</p>
-          )}
-        </div>
-
-        {/* Additional fields */}
+        </div>        {/* Additional fields */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Misiune */}
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              <i className="fas fa-bullseye text-indigo-500 mr-1 text-xs"></i>
-              Misiune
-            </label>
-            <textarea
+          <div>            <FormInput
+              label="Misiune"
               name="mission"
-              value={formData.mission || ''}
+              type="textarea"
+              value={formData.mission}
               onChange={handleChange}
-              rows={4}
-              className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs resize-y"
               placeholder="Misiunea instituției..."
+              textareaRows={3}
+              maxRows={8}
+              autoResize={true}
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
             />
           </div>
 
           {/* Viziune */}
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              <i className="fas fa-eye text-indigo-500 mr-1 text-xs"></i>
-              Viziune
-            </label>
-            <textarea
+          <div>            <FormInput
+              label="Viziune"
               name="vision"
-              value={formData.vision || ''}
+              type="textarea"
+              value={formData.vision}
               onChange={handleChange}
-              rows={4}
-              className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs resize-y"
               placeholder="Viziunea instituției..."
+              textareaRows={3}
+              maxRows={8}
+              autoResize={true}
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
             />
           </div>
-        </div>
-
-        {/* Istoric */}
-        <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">
-            <i className="fas fa-history text-indigo-500 mr-1 text-xs"></i>
-            Istoric
-          </label>
-          <textarea
+        </div>        {/* Istoric */}
+        <div>          <FormInput
+            label="Istoric"
             name="history"
-            value={formData.history || ''}
+            type="textarea"
+            value={formData.history}
             onChange={handleChange}
-            rows={5}
-            className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent text-xs resize-y"
             placeholder="Istoricul instituției..."
+            textareaRows={4}
+            maxRows={10}
+            autoResize={true}
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
           />
         </div>
 
@@ -120,8 +116,7 @@ const DescriptionTab = ({
                 </div>
               ))}
             </div>
-          </div>
-        )}
+          </div>        )}
       </div>
     </div>
   );

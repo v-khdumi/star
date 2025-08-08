@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
@@ -25,6 +25,15 @@ const FormFieldsManagement = () => {
     options: []
   });
 
+  // Edit field state - enhanced to support editing all properties
+  const [editingField, setEditingField] = useState(null);
+  const [editFieldData, setEditFieldData] = useState({
+    field_id: '',
+    label: '',
+    field_type: 'text',
+    required: false
+  });
+
   // Entity types
   const entityTypes = [
     { value: 'person', label: 'Persoane' },
@@ -45,7 +54,7 @@ const FormFieldsManagement = () => {
     { value: 'email', label: 'Email' }
   ];
 
-  const loadFormFields = async () => {
+  const loadFormFields = useCallback(async () => {
     try {
       setLoading(true);
       // Use management=true to get ALL fields (active and inactive)
@@ -60,12 +69,12 @@ const FormFieldsManagement = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedEntity]);
 
   // Load form fields when entity changes
   useEffect(() => {
     loadFormFields();
-  }, [selectedEntity]);
+  }, [loadFormFields]);
 
   // Redirect if not admin
   if (!isAdmin()) {
@@ -101,6 +110,15 @@ const FormFieldsManagement = () => {
           options: []
         });
         loadFormFields();
+        
+        // Emite eveniment pentru actualizarea formularelor
+        window.dispatchEvent(new CustomEvent('formFieldsUpdated', {
+          detail: { 
+            entityType: selectedEntity,
+            action: 'added',
+            fieldId: response.data.data.id 
+          }
+        }));
       }
     } catch (error) {
       console.error('Error adding field:', error);
@@ -122,6 +140,15 @@ const FormFieldsManagement = () => {
       if (response.data.success) {
         setSuccess('Câmp șters permanent cu succes');
         loadFormFields();
+        
+        // Emite eveniment pentru actualizarea formularelor
+        window.dispatchEvent(new CustomEvent('formFieldsUpdated', {
+          detail: { 
+            entityType: selectedEntity,
+            action: 'deleted',
+            fieldId: fieldId 
+          }
+        }));
       }
     } catch (error) {
       console.error('Error deleting field:', error);
@@ -141,6 +168,15 @@ const FormFieldsManagement = () => {
       if (response.data.success) {
         setSuccess(`Câmp ${!currentStatus ? 'activat' : 'dezactivat'} cu succes`);
         loadFormFields();
+        
+        // Emite eveniment pentru actualizarea formularelor
+        window.dispatchEvent(new CustomEvent('formFieldsUpdated', {
+          detail: { 
+            entityType: selectedEntity,
+            action: 'toggled',
+            fieldId: fieldId 
+          }
+        }));
       }
     } catch (error) {
       console.error('Error toggling field status:', error);
@@ -150,12 +186,66 @@ const FormFieldsManagement = () => {
     }
   };
 
+  // Handle starting field edit
+  const handleStartEditField = (field) => {
+    setEditingField(field.id);
+    setEditFieldData({
+      field_id: field.field_id,
+      label: field.label,
+      field_type: field.field_type,
+      required: field.required || false
+    });
+  };
+
+  // Handle canceling field edit
+  const handleCancelEditField = () => {
+    setEditingField(null);
+    setEditFieldData({
+      field_id: '',
+      label: '',
+      field_type: 'text',
+      required: false
+    });
+  };
+
+  // Handle saving field changes
+  const handleSaveField = async (fieldId) => {
+    if (!window.confirm('Sigur doriți să modificați acest câmp? Modificările se vor reflecta în toate formularele aplicației.')) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const response = await apiClient.put(`/admin/form-fields/${fieldId}`, editFieldData);
+
+      if (response.data.success) {
+        setSuccess('Câmp modificat cu succes');
+        handleCancelEditField();
+        loadFormFields();
+        
+        // Emite eveniment pentru actualizarea formularelor
+        window.dispatchEvent(new CustomEvent('formFieldsUpdated', {
+          detail: { 
+            entityType: selectedEntity,
+            action: 'updated',
+            fieldId: fieldId 
+          }
+        }));
+      }
+    } catch (error) {
+      console.error('Error updating field:', error);
+      setError(error.response?.data?.error || 'Eroare la modificarea câmpului');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const AddFieldForm = () => (
     <StandardCard>
-      <div className="p-6">
+      <div className="p-4 md:p-6">
         <h3 className="text-lg font-semibold mb-4">Adaugă câmp nou</h3>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               ID câmp *
@@ -225,17 +315,19 @@ const FormFieldsManagement = () => {
           </div>
         </div>
 
-        <div className="mt-6 flex gap-2">
+        <div className="mt-6 flex flex-col sm:flex-row gap-2">
           <StandardButton
             variant="primary"
             onClick={handleAddField}
             disabled={loading}
+            className="w-full sm:w-auto"
           >
             {loading ? 'Salvează...' : 'Salvează'}
           </StandardButton>
           <StandardButton
             variant="secondary"
             onClick={() => setShowAddForm(false)}
+            className="w-full sm:w-auto"
           >
             Anulează
           </StandardButton>
@@ -246,11 +338,22 @@ const FormFieldsManagement = () => {
 
   const FieldRow = ({ field }) => (
     <tr key={field.id} className={`${field.is_active ? '' : 'bg-gray-50 text-gray-500'}`}>
+      {/* Label Column - Editable */}
       <td className="px-6 py-4 whitespace-nowrap">
         <div className="flex items-center">
-          <span className={`font-medium ${field.is_active ? '' : 'line-through'}`}>
-            {field.display_name || field.label}
-          </span>
+          {editingField === field.id ? (
+            <input
+              type="text"
+              value={editFieldData.label}
+              onChange={(e) => setEditFieldData(prev => ({...prev, label: e.target.value}))}
+              className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+              disabled={loading}
+            />
+          ) : (
+            <span className={`font-medium ${field.is_active ? '' : 'line-through'}`}>
+              {field.display_name || field.label}
+            </span>
+          )}
           {field.is_required && <span className="ml-1 text-red-500">*</span>}
           {!field.is_active && (
             <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-600 text-xs rounded-full">
@@ -259,12 +362,43 @@ const FormFieldsManagement = () => {
           )}
         </div>
       </td>
+      
+      {/* Field ID Column - Editable */}
       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-        {field.field_id}
+        {editingField === field.id ? (
+          <input
+            type="text"
+            value={editFieldData.field_id}
+            onChange={(e) => setEditFieldData(prev => ({...prev, field_id: e.target.value}))}
+            className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+            disabled={loading}
+          />
+        ) : (
+          <span>{field.field_id}</span>
+        )}
       </td>
+      
+      {/* Field Type Column - Editable */}
       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-        {fieldTypes.find(t => t.value === field.field_type)?.label || field.field_type}
+        {editingField === field.id ? (
+          <select
+            value={editFieldData.field_type}
+            onChange={(e) => setEditFieldData(prev => ({...prev, field_type: e.target.value}))}
+            className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+            disabled={loading}
+          >
+            {fieldTypes.map(type => (
+              <option key={type.value} value={type.value}>
+                {type.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span>{fieldTypes.find(t => t.value === field.field_type)?.label || field.field_type}</span>
+        )}
       </td>
+      
+      {/* Source Column */}
       <td className="px-6 py-4 whitespace-nowrap">
         <span className={`px-2 py-1 text-xs font-medium rounded-full ${
           field.custom 
@@ -274,6 +408,8 @@ const FormFieldsManagement = () => {
           {field.custom ? 'Personalizat' : 'Sistem'}
         </span>
       </td>
+      
+      {/* Status Column */}
       <td className="px-6 py-4 whitespace-nowrap">
         <span className={`px-2 py-1 text-xs font-medium rounded-full ${
           field.is_active 
@@ -283,46 +419,94 @@ const FormFieldsManagement = () => {
           {field.is_active ? 'Activ' : 'Inactiv'}
         </span>
       </td>
+      
+      {/* Order Column */}
       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
         {field.field_order || field.display_order}
       </td>
-      <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-        <div className="flex gap-2">
-          {/* Toggle Active/Inactive Button */}
-          <button
-            onClick={() => handleToggleActive(field.id, field.is_active)}
-            className={`px-3 py-1 text-xs rounded transition-colors ${
-              field.is_active 
-                ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
-                : 'bg-green-100 text-green-800 hover:bg-green-200'
-            }`}
-            title={field.is_active ? 'Dezactivează câmpul' : 'Activează câmpul'}
-            disabled={loading}
-          >
-            {field.is_active ? (
-              <>
-                <i className="fas fa-pause mr-1"></i>
-                Dezactivează
-              </>
-            ) : (
-              <>
-                <i className="fas fa-play mr-1"></i>
-                Activează
-              </>
-            )}
-          </button>
-          
-          {/* Permanent Delete Button - Only for custom fields */}
-          {field.custom && (
-            <button
-              onClick={() => handleDeleteField(field.id)}
-              className="px-3 py-1 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors"
-              title="Șterge permanent câmpul și toate datele asociate"
-              disabled={loading}
-            >
-              <i className="fas fa-trash mr-1"></i>
-              Șterge permanent
-            </button>
+      
+      {/* Actions Column */}
+      <td className="px-3 py-4 sm:px-6 text-right text-sm font-medium">
+        <div className="flex flex-col sm:flex-row gap-1 sm:gap-2">
+          {editingField === field.id ? (
+            <>
+              {/* Save Button */}
+              <button
+                onClick={() => handleSaveField(field.id)}
+                className="px-2 py-1 sm:px-3 text-xs bg-green-100 text-green-800 rounded hover:bg-green-200 transition-colors w-full sm:w-auto"
+                disabled={loading}
+                title="Salvează modificările"
+              >
+                <i className="fas fa-check mr-1"></i>
+                <span className="sm:hidden">Salvează</span>
+                <span className="hidden sm:inline">Salvează</span>
+              </button>
+              {/* Cancel Button */}
+              <button
+                onClick={handleCancelEditField}
+                className="px-2 py-1 sm:px-3 text-xs bg-gray-100 text-gray-800 rounded hover:bg-gray-200 transition-colors w-full sm:w-auto"
+                disabled={loading}
+                title="Anulează modificările"
+              >
+                <i className="fas fa-times mr-1"></i>
+                <span className="sm:hidden">Anulează</span>
+                <span className="hidden sm:inline">Anulează</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Edit Button */}
+              <button
+                onClick={() => handleStartEditField(field)}
+                className="px-2 py-1 sm:px-3 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors w-full sm:w-auto"
+                disabled={loading}
+                title="Editează câmpul"
+              >
+                <i className="fas fa-edit mr-1"></i>
+                <span className="sm:hidden">Edit</span>
+                <span className="hidden sm:inline">Editează</span>
+              </button>
+              
+              {/* Toggle Active/Inactive Button */}
+              <button
+                onClick={() => handleToggleActive(field.id, field.is_active)}
+                className={`px-2 py-1 sm:px-3 text-xs rounded transition-colors w-full sm:w-auto ${
+                  field.is_active 
+                    ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
+                    : 'bg-green-100 text-green-800 hover:bg-green-200'
+                }`}
+                title={field.is_active ? 'Dezactivează câmpul' : 'Activează câmpul'}
+                disabled={loading}
+              >
+                {field.is_active ? (
+                  <>
+                    <i className="fas fa-pause mr-1"></i>
+                    <span className="sm:hidden">Stop</span>
+                    <span className="hidden sm:inline">Dezactivează</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-play mr-1"></i>
+                    <span className="sm:hidden">Start</span>
+                    <span className="hidden sm:inline">Activează</span>
+                  </>
+                )}
+              </button>
+              
+              {/* Permanent Delete Button - Only for custom fields */}
+              {field.custom && (
+                <button
+                  onClick={() => handleDeleteField(field.id)}
+                  className="px-2 py-1 sm:px-3 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors w-full sm:w-auto"
+                  title="Șterge permanent câmpul și toate datele asociate"
+                  disabled={loading}
+                >
+                  <i className="fas fa-trash mr-1"></i>
+                  <span className="sm:hidden">Șterge</span>
+                  <span className="hidden sm:inline">Șterge permanent</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </td>
@@ -343,12 +527,29 @@ const FormFieldsManagement = () => {
           <StandardAlert type="success" message={success} onClose={() => setSuccess('')} />
         )}
 
-        {/* Entity Selection */}
+        {/* Entity Selection - Mobile Responsive */}
         <StandardCard>
-          <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Selectează entitatea</h3>
-              <div className="flex gap-2">
+          <div className="p-4 md:p-6">
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-gray-900">Selectează entitatea</h3>
+              
+              {/* Mobile: Dropdown */}
+              <div className="md:hidden">
+                <select
+                  value={selectedEntity}
+                  onChange={(e) => setSelectedEntity(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {entityTypes.map(entity => (
+                    <option key={entity.value} value={entity.value}>
+                      {entity.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Desktop: Buttons */}
+              <div className="hidden md:flex gap-2">
                 {entityTypes.map(entity => (
                   <button
                     key={entity.value}
@@ -365,14 +566,15 @@ const FormFieldsManagement = () => {
               </div>
             </div>
             
-            <div className="flex justify-between items-center">
-              <p className="text-gray-600">
-                Configurează câmpurile pentru entitatea: <strong>{entityTypes.find(e => e.value === selectedEntity)?.label}</strong>
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mt-4 gap-4">
+              <p className="text-sm text-gray-600">
+                Configurează câmpurile pentru: <strong className="text-gray-900">{entityTypes.find(e => e.value === selectedEntity)?.label}</strong>
               </p>
               <StandardButton
                 variant="primary"
                 onClick={() => setShowAddForm(true)}
                 disabled={loading}
+                className="w-full sm:w-auto"
               >
                 <i className="fas fa-plus mr-2"></i>
                 Adaugă câmp
@@ -384,9 +586,9 @@ const FormFieldsManagement = () => {
         {/* Add Field Form */}
         {showAddForm && <AddFieldForm />}
 
-        {/* Fields Table */}
+        {/* Fields Table - Desktop & Mobile Responsive */}
         <StandardCard>
-          <div className="p-6">
+          <div className="p-4 md:p-6">
             <h3 className="text-lg font-semibold mb-4">
               Câmpuri pentru {entityTypes.find(e => e.value === selectedEntity)?.label}
             </h3>
@@ -402,40 +604,208 @@ const FormFieldsManagement = () => {
                 <p className="text-gray-600">Nu există câmpuri configurate pentru această entitate.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Etichetă
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        ID câmp
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Tip
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Sursă
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Stare
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Ordine
-                      </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Acțiuni
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {formFields.map(field => (
-                      <FieldRow key={field.id} field={field} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Etichetă
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          ID câmp
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Tip
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Sursă
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Stare
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Ordine
+                        </th>
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Acțiuni
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {formFields.map(field => (
+                        <FieldRow key={field.id} field={field} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Card View */}
+                <div className="md:hidden space-y-4">
+                  {formFields.map((field) => (
+                    <div key={field.id} className={`border rounded-lg p-4 ${field.is_active ? 'border-gray-200' : 'border-gray-300 bg-gray-50'}`}>
+                      {/* Field Header */}
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center space-x-2">
+                            {editingField === field.id ? (
+                              <input
+                                type="text"
+                                value={editFieldData.label}
+                                onChange={(e) => setEditFieldData(prev => ({...prev, label: e.target.value}))}
+                                className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                disabled={loading}
+                                placeholder="Etichetă câmp"
+                              />
+                            ) : (
+                              <span className={`font-medium ${field.is_active ? 'text-gray-900' : 'text-gray-500 line-through'}`}>
+                                {field.display_name || field.label}
+                              </span>
+                            )}
+                            {field.is_required && <span className="text-red-500 text-xs">*</span>}
+                          </div>
+                          
+                          {/* Field ID */}
+                          <div className="text-sm text-gray-500 mt-1">
+                            {editingField === field.id ? (
+                              <div className="flex items-center space-x-2">
+                                <span>ID:</span>
+                                <input
+                                  type="text"
+                                  value={editFieldData.field_id}
+                                  onChange={(e) => setEditFieldData(prev => ({...prev, field_id: e.target.value}))}
+                                  className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  disabled={loading}
+                                  placeholder="ID câmp"
+                                />
+                              </div>
+                            ) : (
+                              <span>ID: {field.field_id}</span>
+                            )}
+                          </div>
+                        </div>
+                        
+                        <div className="flex flex-col items-end space-y-1">
+                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                            field.custom 
+                              ? 'bg-blue-100 text-blue-800' 
+                              : 'bg-gray-100 text-gray-800'
+                          }`}>
+                            {field.custom ? 'Personalizat' : 'Sistem'}
+                          </span>
+                          <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                            field.is_active 
+                              ? 'bg-green-100 text-green-800' 
+                              : 'bg-red-100 text-red-800'
+                          }`}>
+                            {field.is_active ? 'Activ' : 'Inactiv'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Field Details */}
+                      <div className="space-y-2 mb-4">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Tip:</span>
+                          {editingField === field.id ? (
+                            <select
+                              value={editFieldData.field_type}
+                              onChange={(e) => setEditFieldData(prev => ({...prev, field_type: e.target.value}))}
+                              className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              disabled={loading}
+                            >
+                              {fieldTypes.map(type => (
+                                <option key={type.value} value={type.value}>
+                                  {type.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="text-gray-900 font-medium">
+                              {fieldTypes.find(t => t.value === field.field_type)?.label || field.field_type}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Ordine:</span>
+                          <span className="text-gray-900 font-medium">
+                            {field.field_order || field.display_order || '-'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-wrap gap-2">
+                        {editingField === field.id ? (
+                          <>
+                            <button
+                              onClick={() => handleSaveField(field.id)}
+                              className="flex-1 px-3 py-2 text-xs bg-green-100 text-green-800 rounded hover:bg-green-200 transition-colors"
+                              disabled={loading}
+                            >
+                              <i className="fas fa-check mr-1"></i>
+                              Salvează
+                            </button>
+                            <button
+                              onClick={handleCancelEditField}
+                              className="flex-1 px-3 py-2 text-xs bg-gray-100 text-gray-800 rounded hover:bg-gray-200 transition-colors"
+                              disabled={loading}
+                            >
+                              <i className="fas fa-times mr-1"></i>
+                              Anulează
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleStartEditField(field)}
+                              className="flex-1 px-3 py-2 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors"
+                              disabled={loading}
+                            >
+                              <i className="fas fa-edit mr-1"></i>
+                              Editează
+                            </button>
+                            
+                            <button
+                              onClick={() => handleToggleActive(field.id, field.is_active)}
+                              className={`flex-1 px-3 py-2 text-xs rounded transition-colors ${
+                                field.is_active 
+                                  ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
+                                  : 'bg-green-100 text-green-800 hover:bg-green-200'
+                              }`}
+                              disabled={loading}
+                            >
+                              {field.is_active ? (
+                                <>
+                                  <i className="fas fa-pause mr-1"></i>
+                                  Dezactivează
+                                </>
+                              ) : (
+                                <>
+                                  <i className="fas fa-play mr-1"></i>
+                                  Activează
+                                </>
+                              )}
+                            </button>
+                            
+                            {field.custom && (
+                              <button
+                                onClick={() => handleDeleteField(field.id)}
+                                className="flex-1 px-3 py-2 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors"
+                                disabled={loading}
+                              >
+                                <i className="fas fa-trash mr-1"></i>
+                                Șterge permanent
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </StandardCard>

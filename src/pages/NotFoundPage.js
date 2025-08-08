@@ -5,7 +5,7 @@ import { StandardCard, StandardButton } from '../components/common';
 
 const NotFoundPage = () => {  const breadcrumbs = [
     { label: 'Acasă', to: '/' },
-    { label: '404 - Pagina nu a fost găsită' },
+    { label: '404 - Pagina nu a fost găsită', to: null },
   ];
 
   return (
@@ -29,7 +29,7 @@ const NotFoundPage = () => {  const breadcrumbs = [
             </p>
             <div className="space-y-4">
               <Link to="/">
-                <StandardButton variant="primary" size="large">
+                <StandardButton variant="primary" size="lg">
                   <i className="fas fa-home mr-2"></i>
                   Înapoi la pagina principală
                 </StandardButton>

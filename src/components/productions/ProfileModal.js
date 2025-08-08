@@ -3,6 +3,8 @@ import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SafeImage from '../common/SafeImage';
+import externalImageService from '../../services/externalImageService';
 
 const ProfileModal = ({ production, open, onClose }) => {
   // State pentru informații suplimentale
@@ -144,23 +146,18 @@ const ProfileModal = ({ production, open, onClose }) => {
       <div className="space-y-4">
         {/* Header cu imaginea și numele */}
         <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200">
-          {/* Imagine de profil */}
-          <div className="flex-shrink-0">
+          {/* Imagine de profil */}          <div className="flex-shrink-0">
             <div className="w-20 h-20 rounded-lg overflow-hidden border-2 border-gray-200 bg-gray-100">
-              {imageUrl ? (
-                <img 
-                  src={imageUrl} 
-                  alt={title} 
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.target.style.display = 'none';
-                    e.target.nextSibling.style.display = 'flex';
-                  }}
-                />
-              ) : null}
-              <div className={`w-full h-full flex justify-center items-center ${imageUrl ? 'hidden' : 'flex'}`}>
-                <i className="fas fa-theater-masks text-xl text-gray-400"></i>
-              </div>
+              <SafeImage
+                src={imageUrl}
+                alt={title}
+                className="w-full h-full object-cover"
+                fallbackSrc={externalImageService.getFallbackImage('production')}
+                fallbackIcon="fas fa-theater-masks"
+                onError={(e) => {
+                  externalImageService.handleImageError(imageUrl, 'production', 'ProductionsProfileModal avatar');
+                }}
+              />
             </div>
           </div>
           
@@ -496,11 +493,14 @@ const ProfileModal = ({ production, open, onClose }) => {
                       key={image.id}
                       className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                       onClick={() => setSelectedImage(image)}
-                    >
-                      <img
+                    >                      <SafeImage
                         src={image.url}
                         alt={image.title || `Gallery image ${index + 1}`}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        fallbackIcon="fas fa-image"
+                        onError={(e) => {
+                          externalImageService.handleImageError(image.url, 'production', `ProductionsProfileModal gallery image ${index + 1}`);
+                        }}
                       />
                       <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
                         <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
