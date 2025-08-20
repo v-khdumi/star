@@ -17,19 +17,21 @@ import PersonDetailPage from './pages/PersonDetailPage';
 import InstitutionDetailPage from './pages/InstitutionDetailPage';
 import ContactPage from './pages/ContactPage';
 import SearchPage from './pages/SearchPage';
-import AiChatPage from './pages/AiChatPage';
+import ProtectedAIChatPage from './components/ai/ProtectedAIChatPage';
 import AboutPage from './pages/AboutPage';
-import { useAIEnabled } from './hooks/useAIEnabled';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import UserManagement from './pages/admin/UserManagement';
 import RegistrationLinks from './pages/admin/RegistrationLinks';
 import Reports from './pages/admin/Reports';
 import AIManagement from './pages/admin/AIManagement';
+import HomepageManagement from './pages/admin/HomepageManagement';
 import FormFieldsManagement from './pages/admin/FormFieldsManagement';
 import BlogManagement from './pages/admin/BlogManagement';
 import AboutContentManagement from './pages/admin/AboutContentManagement';
 import DuplicateDetection from './pages/admin/DuplicateDetection';
 import AdminNotifications from './pages/admin/AdminNotifications';
+import VocabularyManagement from './pages/admin/VocabularyManagement';
+import RichTextTestPage from './pages/admin/RichTextTestPage';
 import BlogPage from './pages/BlogPage';
 import BlogPostPage from './pages/BlogPostPage';
 import EditorDashboard from './pages/EditorDashboard';
@@ -39,7 +41,6 @@ import BackToTop from './components/common/BackToTop';
 
 function App() {
   const { loading } = useAuth();
-  const { aiEnabled } = useAIEnabled();
   
   // Only show loading if auth is loading, not AI loading (AI can load in background)
   if (loading) {
@@ -49,9 +50,13 @@ function App() {
       </div>
     );
   }
-
   return (
-    <Router>
+    <Router 
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true
+      }}
+    >
       <div className="flex flex-col min-h-screen">
         <Header />
         <main className="flex-grow">
@@ -62,12 +67,12 @@ function App() {
             <Route path="/lucrari" element={<WorksPage />} />
             <Route path="/lucrari/:id" element={<WorkDetailPage />} />
             <Route path="/persoane" element={<PersonsPage />} />
-            <Route path="/persoane/:id" element={<PersonDetailPage />} />          <Route path="/institutii" element={<InstitutionsPage />} />          <Route path="/institutii/:id" element={<InstitutionDetailPage />} />          <Route path="/contact" element={<ContactPage />} />
-            <Route path="/search" element={<SearchPage />} />            <Route path="/blog" element={<BlogPage />} />
-            <Route path="/blog/:slug" element={<BlogPostPage />} />
+            <Route path="/persoane/:id" element={<PersonDetailPage />} />          <Route path="/institutii" element={<InstitutionsPage />} />          <Route path="/institutii/:id" element={<InstitutionDetailPage />} />            <Route path="/contact" element={<ContactPage />} />
             <Route path="/despre-noi" element={<AboutPage />} />
-            {/* AI Chat route - only show if AI is enabled */}
-            {aiEnabled && <Route path="/ai-chat" element={<AiChatPage />} />}<Route path="/admin" element={
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/ai-chat" element={<ProtectedAIChatPage />} />
+            <Route path="/blog" element={<BlogPage />} />
+            <Route path="/blog/:slug" element={<BlogPostPage />} /><Route path="/admin" element={
               <AdminRoute>
                 <AdminDashboard />
               </AdminRoute>
@@ -85,16 +90,21 @@ function App() {
               <AdminRoute>
                 <Reports />
               </AdminRoute>
-            } />          <Route path="/admin/ai" element={
+            } />            <Route path="/admin/ai" element={
               <AdminRoute>
                 <AIManagement />
+              </AdminRoute>
+            } />
+            <Route path="/admin/homepage" element={
+              <AdminRoute>
+                <HomepageManagement />
               </AdminRoute>
             } />
             <Route path="/admin/blog" element={
               <AdminRoute>
                 <BlogManagement />
               </AdminRoute>
-            } />            <Route path="/admin/form-fields" element={
+            } /><Route path="/admin/form-fields" element={
               <AdminRoute>
                 <FormFieldsManagement />
               </AdminRoute>
@@ -105,13 +115,20 @@ function App() {
             } />            <Route path="/admin/duplicates" element={
               <AdminRoute>
                 <DuplicateDetection />
-              </AdminRoute>
-            } />
-            <Route path="/admin/notifications" element={
+              </AdminRoute>            } />            <Route path="/admin/notifications" element={
               <AdminRoute>
                 <AdminNotifications />
               </AdminRoute>
-            } />            <Route path="/editor" element={
+            } />            <Route path="/admin/vocabulary" element={
+              <AdminRoute>
+                <VocabularyManagement />
+              </AdminRoute>
+            } />
+            <Route path="/admin/rich-text-test" element={
+              <AdminRoute>
+                <RichTextTestPage />
+              </AdminRoute>
+            } /><Route path="/editor" element={
               <EditorRoute>
                 <EditorDashboard />
               </EditorRoute>

@@ -56,9 +56,8 @@ const Modal = ({
           {children}
         </div>
       </div>
-      
-      {/* Add styles for animations */}
-      <style jsx>{`
+        {/* Add styles for animations */}
+      <style>{`
         @keyframes scale-in {
           from {
             transform: scale(0.95);

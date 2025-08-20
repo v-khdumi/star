@@ -1,32 +1,103 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
+import aiSettingsService from '../../services/aiSettingsService';
+import homepageService from '../../services/homepageService';
 import Logo from '../common/Logo';
 
 function Header() {
   const { user, logout, isAdmin, isEditor } = useAuth();
-  const { aiEnabled } = useAIEnabled();
+  const [pageEnabled, setPageEnabled] = useState(true); // Default to true
+  const [headerSettings, setHeaderSettings] = useState({
+    title: 'Repertoriul Digital',
+    subtitle: 'Spectacole teatrale și muzicale'
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Check if AI page is enabled
+  useEffect(() => {
+    const checkPageStatus = async () => {
+      try {
+        const enabled = await aiSettingsService.isPageEnabled();
+        setPageEnabled(enabled);
+      } catch (error) {
+        console.error('Error checking AI page status:', error);
+        setPageEnabled(false);
+      }
+    };
+    
+    checkPageStatus();
+    
+    // Poll for updates every 5 seconds to catch admin changes
+    const interval = setInterval(checkPageStatus, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Load header settings
+  useEffect(() => {    const loadHeaderSettings = async () => {
+      try {
+        const settings = await homepageService.getSettings();
+        
+        // If settings exist, use them exactly as they are (including empty strings for hiding)
+        // Only use defaults if settings are null/undefined
+        if (settings && (settings.hasOwnProperty('header_title') || settings.hasOwnProperty('header_subtitle'))) {
+          setHeaderSettings({
+            title: settings.header_title || '',
+            subtitle: settings.header_subtitle || ''
+          });
+        } else {
+          // Use defaults only when no settings exist at all
+          setHeaderSettings({
+            title: 'Repertoriul Digital',
+            subtitle: 'Spectacole teatrale și muzicale'
+          });
+        }
+      } catch (error) {
+        console.error('Error loading header settings:', error);
+        // Keep default values on error
+        setHeaderSettings({
+          title: 'Repertoriul Digital',
+          subtitle: 'Spectacole teatrale și muzicale'
+        });
+      }
+    };
+
+    loadHeaderSettings();    // Listen for settings changes
+    const handleSettingsChange = (newSettings) => {
+      if (newSettings) {
+        // Use the exact values from settings (including empty strings for hiding)
+        setHeaderSettings({
+          title: newSettings.header_title || '',
+          subtitle: newSettings.header_subtitle || ''
+        });
+      }
+    };
+
+    homepageService.addListener(handleSettingsChange);
+
+    return () => {
+      homepageService.removeListener(handleSettingsChange);
+    };
+  }, []);
 
   const handleLogout = () => {
     logout();
     navigate('/');
   };
-
   const isActivePath = (path) => {
     if (path === '/') return location.pathname === '/';
     return location.pathname.startsWith(path);
-  };  // Toate elementele de navigare pe un singur rând
+  };
+
+  // Toate elementele de navigare pe un singur rând
   const navigationItems = [
     { path: '/', label: 'Acasă', icon: 'fa-home' },
     { path: '/despre-noi', label: 'Despre noi', icon: 'fa-info-circle' },
     { path: '/blog', label: 'Blog', icon: 'fa-blog' },
     { path: '/contact', label: 'Contact', icon: 'fa-envelope' },
-    // Only include AI link if AI is enabled
-    ...(aiEnabled ? [{ path: '/ai-chat', label: 'AI', icon: 'fa-comments' }] : []),
+    // Only include AI link if AI page is enabled
+    ...(pageEnabled ? [{ path: '/ai-chat', label: 'AI', icon: 'fa-comments' }] : []),
     { path: '/spectacole', label: 'Spectacole', icon: 'fa-theater-masks' },
     { path: '/lucrari', label: 'Lucrări', icon: 'fa-book-open' },
     { path: '/persoane', label: 'Persoane', icon: 'fa-users' },
@@ -39,18 +110,23 @@ function Header() {
       </div>
         {/* Main header */}      
       <div className="max-w-none mx-auto px-3 sm:px-4 lg:px-6 xl:px-8 2xl:px-16">
-        <div className="flex justify-between items-center py-2.5">{/* Logo */}
-          <Link to="/" className="flex items-center space-x-2 sm:space-x-3 group">
+        <div className="flex justify-between items-center py-2.5">{/* Logo */}          <Link to="/" className="flex items-center space-x-2 sm:space-x-3 group">
             <Logo size="small" className="transition-transform duration-200 group-hover:scale-105" />
-            <div className="hidden sm:block">
-              <h1 className="text-base sm:text-lg font-bold text-gray-800 leading-tight group-hover:text-primary-600 transition-colors duration-200">
-                Repertoriul Digital
-              </h1>
-              <p className="text-xs text-gray-500 leading-none">
-                Spectacole teatrale și muzicale
-              </p>
-            </div>
-          </Link>          {/* Desktop Navigation - toate pe un singur rând, frumos delimitate */}
+            {(headerSettings.title || headerSettings.subtitle) && (
+              <div className="hidden sm:block">
+                {headerSettings.title && (
+                  <h1 className="text-base sm:text-lg font-bold text-gray-800 leading-tight group-hover:text-primary-600 transition-colors duration-200">
+                    {headerSettings.title}
+                  </h1>
+                )}
+                {headerSettings.subtitle && (
+                  <p className="text-xs text-gray-500 leading-none">
+                    {headerSettings.subtitle}
+                  </p>
+                )}
+              </div>
+            )}
+          </Link>{/* Desktop Navigation - toate pe un singur rând, frumos delimitate */}
           <nav className="hidden lg:flex items-center">
             <div className="flex items-center bg-gray-50 rounded-lg p-1 border border-gray-200 shadow-sm space-x-0.5">
               {navigationItems.map((item, index) => (
@@ -88,7 +164,7 @@ function Header() {
                     <span className="bg-purple-100 text-purple-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
                       <i className="fas fa-crown text-xs"></i>
                     </span>
-                    AdminPanel
+                    Admin Panel
                   </Link>
                 )}
                 {isEditor() && (
@@ -99,7 +175,7 @@ function Header() {
                     <span className="bg-blue-100 text-blue-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
                       <i className="fas fa-user-cog text-xs"></i>
                     </span>
-                    Editor
+                    Editor Panel
                   </Link>
                 )}
                 
@@ -115,24 +191,6 @@ function Header() {
                 </button>
               </div>            ) : (
               <div className="flex flex-col items-end space-y-1">
-                <Link 
-                  to="/login" 
-                  className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
-                >
-                  <span className="bg-primary-100 text-primary-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                    <i className="fas fa-sign-in-alt text-xs"></i>
-                  </span>
-                  Conectare
-                </Link>
-                <Link 
-                  to="/register" 
-                  className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
-                >
-                  <span className="bg-green-100 text-green-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                    <i className="fas fa-user-plus text-xs"></i>
-                  </span>
-                  Înregistrare
-                </Link>
               </div>
             )}
             

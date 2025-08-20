@@ -3,28 +3,32 @@ import { Link, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard } from '../components/common';
 import apiAdapter from '../services/apiAdapter';
+import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
 
 const HomePage = () => {
-  const [recentProductions, setRecentProductions] = useState([]);
+  const [latestItems, setLatestItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState('all');
+  const [homepageSettings, setHomepageSettings] = useState(null);
   const navigate = useNavigate();
   const [stats, setStats] = useState({
     productions: 0,
     works: 0,
     persons: 0,
     institutions: 0
-  });
-    useEffect(() => {
+  });  
+  useEffect(() => {
     const fetchData = async () => {
       try {
-        // Get recent productions using Directus adapter
-        const productionsData = await apiAdapter.getProductions({ 
-          limit: 4, 
-          sort: 'premiere_date' 
-        });        setRecentProductions(productionsData.data || []);
+        // Get homepage settings for background image
+        const settings = await homepageService.getSettings();
+        setHomepageSettings(settings);
+        
+        // Get latest items
+        const items = await homepageService.getLatestItems(6);
+        setLatestItems(items);
         
         // Get stats using API adapter
         const statsData = await apiAdapter.getStatistics();
@@ -38,7 +42,8 @@ const HomePage = () => {
       }
     };
     
-    fetchData();  }, []);
+    fetchData();
+  }, []);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -96,7 +101,7 @@ const HomePage = () => {
           <div
             className="absolute inset-0 z-10" 
             style={{
-              backgroundImage: 'url("/assets/images/production.png")', 
+              backgroundImage: `url("${homepageSettings?.hero_background_image || '/assets/images/production.png'}")`, 
               backgroundSize: 'cover',
               backgroundPosition: 'center',
               mixBlendMode: 'soft-light'
@@ -116,7 +121,7 @@ const HomePage = () => {
               <h1 className="text-4xl md:text-6xl font-bold tracking-tight text-primary-900 leading-none">
                 <span className="block">STAR</span>
                 <span className="text-xl md:text-2xl font-normal text-primary-700 mt-2 block">
-                  Repertoriul spectacolelor teatrale și muzicale
+                  Repertoriul premierelor teatrale
                 </span>
               </h1>
               
@@ -290,63 +295,9 @@ const HomePage = () => {
             <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>
           </div>
         </div>
-      </section>          {/* Recent Productions - modernized */}
-      <StandardCard 
-        className="mb-12 border-0 shadow-modern-md bg-gradient-to-b from-gray-50 to-white"
-        title="Premiere recente"
-        headerActions={
-          <Link to="/spectacole" className="text-primary-600 font-medium hover:text-primary-700 flex items-center text-sm bg-white px-3 py-1 rounded-full shadow-modern-sm hover:shadow-modern-md transition-all duration-200">
-            <i className="fas fa-star-of-life text-primary-500 mr-2"></i>
-            Vezi toate <i className="fas fa-arrow-right ml-2"></i>
-          </Link>
-        }
-      >
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {loading ? (            Array(4).fill().map((_, i) => (
-              <div key={i} className="bg-white rounded-xl p-4 animate-pulse shadow-modern-sm">
-                <div className="w-full h-40 bg-gray-200 rounded-lg mb-4"></div>
-                <div className="h-4 bg-gray-200 rounded w-3/4 mb-2"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
-                <div className="h-3 bg-gray-200 rounded w-5/6"></div>
-              </div>
-            ))
-          ) : recentProductions.length > 0 ? (
-            recentProductions.map((production, index) => (              <Link 
-                to={`/spectacole/${production.id}`} 
-                key={production.id} 
-                className="bg-white rounded-xl p-4 hover:shadow-modern-lg transition-all duration-300 group block shadow-modern-sm production-card-hover"
-              >
-                <div className="w-full h-40 bg-gray-200 rounded-lg mb-4 overflow-hidden production-image-container">
-                  {production.image ? (
-                    <img 
-                      src={production.image} 
-                      alt={production.title} 
-                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-primary-50 text-primary-300">
-                      <i className="fas fa-theater-masks text-2xl"></i>
-                    </div>
-                  )}
-                </div>
-                <h3 className="font-semibold mb-2 group-hover:text-primary-600 transition-colors">{production.title}</h3>
-                <div className="flex items-center text-gray-500 text-xs mb-1">
-                  <i className="fas fa-building mr-1 text-gray-400"></i>
-                  {production.institution?.name || "Instituție necunoscută"}
-                </div>
-                <div className="flex items-center text-xs text-gray-400">
-                  <i className="fas fa-calendar-alt mr-1"></i>
-                  Premiera: {production.premiereDate ? new Date(production.premiereDate).toLocaleDateString('ro-RO') : 'Necunoscută'}
-                </div>
-              </Link>
-            ))
-          ) : (
-            <div className="col-span-full text-center py-8 text-gray-500">
-              Nu există spectacole recente disponibile.
-            </div>
-          )}
-        </div>
-      </StandardCard>        {/* Call to action - modernized */}
+      </section>          {/* Recent Productions - modernized */}      {/* Latest items section - Date noi introduse */}
+
+      {/* Call to action - modernized */}
       <StandardCard className="text-center bg-gradient-to-r from-gray-800 to-gray-900 border-0 text-white shadow-modern-2xl rounded-xl mb-16 cta-enhanced-shadow">
         <h2 className="text-2xl font-bold mb-4">Doriți să contribuiți la baza de date?</h2>
         <p className="text-gray-300 mb-6 max-w-2xl mx-auto">

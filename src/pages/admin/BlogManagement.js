@@ -2,55 +2,50 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
-import { StandardCard } from '../../components/common';
+import { StandardCard, StandardButton } from '../../components/common';
 import apiAdapter from '../../services/apiAdapter';
 
 const BlogManagement = () => {
-  const { user, isAdmin } = useAuth();
-  const [posts, setPosts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const { user, isAdmin } = useAuth();  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showCreatePost, setShowCreatePost] = useState(false);
-  const [editingPost, setEditingPost] = useState(null);
-  const [filter, setFilter] = useState({
+  const [editingPost, setEditingPost] = useState(null);  const [filter, setFilter] = useState({
     status: 'all',
-    category: 'all',
     search: ''
-  });  // Post form state
+  });
+  // Post form state
   const [postForm, setPostForm] = useState({
     title: '',
     slug: '',
     excerpt: '',
     content: '',
-    category_id: '',
     tags: [],
     status: 'published', // Default to published so posts appear immediately
     is_featured: false,
-    featured_image: ''
+    featured_image: '',
+    gallery_images: []
   });
-
   const fetchBlogData = useCallback(async () => {
     try {
       setLoading(true);
       
-      // Fetch posts and categories in parallel
-      const [postsResponse, categoriesResponse] = await Promise.all([
-        apiAdapter.getAdminBlogPosts(filter),
-        apiAdapter.getBlogCategories()
-      ]);
+      console.log('🔍 BlogManagement: Fetching blog data with filter:', filter);
+        // Fetch posts only - no categories needed
+      const postsResponse = await apiAdapter.getAdminBlogPosts(filter);
+
+      console.log('📝 BlogManagement: Posts response:', postsResponse);
 
       if (postsResponse.success) {
+        console.log('✅ BlogManagement: Setting posts:', postsResponse.data);
         setPosts(postsResponse.data);
-      }
-
-      if (categoriesResponse.success) {
-        setCategories(categoriesResponse.data);
+      } else {
+        console.error('❌ BlogManagement: Posts response failed:', postsResponse);
       }
 
       setLoading(false);
     } catch (error) {
-      console.error('Error fetching blog data:', error);
+      console.error('❌ BlogManagement: Error fetching blog data:', error);
       setError('Nu s-au putut încărca datele blog-ului');
       setLoading(false);
     }
@@ -63,17 +58,65 @@ const BlogManagement = () => {
   // Redirect if not admin
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
-  }
-  const handleCreatePost = async (e) => {
+  }  const handleCreatePost = async (e) => {
     e.preventDefault();
     
     try {
+      // First, create the blog post
       const response = await apiAdapter.createBlogPost({
         ...postForm,
         author_id: user.id
       });
 
       if (response.success) {
+        // If we have gallery images, upload them
+        if (postForm.gallery_images && postForm.gallery_images.length > 0) {
+          console.log('📷 Uploading gallery images for post:', response.post?.id);
+          
+          try {
+            const uploadPromises = Array.from(postForm.gallery_images).map(async (file) => {
+              const formData = new FormData();
+              formData.append('image', file);
+              formData.append('title', file.name.replace(/\.[^/.]+$/, ""));
+              
+              const uploadResp = await fetch('/api/images/upload', {
+                method: 'POST',
+                body: formData
+              });
+              
+              return uploadResp.json();
+            });
+              const uploadResults = await Promise.all(uploadPromises);
+            console.log('✅ Gallery images uploaded:', uploadResults);
+            
+            // Associate the uploaded images with the blog post
+            const galleryData = uploadResults
+              .filter(result => result.success)
+              .map(result => ({
+                image_id: result.file?.id || result.id,
+                title: result.file?.originalname || result.title || '',
+                description: ''
+              }));
+            
+            if (galleryData.length > 0) {
+              // Send gallery images to the blog post
+              await fetch(`/api/admin/blog/posts/${response.post.id}/gallery`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
+                body: JSON.stringify({ gallery_images: galleryData })
+              });
+              
+              console.log('✅ Gallery images associated with post');
+            }
+          } catch (galleryError) {
+            console.error('⚠️ Error uploading gallery images:', galleryError);
+            // Don't fail the entire post creation for gallery errors
+          }
+        }
+        
         setShowCreatePost(false);
         resetPostForm();
         fetchBlogData();
@@ -125,33 +168,31 @@ const BlogManagement = () => {
       console.error('Error deleting post:', error);
       alert('Eroare la ștergerea articolului');
     }
-  };
-  const resetPostForm = () => {
+  };  const resetPostForm = () => {
     setPostForm({
       title: '',
       slug: '',
       excerpt: '',
       content: '',
-      category_id: '',
       tags: [],
       status: 'published', // Default to published so posts appear immediately
       is_featured: false,
-      featured_image: ''
+      featured_image: '',
+      gallery_images: []
     });
   };
 
   const handleEditPost = (post) => {
-    setEditingPost(post);
-    setPostForm({
+    setEditingPost(post);    setPostForm({
       title: post.title || '',
       slug: post.slug || '',
       excerpt: post.excerpt || '',
       content: post.content || '',
-      category_id: post.category_id || '',
       tags: post.tags || [],
       status: post.status || 'draft',
       is_featured: post.is_featured || false,
-      featured_image: post.featured_image || ''
+      featured_image: post.featured_image || '',
+      gallery_images: post.gallery_images || []
     });
     setShowCreatePost(true);
   };
@@ -184,7 +225,7 @@ const BlogManagement = () => {
   }
   return (
     <AdminLayout 
-      title="Blog Management" 
+      title="Blog management" 
       subtitle="Gestionare articole și categorii blog"
       headerActions={
         <button
@@ -194,13 +235,13 @@ const BlogManagement = () => {
           <i className="fas fa-plus mr-2"></i>
           Articol nou
         </button>
-      }
-    >
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
-          {error}
-        </div>
-      )}      {/* Filters */}
+      }    >
+      <div className="space-y-4 sm:space-y-6 max-w-full overflow-hidden">
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
+            {error}
+          </div>
+        )}{/* Filters */}
       <StandardCard className="mb-6">
         <div className="p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Filtrare articole</h3>
@@ -218,24 +259,6 @@ const BlogManagement = () => {
                 <option value="published">Publicate</option>
                 <option value="draft">Draft</option>
                 <option value="archived">Arhivate</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Categorie
-              </label>
-              <select
-                value={filter.category}
-                onChange={(e) => setFilter(prev => ({ ...prev, category: e.target.value }))}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="all">Toate categoriile</option>
-                {categories.map(category => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
               </select>
             </div>
 
@@ -317,20 +340,21 @@ const BlogManagement = () => {
                       </div>
                     </div>
 
-                    <div className="flex gap-2 sm:ml-4">
-                      <button
+                    <div className="flex gap-2 sm:ml-4">                      <button
                         onClick={() => handleEditPost(post)}
-                        className="text-blue-600 hover:text-blue-800 p-2 rounded-md hover:bg-blue-50 transition-colors"
+                        className="text-blue-600 hover:text-blue-800 p-2 rounded-md hover:bg-blue-50 transition-colors flex items-center"
                         title="Editează"
                       >
-                        <i className="fas fa-edit"></i>
+                        <i className="fas fa-edit mr-1"></i>
+                        Editează
                       </button>
                       <button
                         onClick={() => handleDeletePost(post.id)}
-                        className="text-red-600 hover:text-red-800 p-2 rounded-md hover:bg-red-50 transition-colors"
+                        className="text-red-600 hover:text-red-800 p-2 rounded-md hover:bg-red-50 transition-colors flex items-center"
                         title="Șterge"
                       >
-                        <i className="fas fa-trash"></i>
+                        <i className="fas fa-trash mr-1"></i>
+                        Șterge
                       </button>
                     </div>
                   </div>
@@ -339,28 +363,42 @@ const BlogManagement = () => {
             )}
           </div>
         </div>
-      </StandardCard>      {/* Create/Edit Post Modal */}
+      </StandardCard>      {/* Create/Edit Post Modal - 80% Width */}
       {showCreatePost && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-            <div className="p-4 sm:p-6">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold">
-                  {editingPost ? 'Editează articol' : 'Articol nou'}
-                </h2>
-                <button
-                  onClick={() => {
-                    setShowCreatePost(false);
-                    setEditingPost(null);
-                    resetPostForm();
-                  }}
-                  className="text-gray-500 hover:text-gray-700 p-2"
-                >
-                  <i className="fas fa-times text-xl"></i>
-                </button>
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      {editingPost ? 'Editează articol' : 'Articol nou'}
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {editingPost ? 'Modifică informațiile despre articol' : 'Completează formularul pentru a adăuga un articol nou'}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setShowCreatePost(false);
+                      setEditingPost(null);
+                      resetPostForm();
+                    }}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
               </div>
-
-              <form onSubmit={editingPost ? handleUpdatePost : handleCreatePost} className="space-y-4">                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <form onSubmit={editingPost ? handleUpdatePost : handleCreatePost} className="space-y-4"><div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Titlu *
@@ -408,26 +446,7 @@ const BlogManagement = () => {
                     rows={8}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                   />
-                </div>                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Categorie
-                    </label>
-                    <select
-                      value={postForm.category_id}
-                      onChange={(e) => setPostForm(prev => ({ ...prev, category_id: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                    >
-                      <option value="">Selectează categoria</option>
-                      {categories.map(category => (
-                        <option key={category.id} value={category.id}>
-                          {category.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
+                </div>                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">                  <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
                       Status
                     </label>
@@ -440,9 +459,7 @@ const BlogManagement = () => {
                       <option value="published">Publicat</option>
                       <option value="archived">Arhivat</option>
                     </select>
-                  </div>
-
-                  <div className="flex items-center sm:col-span-2 lg:col-span-1">
+                  </div>                  <div className="flex items-center">
                     <input
                       type="checkbox"
                       id="is_featured"
@@ -454,9 +471,7 @@ const BlogManagement = () => {
                       Articol promovat
                     </label>
                   </div>
-                </div>
-
-                <div>
+                </div>                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Imagine reprezentativă (URL)
                   </label>
@@ -466,7 +481,63 @@ const BlogManagement = () => {
                     onChange={(e) => setPostForm(prev => ({ ...prev, featured_image: e.target.value }))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                   />
-                </div>                <div className="flex flex-col sm:flex-row justify-end gap-4 pt-6">
+                </div>                {/* Image Gallery Upload */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Galerie imagini
+                  </label>
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-gray-400 transition-colors">
+                    <input
+                      type="file"
+                      id="gallery-upload"
+                      multiple
+                      accept="image/*"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files);
+                        if (files.length > 0) {
+                          console.log('📷 Gallery images selected:', files.length);
+                          // Temporarily store the files in form state for when the post is created
+                          setPostForm(prev => ({ ...prev, gallery_images: files }));
+                        }
+                      }}
+                      className="hidden"
+                    />
+                    <label
+                      htmlFor="gallery-upload"
+                      className="cursor-pointer flex flex-col items-center gap-2"
+                    >
+                      <i className="fas fa-images text-2xl text-gray-400"></i>
+                      <div className="text-sm text-gray-600">
+                        <p className="font-medium">
+                          Apasă pentru a selecta imagini
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          PNG, JPG, GIF până la 5MB • Multiple imagini acceptate
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                  
+                  {/* Display selected files */}
+                  {postForm.gallery_images && postForm.gallery_images.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-sm text-gray-600 mb-2">
+                        {postForm.gallery_images.length} imagine(i) selectată(e):
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {Array.from(postForm.gallery_images).map((file, index) => (
+                          <span key={index} className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800">
+                            <i className="fas fa-image mr-1"></i>
+                            {file.name}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Imaginile vor fi încărcate după crearea articolului
+                      </p>
+                    </div>
+                  )}
+                </div><div className="flex flex-col sm:flex-row justify-end gap-4 pt-6">
                   <button
                     type="button"
                     onClick={() => {
@@ -485,11 +556,13 @@ const BlogManagement = () => {
                     {editingPost ? 'Actualizează' : 'Creează'} articol
                   </button>
                 </div>
-              </form>
+                </form>
+              </div>
             </div>
           </div>
         </div>
       )}
+      </div>
     </AdminLayout>
   );
 };

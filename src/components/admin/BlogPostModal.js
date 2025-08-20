@@ -1,38 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import adminApi from '../../services/adminApi';
+import ImageGalleryUpload from './ImageGalleryUpload';
+import TestGallery from './TestGallery';
 
-const BlogPostModal = ({ post, categories, onClose, onSave }) => {
-  const [formData, setFormData] = useState({
+const BlogPostModal = ({ post, categories, onClose, onSave }) => {  const [formData, setFormData] = useState({
     title: '',
     slug: '',
     excerpt: '',
     content: '',
     featured_image: '',
-    category_id: '',
     tags: [],
     status: 'draft',
     is_featured: false,
     meta_title: '',
-    meta_description: ''
+    meta_description: '',
+    gallery_images: []
   });
   const [tagInput, setTagInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (post) {
-      setFormData({
+    if (post) {      setFormData({
         title: post.title || '',
         slug: post.slug || '',
         excerpt: post.excerpt || '',
         content: post.content || '',
         featured_image: post.featured_image || '',
-        category_id: post.category_id || '',
         tags: post.tags || [],
         status: post.status || 'draft',
         is_featured: post.is_featured || false,
         meta_title: post.meta_title || '',
-        meta_description: post.meta_description || ''
+        meta_description: post.meta_description || '',
+        gallery_images: post.gallery_images || []
       });
     }
   }, [post]);
@@ -171,26 +171,20 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
               />
               <p className="text-xs text-gray-500 mt-1">
                 URL-ul articolului: /blog/{formData.slug}
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Categorie
-              </label>
-              <select
-                value={formData.category_id}
-                onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm sm:text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              >
-                <option value="">Selectează categoria</option>
-                {categories.map(category => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+              </p>            </div>
+          </div>          {/* TEST: Image Gallery Upload MOVED UP */}
+          <div style={{ border: '10px solid red', padding: '20px', backgroundColor: 'yellow', margin: '20px 0' }}>
+            <h1 style={{ color: 'red', fontWeight: 'bold', fontSize: '24px', textAlign: 'center' }}>
+              🖼️ TEST GALERIE IMAGINI AICI - {new Date().toLocaleTimeString()}
+            </h1>
+            <TestGallery />
+            <ImageGalleryUpload
+              postId={post?.id}
+              onImagesChange={(images) => {
+                console.log('📷 Images changed in gallery:', images);
+                setFormData(prev => ({ ...prev, gallery_images: images }));
+              }}
+            />
           </div>
 
           {/* Excerpt */}
@@ -247,16 +241,32 @@ const BlogPostModal = ({ post, categories, onClose, onSave }) => {
                     src={formData.featured_image}
                     alt="Preview"
                     className="h-10 w-10 sm:h-12 sm:w-12 rounded object-cover"
-                  />
-                  <button
+                  />                  <button
                     type="button"
                     onClick={() => setFormData(prev => ({ ...prev, featured_image: '' }))}
-                    className="text-red-600 hover:text-red-800"
+                    className="text-red-600 hover:text-red-800 flex items-center text-sm"
                   >
-                    <i className="fas fa-trash"></i>
+                    <i className="fas fa-trash mr-1"></i>
+                    Șterge
                   </button>
-                </div>
-              )}
+                </div>              )}
+            </div>
+          </div>          {/* Image Gallery Upload */}
+          <div className="border-2 border-red-500 p-4 bg-yellow-50" style={{ margin: '20px 0' }}>
+            <h3 className="text-lg font-bold text-red-600 mb-4">🖼️ SECȚIUNEA GALERIE IMAGINI - {new Date().toLocaleTimeString()}</h3>
+            <div style={{ backgroundColor: 'red', color: 'white', padding: '10px', marginBottom: '10px', fontSize: '16px', fontWeight: 'bold' }}>
+              🚨 DEBUG: About to render ImageGalleryUpload component - REFRESH NOW!
+            </div>
+            {console.log('🎯 About to render ImageGalleryUpload component', new Date().toLocaleTimeString())}
+            <ImageGalleryUpload
+              postId={post?.id}
+              onImagesChange={(images) => {
+                console.log('📷 Images changed in gallery:', images);
+                setFormData(prev => ({ ...prev, gallery_images: images }));
+              }}
+            />
+            <div style={{ backgroundColor: 'blue', color: 'white', padding: '10px', marginTop: '10px', fontSize: '16px', fontWeight: 'bold' }}>
+              🚨 DEBUG: ImageGalleryUpload component should be above this - POST ID: {post?.id || 'NULL'}
             </div>
           </div>
 

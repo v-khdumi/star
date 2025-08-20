@@ -162,7 +162,6 @@ class AdminApiService {
       throw this.handleError(error);
     }
   }
-
   /**
    * Delete a user
    */
@@ -172,6 +171,19 @@ class AdminApiService {
       return response.data;
     } catch (error) {
       console.error('Error deleting user:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Reset user password with temporary password
+   */
+  async resetUserPassword(userId) {
+    try {
+      const response = await apiClient.post(`/admin/users/${userId}/reset-password`);
+      return response.data;
+    } catch (error) {
+      console.error('Error resetting user password:', error);
       throw this.handleError(error);
     }
   }

@@ -23,10 +23,9 @@ const authenticateToken = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, config.JWT_SECRET);    console.log('🔓 Auth middleware - Token decoded:', { userId: decoded.id });
-    
-    // Simplified query first - get user without joins
+      // Simplified query first - get user without joins
     const userResult = await pool.query(`
-      SELECT * FROM directus_users 
+      SELECT * FROM __users 
       WHERE id = $1 AND status = 'active'
     `, [decoded.id]);
 
@@ -38,15 +37,14 @@ const authenticateToken = async (req, res, next) => {
     const user = userResult.rows[0];    // Get role name separately
     let roleName = 'User';
     if (user.role) {
-      try {
-        // Try different approaches based on role type
+      try {        // Try different approaches based on role type
         let roleQuery;
         if (typeof user.role === 'string' && user.role.includes('-')) {
           // Looks like UUID
-          roleQuery = 'SELECT name FROM directus_roles WHERE id = $1::uuid';
+          roleQuery = 'SELECT name FROM __roles WHERE id = $1::uuid';
         } else {
           // Looks like integer ID
-          roleQuery = 'SELECT name FROM directus_roles WHERE id = $1::integer';
+          roleQuery = 'SELECT name FROM __roles WHERE id = $1::integer';
         }
         
         const roleResult = await pool.query(roleQuery, [user.role]);
@@ -55,10 +53,9 @@ const authenticateToken = async (req, res, next) => {
       } catch (roleErr) {
         console.log('⚠️  Warning: Could not fetch role name:', roleErr.message);
         console.log('⚠️  Role value and type:', { role: user.role, type: typeof user.role });
-        
-        // Fallback: try without casting
+          // Fallback: try without casting
         try {
-          const roleResult = await pool.query('SELECT name FROM directus_roles WHERE id = $1', [user.role]);
+          const roleResult = await pool.query('SELECT name FROM __roles WHERE id = $1', [user.role]);
           roleName = roleResult.rows[0]?.name || 'User';
           console.log('✅ Role fetched with fallback:', roleName);
         } catch (fallbackErr) {

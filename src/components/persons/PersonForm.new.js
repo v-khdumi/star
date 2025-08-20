@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
+import apiClient from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { useContentAccess } from '../../services/contentAccessService';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
+import aiSettingsService from '../../services/aiSettingsService';
 
 // Import API adapter - same as ProductionForm
 import apiAdapter from '../../services/apiAdapter';
@@ -30,9 +30,35 @@ const PersonForm = ({
 }) => {
   const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const { getAvailableInstitutions, getDefaultInstitution, addUserContext } = useContentAccess();
-  const { aiEnabled } = useAIEnabled();
-  const { fields: dynamicFields, loading: fieldsLoading, getInitialFormData, validateDynamicFields } = useDynamicFields('person');
-  const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const { fields: dynamicFields, loading: fieldsLoading, validateDynamicFields } = useDynamicFields('person');
+  const { textSizeClass, labelSizeClass } = useTextSizeToggle();
+  // Check AI search availability on component mount
+  useEffect(() => {
+    const checkSearchEnabled = async () => {
+      try {
+        const enabled = await aiSettingsService.isSearchEnabled();
+        setSearchEnabled(enabled);
+        console.log('🔍 AI Search status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Search status:', error);
+        setSearchEnabled(false);
+      }
+    };
+
+    checkSearchEnabled();
+
+    // Listen for AI settings changes
+    const handleSearchSettingsChange = () => {
+      checkSearchEnabled();
+    };
+
+    aiSettingsService.addListener(handleSearchSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleSearchSettingsChange);
+    };
+  }, []);
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
@@ -60,41 +86,96 @@ const PersonForm = ({
   const [loadingInstitutions, setLoadingInstitutions] = useState(true);
 
   // State for dynamic form validation errors
-  const [dynamicFieldsErrors, setDynamicFieldsErrors] = useState({});
-
-  const [formData, setFormData] = useState({
+  const [dynamicFieldsErrors, setDynamicFieldsErrors] = useState({});  const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
     otherNames: '',
     qualification: '',
     profession: '',
-    birthDate: '',
-    deathDate: '',
-    birthPlace: '',
-    deathPlace: '',
-    birthYear: '',
-    deathYear: '',
-    countriesOfActivity: [],
+    birth_date: '',
+    death_date: '',
+    birth_place: '',
+    death_place: '',
+    birth_year: '',
+    death_year: '',
+    countries_of_activity: [],
     nationality: '',
     biography: '',
     description: '',
-    wikipediaUrl: '',
-    imdbUrl: '',    
-    cinemagiaProfil: '',
-    imageUrl: '',
+    wikipedia_url: '',
+    imdb_url: '',    
+    cinemagia_url: '',
+    image_url: '',
     // Institution field for access control
     institution_id: '',
-    // NEW: Additional fields for enhanced AI data
+    // Additional fields from database schema
+    qualifier: '',
+    dates: '',
+    code: '',
+    actor: false,
+    achievements: '',
+    bibliography: '',
+    digital_library_url: '',
+    // Enhanced fields for comprehensive person data
     awards: '',
     education: '',
-    careerHighlights: '',
+    career_highlights: '',
     sex: '',
-    isActive: true,
+    is_active: true,
     showAiSearch: false,
     // **NEW**: Gallery fields
     imageSourceType: 'url' // 'url' or 'gallery'
     // Dynamic fields will be added here via useEffect
   });
+
+  // URL formatting functions
+  const formatWikipediaUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http')) return url;
+    
+    // Handle case where only page name is provided
+    let pageName = url;
+    if (pageName.includes('wikipedia.org/wiki/')) {
+      pageName = pageName.split('wikipedia.org/wiki/')[1];
+    }
+    
+    // Clean and format the page name
+    pageName = pageName
+      .replace(/\s+/g, '_')           // Replace spaces with underscores
+      .replace(/[^\w\u0080-\uFFFF_.-]/g, '') // Remove invalid characters, keep Unicode
+      .replace(/_+/g, '_');           // Remove duplicate underscores
+    
+    return `https://ro.wikipedia.org/wiki/${pageName}`;
+  };
+  
+  const formatImdbUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http')) return url;
+    
+    // Handle case where only the ID is provided
+    let imdbId = url;
+    if (imdbId.includes('imdb.com/name/')) {
+      imdbId = imdbId.split('imdb.com/name/')[1];
+    }
+    
+    // Clean the ID
+    imdbId = imdbId.replace(/[^\w]/g, '');
+    
+    return `https://www.imdb.com/name/${imdbId}`;
+  };
+  
+  const formatCinemagiaUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http')) return url;
+    
+    // Handle case where only the profile path is provided
+    let profilePath = url;
+    if (profilePath.includes('cinemagia.ro/actor/')) {
+      profilePath = profilePath.split('cinemagia.ro/actor/')[1];
+    }
+    
+    return `https://www.cinemagia.ro/actor/${profilePath}`;
+  };
 
   // Handler for dynamic field changes
   const handleDynamicFieldChange = (fieldId, value) => {
@@ -125,7 +206,7 @@ const PersonForm = ({
         const formDataUpload = new FormData();
         formDataUpload.append('image', file);
         // Poți adăuga title/description dacă vrei
-        const uploadResp = await axios.post('/api/images/upload', formDataUpload, {
+        const uploadResp = await apiClient.post('/api/images/upload', formDataUpload, {
           headers: { 'Content-Type': 'multipart/form-data' },
           onUploadProgress: (progressEvent) => {
             const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
@@ -136,7 +217,7 @@ const PersonForm = ({
         const personId = person?.id;
         
         if (personId) {          // For existing persons, associate immediately
-          const associateResp = await axios.post(`/api/person/${personId}/images`, {
+          const associateResp = await apiClient.post(`/api/person/${personId}/images`, {
             image_id: uploadResp.data.file.id
           });
           
@@ -177,7 +258,7 @@ const PersonForm = ({
         const updatedGallery = [...prev, ...newImages];
         
         // Dacă nu există o imagine de profil selectată și tocmai am încărcat prima imagine
-        if (newImages.length > 0 && !selectedGalleryImage && (!formData.imageUrl || formData.imageUrl.trim() === '')) {
+        if (newImages.length > 0 && !selectedGalleryImage && (!formData.image_url || formData.image_url.trim() === '')) {
           const firstImage = newImages[0];
           
           // Setează prima imagine încărcată ca imagine de profil
@@ -187,7 +268,7 @@ const PersonForm = ({
             imageSourceType: 'gallery',
             selectedGalleryImageId: firstImage.id,
             profileImageFromGallery: firstImage.url,
-            imageUrl: firstImage.url
+            image_url: firstImage.url
           }));
           setPreviewImage(firstImage.url);
           setImageSourceType('gallery');
@@ -228,11 +309,10 @@ const PersonForm = ({
     if (!isAdmin() && !isEditor()) return;
     setSelectedGalleryImage(galleryImage);
     setFormData(prev => ({
-      ...prev,
-      imageSourceType: 'gallery',
+      ...prev,      imageSourceType: 'gallery',
       selectedGalleryImageId: galleryImage.id,
       profileImageFromGallery: galleryImage.url,
-      imageUrl: galleryImage.url // Update the actual imageUrl field
+      image_url: galleryImage.url // Update the actual image_url field
     }));
     setPreviewImage(galleryImage.url);
     setImageSourceType('gallery');
@@ -254,16 +334,15 @@ const PersonForm = ({
     if (!isAdmin() && !isEditor()) return;
 
     try {
-      await axios.delete(`/api/images/gallery/${imageId}`);
+      await apiClient.delete(`/api/images/gallery/${imageId}`);
       setImageGallery(prev => prev.filter(img => img.id !== imageId));
       
       // If this was the selected profile image, reset to URL mode
       if (selectedGalleryImage?.id === imageId) {
         handleSwitchToUrl();
-        setPreviewImage('/images/profile-placeholder.jpg');
-        setFormData(prev => ({
+        setPreviewImage('/images/profile-placeholder.jpg');        setFormData(prev => ({
           ...prev,
-          imageUrl: '',
+          image_url: '',
           imageSourceType: 'url',
           selectedGalleryImageId: null,
           profileImageFromGallery: null
@@ -281,7 +360,7 @@ const PersonForm = ({
     if (!personId) return;
 
     try {
-      const response = await axios.get(`/api/images/gallery/person/${personId}`);
+      const response = await apiClient.get(`/api/images/gallery/person/${personId}`);
       if (response.data.success) {
         setImageGallery(response.data.images || []);
       }
@@ -394,8 +473,7 @@ const PersonForm = ({
             loadingInstitutions: false
           });
         }
-        
-        const countriesResponse = await axios.get('/api/countries').catch(() => ({
+          const countriesResponse = await apiClient.get('/countries').catch(() => ({
           data: ['România', 'Franța', 'Germania', 'Italia', 'Spania', 
                 'Marea Britanie', 'SUA', 'Canada', 'Rusia', 'Ucraina', 
                 'Republica Moldova', 'Ungaria', 'Bulgaria', 'Serbia']
@@ -403,55 +481,57 @@ const PersonForm = ({
         // Ensure countryOptions is always an array
         const countriesData = Array.isArray(countriesResponse.data) ? countriesResponse.data : [];
         setCountryOptions(countriesData);
-        
-        // Load professions from API if available
+          // Load professions from API if available
         try {
-          const professionsResponse = await axios.get('/api/professions');
+          const professionsResponse = await apiClient.get('/professions');
           if (professionsResponse?.data && Array.isArray(professionsResponse.data) && professionsResponse.data.length > 0) {
             setProfessionOptions(professionsResponse.data);
           }
-        } catch (err) {
-          console.log('Using default professions list');
+        } catch (err) {        console.log('Using default professions list');
         }
         
         // Load qualifications from API if available
         try {
-          const qualificationsResponse = await axios.get('/api/qualifications');
+          const qualificationsResponse = await apiClient.get('/qualifications');
           if (qualificationsResponse?.data && Array.isArray(qualificationsResponse.data) && qualificationsResponse.data.length > 0) {
             setQualificationOptions(qualificationsResponse.data);
           }
         } catch (err) {
           console.log('Using default qualifications list');
         }
-        
-        if (person) {
+          if (person) {
           const data = {
             firstName: person.firstName || person.first_name || '',
             lastName: person.lastName || person.last_name || '',
             otherNames: person.otherNames || person.other_names || '',
             qualification: person.qualification || person.qualifier || '',
-            profession: person.profession || person.qualifier || '',
-            birthDate: person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).toISOString().split('T')[0] : '',
-            deathDate: person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).toISOString().split('T')[0] : '',
-            birthPlace: person.birthPlace || person.birth_place || person.birth?.place || '',
-            deathPlace: person.deathPlace || person.death_place || person.death?.place || '',
-            birthYear: person.birthYear || person.birth_year || (person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).getFullYear() : ''),
-            deathYear: person.deathYear || person.death_year || (person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).getFullYear() : ''),
+            profession: person.profession || person.qualifier || '',            birth_date: person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).toISOString().split('T')[0] : '',
+            death_date: person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).toISOString().split('T')[0] : '',
+            birth_place: person.birthPlace || person.birth_place || person.birth?.place || '',
+            death_place: person.deathPlace || person.death_place || person.death?.place || '',
+            birth_year: person.birthYear || person.birth_year || (person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).getFullYear() : ''),
+            death_year: person.deathYear || person.death_year || (person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).getFullYear() : ''),
             nationality: person.nationality || person.country || '',
-            countriesOfActivity: person.countriesOfActivity || person.countries_of_activity || person.countries || [],
+            countries_of_activity: person.countriesOfActivity || person.countries_of_activity || person.countries || [],
             description: person.description || person.biography || '',
-            biography: person.biography || person.description || '',
-            wikipediaUrl: person.wikipediaUrl || person.wikipedia_url || '',
-            imdbUrl: person.imdbUrl || person.imdb_url || '',
-            cinemagiaProfil: person.cinemagiaProfil || person.cinemagia_url || '',
-            imageUrl: person.imageUrl || person.image_url || person.image || '',
-            // AI enhanced fields
+            biography: person.biography || person.description || '',            wikipedia_url: person.wikipediaUrl || person.wikipedia_url || '',
+            imdb_url: person.imdbUrl || person.imdb_url || '',
+            cinemagia_url: person.cinemagiaProfil || person.cinemagia_url || '',
+            image_url: person.imageUrl || person.image_url || person.image || '',
+            // Additional database fields
+            qualifier: person.qualifier || '',
+            dates: person.dates || '',
+            code: person.code || '',
+            actor: person.actor || false,
+            achievements: person.achievements || '',
+            bibliography: person.bibliography || '',
+            digital_library_url: person.digital_library_url || '',
+            // Enhanced fields
             awards: person.awards || '',
             education: person.education || '',
-            achievements: person.achievements || '',
-            careerHighlights: person.careerHighlights || person.career_highlights || '',
+            career_highlights: person.careerHighlights || person.career_highlights || '',
             sex: person.sex || person.gender || '',
-            isActive: person.isActive !== undefined ? person.isActive : true,
+            is_active: person.isActive !== undefined ? person.isActive : true,
             showAiSearch: false,
             // Gallery fields
             imageSourceType: person.imageSourceType || 'url',
@@ -495,80 +575,81 @@ const PersonForm = ({
         console.error('Error loading form data:', error);
       }
       setIsLoading(false);    };    fetchData();
-  }, [person, getAvailableInstitutions, getDefaultInstitution, loadGalleryImages]);
+  }, [person, getAvailableInstitutions, getDefaultInstitution, loadGalleryImages, getUserInstitution, isEditor, availableInstitutions?.length]);
 
   // Handle edit mode with initialData
   useEffect(() => {
-    if (editMode && initialData) {
-      const data = {
+    if (editMode && initialData) {      const data = {
         firstName: initialData.firstName || initialData.first_name || '',
         lastName: initialData.lastName || initialData.last_name || '',
         otherNames: initialData.otherNames || initialData.other_names || '',
         qualification: initialData.qualification || initialData.qualifier || '',
-        profession: initialData.profession || initialData.qualifier || '',
-        birthDate: initialData.birthDate || initialData.birth_date ? new Date(initialData.birthDate || initialData.birth_date).toISOString().split('T')[0] : '',
-        deathDate: initialData.deathDate || initialData.death_date ? new Date(initialData.deathDate || initialData.death_date).toISOString().split('T')[0] : '',
-        birthPlace: initialData.birthPlace || initialData.birth_place || '',
-        deathPlace: initialData.deathPlace || initialData.death_place || '',
-        birthYear: initialData.birthYear || initialData.birth_year || '',
-        deathYear: initialData.deathYear || initialData.death_year || '',
+        profession: initialData.profession || initialData.qualifier || '',        birth_date: initialData.birthDate || initialData.birth_date ? new Date(initialData.birthDate || initialData.birth_date).toISOString().split('T')[0] : '',
+        death_date: initialData.deathDate || initialData.death_date ? new Date(initialData.deathDate || initialData.death_date).toISOString().split('T')[0] : '',
+        birth_place: initialData.birthPlace || initialData.birth_place || '',
+        death_place: initialData.deathPlace || initialData.death_place || '',
+        birth_year: initialData.birthYear || initialData.birth_year || '',
+        death_year: initialData.deathYear || initialData.death_year || '',
         nationality: initialData.nationality || '',
-        countriesOfActivity: initialData.countriesOfActivity || [],
+        countries_of_activity: initialData.countriesOfActivity || [],
         description: initialData.description || initialData.biography || '',
-        biography: initialData.biography || initialData.description || '',
-        wikipediaUrl: initialData.wikipediaUrl || initialData.wikipedia_url || '',
-        imdbUrl: initialData.imdbUrl || initialData.imdb_url || '',
-        cinemagiaProfil: initialData.cinemagiaProfil || initialData.cinemagia_url || '',
-        imageUrl: initialData.imageUrl || initialData.image_url || initialData.image || '',
+        biography: initialData.biography || initialData.description || '',        wikipedia_url: initialData.wikipediaUrl || initialData.wikipedia_url || '',
+        imdb_url: initialData.imdbUrl || initialData.imdb_url || '',
+        cinemagia_url: initialData.cinemagiaProfil || initialData.cinemagia_url || '',
+        image_url: initialData.imageUrl || initialData.image_url || initialData.image || '',
+        // Additional database fields
+        qualifier: initialData.qualifier || '',
+        dates: initialData.dates || '',
+        code: initialData.code || '',
+        actor: initialData.actor || false,
+        achievements: initialData.achievements || '',
+        bibliography: initialData.bibliography || '',
+        digital_library_url: initialData.digital_library_url || '',
+        // Enhanced fields
         awards: initialData.awards || '',
         education: initialData.education || '',
-        achievements: initialData.achievements || '',
-        careerHighlights: initialData.careerHighlights || initialData.career_highlights || '',
+        career_highlights: initialData.careerHighlights || initialData.career_highlights || '',
         sex: initialData.sex || initialData.gender || '',
-        isActive: initialData.isActive !== undefined ? initialData.isActive : true,
+        is_active: initialData.isActive !== undefined ? initialData.isActive : true,
         showAiSearch: false,
         profileImageFromGallery: initialData.profileImageFromGallery || '',
         institution_id: initialData.institution_id || ''
       };
       setFormData(data);
-      
-      // Set image preview
-      if (data.imageUrl) {
+        // Set image preview
+      if (data.image_url) {
         const img = new Image();
-        img.onload = () => setPreviewImage(data.imageUrl);
+        img.onload = () => setPreviewImage(data.image_url);
         img.onerror = () => setPreviewImage('/images/profile-placeholder.jpg');
-        img.src = data.imageUrl;
+        img.src = data.image_url;
       }
     }
   }, [editMode, initialData]);
-
   // Image handling
   useEffect(() => {
-    if (formData.imageUrl && formData.imageUrl.trim() !== '') {
+    if (formData.image_url && formData.image_url.trim() !== '') {
       const img = new Image();
-      img.onload = () => setPreviewImage(formData.imageUrl);
+      img.onload = () => setPreviewImage(formData.image_url);
       img.onerror = () => setPreviewImage('/images/profile-placeholder.jpg');
-      img.src = formData.imageUrl;
-    } else {
+      img.src = formData.image_url;    } else {
       setPreviewImage('/images/profile-placeholder.jpg');
     }
-  }, [formData.imageUrl]);
+  }, [formData.image_url]);
   
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
-    }
-  };
+    }  };
   
   // Handle adding and removing countries
   const handleAddCountry = () => {
     if (!newCountry.trim()) return;
-    if (!formData.countriesOfActivity.includes(newCountry)) {
+    if (!formData.countries_of_activity.includes(newCountry)) {
       setFormData(prev => ({
         ...prev,
-        countriesOfActivity: [...prev.countriesOfActivity, newCountry]
+        countries_of_activity: [...prev.countries_of_activity, newCountry]
       }));
     }
     setNewCountry('');
@@ -577,7 +658,7 @@ const PersonForm = ({
   const handleRemoveCountry = (country) => {
     setFormData(prev => ({
       ...prev,
-      countriesOfActivity: prev.countriesOfActivity.filter(c => c !== country)
+      countries_of_activity: prev.countries_of_activity.filter(c => c !== country)
     }));
   };
   
@@ -600,224 +681,146 @@ const PersonForm = ({
     const handleRemoveVariant = (id) => {
     setPersonVariants(prev => prev.filter(variant => variant.id !== id));
   };
-
-  // AI Search functionality for auto-completion with form pre-population
+  // AI Search functions
   const handleAiSearch = async () => {
     if (!aiSearchQuery.trim()) {
-      setErrors(prev => ({ ...prev, aiSearch: 'Introduceți un nume pentru căutare' }));
+      setErrors(prev => ({ ...prev, aiSearch: 'Introduceți numele persoanei pentru căutare' }));
       return;
     }
 
     setIsAiSearching(true);
     setErrors(prev => ({ ...prev, aiSearch: '' }));
-    
+
     try {
       console.log('🔍 Searching for person data:', aiSearchQuery);
       
       // Import aiService dynamically to avoid circular imports
       const aiService = (await import('../../services/aiService')).default;
-      const result = await aiService.searchPersonData(aiSearchQuery);
-      
-      if (result.success && result.data) {
-        const personData = result.data;
-        setAiSearchResults(personData);
-        console.log('✅ AI Search results:', personData);
-          // Validate and clean location data
-        const cleanBirthPlace = personData.birth_place || personData.birthPlace || '';
-        const cleanDeathPlace = personData.death_place || personData.deathPlace || '';
-        
-        // Check for common location errors and provide warnings
-        if (cleanBirthPlace.includes('Pârcon') && aiSearchQuery.toLowerCase().includes('creangă')) {
-          console.warn('⚠️ Possible location error detected for Ion Creangă. Expected: Humulești, Neamț, România');
-        }        // Auto-populate form with found data
-        console.log('🔍 AI Data received:', personData);
-        console.log('🔍 Mapping profession from:', personData.profession, 'or', personData.qualifier);
-        console.log('🔍 Mapping sex from:', personData.sex, 'or', personData.gender);
-        
-        // Helper function to map AI sex values to dropdown values
-        const mapSexValue = (sexValue) => {
-          if (!sexValue) return '';
-          const normalizedSex = sexValue.toLowerCase().trim();
-          if (normalizedSex.includes('masculin') || normalizedSex.includes('bărbat') || normalizedSex === 'm') return 'M';
-          if (normalizedSex.includes('feminin') || normalizedSex.includes('femeie') || normalizedSex === 'f') return 'F';
-          return 'X'; // Alt/Nedefinit
+      const result = await aiService.searchPersonData(aiSearchQuery);      if (result.success && result.data) {
+        console.log('✅ AI Search successful! Data received:', result.data);
+        setAiSearchResults(result.data);        // Use the correct field names that match the form structure
+        const mappedData = {
+          // Preserve important selections that shouldn't be overwritten
+          institution_id: formData.institution_id || '',
+          
+          // Map AI data using correct field names that match BasicInfoTab
+          firstName: result.data.firstName || '',
+          lastName: result.data.lastName || '',
+          otherNames: result.data.otherNames || '',
+          qualification: result.data.qualification || '',
+          profession: result.data.profession || '',
+          nationality: result.data.nationality || 'română',
+          countries_of_activity: result.data.countriesOfActivity || formData.countries_of_activity || [],
+          
+          // Date fields - use correct underscore format
+          birth_date: result.data.birthDate || '',
+          birth_place: result.data.birthPlace || '',
+          birth_year: result.data.birthYear || '',
+          death_date: result.data.deathDate || '',
+          death_place: result.data.deathPlace || '',
+          death_year: result.data.deathYear || '',
+          
+          // Other fields
+          sex: result.data.sex || '',
+          biography: result.data.biography || '',
+          description: result.data.description || '',
+          
+          // URLs - use correct underscore format
+          image_url: result.data.imageUrl || formData.image_url || '',
+          wikipedia_url: result.data.wikipediaUrl || '',
+          imdb_url: result.data.imdbUrl || '',
+          cinemagia_url: result.data.cinemagiaProfil || '',
+          
+          // Additional fields
+          awards: result.data.awards || '',
+          education: result.data.education || '',
+          career_highlights: result.data.careerHighlights || '',
+          qualifier: result.data.qualification || formData.qualifier || '',
+          dates: formData.dates || '',
+          code: formData.code || '',
+          actor: formData.actor || false,
+          achievements: formData.achievements || '',
+          bibliography: formData.bibliography || '',
+          digital_library_url: formData.digital_library_url || '',
+          is_active: result.data.isActive !== undefined ? result.data.isActive : true
         };
+
+        setFormData(mappedData);
         
-        // Helper function to map AI profession to available options
-        const mapProfessionValue = (professionValue) => {
-          if (!professionValue) return '';
-          const normalizedProf = professionValue.toLowerCase().trim();
-          
-          // Check exact matches first
-          const exactMatch = professionOptions.find(opt => 
-            opt.toLowerCase() === normalizedProf
-          );
-          if (exactMatch) return exactMatch;
-          
-          // Check partial matches for common variations
-          if (normalizedProf.includes('actor')) return 'Actor';
-          if (normalizedProf.includes('regizor')) return 'Regizor';
-          if (normalizedProf.includes('compozitor')) return 'Compozitor';
-          if (normalizedProf.includes('dramaturg')) return 'Dramaturg';
-          if (normalizedProf.includes('scenograf')) return 'Scenograf';
-          if (normalizedProf.includes('coregraf')) return 'Coregraf';
-          if (normalizedProf.includes('director')) return 'Director';
-          if (normalizedProf.includes('critic')) return 'Critic';
-          if (normalizedProf.includes('producător')) return 'Producător';
-          if (normalizedProf.includes('profesor')) return 'Profesor';
-          if (normalizedProf.includes('traducător')) return 'Traducător';
-          
-          // If no match found, try to add it to options and return it
-          const newProfession = professionValue.trim();
-          if (newProfession && !professionOptions.includes(newProfession)) {
-            setProfessionOptions(prev => [...prev, newProfession]);
-          }
-          
-          return newProfession;
-        };
+        // Switch to basic tab to show results (same as ProductionForm)
+        setActiveTab('basic');
         
-        setFormData(prev => ({
-          ...prev,
-          firstName: personData.first_name || personData.firstName || prev.firstName,
-          lastName: personData.last_name || personData.lastName || prev.lastName,
-          otherNames: personData.other_names || personData.otherNames || prev.otherNames,
-          qualification: personData.qualification || prev.qualification,
-          profession: mapProfessionValue(personData.profession || personData.qualifier) || prev.profession,
-          birthDate: personData.birth_date || personData.birthDate || prev.birthDate,
-          deathDate: personData.death_date || personData.deathDate || prev.deathDate,
-          birthPlace: cleanBirthPlace || prev.birthPlace,
-          deathPlace: cleanDeathPlace || prev.deathPlace,
-          birthYear: personData.birth_year || personData.birthYear || prev.birthYear,          deathYear: personData.death_year || personData.deathYear || prev.deathYear,
-          countriesOfActivity: personData.countries_of_activity || personData.countriesOfActivity || prev.countriesOfActivity,
-          nationality: personData.nationality || prev.nationality,
-          description: personData.description || prev.description,
-          biography: personData.biography || prev.biography,
-          wikipediaUrl: personData.wikipedia_url || personData.wikipediaUrl || prev.wikipediaUrl,
-          imdbUrl: personData.imdb_url || personData.imdbUrl || prev.imdbUrl,
-          imageUrl: personData.image_url || personData.imageUrl || personData.image || prev.imageUrl,
-          sex: mapSexValue(personData.sex || personData.gender) || prev.sex,
-          awards: personData.awards || prev.awards,
-          education: personData.education || prev.education,
-          careerHighlights: personData.career_highlights || personData.careerHighlights || prev.careerHighlights
-        }));
-        
-        // Update image preview if found
-        if (personData.image_url || personData.imageUrl || personData.image) {
-          const imageUrl = personData.image_url || personData.imageUrl || personData.image;
-          const img = new Image();
-          img.onload = () => setPreviewImage(imageUrl);
-          img.onerror = () => setPreviewImage('/images/profile-placeholder.jpg');
-          img.src = imageUrl;
-        }
-        
-      } else {
+        console.log('✅ Form data updated with AI results:', mappedData);} else {
+        console.log('❌ AI Search failed:', result.error || 'No data found');
         setErrors(prev => ({ 
           ...prev, 
-          aiSearch: result.error || 'Nu s-au găsit informații pentru această persoană' 
+          aiSearch: result.error || 'Nu s-au găsit date pentru această persoană' 
         }));
         setAiSearchResults(null);
       }
     } catch (error) {
       console.error('❌ AI Search error:', error);
-      setErrors(prev => ({ 
-        ...prev, 
-        aiSearch: 'A apărut o eroare la căutare. Încercați din nou.' 
-      }));
+      
+      let errorMessage = 'Eroare la căutarea cu AI';
+      if (error.message?.includes('not available')) {
+        errorMessage = 'Serviciul AI nu este disponibil momentan. Contactați administratorul.';
+      } else if (error.message?.includes('timeout') || error.code === 'ECONNABORTED') {
+        errorMessage = 'Căutarea a durat prea mult. Încercați din nou.';
+      } else if (error.response?.status === 429) {
+        errorMessage = 'Prea multe căutări în timp scurt. Încercați din nou în câteva momente.';
+      }
+      
+      setErrors(prev => ({ ...prev, aiSearch: errorMessage }));
       setAiSearchResults(null);
     } finally {
       setIsAiSearching(false);
-    }  };
+    }
+  };
+
   const handleClearAiData = () => {
     setAiSearchResults(null);
     setAiSearchQuery('');
-    setErrors(prev => ({ ...prev, aiSearch: '' }));
-    
-    // Optionally reset form to default values, keeping only essential fields
-    setFormData(prev => ({
-      firstName: prev.firstName, // Keep current name
-      lastName: prev.lastName,   // Keep current name
-      otherNames: '',
-      qualification: '',
-      profession: '',
-      birthDate: '',
-      deathDate: '',
-      birthPlace: '',
-      deathPlace: '',
-      birthYear: '',
-      deathYear: '',
-      nationality: '',
-      countriesOfActivity: [],
-      description: '',
-      biography: '',
-      wikipediaUrl: '',
-      imdbUrl: '',
-      cinemagiaProfil: '',
-      imageUrl: '',
-      awards: '',
-      education: '',
-      careerHighlights: '',
-      sex: '',
-      isActive: true,
-      imageSourceType: 'url',
-      selectedGalleryImageId: null,
-      profileImageFromGallery: null
-    }));
-    
-    // Reset image preview    setPreviewImage('/images/profile-placeholder.jpg');
+    // Optionally clear form data or restore to initial state
+    if (!editMode) {
+      setFormData({
+        firstName: '',
+        lastName: '',
+        otherNames: '',
+        qualification: '',
+        profession: '',
+        birth_date: '',
+        death_date: '',
+        birth_place: '',
+        death_place: '',
+        birth_year: '',
+        death_year: '',
+        countries_of_activity: [],
+        nationality: '',
+        biography: '',
+        description: '',
+        wikipedia_url: '',
+        imdb_url: '',
+        cinemagia_url: '',
+        image_url: '',
+        institution_id: '',
+        qualifier: '',
+        dates: '',
+        code: '',
+        actor: false,
+        achievements: '',
+        bibliography: '',
+        digital_library_url: '',
+        awards: '',
+        education: '',
+        career_highlights: '',
+        sex: '',
+        is_active: true,
+        showAiSearch: false,
+        imageSourceType: 'url'
+      });
+    }
   };
 
-  // URL formatting helpers - Fixed Wikipedia URL generation
-  const formatWikipediaUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    
-    // Handle case where only the page name is provided
-    let pageName = url;
-    
-    // Remove any Wikipedia base URL if partially provided
-    if (pageName.includes('wikipedia.org/wiki/')) {
-      pageName = pageName.split('wikipedia.org/wiki/')[1];
-    }
-    
-    // Clean and format the page name
-    pageName = pageName
-      .replace(/\s+/g, '_')           // Replace spaces with underscores
-      .replace(/[^\w\u0080-\uFFFF_.-]/g, '') // Remove invalid characters, keep Unicode
-      .replace(/_+/g, '_');           // Remove duplicate underscores
-    
-    return `https://ro.wikipedia.org/wiki/${pageName}`;
-  };
-  
-  const formatImdbUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    
-    // Handle case where only the ID is provided
-    let imdbId = url;
-    if (imdbId.includes('imdb.com/name/')) {
-      imdbId = imdbId.split('imdb.com/name/')[1];
-    }
-    
-    // Clean the ID
-    imdbId = imdbId.replace(/[^\w]/g, '');
-    
-    return `https://www.imdb.com/name/${imdbId}`;
-  };
-  
-  const formatCinemagiaUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http')) return url;
-    
-    // Handle case where only the profile path is provided
-    let profilePath = url;
-    if (profilePath.includes('cinemagia.ro/actor/')) {
-      profilePath = profilePath.split('cinemagia.ro/actor/')[1];
-    }
-    
-    return `https://www.cinemagia.ro/actor/${profilePath}`;
-  };
-  
-  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
@@ -827,12 +830,11 @@ const PersonForm = ({
     const validationErrors = {};
     if (!formData.firstName) validationErrors.firstName = 'Prenumele este obligatoriu';
     if (!formData.lastName) validationErrors.lastName = 'Numele este obligatoriu';
-    
-    if (formData.birthDate && formData.deathDate) {
-      const birthDate = new Date(formData.birthDate);
-      const deathDate = new Date(formData.deathDate);
+      if (formData.birth_date && formData.death_date) {
+      const birthDate = new Date(formData.birth_date);
+      const deathDate = new Date(formData.death_date);
       if (birthDate > deathDate) {
-        validationErrors.deathDate = 'Data decesului nu poate fi anterioară datei nașterii';
+        validationErrors.death_date = 'Data decesului nu poate fi anterioară datei nașterii';
       }
     }
 
@@ -851,11 +853,10 @@ const PersonForm = ({
 
     try {
       const submissionData = {
-        ...formData,
-        variants: personVariants,
-        wikipediaUrl: formatWikipediaUrl(formData.wikipediaUrl),
-        imdbUrl: formatImdbUrl(formData.imdbUrl),
-        cinemagiaProfil: formatCinemagiaUrl(formData.cinemagiaProfil),
+        ...formData,        variants: personVariants,
+        wikipedia_url: formatWikipediaUrl(formData.wikipedia_url),
+        imdb_url: formatImdbUrl(formData.imdb_url),
+        cinemagia_url: formatCinemagiaUrl(formData.cinemagia_url),
         // Add force flag if user chose to proceed with duplicate
         forceDuplicateCreation: proceedWithDuplicate
       };
@@ -876,7 +877,7 @@ const PersonForm = ({
           try {
             // Associate each pending image with the newly created person
             const associationPromises = pendingImages.map(async (image) => {
-              return await axios.post(`/person/${result.id}/images`, {
+              return await apiClient.post(`/person/${result.id}/images`, {
                 image_id: image.id
               });
             });
@@ -947,9 +948,8 @@ const PersonForm = ({
         </div>
       )}
           <form onSubmit={handleSubmit} className="flex flex-col h-full">
-        
-        {/* AI Search Area - Only show if AI is enabled */}
-        {aiEnabled && (
+          {/* AI Search Area - Only show if AI search is enabled */}
+        {searchEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
@@ -1239,7 +1239,7 @@ const PersonForm = ({
         <div className="flex justify-end space-x-4 pt-4 border-t bg-gray-50 px-4 py-3 flex-shrink-0">
           <button
             type="button"
-            onClick={() => window.history.back()}
+            onClick={onCancel || (() => window.history.back())}
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează

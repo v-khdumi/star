@@ -3,17 +3,31 @@
 const fs = require('fs');
 const path = require('path');
 
-console.log('🚀 Starting Azure build process...');
+console.log('🚀 Starting optimized Azure build process...');
 
 // Check if build folder exists
 const buildPath = path.join(process.cwd(), 'build');
 if (!fs.existsSync(buildPath)) {
-  console.log('📦 Build folder not found, running React build...');
+  console.log('📦 Build folder not found, running optimized React build...');
   
-  // Run React build
+  // Run React build with memory optimization
   const { execSync } = require('child_process');
-  try {
-    execSync('npm run build', { stdio: 'inherit' });
+  try {    // Set environment variables for minimal memory usage
+    const buildEnv = {
+      ...process.env,
+      CI: 'false',
+      GENERATE_SOURCEMAP: 'false',
+      NODE_OPTIONS: '--max-old-space-size=512',
+      ESLINT_NO_DEV_ERRORS: 'true',
+      DISABLE_ESLINT_PLUGIN: 'true',
+      SKIP_PREFLIGHT_CHECK: 'true'
+    };
+    
+    console.log('🔧 Building with optimized memory settings...');
+    execSync('cross-env CI=false GENERATE_SOURCEMAP=false NODE_OPTIONS="--max-old-space-size=512" react-scripts build', { 
+      stdio: 'inherit',
+      env: buildEnv
+    });
   } catch (error) {
     console.error('❌ React build failed:', error);
     process.exit(1);

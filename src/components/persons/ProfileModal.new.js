@@ -1,0 +1,787 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import apiClient from '../../services/apiClient';
+import Modal from '../Modal';
+import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
+import { useDynamicFields } from '../../hooks/useDynamicFields';
+import SocialShareButtons from '../common/SocialShareButtons';
+import externalImageService from '../../services/externalImageService';
+import { cleanText } from '../../utils/htmlUtils';
+import EditableTextSection from '../common/EditableTextSection';
+
+const ProfileModal = ({ person, open, onClose }) => {
+  const navigate = useNavigate();
+  
+  // State pentru tab-uri
+  const [activeTab, setActiveTab] = useState('basic');
+  
+  // State pentru informații suplimentare
+  const [loading, setLoading] = useState(false);
+  const [gallery, setGallery] = useState([]);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [relatedWorks, setRelatedWorks] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
+  
+  // State for rich text content updates
+  const [currentData, setCurrentData] = useState(person || {});
+  
+  // Expansion states for showing all items
+  const [showAllWorks, setShowAllWorks] = useState(false);
+  const [showAllProductions, setShowAllProductions] = useState(false);
+  
+  // Dynamic fields for person entity
+  const { fields: dynamicFields } = useDynamicFields('person');
+
+  // Handle content updates from EditableTextSection
+  const handleContentUpdate = (fieldName, newContent) => {
+    setCurrentData(prev => ({
+      ...prev,
+      [fieldName]: newContent
+    }));
+  };
+
+  // Update currentData when person changes
+  useEffect(() => {
+    if (person) {
+      setCurrentData(person);
+    }
+  }, [person]);
+
+  // Încărcarea informațiilor suplimentare când se deschide modalul
+  useEffect(() => {
+    const fetchRelatedData = async () => {
+      if (person && open) {
+        setLoading(true);
+        try {
+          // Load gallery images for this person
+          if (person.id) {
+            try {
+              const galleryResponse = await apiClient.get(`/api/images/gallery/person/${person.id}`);
+              if (galleryResponse.data.success) {
+                setGallery(galleryResponse.data.images || []);
+              }
+            } catch (galleryError) {
+              console.warn('Could not load gallery for person in modal:', galleryError);
+              // Gallery loading failure should not break the modal
+            }            // Load related works (lucrări)
+            try {
+              const worksResponse = await apiClient.get(`/persons/${person.id}/works`);
+              if (worksResponse.data.success) {
+                setRelatedWorks(worksResponse.data.works || []);
+              } else if (Array.isArray(worksResponse.data)) {
+                setRelatedWorks(worksResponse.data);
+              }
+            } catch (worksError) {
+              console.warn('Could not load works for person in modal:', worksError);
+              setRelatedWorks([]);
+            }
+
+            // Load related productions (spectacole)
+            try {
+              const productionsResponse = await apiClient.get(`/persons/${person.id}/productions`);
+              if (productionsResponse.data.success) {
+                setRelatedProductions(productionsResponse.data.productions || []);
+              } else if (Array.isArray(productionsResponse.data)) {
+                setRelatedProductions(productionsResponse.data);
+              }
+            } catch (productionsError) {
+              console.warn('Could not load productions for person in modal:', productionsError);
+              setRelatedProductions([]);
+            }
+          }
+          setLoading(false);
+        } catch (error) {
+          console.error('Eroare la încărcarea datelor asociate:', error);
+          setLoading(false);
+        }
+      }
+    };
+    
+    fetchRelatedData();
+  }, [person, open]);
+
+  // Verificați dacă există o persoană
+  if (!person) return null;
+
+  // Extract only the data fields that are actually used
+  const firstName = person.first_name || person.firstName || '';
+  const lastName = person.last_name || person.lastName || '';
+  const imageUrl = person.image || person.image_url || person.imageUrl || '';
+  const qualification = person.main_profession || person.mainProfession || person.qualification || person.qualifier || '';
+  const birthDate = person.birth_date || person.birthDate || '';
+  const deathDate = person.death_date || person.deathDate || '';
+
+  // Vârstă sau perioada de viață
+  const getAgeInfo = () => {
+    if (!birthDate) return null;
+    
+    let birthYear = null;
+    try {
+      birthYear = new Date(birthDate).getFullYear();
+    } catch (e) {
+      if (typeof birthDate === 'string') {
+        // Extract year from string if possible
+        const match = birthDate.match(/\b\d{4}\b/);
+        if (match) birthYear = parseInt(match[0]);
+      }
+    }
+    
+    if (!birthYear) return null;
+    
+    // If we have death date
+    if (deathDate) {
+      let deathYear = null;
+      try {
+        deathYear = new Date(deathDate).getFullYear();
+      } catch (e) {
+        if (typeof deathDate === 'string') {
+          // Extract year from string if possible
+          const match = deathDate.match(/\b\d{4}\b/);
+          if (match) deathYear = parseInt(match[0]);
+        }
+      }
+      
+      if (deathYear) {
+        return `${birthYear} - ${deathYear} (${deathYear - birthYear} ani)`;
+      }
+    }
+    
+    // If only birth date
+    const currentYear = new Date().getFullYear();
+    return `${birthYear} - prezent (${currentYear - birthYear} ani)`;
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} maxWidth="w-4/5 max-w-6xl">
+      <div className="space-y-4">
+        {/* Header cu imaginea și numele */}
+        <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200 pr-12">
+          {/* Imagine de profil */}
+          <div className="flex-shrink-0">
+            <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">
+              <img
+                src={imageUrl}
+                alt={`${firstName} ${lastName}`}
+                className="w-full h-full object-cover"
+                onError={(e) => { 
+                  e.target.src = externalImageService.getFallbackImage('person');
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Nume și calificare */}
+          <div className="flex-1 text-center sm:text-left">
+            <h2 className="text-xl font-bold text-gray-900">{cleanText(firstName)} {cleanText(lastName)}</h2>
+            {qualification && (
+              <p className="text-indigo-600 font-medium mt-1">{cleanText(qualification)}</p>
+            )}
+            {getAgeInfo() && (
+              <p className="text-gray-500 text-sm mt-1">{getAgeInfo()}</p>
+            )}
+          </div>
+        </div>
+        
+        {/* Action Button - moved below header */}
+        <div className="flex justify-center sm:justify-end pb-2">
+          <button
+            onClick={() => navigate(`/persoane/${person.id}`)}
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-200"
+            title="Vezi pagina completă"
+          >
+            <i className="fas fa-eye mr-2"></i>
+            Vizualizează pagina
+          </button>
+        </div>
+
+        {/* Tab Navigation - exact ca în formular */}
+        <div className="flex border-b border-gray-200 mb-6 overflow-x-auto hide-scrollbar flex-shrink-0">
+          <button
+            type="button"
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
+              activeTab === 'basic'
+                ? 'text-blue-600 border-b-2 border-blue-500'
+                : 'text-gray-500 hover:text-blue-600'
+            }`}
+            onClick={() => setActiveTab('basic')}
+          >
+            <i className="fas fa-user"></i>
+            Informații de bază
+          </button>
+          
+          <button
+            type="button"
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
+              activeTab === 'description'
+                ? 'text-blue-600 border-b-2 border-blue-500'
+                : 'text-gray-500 hover:text-blue-600'
+            }`}
+            onClick={() => setActiveTab('description')}
+          >
+            <i className="fas fa-file-alt"></i>
+            Descriere
+          </button>
+          
+          <button
+            type="button"
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
+              activeTab === 'external'
+                ? 'text-blue-600 border-b-2 border-blue-500'
+                : 'text-gray-500 hover:text-blue-600'
+            }`}
+            onClick={() => setActiveTab('external')}
+          >
+            <i className="fas fa-external-link-alt"></i>
+            Linkuri externe
+          </button>
+        </div>
+
+        {/* Content in flex layout similar to institutions */}
+        <div className="flex flex-col md:flex-row gap-4">
+          {/* Left column - Basic data and external links */}
+          <div className="md:w-1/3 space-y-4">
+            {/* TAB 1: Informații de bază */}
+            {activeTab === 'basic' && (
+              <>
+                <EditableTextSection
+                  title="Prenume"
+                  icon="fas fa-user"
+                  content={currentData.first_name || currentData.firstName}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="first_name"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat prenumele acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Nume"
+                  icon="fas fa-user"
+                  content={currentData.last_name || currentData.lastName}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="last_name"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat numele acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Sex"
+                  icon="fas fa-venus-mars"
+                  content={currentData.sex === 'M' ? 'Masculin' : currentData.sex === 'F' ? 'Feminin' : currentData.sex}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="sex"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat sexul acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Data nașterii"
+                  icon="fas fa-birthday-cake"
+                  content={currentData.birth_date || currentData.birthDate}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="birth_date"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată data nașterii acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Locul nașterii"
+                  icon="fas fa-map-marker-alt"
+                  content={currentData.birth_place || currentData.birthPlace}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="birth_place"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat locul nașterii acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Data morții"
+                  icon="fas fa-cross"
+                  content={currentData.death_date || currentData.deathDate}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="death_date"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată data morții acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Locul morții"
+                  icon="fas fa-cross"
+                  content={currentData.death_place || currentData.deathPlace}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="death_place"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat locul morții acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+              </>
+            )}
+
+            {/* TAB 3: Linkuri externe */}
+            {activeTab === 'external' && (
+              <>
+                <EditableTextSection
+                  title="Website personal"
+                  icon="fas fa-globe"
+                  content={currentData.website}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="website"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un website personal pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Facebook"
+                  icon="fab fa-facebook"
+                  content={currentData.facebook}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="facebook"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un profil Facebook pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Instagram"
+                  icon="fab fa-instagram"
+                  content={currentData.instagram}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="instagram"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un profil Instagram pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="X (Twitter)"
+                  icon="fab fa-x-twitter"
+                  content={currentData.twitter}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="twitter"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un profil X pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="LinkedIn"
+                  icon="fab fa-linkedin"
+                  content={currentData.linkedin}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="linkedin"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un profil LinkedIn pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="YouTube"
+                  icon="fab fa-youtube"
+                  content={currentData.youtube}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="youtube"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat un canal YouTube pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+              </>
+            )}
+          </div>
+
+          {/* Right column - Detailed information */}
+          <div className="md:w-2/3 space-y-4">
+            {/* TAB 1 continuation - More details */}
+            {activeTab === 'basic' && (
+              <>
+                <EditableTextSection
+                  title="Alte nume"
+                  icon="fas fa-theater-masks"
+                  content={currentData.other_names || currentData.otherNames}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="other_names"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate alte nume pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Calificare/Rol"
+                  icon="fas fa-award"
+                  content={currentData.qualification}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="qualification"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată calificarea acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Profesie"
+                  icon="fas fa-briefcase"
+                  content={currentData.profession}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="profession"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată profesia acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Naționalitate"
+                  icon="fas fa-flag"
+                  content={currentData.nationality}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="nationality"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată naționalitatea acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Instituție"
+                  icon="fas fa-building"
+                  content={currentData.institution_name}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="institution_name"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată instituția acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Țări de activitate"
+                  icon="fas fa-globe-europe"
+                  content={Array.isArray(currentData.countries_of_activity) ? currentData.countries_of_activity.join(', ') : currentData.countries_of_activity}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="countries_of_activity"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate țări de activitate pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+              </>
+            )}
+
+            {/* TAB 2: Descriere */}
+            {activeTab === 'description' && (
+              <>
+                <EditableTextSection
+                  title="Biografie"
+                  icon="fas fa-align-left"
+                  content={currentData.biography}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="biography"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată o biografie pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Descriere"
+                  icon="fas fa-file-alt"
+                  content={currentData.description || currentData.short_description}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="description"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată o descriere pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Educație"
+                  icon="fas fa-graduation-cap"
+                  content={currentData.education}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="education"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate informații despre educația acestei persoane. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Premii și distincții"
+                  icon="fas fa-award"
+                  content={currentData.awards}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="awards"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate premii și distincții pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Note biografice"
+                  icon="fas fa-sticky-note"
+                  content={currentData.biographical_notes || currentData.biographicalNotes}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="biographical_notes"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate note biografice pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+              </>
+            )}
+
+            {/* TAB 3: Linkuri externe continuation */}
+            {activeTab === 'external' && (
+              <>
+                <EditableTextSection
+                  title="Wikipedia"
+                  icon="fas fa-book"
+                  content={currentData.wikipedia_url}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="wikipedia_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat link-ul Wikipedia pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="IMDb"
+                  icon="fas fa-film"
+                  content={currentData.imdb_url}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="imdb_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat link-ul IMDb pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Cinemagia"
+                  icon="fas fa-theater-masks"
+                  content={currentData.cinemagia_url}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="cinemagia_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat link-ul Cinemagia pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+
+                <EditableTextSection
+                  title="Bibliotecă Digitală"
+                  icon="fas fa-book-open"
+                  content={currentData.digital_library_url}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="digital_library_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat link-ul către biblioteca digitală pentru această persoană. Faceți clic pentru a adăuga conținut."
+                />
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Conținut suplimentar afișat în toate tab-urile */}
+        <div className="mt-8 space-y-4 border-t border-gray-200 pt-6">
+          {/* Dynamic Fields Display */}
+          {dynamicFields.length > 0 && (
+            <div className="bg-gray-50 rounded-lg p-3">
+              <DynamicFieldsDisplay
+                fields={dynamicFields}
+                data={person}
+                title="Informații suplimentare"
+              />
+            </div>
+          )}
+
+          {/* Lucrări asociate */}
+          {relatedWorks && relatedWorks.length > 0 && (
+            <div className="bg-gray-50 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <i className="fas fa-book text-indigo-500 mr-2"></i>
+                Lucrări ({relatedWorks.length})
+              </h3>
+              <div className="space-y-2">
+                {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (
+                  <div
+                    key={work.id}
+                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                    onClick={() => navigate(`/lucrari/${work.id}`)}
+                  >
+                    <i className="fas fa-book text-indigo-500 w-4 mr-2"></i>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">
+                        {cleanText(work.name_original || work.name_ro || work.title || work.name)}
+                      </p>
+                      {work.author && (
+                        <p className="text-xs text-gray-500">de {work.author}</p>
+                      )}
+                      {work.year && (
+                        <p className="text-xs text-indigo-600">{work.year}</p>
+                      )}
+                    </div>
+                    <i className="fas fa-external-link-alt text-xs text-gray-400"></i>
+                  </div>
+                ))}
+                {relatedWorks.length > 5 && (
+                  <div className="text-center pt-2">
+                    {!showAllWorks ? (
+                      <button
+                        onClick={() => setShowAllWorks(true)}
+                        className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                      >
+                        Vezi toate cele {relatedWorks.length} lucrări
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setShowAllWorks(false)}
+                        className="text-sm text-gray-500 hover:text-gray-700"
+                      >
+                        Afișează mai puțin
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Spectacole asociate */}
+          {relatedProductions && relatedProductions.length > 0 && (
+            <div className="bg-gray-50 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+                Spectacole ({relatedProductions.length})
+              </h3>
+              <div className="space-y-2">
+                {(showAllProductions ? relatedProductions : relatedProductions.slice(0, 5)).map((production, index) => (
+                  <div
+                    key={production.id}
+                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                    onClick={() => navigate(`/spectacole/${production.id}`)}
+                  >
+                    <i className="fas fa-theater-masks text-indigo-500 w-4 mr-2"></i>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">
+                        {production.title}
+                      </p>
+                      {production.institution_name && (
+                        <p className="text-xs text-gray-500">{production.institution_name}</p>
+                      )}
+                      {production.premiere_year && (
+                        <p className="text-xs text-gray-500">Premieră: {production.premiere_year}</p>
+                      )}
+                    </div>
+                    <i className="fas fa-external-link-alt text-xs text-gray-400"></i>
+                  </div>
+                ))}
+                {relatedProductions.length > 5 && (
+                  <div className="text-center pt-2">
+                    {!showAllProductions ? (
+                      <button
+                        onClick={() => setShowAllProductions(true)}
+                        className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                      >
+                        Vezi toate cele {relatedProductions.length} spectacole
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setShowAllProductions(false)}
+                        className="text-sm text-gray-500 hover:text-gray-700"
+                      >
+                        Afișează mai puțin
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Galeria de imagini */}
+          {gallery && gallery.length > 0 && (
+            <div className="bg-gray-50 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <i className="fas fa-images text-indigo-500 mr-2"></i>
+                Galeria imaginilor ({gallery.length})
+              </h3>
+              
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+                {gallery.map((image, index) => (
+                  <div
+                    key={image.id}
+                    className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
+                    onClick={() => setSelectedImage(image)}
+                  >
+                    <img
+                      src={image.url}
+                      alt={image.title || `Gallery image ${index + 1}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                      onError={(e) => { 
+                        e.target.src = externalImageService.getFallbackImage('person');
+                      }}
+                    />
+                    <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
+                      <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
+                    </div>
+                    {image.title && (
+                      <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-1 text-xs opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <p className="truncate">{image.title}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Social Share Buttons */}
+          <SocialShareButtons 
+            type="person"
+            id={person.id}
+            title={`${person.first_name || ''} ${person.last_name || ''}`.trim()}
+            description={person.main_profession || person.biography || person.description || ''}
+          />
+          
+          {/* Loading state */}
+          {loading && (
+            <div className="flex justify-center items-center p-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-indigo-500"></div>
+              <span className="ml-2 text-gray-600 text-sm">Se încarcă datele asociate...</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Image Gallery Modal */}
+      {selectedImage && (
+        <div className="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-[60] p-4">
+          <div className="relative max-w-5xl max-h-full">
+            <button
+              onClick={() => setSelectedImage(null)}
+              className="absolute top-4 right-4 text-white bg-black bg-opacity-50 rounded-full w-10 h-10 flex items-center justify-center hover:bg-opacity-75 transition-colors z-10"
+            >
+              <i className="fas fa-times"></i>
+            </button>
+            
+            <img
+              src={selectedImage.url}
+              alt={selectedImage.title || 'Gallery image'}
+              className="max-w-full max-h-full object-contain rounded-lg"
+            />
+            
+            {(selectedImage.title || selectedImage.description) && (
+              <div className="absolute bottom-4 left-4 right-4 bg-black bg-opacity-75 text-white p-4 rounded-lg">
+                {selectedImage.title && (
+                  <h4 className="font-medium text-lg mb-1">{selectedImage.title}</h4>
+                )}
+                {selectedImage.description && (
+                  <p className="text-sm opacity-90">{selectedImage.description}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+};
+
+export default ProfileModal;

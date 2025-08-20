@@ -1,11 +1,6 @@
-import axios from 'axios';
-import { useAuth } from '../context/AuthContext';
+import apiClient from './apiClient';
 
 class ContentApprovalService {
-  constructor() {
-    this.baseURL = '/api';
-  }
-
   /**
    * Submit content for admin approval
    * @param {string} contentType - Type of content (person, institution, production, work)
@@ -15,23 +10,16 @@ class ContentApprovalService {
    */
   async submitForApproval(contentType, contentData, metadata = {}) {
     try {
-      console.log(`📋 Submitting ${contentType} for approval:`, contentData);
-
-      // Prepare the approval request payload
-      const approvalData = {
-        content_type: contentType,
-        content_data: contentData,
-        metadata: {
-          ...metadata,
-          submitted_at: new Date().toISOString(),
-          form_version: '1.0',
-          submission_method: 'form'
-        },
-        status: 'pending'
-      };
+      console.log(`📋 Submitting ${contentType} for approval:`, contentData);      // Prepare the approval request payload
+      // (removing unused approvalData variable)
 
       // Submit to content approval endpoint
-      const response = await axios.post(`${this.baseURL}/content-approval`, approvalData);
+      const response = await apiClient.post('/submit-for-approval', {
+        content_type: contentType,
+        content_data: contentData,
+        metadata: metadata,
+        submission_notes: metadata.submission_notes || ''
+      });
       
       if (response.data.success) {
         console.log(`✅ ${contentType} submitted for approval successfully:`, response.data);
@@ -44,15 +32,9 @@ class ContentApprovalService {
         };
       } else {
         throw new Error(response.data.error || 'Eroare la trimiterea pentru aprobare');
-      }
-
-    } catch (error) {
+      }    } catch (error) {
       console.error(`❌ Error submitting ${contentType} for approval:`, error);
-      throw {
-        success: false,
-        error: error.response?.data?.error || error.message || 'Eroare la trimiterea pentru aprobare',
-        status: error.response?.status
-      };
+      throw new Error(error.response?.data?.error || error.message || 'Eroare la trimiterea pentru aprobare');
     }
   }
 
@@ -74,10 +56,9 @@ class ContentApprovalService {
   /**
    * Get user's pending approval requests
    * @returns {Promise} List of pending approvals
-   */
-  async getUserPendingApprovals() {
+   */  async getUserPendingApprovals() {
     try {
-      const response = await axios.get(`${this.baseURL}/content-approval/user-requests`);
+      const response = await apiClient.get('/my-content-submissions');
       return response.data;
     } catch (error) {
       console.error('Error fetching user pending approvals:', error);
@@ -89,10 +70,9 @@ class ContentApprovalService {
    * Get approval status for a specific request
    * @param {string} approvalId - The approval request ID
    * @returns {Promise} Approval status
-   */
-  async getApprovalStatus(approvalId) {
+   */  async getApprovalStatus(approvalId) {
     try {
-      const response = await axios.get(`${this.baseURL}/content-approval/${approvalId}/status`);
+      const response = await apiClient.get(`/my-content-submissions?id=${approvalId}`);
       return response.data;
     } catch (error) {
       console.error('Error fetching approval status:', error);
@@ -104,10 +84,10 @@ class ContentApprovalService {
    * Cancel a pending approval request
    * @param {string} approvalId - The approval request ID
    * @returns {Promise} Cancellation result
-   */
-  async cancelApprovalRequest(approvalId) {
+   */  async cancelApprovalRequest(approvalId) {
     try {
-      const response = await axios.delete(`${this.baseURL}/content-approval/${approvalId}`);
+      // Note: Cancel functionality would need to be implemented on server
+      const response = await apiClient.delete(`/my-content-submissions/${approvalId}`);
       return response.data;
     } catch (error) {
       console.error('Error canceling approval request:', error);
@@ -166,11 +146,10 @@ class ContentApprovalService {
   /**
    * Get pending approval count for user
    * @returns {Promise<number>} Number of pending approvals
-   */
-  async getPendingCount() {
+   */  async getPendingCount() {
     try {
-      const response = await axios.get(`${this.baseURL}/content-approval/user-requests/count`);
-      return response.data.count || 0;
+      const response = await apiClient.get('/my-content-submissions?status=pending');
+      return response.data.pagination?.total || response.data.data?.length || 0;
     } catch (error) {
       console.error('Error fetching pending approval count:', error);
       return 0;

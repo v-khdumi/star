@@ -61,9 +61,7 @@ const DescriptionTab = ({
             autoResize={true}
             compact={true}
           />
-        </div>
-
-        <div className="w-full">          <FormInput
+        </div>        <div className="w-full">          <FormInput
             label="Premii și distincții"
             name="awards"
             type="textarea"
@@ -81,12 +79,29 @@ const DescriptionTab = ({
         </div>
 
         <div className="w-full">          <FormInput
-            label="Realizări importante"
-            name="careerHighlights"
+            label="Realizări"
+            name="achievements"
             type="textarea"
-            value={formData.careerHighlights}
+            value={formData.achievements}
             onChange={handleChange}
-            error={errors.careerHighlights}
+            error={errors.achievements}
+            placeholder="Alte realizări importante ale persoanei..."
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            textareaRows={3}
+            maxRows={12}
+            autoResize={true}
+            compact={true}
+          />
+        </div>
+
+        <div className="w-full">          <FormInput
+            label="Realizări importante"
+            name="career_highlights"
+            type="textarea"
+            value={formData.career_highlights}
+            onChange={handleChange}
+            error={errors.career_highlights}
             placeholder="Roluri importante, spectacole memorabile, colaborări semnificative..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}

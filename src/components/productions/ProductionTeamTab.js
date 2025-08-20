@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import FormInput from '../form/FormInput';
 import PersonDropdown from '../common/PersonDropdown';
 import Modal from '../Modal';
-import PersonForm from '../persons/PersonForm.new';
+import PersonForm from '../persons/PersonForm';
 import apiAdapter from '../../services/apiAdapter';
 
 const ProductionTeamTab = ({ 

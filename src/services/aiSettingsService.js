@@ -40,8 +40,7 @@ class AISettingsService {
         console.error('Error in AI settings listener:', error);
       }
     });
-  }
-  /**
+  }  /**
    * Check if AI is enabled
    * Uses public endpoint and caching to avoid frequent API calls
    */
@@ -76,6 +75,56 @@ class AISettingsService {
       this.cacheExpiry = now + (this.cacheTimeout / 2); // Cache for less time when error occurs
       return true;
     }
+  }
+
+  /**
+   * Check if specific AI features are enabled
+   */
+  async isFeatureEnabled(feature) {
+    try {
+      const settings = await this.getSettings();
+      if (!settings.success) {
+        console.log(`Feature ${feature} check failed, defaulting to enabled`);
+        return true;
+      }
+
+      const aiSettings = settings.data.settings;
+      
+      // Check general AI status first
+      if (!aiSettings.enabled) {
+        return false;
+      }
+
+      // Check specific features
+      switch (feature) {
+        case 'chat':
+          return Boolean(aiSettings.chatEnabled !== undefined ? aiSettings.chatEnabled : true);
+        case 'page':
+          return Boolean(aiSettings.pageEnabled !== undefined ? aiSettings.pageEnabled : true);
+        case 'search':
+          return Boolean(aiSettings.searchEnabled !== undefined ? aiSettings.searchEnabled : true);
+        default:
+          return Boolean(aiSettings.enabled);
+      }
+    } catch (error) {
+      console.error(`Error checking ${feature} availability:`, error);
+      return true; // Default to enabled on error
+    }
+  }
+
+  /**
+   * Convenience methods for specific features
+   */
+  async isChatEnabled() {
+    return this.isFeatureEnabled('chat');
+  }
+
+  async isPageEnabled() {
+    return this.isFeatureEnabled('page');
+  }
+
+  async isSearchEnabled() {
+    return this.isFeatureEnabled('search');
   }
   
   /**
@@ -121,6 +170,9 @@ export default aiSettingsService;
 
 // Export convenience functions as named exports
 export const isAIEnabled = () => aiSettingsService.isAIEnabled();
+export const isChatEnabled = () => aiSettingsService.isChatEnabled();
+export const isPageEnabled = () => aiSettingsService.isPageEnabled();
+export const isSearchEnabled = () => aiSettingsService.isSearchEnabled();
 export const clearAICache = () => aiSettingsService.clearCache();
 export const updateAICache = (newValue) => aiSettingsService.updateCache(newValue);
 export const getAISettings = () => aiSettingsService.getSettings();

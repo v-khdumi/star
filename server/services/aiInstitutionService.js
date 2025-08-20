@@ -39,8 +39,34 @@ Returnează un obiect JSON cu următoarea structură EXACTĂ:
     "phone": "Numărul de telefon",
     "website": "Site-ul oficial"
   },
-  
   "description": "Descriere instituției în română, MAXIM 250 cuvinte",
+  "description_en": "Descrierea în engleză sau gol",
+  "narrative": "Narațiunea detaliată despre instituție: poveste completă, identitate, valori în română, MAXIM 300 cuvinte",
+  "narrative_en": "Narațiunea în engleză sau gol",
+  "mission": "Misiunea instituției: scopul principal, obiectivele strategice în română",
+  "vision": "Viziunea instituției: aspirațiile pe termen lung, direcția de dezvoltare în română",
+  "history": "Istoricul instituției: evenimente importante, etape de dezvoltare, perioade de glorie în română",
+  "activities": "Activitățile principale ale instituției: spectacole, expozții, evenimente culturale în română",
+  "achievements": "Realizările și premiile instituției: distincții, recunoașteri, contribuții culturale în română",
+  "awards": "Premii și distincții specifice: ordine, medalii, diplome, recunoașteri oficiale în română",
+  "partnerships": "Parteneriate importante: colaborări cu alte instituții, proiecte comune în română",
+  "notable_productions": "Producții notabile: spectacole celebre, evenimente memorabile din activitatea instituției în română",
+  
+  // === CONDUCERE ȘI STRUCTURĂ ===
+  "director": "Numele directorului curent al instituției sau ultimul director cunoscut",
+  "management": "Echipa de management: directori adjuncți, manageri de departament",
+  "artistic_director": "Directorul artistic curent sau ultimul cunoscut",
+  "general_manager": "Managerul general al instituției",
+  "capacity": "Capacitatea sălii principale (numărul de locuri) ca număr întreg",
+  "internal_code": "Codul intern al instituției pentru identificare administrativă",
+  
+  // === INFRASTRUCTURĂ ȘI FACILITĂȚI ===
+  "architectural_style": "Stilul arhitectural al clădirii: baroc, neoclasic, modern etc.",
+  "architect": "Arhitectul sau arhitecții care au proiectat clădirea",
+  "renovation_history": "Istoricul renovărilor: anii principalelor renovări și modernizări",
+  "technical_specifications": "Specificații tehnice: echipamente de scenă, sisteme de sunet, iluminat",
+  "accessibility_features": "Facilități de accesibilitate: rampe, ascensoare, locuri pentru persoane cu dizabilități",
+  "location_details": "Detalii despre localizare: orientare, accesibilitate, transport public",
   
   "wikipedia_url": "Link către Wikipedia română",
   "website_url": "Site-ul oficial",
@@ -82,10 +108,25 @@ Returnează DOAR obiectul JSON ca răspuns, fără explicații suplimentare.`;
       name_en: enhancedData.name_en || enhancedData.nameEn || enhancedData.english_name || '',
       short_name: enhancedData.short_name || enhancedData.shortName || enhancedData.abbreviation || '',
       type: enhancedData.type || enhancedData.institution_type || 'Teatru', // Default to Teatru
-      
-      // Description fields
+        // Description fields
       description: enhancedData.description || enhancedData.about || enhancedData.overview || '',
       description_en: enhancedData.description_en || enhancedData.descriptionEn || '',
+      narrative: enhancedData.narrative || '',
+      narrative_en: enhancedData.narrative_en || '',
+      mission: enhancedData.mission || '',
+      vision: enhancedData.vision || '',
+      history: enhancedData.history || enhancedData.historical_background || enhancedData.background || '',
+      activities: enhancedData.activities || enhancedData.main_activities || enhancedData.cultural_activities || '',
+      achievements: enhancedData.achievements || enhancedData.awards || enhancedData.recognitions || '',
+      awards: enhancedData.awards || '',
+      partnerships: enhancedData.partnerships || '',
+      notable_productions: enhancedData.notable_productions || enhancedData.famous_productions || enhancedData.key_productions || '',
+      director: enhancedData.director || enhancedData.artistic_director || enhancedData.general_director || '',
+      management: enhancedData.management || '',
+      artistic_director: enhancedData.artistic_director || '',
+      general_manager: enhancedData.general_manager || '',
+      capacity: enhancedData.capacity || enhancedData.seating_capacity || enhancedData.hall_capacity || '',
+      internal_code: enhancedData.internal_code || '',
       
       // Time fields
       founded_year: enhancedData.founded_year || enhancedData.foundedYear || enhancedData.year_established || '',
@@ -153,6 +194,14 @@ Returnează DOAR obiectul JSON ca răspuns, fără explicații suplimentare.`;
       image_url: enhancedData.image_url || enhancedData.imageUrl || enhancedData.image || '',
       logo_url: enhancedData.logo_url || enhancedData.logoUrl || enhancedData.logo || '',
       
+      // Infrastructure and facilities
+      architectural_style: enhancedData.architectural_style || '',
+      architect: enhancedData.architect || '',
+      renovation_history: enhancedData.renovation_history || '',
+      technical_specifications: enhancedData.technical_specifications || '',
+      accessibility_features: enhancedData.accessibility_features || '',
+      location_details: enhancedData.location_details || '',
+
       // Form compatibility fields
       isActive: enhancedData.is_active !== undefined ? enhancedData.is_active : true
     };

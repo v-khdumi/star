@@ -2,7 +2,7 @@ import React from 'react';
 
 const TabsNavigation = ({ tabs, activeTab, setActiveTab }) => {
   return (
-    <div className="flex border-b border-gray-200 mb-3 overflow-x-auto hide-scrollbar flex-shrink-0">
+    <div className="flex border-b border-gray-200 mb-3 overflow-x-auto scrollbar-hide flex-shrink-0">
       {tabs.map((tab) => (
         <button
           key={tab.id}

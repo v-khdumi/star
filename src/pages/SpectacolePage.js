@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard } from '../components/common';
@@ -19,9 +20,8 @@ const HomePage = () => {
   
   // Existing search parameter (for category-specific search)
   const titleSearchQuery = searchParams.get('title');
-  
-  // Use the appropriate search query
-  const searchQuery = isSearchAll ? generalSearchQuery : (titleSearchQuery || generalSearchQuery);
+    // Use the appropriate search query
+  const effectiveSearchQuery = isSearchAll ? generalSearchQuery : (titleSearchQuery || generalSearchQuery);
   
   const [stats, setStats] = useState({
     productions: 0,
@@ -331,7 +331,7 @@ const HomePage = () => {
         title="Premiere recente"
         headerActions={
           <Link to="/spectacole" className="text-primary-600 font-medium hover:text-primary-700 flex items-center text-sm bg-white px-3 py-1 rounded-full shadow-modern-sm hover:shadow-modern-md transition-all duration-200">
-            <i className="fas fa-star-of-life text-primary-500 mr-2"></i>
+            <i className="fas fa-theater-masks text-primary-500 mr-2"></i>
             Vezi toate <i className="fas fa-arrow-right ml-2"></i>
           </Link>
         }

@@ -6,10 +6,11 @@ import { StandardCard, StandardButton, StandardAlert, StandardTable } from '../.
 import apiAdapter from '../../services/apiAdapter';
 
 const UserManagement = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user: currentUser } = useAuth();
   const [searchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
   const [institutions, setInstitutions] = useState([]);
+  const [adminConfig, setAdminConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
@@ -22,12 +23,24 @@ const UserManagement = () => {
   
   const [showCreateModal, setShowCreateModal] = useState({ type: 'editor', show: false });
   const [selectedUser, setSelectedUser] = useState(null);
-  const [showApprovalModal, setShowApprovalModal] = useState(false);
-  const fetchUsers = useCallback(async () => {
+  const [showApprovalModal, setShowApprovalModal] = useState(false);  const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await apiAdapter.getUsers(filters);
+      
+      // Map frontend filter names to backend parameter names
+      const apiFilters = {
+        ...filters,
+        institution_id: filters.institution !== 'all' ? filters.institution : undefined
+      };
+      
+      // Remove the old 'institution' key
+      delete apiFilters.institution;
+      
+      console.log('🔍 UserManagement - Sending filters to API:', apiFilters);
+      
+      const response = await apiAdapter.getUsers(apiFilters);
       if (response.success) {
+        console.log('🔍 UserManagement - Received users:', response.data?.length);
         setUsers(response.data);
       } else {
         setError('Nu s-au putut încărca utilizatorii');
@@ -38,8 +51,7 @@ const UserManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
-  const fetchInstitutions = useCallback(async () => {
+  }, [filters]);  const fetchInstitutions = useCallback(async () => {
     try {
       const response = await apiAdapter.getInstitutions({ limit: 1000 });
       if (response.success) {
@@ -62,13 +74,28 @@ const UserManagement = () => {
       console.error('Error fetching institutions:', err);
       setInstitutions([]); // Ensure it's always an array
     }
-  }, []);// Fetch data when component mounts or filters change
+  }, []);
+
+  const fetchAdminConfig = useCallback(async () => {
+    try {
+      const response = await apiAdapter.getAdminConfig();
+      if (response.success) {
+        setAdminConfig(response.data);
+        console.log('⚙️ Admin config fetched:', response.data);
+      }
+    } catch (err) {
+      console.error('Error fetching admin config:', err);
+      // Set fallback config
+      setAdminConfig({ defaultAdminEmail: 'test@admin.com' });
+    }
+  }, []);  // Fetch data when component mounts or filters change
   useEffect(() => {
     if (isAdmin()) {
       fetchUsers();
       fetchInstitutions();
+      fetchAdminConfig();
     }
-  }, [isAdmin, fetchUsers, fetchInstitutions]);
+  }, [isAdmin, fetchUsers, fetchInstitutions, fetchAdminConfig]);
   // Redirect if not admin
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
@@ -120,7 +147,6 @@ const UserManagement = () => {
       setError('Eroare la dezactivarea utilizatorului');
     }
   };
-
   const handleActivateUser = async (userId) => {
     try {
       const response = await apiAdapter.activateUser(userId);
@@ -133,6 +159,115 @@ const UserManagement = () => {
     } catch (err) {
       console.error('Error activating user:', err);
       setError('Eroare la activarea utilizatorului');
+    }  };
+
+  // Helper function to check if user can be deleted
+  const canDeleteUser = (user) => {
+    console.log('🔍 canDeleteUser check:', {
+      user: { email: user?.email, status: user?.status, role_name: user?.role_name },
+      hasAdminConfig: !!adminConfig,
+      hasCurrentUser: !!currentUser,
+      mainAdminEmail: adminConfig?.defaultAdminEmail,
+      isCurrentUserMainAdmin: currentUser?.email === adminConfig?.defaultAdminEmail
+    });
+    
+    if (!adminConfig || !currentUser) {
+      console.log('❌ No adminConfig or currentUser');
+      return false;
+    }
+    
+    const mainAdminEmail = adminConfig.defaultAdminEmail;
+    const isCurrentUserMainAdmin = currentUser.email === mainAdminEmail;
+    
+    // Cannot delete the main admin
+    if (user.email === mainAdminEmail) {
+      console.log('❌ Cannot delete main admin');
+      return false;
+    }
+    
+    // Main admin can delete anyone except themselves
+    if (isCurrentUserMainAdmin) {
+      console.log('✅ Main admin can delete anyone');
+      return true;
+    }
+    
+    // Non-main admins can delete rejected users and editors, but not administrators
+    if (user.status === 'rejected') {
+      console.log('✅ Can delete rejected user');
+      return true;
+    }
+    
+    if (user.role_name && user.role_name.toLowerCase() === 'editor') {
+      console.log('✅ Can delete editor');
+      return true;
+    }
+    
+    console.log('❌ Cannot delete this user');
+    // Cannot delete administrators if not main admin
+    return false;
+  };// Helper function to check if user can have password reset
+  const canResetPassword = (user) => {
+    if (!adminConfig) return false;
+    
+    // Cannot reset password for the initial admin from environment variables
+    const mainAdminEmail = adminConfig.defaultAdminEmail;
+    return user.email !== mainAdminEmail;
+  };
+
+  const handleDeleteUser = async (userId, userEmail, user) => {
+    // Additional safety check
+    if (!canDeleteUser(user)) {
+      alert('❌ Nu puteți șterge acest utilizator din motive de securitate.');
+      return;
+    }
+
+    if (!window.confirm(`⚠️ ATENȚIE: Această acțiune este PERMANENTĂ!\n\nSigur doriți să ștergeți complet utilizatorul "${userEmail}"?\n\nToate datele asociate vor fi pierdute definitiv.`)) {
+      return;
+    }
+
+    try {
+      const response = await apiAdapter.deleteUser(userId);
+      if (response.success) {
+        setSuccess(`Utilizatorul ${userEmail} a fost șters cu succes`);
+        fetchUsers();
+      } else {
+        setError(response.error || 'Eroare la ștergerea utilizatorului');
+      }
+    } catch (err) {
+      console.error('Error deleting user:', err);
+      setError('Eroare la ștergerea utilizatorului');
+    }
+  };
+
+  const handleResetUserPassword = async (userId, userEmail, user) => {
+    // Don't allow password reset for the initial admin user
+    if (!canResetPassword(user)) {
+      alert('❌ Nu puteți reseta parola administratorului inițial din motive de securitate.');
+      return;
+    }
+
+    if (!window.confirm(`Sigur doriți să resetați parola pentru utilizatorul ${userEmail}?`)) {
+      return;
+    }
+
+    try {
+      const response = await apiAdapter.resetUserPassword(userId);
+      if (response.success) {
+        // Display the temporary password to the admin
+        const tempPassword = response.data?.temporaryPassword;
+        if (tempPassword) {
+          alert(`✅ Parola a fost resetată cu succes!\n\n🔑 Parola temporară nouă: ${tempPassword}\n\n📧 Email utilizator: ${userEmail}\n\n⚠️ Utilizatorul trebuie să-și schimbe parola la prima autentificare.\n\n🔒 Vă rugăm să comunicați această parolă în siguranță utilizatorului.`);
+        } else {
+          alert('✅ Parola a fost resetată cu succes! Verificați logurile pentru parola temporară.');
+        }
+        setSuccess(`Parola pentru ${userEmail} a fost resetată cu succes`);
+        fetchUsers();
+      } else {
+        setError(response.error || 'Eroare la resetarea parolei');
+      }
+    } catch (err) {
+      console.error('Error resetting user password:', err);
+      setError('Eroare la resetarea parolei utilizatorului');
     }
   };
 
@@ -150,26 +285,30 @@ const UserManagement = () => {
         {badge.text}
       </span>
     );
-  };
-  const getRoleBadge = (role) => {
+  };  const getRoleBadge = (role_name) => {
     const badges = {
-      admin: { color: 'bg-purple-100 text-purple-800', text: 'Administrator', icon: 'fas fa-crown' },
-      editor: { color: 'bg-blue-100 text-blue-800', text: 'Editor', icon: 'fas fa-user-shield' },
-      user: { color: 'bg-gray-100 text-gray-800', text: 'Utilizator', icon: 'fas fa-user' }
+      'Administrator': { color: 'bg-purple-100 text-purple-800', text: 'Administrator', icon: 'fas fa-crown' },
+      'admin': { color: 'bg-purple-100 text-purple-800', text: 'Administrator', icon: 'fas fa-crown' },
+      'editor': { color: 'bg-blue-100 text-blue-800', text: 'Editor', icon: 'fas fa-user-shield' },
+      'user': { color: 'bg-gray-100 text-gray-800', text: 'Utilizator', icon: 'fas fa-user' }
     };
-    const badge = badges[role] || badges.user;
+    const badge = badges[role_name] || badges.user;
     return (
       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.color}`}>
         <i className={`${badge.icon} mr-1`}></i>
         {badge.text}
       </span>
     );
-  };
-
-  const filteredUsers = users.filter(user => {
+  };  const filteredUsers = users.filter(user => {
     if (filters.status !== 'all' && user.status !== filters.status) return false;
-    if (filters.role !== 'all' && user.role !== filters.role) return false;
-    if (filters.institution !== 'all' && user.institution_id !== filters.institution) return false;
+    
+    // Fix role filtering to work with role_name from backend
+    if (filters.role !== 'all') {
+      if (filters.role === 'admin' && !['Administrator', 'admin'].includes(user.role_name)) return false;
+      if (filters.role === 'editor' && user.role_name !== 'editor') return false;
+    }
+    
+    if (filters.institution !== 'all' && String(user.institution_id) !== String(filters.institution)) return false;
     return true;
   });
 
@@ -192,11 +331,10 @@ const UserManagement = () => {
           </div>
         </div>
       )
-    },
-    {
+    },    {
       key: 'role',
       header: 'Rol',
-      render: (value) => getRoleBadge(value)
+      render: (value, user) => getRoleBadge(user.role_name)
     },
     {
       key: 'status',
@@ -252,8 +390,7 @@ const UserManagement = () => {
               <i className="fas fa-pause mr-1"></i>
               Dezactivează
             </StandardButton>
-          )}
-          {user.status === 'inactive' && (
+          )}          {user.status === 'inactive' && (
             <StandardButton
               size="sm"
               variant="success"
@@ -261,6 +398,25 @@ const UserManagement = () => {
             >
               <i className="fas fa-play mr-1"></i>
               Activează
+            </StandardButton>
+          )}          {(user.status === 'active' || user.status === 'inactive') && canResetPassword(user) && (
+            <StandardButton
+              size="sm"
+              variant="secondary"
+              onClick={() => handleResetUserPassword(user.id, user.email, user)}
+            >
+              <i className="fas fa-key mr-1"></i>
+              Resetează parola
+            </StandardButton>
+          )}
+          {(user.status === 'active' || user.status === 'inactive' || user.status === 'rejected') && canDeleteUser(user) && (
+            <StandardButton
+              size="sm"
+              variant="danger"
+              onClick={() => handleDeleteUser(user.id, user.email, user)}
+            >
+              <i className="fas fa-trash mr-1"></i>
+              Șterge
             </StandardButton>
           )}
         </div>
@@ -424,9 +580,8 @@ const UserManagement = () => {
                           <div className="text-xs text-gray-500 truncate">
                             {user.email}
                           </div>
-                        </div>
-                        <div className="flex-shrink-0">
-                          {getRoleBadge(user.role)}
+                        </div>                        <div className="flex-shrink-0">
+                          {getRoleBadge(user.role_name)}
                         </div>
                       </div>
 
@@ -455,12 +610,10 @@ const UserManagement = () => {
                             {user.created_at ? new Date(user.created_at).toLocaleDateString('ro-RO') : '-'}
                           </span>
                         </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="grid gap-2 max-w-full" style={{ gridTemplateColumns: user.status === 'pending' ? '1fr 1fr' : '1fr' }}>
+                      </div>                      {/* Actions */}
+                      <div className="space-y-2">
                         {user.status === 'pending' && (
-                          <>
+                          <div className="grid grid-cols-2 gap-2">
                             <StandardButton
                               size="sm"
                               variant="success"
@@ -484,29 +637,96 @@ const UserManagement = () => {
                               <span className="hidden xs:inline">Respinge</span>
                               <span className="xs:hidden">✕</span>
                             </StandardButton>
+                          </div>
+                        )}                        {user.status === 'active' && user.role !== 'admin' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <StandardButton
+                              size="sm"
+                              variant="warning"
+                              onClick={() => handleDeactivateUser(user.id)}
+                              className="w-full text-xs px-2 py-1"
+                            >
+                              <i className="fas fa-pause mr-1"></i>
+                              <span className="truncate">Dezactivează</span>
+                            </StandardButton>
+                            {canResetPassword(user) && (
+                              <StandardButton
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleResetUserPassword(user.id, user.email, user)}
+                                className="w-full text-xs px-2 py-1"
+                              >
+                                <i className="fas fa-key mr-1"></i>
+                                <span className="truncate">Reset parolă</span>
+                              </StandardButton>
+                            )}
+                          </div>
+                        )}
+                          {user.status === 'inactive' && (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-2">                              <StandardButton
+                                size="sm"
+                                variant="success"
+                                onClick={() => handleActivateUser(user.id)}
+                                className="w-full text-xs px-2 py-1"
+                              >
+                                <i className="fas fa-play mr-1"></i>
+                                <span className="truncate">Activează</span>
+                              </StandardButton>
+                              {canResetPassword(user) && (
+                                <StandardButton
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => handleResetUserPassword(user.id, user.email, user)}
+                                  className="w-full text-xs px-2 py-1"
+                                >
+                                  <i className="fas fa-key mr-1"></i>
+                                  <span className="truncate">Reset parolă</span>
+                                </StandardButton>
+                              )}
+                            </div>
+                            {canDeleteUser(user) && (
+                              <StandardButton
+                                size="sm"
+                                variant="danger"
+                                onClick={() => handleDeleteUser(user.id, user.email, user)}
+                                className="w-full text-xs px-2 py-1"
+                              >
+                                <i className="fas fa-trash mr-1"></i>
+                                <span className="truncate">Șterge utilizator</span>
+                              </StandardButton>
+                            )}
+                          </div>
+                        )}
+
+                        {user.status === 'rejected' && (
+                          <div className="space-y-2">
+                            {canDeleteUser(user) && (
+                              <StandardButton
+                                size="sm"
+                                variant="danger"
+                                onClick={() => handleDeleteUser(user.id, user.email, user)}
+                                className="w-full text-xs px-2 py-1"
+                              >
+                                <i className="fas fa-trash mr-1"></i>
+                                <span className="truncate">Șterge utilizator</span>
+                              </StandardButton>
+                            )}
+                          </div>
+                        )}{user.status === 'active' && user.role === 'admin' && (
+                          <>
+                            {canResetPassword(user) && (
+                              <StandardButton
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => handleResetUserPassword(user.id, user.email, user)}
+                                className="w-full text-xs px-2 py-1"
+                              >
+                                <i className="fas fa-key mr-1"></i>
+                                <span className="truncate">Reset parolă</span>
+                              </StandardButton>
+                            )}
                           </>
-                        )}
-                        {user.status === 'active' && user.role !== 'admin' && (
-                          <StandardButton
-                            size="sm"
-                            variant="warning"
-                            onClick={() => handleDeactivateUser(user.id)}
-                            className="w-full text-xs px-2 py-1"
-                          >
-                            <i className="fas fa-pause mr-1"></i>
-                            <span className="truncate">Dezactivează</span>
-                          </StandardButton>
-                        )}
-                        {user.status === 'inactive' && (
-                          <StandardButton
-                            size="sm"
-                            variant="success"
-                            onClick={() => handleActivateUser(user.id)}
-                            className="w-full text-xs px-2 py-1"
-                          >
-                            <i className="fas fa-play mr-1"></i>
-                            <span className="truncate">Activează</span>
-                          </StandardButton>
                         )}
                       </div>
                     </div>
@@ -640,7 +860,6 @@ const CreateUserModal = ({ userType, institutions, onSuccess, onClose }) => {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -655,11 +874,23 @@ const CreateUserModal = ({ userType, institutions, onSuccess, onClose }) => {
 
     setLoading(true);
     try {
-      const response = userType === 'admin' 
-        ? await apiAdapter.createAdmin(formData)
-        : await apiAdapter.createEditor(formData);
+      // Transform name to first_name and last_name for backend
+      const nameParts = formData.name.trim().split(' ');
+      const transformedData = {
+        ...formData,
+        first_name: nameParts[0] || '',
+        last_name: nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0] || ''
+      };
+      delete transformedData.name; // Remove the name field
+        const response = userType === 'admin' 
+        ? await apiAdapter.createAdmin(transformedData)
+        : await apiAdapter.createEditor(transformedData);
         
       if (response.success) {
+        // Check if temporary password is provided
+        if (response.data && response.data.temporaryPassword) {
+          alert(`✅ ${userType === 'admin' ? 'Administrator' : 'Editor'} creat cu succes!\n\n🔑 Parola temporară: ${response.data.temporaryPassword}\n\n📧 Email: ${formData.email}\n\n⚠️  Utilizatorul trebuie să-și schimbe parola la prima autentificare.`);
+        }
         onSuccess();
       } else {
         setError(response.error || `Eroare la crearea ${userType === 'admin' ? 'administratorului' : 'editorului'}`);

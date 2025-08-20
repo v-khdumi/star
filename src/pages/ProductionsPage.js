@@ -64,15 +64,16 @@ const ProductionsPage = () => {
   
   // Profile modal state
   const [selectedProduction, setSelectedProduction] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  // Fetch filter options on mount
+  const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        console.log('🔍 Setting up production filter options...');
+        console.log('🔍 STARTING: Setting up production filter options...');
+        console.log('🔍 API CALL: Calling apiAdapter.getProductionFilterOptions()...');
         
         // Use the new dedicated filter options endpoint
         const filterOptionsResponse = await apiAdapter.getProductionFilterOptions();
+        console.log('🔍 API RESPONSE: Production filter options response:', filterOptionsResponse);
           if (filterOptionsResponse.success && filterOptionsResponse.data) {
           const { genres, types, cities, institutions, years } = filterOptionsResponse.data;
           
@@ -264,10 +265,12 @@ const ProductionsPage = () => {
     });
     setCurrentPage(1);
   };
-  
-  // Handle view production
+    // Handle view production
   const handleViewProduction = (production, e) => {
     e.preventDefault();
+    console.log('🎭 ProductionsPage - Viewing production:', production);
+    console.log('🎭 ProductionsPage - Production ID:', production?.id);
+    console.log('🎭 ProductionsPage - Production keys:', Object.keys(production || {}));
     setSelectedProduction(production);
     setShowProfileModal(true);
   };
@@ -411,8 +414,7 @@ const ProductionsPage = () => {
           <i className="fas fa-plus mr-1"></i>
           Adaugă spectacol
         </StandardButton>
-      ) : null}
-    >      <div className="pb-6">
+      ) : null}    >      <div className="pb-6">
         {/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -724,21 +726,24 @@ const ProductionsPage = () => {
                                 }}
                               />
                               {canEditContent() && (
-                                <div className="absolute top-2 right-2 flex space-x-1">
-                                  <StandardButton
+                                <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
                                     variant="ghost"
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full"
                                     icon="fas fa-edit"
-                                  />
+                                  >
+                                    Editează
+                                  </StandardButton>
                                   <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
                                     variant="ghost"
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full hover:text-red-600"
                                     icon="fas fa-trash-alt"
-                                  />
+                                  >
+                                    Șterge
+                                  </StandardButton>
                                 </div>
                               )}
                             </div>
@@ -845,20 +850,21 @@ const ProductionsPage = () => {
                               
                               {/* Action Buttons - Compact vertical stack for mobile */}
                               {canEditContent() && (
-                                <div className="flex flex-col gap-1 flex-shrink-0">
-                                  <button
+                                <div className="flex flex-col gap-1 flex-shrink-0">                                  <button
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
-                                    className="text-gray-400 hover:text-blue-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-blue-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Editează"
                                   >
-                                    <i className="fas fa-edit text-xs"></i>
+                                    <i className="fas fa-edit text-xs mr-1"></i>
+                                    Editează
                                   </button>
                                   <button
                                     onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
-                                    className="text-gray-400 hover:text-red-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-red-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Șterge"
                                   >
-                                    <i className="fas fa-trash-alt text-xs"></i>
+                                    <i className="fas fa-trash-alt text-xs mr-1"></i>
+                                    Șterge
                                   </button>
                                 </div>
                               )}
@@ -937,43 +943,57 @@ const ProductionsPage = () => {
           </div>
         </div>
       </div>
-      
-      {/* Production Form Modal */}
+        {/* 80% Width Production Form Modal to match admin layout */}
       {isFormModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4 overflow-auto backdrop-blur-sm">
-          <StandardCard className="w-full max-w-4xl max-h-[95vh] overflow-auto shadow-2xl border-0 rounded-lg">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800">
-                {editProduction ? 'Editează spectacol' : 'Adaugă spectacol'}
-              </h3>              <StandardButton
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsFormModalOpen(false)}
-                className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
-              >
-                <i className="fas fa-times"></i>
-              </StandardButton>
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      {editProduction ? 'Editează spectacol' : 'Adaugă spectacol nou'}
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {editProduction ? 'Modifică informațiile despre spectacol' : 'Completează formularul pentru a adăuga un spectacol nou'}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsFormModalOpen(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <ProductionForm
+                  production={editProduction}
+                  onSubmit={handleFormSubmit}
+                  onCancel={() => setIsFormModalOpen(false)}
+                />
+              </div>
             </div>
-            <ProductionForm
-              production={editProduction}
-              onSubmit={handleFormSubmit}
-              onCancel={() => setIsFormModalOpen(false)}
-            />
-          </StandardCard>
+          </div>
         </div>
       )}
       
       {/* Profile Modal */}
-      {showProfileModal && selectedProduction && (
-        <ProfileModal
+      {showProfileModal && selectedProduction && (        <ProfileModal
           production={selectedProduction}
           open={showProfileModal}
           onClose={() => {
             setShowProfileModal(false);
             setSelectedProduction(null);
           }}
-        />
-      )}
+        />      )}
     </StandardPageLayout>
   );
 };

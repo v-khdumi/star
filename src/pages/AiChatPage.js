@@ -2,11 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import apiClient from '../services/apiClient';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard } from '../components/common';
-import { useAIEnabled } from '../hooks/useAIEnabled';
+import aiSettingsService from '../services/aiSettingsService';
 
-const AiChatPage = () => {
-  // AI availability state
-  const { aiEnabled, checkingAI } = useAIEnabled();
+const AiChatPage = () => {  // AI page availability state
+  const [pageEnabled, setPageEnabled] = useState(false);
+  const [checkingAI, setCheckingAI] = useState(true);
   
   // Chat state
   const [chatMessages, setChatMessages] = useState([]);
@@ -15,6 +15,36 @@ const AiChatPage = () => {
   const [selectedContext, setSelectedContext] = useState('general');
   const [errors, setErrors] = useState({});
   const chatMessagesRef = useRef(null);
+
+  // Check AI page availability on component mount
+  useEffect(() => {
+    const checkPageEnabled = async () => {
+      try {
+        setCheckingAI(true);
+        const enabled = await aiSettingsService.isPageEnabled();
+        setPageEnabled(enabled);
+        console.log('🤖 AI Page status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Page status:', error);
+        setPageEnabled(false);
+      } finally {
+        setCheckingAI(false);
+      }
+    };
+
+    checkPageEnabled();
+
+    // Listen for AI settings changes
+    const handlePageSettingsChange = () => {
+      checkPageEnabled();
+    };
+
+    aiSettingsService.addListener(handlePageSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handlePageSettingsChange);
+    };
+  }, []);
 
   // Context options for specialized AI conversations
   const contextOptions = [
@@ -272,40 +302,9 @@ const AiChatPage = () => {
         </div>
       </StandardPageLayout>
     );
-  }
-
-  // Show AI disabled message if AI is not available
-  if (!aiEnabled) {
-    return (
-      <StandardPageLayout        title="Conversație AI"        subtitle="Funcționalitatea AI nu este disponibilă"
-        icon="fas fa-robot"
-        breadcrumbs={breadcrumbs}
-        className="bg-gradient-to-b from-sky-50 via-indigo-50 to-white"
-      >
-        <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-          <StandardCard className="p-8">
-            <div className="text-center">
-              <i className="fas fa-robot text-6xl text-gray-400 mb-4"></i>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                AI temporar indisponibil
-              </h3>
-              <p className="text-gray-600 mb-6">
-                Funcționalitatea de conversație AI nu este disponibilă în acest moment. 
-                Vă rugăm să încercați din nou mai târziu.
-              </p>
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <div className="flex items-center text-blue-700">
-                  <i className="fas fa-info-circle mr-2"></i>
-                  <span className="text-sm">
-                    Puteți în continuare să navigați prin conținutul platformei folosind meniul principal.
-                  </span>
-                </div>
-              </div>
-            </div>
-          </StandardCard>
-        </div>
-      </StandardPageLayout>
-    );
+  }  // Don't render anything if AI page is disabled
+  if (!pageEnabled) {
+    return null;
   }
   return (
     <StandardPageLayout

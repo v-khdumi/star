@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
+import aiSettingsService from '../../services/aiSettingsService';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 import apiAdapter from '../../services/apiAdapter';
@@ -13,6 +13,7 @@ import WorkGalleryTab from './WorkGalleryTab';
 import WorkExternalLinksTab from './WorkExternalLinksTab';
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
+import FormInput from '../form/FormInput';
 
 const WorkForm = ({ 
   work = null, 
@@ -22,7 +23,8 @@ const WorkForm = ({
   onCancel,
   buttonText = 'Salvează' 
 }) => {  const { isAdmin, isEditor, getUserInstitution } = useAuth();
-  const { aiEnabled } = useAIEnabled();
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(true);
   const { 
     fields: dynamicFields, 
     values: dynamicValues, 
@@ -31,6 +33,36 @@ const WorkForm = ({
     loading: dynamicFieldsLoading 
   } = useDynamicFields('work'); // Changed from 'works' to 'work'
   const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
+
+  // Check AI search availability on component mount
+  useEffect(() => {
+    const checkSearchEnabled = async () => {
+      try {
+        setSearchLoading(true);
+        const enabled = await aiSettingsService.isSearchEnabled();
+        setSearchEnabled(enabled);
+        console.log('🔍 AI Search status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Search status:', error);
+        setSearchEnabled(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    };
+
+    checkSearchEnabled();
+
+    // Listen for AI settings changes
+    const handleSearchSettingsChange = () => {
+      checkSearchEnabled();
+    };
+
+    aiSettingsService.addListener(handleSearchSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleSearchSettingsChange);
+    };
+  }, []);
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
@@ -63,11 +95,10 @@ const WorkForm = ({
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
   const [uploadingToGallery, setUploadingToGallery] = useState(false);
-  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);
-    // Options for dropdowns (matching database __work_category table)
-  const categoryOptions = [
+  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);  // Dynamic options loaded from API
+  const [categoryOptions, setCategoryOptions] = useState([
     { value: 1, label: 'Teatru' },
-    { value: 2, label: 'Muzică' },
+    { value: 2, label: 'Operă' },
     { value: 3, label: 'Roman' },
     { value: 4, label: 'Poezie' },
     { value: 5, label: 'Dramă' },
@@ -78,29 +109,36 @@ const WorkForm = ({
     { value: 10, label: 'Operetă' },
     { value: 11, label: 'Musical' },
     { value: 12, label: 'Balet' }
-  ];
+  ]);
   
-  const genreOptions = [
+  const [genreOptions, setGenreOptions] = useState([
     { value: 'drama', label: 'Dramă' },
     { value: 'comedie', label: 'Comedie' },
     { value: 'tragedie', label: 'Tragedie' },
     { value: 'roman', label: 'Roman' },
     { value: 'nuvela', label: 'Nuvelă' },
     { value: 'poezie', label: 'Poezie' }
-  ];
+  ]);
   
-  const languageOptions = [
+  const [languageOptions, setLanguageOptions] = useState([
     { value: 'romana', label: 'Română' },
     { value: 'engleza', label: 'Engleză' },
     { value: 'franceza', label: 'Franceză' },
     { value: 'germana', label: 'Germană' },
     { value: 'italiana', label: 'Italiană' },
     { value: 'spaniola', label: 'Spaniolă' },
-    { value: 'rusa', label: 'Rusă' }
-  ];    // Tabs configuration
+    { value: 'rusa', label: 'Rusă' },
+    { value: 'maghiara', label: 'Maghiară' },
+    { value: 'bulgara', label: 'Bulgară' },
+    { value: 'sarba', label: 'Sârbă' },
+    { value: 'ucraineana', label: 'Ucraineană' },
+    { value: 'altele', label: 'Altele' }
+  ]);// Tabs configuration
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-book' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
+    { id: 'publication', label: 'Publicare', icon: 'fas fa-print' },
+    { id: 'content', label: 'Conținut și analiză', icon: 'fas fa-search' },
     ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },
     ] : []),
@@ -110,53 +148,83 @@ const WorkForm = ({
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
   ];
-    const [formData, setFormData] = useState({
-    // Basic info fields matching database schema
+  const [formData, setFormData] = useState({
+    // Basic info fields matching database schema exactly
     name_ro: '',
     name_original: '',
+    title: '', // alias for name_ro
+    original_title: '', // alias for name_original
     subtitle: '',
     author: '',
     author_id: '',
     category_id: '',
+    country_id: '',
     genre: '',
+    subgenre: '',
+    type: '',
     language: '',
     original_language: '',
+    // Publication info
     publication_year: '',
     publication_place: '',
     publisher: '',
     pages: '',
     isbn: '',
+    // Dates and performance
+    year_written: '',
+    creation_year: '',
+    premiere_year: '',
+    first_performance_year: '',
+    // Structure details
+    acts_count: '',
+    scenes_count: '',
+    characters_count: '',
+    duration_minutes: '',
+    // Location
+    city: '',
+    country: '',
+    // Content - matching database schema
     description: '',
-    notes: '',
-    image_url: '',    // Additional fields for enhanced AI data from DB
-    awards: '',
+    description_en: '',
+    short_desc: '',
+    short_desc_en: '',
     synopsis: '',
-    reviews: '',
-    adaptations: '',
-    // Rich content fields from DB
+    notes: '',
+    // Analysis and context
     historical_context: '',
     literary_analysis: '',
     reception_impact: '',
     notable_quotes: '',
+    // Review and adaptation fields
+    awards: '',
+    reviews: '',
+    adaptations: '',
+    bibliography: '',
+    // System fields
+    code: '',
+    image_url: '',
     is_active: true,
     show_ai_search: false,
-    // Institution field
     institution_id: '',
+    last_edit_date: '',
+    last_edit_user_id: '',
+    created_at: '',
+    updated_at: '',
     // Gallery fields
     imageSourceType: 'url', // 'url' or 'gallery'
     selectedGalleryImageId: null,
     profileImageFromGallery: null,
-    // External links
+    // External links - matching database schema
     wikipedia_url: '',
     imdb_url: '',
     goodreads_url: '',
     google_books_url: '',
     amazon_url: '',
     cinemagia_url: '',
-    // Additional URLs from DB
     website_url: '',
     library_url: '',
-    academia_url: '',    jstor_url: '',
+    academia_url: '',
+    jstor_url: '',
     youtube_url: '',
     podcast_url: '',
     digital_library_url: '',
@@ -196,8 +264,50 @@ const WorkForm = ({
       if (initialData.imageUrl || initialData.image_url) {
         const imageUrl = initialData.imageUrl || initialData.image_url;
         setPreviewImage(imageUrl);
+      }    }  }, [editMode, initialData]);
+
+  // Load filter options on component mount
+  useEffect(() => {
+    const loadFilterOptions = async () => {
+      try {
+        console.log('🔄 Loading work filter options...');
+        
+        // Load categories
+        const categoriesResponse = await apiAdapter.getFilterOptions('works');
+        if (categoriesResponse && categoriesResponse.categories) {
+          setCategoryOptions(categoriesResponse.categories.map(cat => ({
+            value: cat.id || cat.value,
+            label: cat.name || cat.label
+          })));
+        }
+        
+        // Load genres
+        if (categoriesResponse && categoriesResponse.genres) {
+          setGenreOptions(categoriesResponse.genres.map(genre => ({
+            value: genre.value || genre.name,
+            label: genre.label || genre.name
+          })));
+        }
+        
+        // Load languages
+        if (categoriesResponse && categoriesResponse.languages) {
+          setLanguageOptions(categoriesResponse.languages.map(lang => ({
+            value: lang.value || lang.name,
+            label: lang.label || lang.name
+          })));
+        }
+        
+        console.log('✅ Work filter options loaded successfully');
+        
+      } catch (error) {
+        console.error('❌ Error loading work filter options:', error);
+        console.log('⚠️ Using fallback hardcoded work filter options');
+        // Keep hardcoded values as fallback - they're already set in useState
       }
-    }  }, [editMode, initialData]);
+    };
+
+    loadFilterOptions();
+  }, []);
 
   // Load institutions based on user role
   useEffect(() => {
@@ -457,16 +567,6 @@ const WorkForm = ({
             'comedie': 1,          // ID 1: Teatru (comedy is a theater form)
             'tragedie': 1,         // ID 1: Teatru (tragedy is a theater form)
             'nuvelă': 6,           // ID 6: Nuvelă
-            'nuvela': 6,           // ID 6: Nuvelă
-            'eseu': 7,             // ID 7: Eseu
-            'muzică': 2,           // ID 2: Muzică
-            'muzica': 2,           // ID 2: Muzică
-            'operă': 9,            // ID 9: Operă
-            'opera': 9,            // ID 9: Operă
-            'operetă': 10,         // ID 10: Operetă
-            'opereta': 10,         // ID 10: Operetă
-            'musical': 11,         // ID 11: Musical
-            'balet': 12            // ID 12: Balet
           };
           
           console.log(`🔄 Mapping category "${categoryText}" -> ID ${categoryMapping[normalizedText] || 'NOT_FOUND'}"`)
@@ -653,10 +753,9 @@ const WorkForm = ({
           {errors.form}
         </div>
       )}
-        
-      <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
-          {/* AI Search Area - Only show if AI is enabled */}
-        {aiEnabled && (
+          <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
+          {/* AI Search Area - Only show if AI search is enabled */}
+        {!searchLoading && searchEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
@@ -772,7 +871,229 @@ const WorkForm = ({
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
             />
-          )}          {activeTab === 'external' && (
+          )}
+
+          {/* Publication Tab */}
+          {activeTab === 'publication' && (
+            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <FormInput
+                      label="An publicare"
+                      name="publication_year"
+                      type="number"
+                      value={formData.publication_year}
+                      onChange={handleChange}
+                      error={errors.publication_year}
+                      placeholder="ex: 1603"
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+                    
+                    <FormInput
+                      label="Editura"
+                      name="publisher"
+                      value={formData.publisher}
+                      onChange={handleChange}
+                      error={errors.publisher}
+                      placeholder="ex: Editura Humanitas..."
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+
+                    <FormInput
+                      label="Loc publicare"
+                      name="publication_place"
+                      value={formData.publication_place}
+                      onChange={handleChange}
+                      error={errors.publication_place}
+                      placeholder="ex: București, London..."
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+                  </div>
+                  
+                  <div className="space-y-4">
+                    <FormInput
+                      label="Pagini"
+                      name="pages"
+                      type="number"
+                      value={formData.pages}
+                      onChange={handleChange}
+                      error={errors.pages}
+                      placeholder="ex: 350"
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+                    
+                    <FormInput
+                      label="ISBN"
+                      name="isbn"
+                      value={formData.isbn}
+                      onChange={handleChange}
+                      error={errors.isbn}
+                      placeholder="ex: 978-3-16-148410-0"
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+
+                    <FormInput
+                      label="Țară publicare"
+                      name="country"
+                      value={formData.country}
+                      onChange={handleChange}
+                      error={errors.country}
+                      placeholder="ex: România, Franța..."
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      compact={true}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <FormInput
+                    label="Note de publicare"
+                    name="publication_notes"
+                    type="textarea"
+                    value={formData.publication_notes}
+                    onChange={handleChange}
+                    error={errors.publication_notes}
+                    placeholder="Informații suplimentare despre publicare, ediții, etc."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={10}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Content and Analysis Tab */}
+          {activeTab === 'content' && (
+            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+                <div className="w-full">
+                  <FormInput
+                    label="Context istoric"
+                    name="historical_context"
+                    type="textarea"
+                    value={formData.historical_context}
+                    onChange={handleChange}
+                    error={errors.historical_context}
+                    placeholder="Contextul istoric în care a fost scrisă opera..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={12}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+
+                <div className="w-full">
+                  <FormInput
+                    label="Analiză literară"
+                    name="literary_analysis"
+                    type="textarea"
+                    value={formData.literary_analysis}
+                    onChange={handleChange}
+                    error={errors.literary_analysis}
+                    placeholder="Analiză literară, stilistică și tematică..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={4}
+                    maxRows={15}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+
+                <div className="w-full">
+                  <FormInput
+                    label="Impact și recepție"
+                    name="reception_impact"
+                    type="textarea"
+                    value={formData.reception_impact}
+                    onChange={handleChange}
+                    error={errors.reception_impact}
+                    placeholder="Impactul și recepția operei..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={12}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+
+                <div className="w-full">
+                  <FormInput
+                    label="Teme principale"
+                    name="themes"
+                    type="textarea"
+                    value={formData.themes}
+                    onChange={handleChange}
+                    error={errors.themes}
+                    placeholder="Temele principale abordate în operă..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={12}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+
+                <div className="w-full">
+                  <FormInput
+                    label="Personaje principale"
+                    name="characters"
+                    type="textarea"
+                    value={formData.characters}
+                    onChange={handleChange}
+                    error={errors.characters}
+                    placeholder="Descrierea personajelor principale..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={12}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+
+                <div className="w-full">
+                  <FormInput
+                    label="Citate notabile"
+                    name="notable_quotes"
+                    type="textarea"
+                    value={formData.notable_quotes}
+                    onChange={handleChange}
+                    error={errors.notable_quotes}
+                    placeholder="Citate memorabile din operă..."
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={3}
+                    maxRows={12}
+                    autoResize={true}
+                    compact={true}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'external' && (
             <WorkExternalLinksTab 
               formData={formData}
               handleChange={handleChange}

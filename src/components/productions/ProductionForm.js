@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
+import aiSettingsService from '../../services/aiSettingsService';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 
 // Import API client for institutions
@@ -9,6 +9,9 @@ import apiAdapter from '../../services/apiAdapter';
 
 // Import AI service
 import aiService from '../../services/aiService';
+
+// Import production mapper
+import { mapProductionDataToFormFields } from '../../services/productionMapper';
 
 // Import tab components
 import TabsNavigation from './TabsNavigation';
@@ -27,7 +30,8 @@ const ProductionForm = ({
   onCancel,
   buttonText = 'Salvează' 
 }) => {  const { isAdmin, isEditor, getUserInstitution } = useAuth();
-  const { aiEnabled } = useAIEnabled();
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(true);
   const { 
     fields: dynamicFields, 
     values: dynamicValues, 
@@ -36,13 +40,43 @@ const ProductionForm = ({
     loading: dynamicFieldsLoading 
   } = useDynamicFields('production');
   const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();// Changed from 'productions' to 'production'
+
+  // Check AI search availability on component mount
+  useEffect(() => {
+    const checkSearchEnabled = async () => {
+      try {
+        setSearchLoading(true);
+        const enabled = await aiSettingsService.isSearchEnabled();
+        setSearchEnabled(enabled);
+        console.log('🔍 AI Search status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Search status:', error);
+        setSearchEnabled(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    };
+
+    checkSearchEnabled();
+
+    // Listen for AI settings changes
+    const handleSearchSettingsChange = () => {
+      checkSearchEnabled();
+    };
+
+    aiSettingsService.addListener(handleSearchSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleSearchSettingsChange);
+    };
+  }, []);
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
-  
-  // AI Search state for auto-completion
+    // AI Search state for auto-completion
   const [aiSearchQuery, setAiSearchQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchResults, setAiSearchResults] = useState(null);
+  const [renderKey, setRenderKey] = useState(Date.now()); // Force re-render key
     const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
@@ -60,10 +94,9 @@ const ProductionForm = ({
   const [previewImage, setPreviewImage] = useState('/images/profile-placeholder.jpg');
   // Institution selection state
   const [availableInstitutions, setAvailableInstitutions] = useState([]);
-  const [loadingInstitutions, setLoadingInstitutions] = useState(false);
-
-  // Form data state
+  const [loadingInstitutions, setLoadingInstitutions] = useState(false);  // Form data state
   const [formData, setFormData] = useState({
+    // Basic Information
     title: '',
     title_en: '',
     original_title: '',
@@ -76,32 +109,75 @@ const ProductionForm = ({
     city: '',
     country: '',
     poster_url: '',
+    // Description
     synopsis: '',
     synopsis_en: '',
+    description: '',
+    description_en: '',
     program_notes: '',
     internal_notes: '',
+    // Team & Creative
     team_members: '',
     director: '',
     writer: '',
-    duration: '',
-    language: '',
-    genre: '',
+    author: '',
+    composer: '',
+    choreographer: '',
+    conductor: '',
+    scenographer: '',
+    costume_designer: '',
+    lighting_designer: '',
+    sound_designer: '',
     cast: '',
     crew: '',
+    // Performance Details
+    duration: '',
+    duration_minutes: '',
+    language: '',
+    genre: '',
+    age_restriction: '',
+    season: '',
+    performances_count: '',
+    total_performances: '',
+    // Critical & Reception
     awards: '',
-    age_restriction: '', // Add this field
+    critical_reception: '',
+    press_coverage: '',
+    audience_reception: '',
+    historical_context: '',
+    critical_analysis: '',
+    reception_impact: '',
+    // Production Details
+    production_notes: '',
+    artistic_concept: '',
+    technical_requirements: '',
+    tour_history: '',
+    bibliography: '',
+    // External Links
     website: '',
     facebook: '',
     instagram: '',
     youtube: '',
-    twitter: '',    wikipedia_url: '',
+    twitter: '',
+    wikipedia_url: '',
     imdb_url: '',
     digital_library_url: '',
     trailer_url: '',
-    institution_id: '', // Add institution selection
-    works: [], // Add works selection
+    // System Fields
+    institution_id: '',
+    works: [],
     isActive: true
   });
+  
+  // Debug effect to track formData changes in main form
+  useEffect(() => {
+    console.log('🔧 ProductionForm - FormData state changed:', {
+      title: formData.title,
+      hasTitle: !!formData.title,
+      titleLength: formData.title?.length || 0,
+      timestamp: new Date().toLocaleTimeString()
+    });
+  }, [formData.title]);
 
   // Production type options
   const productionTypeOptions = [
@@ -116,12 +192,13 @@ const ProductionForm = ({
     { value: 'film', label: 'Film' },
     { value: 'altele', label: 'Altele' }
   ];
-
   // Tabs configuration
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-theater-masks' },
-    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    { id: 'team', label: 'Echipă', icon: 'fas fa-users' },
+    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },    { id: 'team', label: 'Echipă', icon: 'fas fa-users' },
+    { id: 'performance', label: 'Detalii spectacol', icon: 'fas fa-calendar-alt' },
+    { id: 'reception', label: 'Recepție & critică', icon: 'fas fa-comments' },
+    { id: 'production', label: 'Note de producție', icon: 'fas fa-clipboard' },
     ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
@@ -130,10 +207,14 @@ const ProductionForm = ({
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
   ];
-  // Initialize form data from production
+
+  // Initialize form data from production (only for EDIT mode)
   useEffect(() => {
-    if (production) {
+    // Only populate form if we're in EDIT mode (production exists and has an id)
+    if (production && production.id) {
+      console.log('🔄 Populating form data from existing production:', production.title || production.name_ro);
       setFormData({
+        // Basic Information
         title: production.title || production.name_ro || '',
         title_en: production.title_en || production.name_en || '',
         original_title: production.original_title || '',
@@ -146,26 +227,61 @@ const ProductionForm = ({
         city: production.city || '',
         country: production.country || 'România',
         poster_url: production.poster_url || production.image_url || '',
+        // Description
         synopsis: production.synopsis || production.description || '',
         synopsis_en: production.synopsis_en || production.description_en || '',
+        description: production.description || '',
+        description_en: production.description_en || '',
         program_notes: production.program_notes || '',
         internal_notes: production.internal_notes || '',
+        // Team & Creative
         team_members: production.team_members || '',
         director: production.director || '',
         writer: production.writer || production.playwright || '',
-        duration: production.duration || production.runtime || '',
-        language: production.language || '',
-        genre: production.genre || '',
+        author: production.author || '',
+        composer: production.composer || '',
+        choreographer: production.choreographer || '',
+        conductor: production.conductor || '',
+        scenographer: production.scenographer || '',
+        costume_designer: production.costume_designer || '',
+        lighting_designer: production.lighting_designer || '',
+        sound_designer: production.sound_designer || '',
         cast: production.cast || '',
         crew: production.crew || '',
+        // Performance Details
+        duration: production.duration || production.runtime || '',
+        duration_minutes: production.duration_minutes || '',
+        language: production.language || '',
+        genre: production.genre || '',
+        age_restriction: production.age_restriction || '',
+        season: production.season || '',
+        performances_count: production.performances_count || '',
+        total_performances: production.total_performances || '',
+        // Critical & Reception
         awards: production.awards || '',
+        critical_reception: production.critical_reception || '',
+        press_coverage: production.press_coverage || '',
+        audience_reception: production.audience_reception || '',
+        historical_context: production.historical_context || '',
+        critical_analysis: production.critical_analysis || '',
+        reception_impact: production.reception_impact || '',
+        // Production Details
+        production_notes: production.production_notes || '',
+        artistic_concept: production.artistic_concept || '',
+        technical_requirements: production.technical_requirements || '',
+        tour_history: production.tour_history || '',
+        bibliography: production.bibliography || '',
+        // External Links
         website: production.website || '',
         facebook: production.facebook || '',
         instagram: production.instagram || '',
-        youtube: production.youtube || '',        twitter: production.twitter || '',        wikipedia_url: production.wikipedia_url || '',
+        youtube: production.youtube || '',
+        twitter: production.twitter || '',
+        wikipedia_url: production.wikipedia_url || '',
         imdb_url: production.imdb_url || '',
         digital_library_url: production.digital_library_url || '',
         trailer_url: production.trailer_url || '',
+        // System Fields
         institution_id: production.institution_id || '',
         works: production.works || [],
         isActive: production.isActive !== undefined ? production.isActive : true
@@ -324,68 +440,115 @@ const ProductionForm = ({
       loadGalleryImages(production.id);
     }
   }, [production, loadGalleryImages]);
-
   // AI Search functionality for auto-completion with form pre-population
   const handleAiSearch = async () => {
+    console.log('🚀 AI SEARCH BUTTON CLICKED - Function started!', {
+      query: aiSearchQuery,
+      isSearching: isAiSearching,
+      trimmed: aiSearchQuery.trim()
+    });
+    
     if (!aiSearchQuery.trim()) {
+      console.log('❌ AI Search stopped - empty query');
       setErrors(prev => ({ ...prev, aiSearch: 'Introduceți un titlu pentru căutare' }));
       return;
     }
-    if (isAiSearching) return;
+    if (isAiSearching) {
+      console.log('❌ AI Search stopped - already searching');
+      return;
+    }
     
     setIsAiSearching(true);
     setErrors(prev => ({ ...prev, aiSearch: '' }));
     
     try {
       console.log('🔍 Starting AI search for production:', aiSearchQuery);
-      
-      const result = await aiService.searchProductionData(aiSearchQuery);
-      
-      if (result.success && result.data) {
-        console.log('✅ AI Search successful! Data received:', result.data);
+        const result = await aiService.searchProductionData(aiSearchQuery);
+        console.log('🔍 AI Service result structure:', {
+        success: result.success,
+        hasData: !!result.data,
+        dataKeys: result.data ? Object.keys(result.data) : 'NO DATA',
+        titleInData: result.data ? result.data.title : 'NO TITLE',
+        fullResult: JSON.stringify(result, null, 2)
+      });        if (result.success && result.data) {
+        console.log('✅ AI Search successful! Raw data received:', {
+          title: result.data.title,
+          production_type: result.data.production_type,
+          director: result.data.director,
+          synopsis: result.data.synopsis,
+          allDataKeys: Object.keys(result.data),
+          fullData: result.data
+        });
+          // Map the AI response fields to form fields using dedicated mapper
+        console.log('🔄 About to map data using productionMapper...');
+        const mappedData = mapProductionDataToFormFields(result.data);
+        console.log('🔄 Data mapped successfully:', {
+          title: mappedData.title,
+          synopsis: mappedData.synopsis,
+          director: mappedData.director,
+          allMappedKeys: Object.keys(mappedData)
+        });
         
-        // Map the AI response fields to form fields
-        const mappedData = {
-          title: result.data.title || '',
-          title_en: result.data.title_en || '',
-          original_title: result.data.original_title || '',
-          production_type: result.data.production_type || '',
-          premiere_date: result.data.premiere_date || '',
-          closing_date: result.data.closing_date || '',
-          venue: result.data.venue || '',
-          premiere_venue: result.data.premiere_venue || '',
-          premiere_hall: result.data.premiere_hall || '',
-          city: result.data.city || '',
-          country: result.data.country || 'România',
-          poster_url: result.data.poster_url || '',
-          synopsis: result.data.synopsis || '',
-          synopsis_en: result.data.synopsis_en || '',
-          program_notes: result.data.program_notes || '',
-          internal_notes: result.data.internal_notes || '',
-          team_members: result.data.team_members || '',
-          director: result.data.director || '',
-          writer: result.data.writer || '',
-          duration: result.data.duration || '',
-          language: result.data.language || '',
-          genre: result.data.genre || '',
-          cast: result.data.cast || '',
-          crew: result.data.crew || '',
-          awards: result.data.awards || '',
-          age_restriction: result.data.age_restriction || '',
-          website: result.data.website || '',
-          facebook: result.data.facebook || '',
-          instagram: result.data.instagram || '',
-          youtube: result.data.youtube || '',          twitter: result.data.twitter || '',
-          wikipedia_url: result.data.wikipedia_url || '',
-          imdb_url: result.data.imdb_url || '',          trailer_url: result.data.trailer_url || '',
-          institution_id: formData.institution_id || '', // Preserve existing institution selection
-          works: formData.works || [], // Preserve existing works selection
-          isActive: true
-        };
-        
-        // Set form data with mapped values
-        setAiSearchResults(result.data);
-        setFormData(mappedData);
+        // Preserve existing form selections that shouldn't be overridden by AI
+        mappedData.institution_id = formData.institution_id || '';
+        mappedData.works = formData.works || [];
+        mappedData.isActive = true;
+          // Set form data with mapped values
+        setAiSearchResults(result.data);        console.log('🔄 Setting form data with mappedData:', {
+          title: mappedData.title,
+          production_type: mappedData.production_type,
+          director: mappedData.director,
+          allKeys: Object.keys(mappedData)
+        });
+        console.log('🔄 Current formData before setting:', {
+          title: formData.title,
+          production_type: formData.production_type,
+          director: formData.director,
+          allKeys: Object.keys(formData)
+        });        // Force a complete state replacement to trigger React re-render
+        setFormData(prevData => {
+          console.log('🔄 setFormData callback - Previous:', {
+            title: prevData.title,
+            synopsis: prevData.synopsis,
+            production_type: prevData.production_type
+          });
+          console.log('🔄 setFormData callback - New:', {
+            title: mappedData.title,
+            synopsis: mappedData.synopsis,
+            production_type: mappedData.production_type
+          });
+          const newData = { ...mappedData };
+          console.log('🔄 setFormData callback - Returning new data with keys:', Object.keys(newData).filter(k => newData[k]));
+          
+          // Force an immediate verification
+          setTimeout(() => {
+            console.log('🔍 Immediate verification after setState:', {
+              titleSet: newData.title,
+              synopsisSet: newData.synopsis,
+              hasTitle: !!newData.title,
+              hasSynopsis: !!newData.synopsis
+            });
+          }, 10);
+          
+          return newData;
+        });
+          // Use setTimeout to ensure state update is processed before logging
+        setTimeout(() => {
+          console.log('🔄 Form data should be set now. Checking current formData in state...');
+          console.log('🔄 Post-update state check:', {
+            titleInState: formData.title,
+            allFormDataKeys: Object.keys(formData),
+            fullFormData: formData
+          });
+        }, 100);
+          // Additional timeout to force component re-render
+        setTimeout(() => {
+          console.log('🔄 Additional force re-render check');
+          // Force a small state update to trigger re-render
+          setActiveTab('basic');
+          // Update render key to force component re-render
+          setRenderKey(Date.now());
+        }, 200);
         
         // Switch to basic tab to show the user the results
         setActiveTab('basic');
@@ -553,15 +716,16 @@ const ProductionForm = ({
   useEffect(() => {
     loadInstitutions();
   }, [loadInstitutions]);
-
   // Debug effect to track formData changes, especially institution_id
   useEffect(() => {
     console.log('📊 Form data changed:', {
       institution_id: formData.institution_id,
       title: formData.title,
-      production_type: formData.production_type
+      production_type: formData.production_type,
+      allKeys: Object.keys(formData),
+      hasTitle: !!formData.title
     });
-  }, [formData.institution_id, formData.title, formData.production_type]);  // Handle form submission
+  }, [formData.institution_id, formData.title, formData.production_type, formData]);// Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     console.log('🚀 Form submission started');
@@ -695,11 +859,10 @@ const ProductionForm = ({
           {errors.form}
         </div>
       )}
-      
-      <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
+        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
 
         {/* AI Search Area */}
-        {aiEnabled && (
+        {!searchLoading && searchEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
@@ -724,10 +887,12 @@ const ProductionForm = ({
                 className="flex-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
                 disabled={isAiSearching}
                 autoComplete="off"
-              />
-              <button 
+              />              <button 
                 type="button"
-                onClick={handleAiSearch}
+                onClick={() => {
+                  console.log('🔴 BUTTON CLICKED TEST!');
+                  handleAiSearch();
+                }}
                 disabled={isAiSearching || !aiSearchQuery.trim()}
                 className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1.5"
                 title="Căutare cu inteligență artificială"
@@ -795,12 +960,10 @@ const ProductionForm = ({
               className="flex-shrink-0"
             />
           </div>
-        </div>
-
-        {/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">
-          {activeTab === 'basic' && (
+        </div>        {/* Tab Content */}
+        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (
             <ProductionBasicInfoTab 
+              key={`basic-${formData.title || 'empty'}-${aiSearchResults ? 'ai' : 'manual'}-${renderKey}`}
               formData={formData}
               setFormData={setFormData}
               handleChange={handleChange}
@@ -809,7 +972,8 @@ const ProductionForm = ({
               previewImage={previewImage}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
-              handleSwitchToUrl={handleSwitchToUrl}              selectedGalleryImage={selectedGalleryImage}
+              handleSwitchToUrl={handleSwitchToUrl}
+              selectedGalleryImage={selectedGalleryImage}
               availableInstitutions={availableInstitutions}
               loadingInstitutions={loadingInstitutions}
               isLoading={isLoading}
@@ -833,7 +997,317 @@ const ProductionForm = ({
               errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
-            />
+            />          )}
+
+          {activeTab === 'performance' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Durata (formate: 2h 30min, 150 min)
+                  </label>
+                  <input
+                    type="text"
+                    name="duration"
+                    value={formData.duration}
+                    onChange={handleChange}
+                    placeholder="2h 30min"
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Durata în minute
+                  </label>
+                  <input
+                    type="number"
+                    name="duration_minutes"
+                    value={formData.duration_minutes}
+                    onChange={handleChange}
+                    min="0"
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Limba spectacolului
+                  </label>
+                  <select
+                    name="language"
+                    value={formData.language}
+                    onChange={handleChange}
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  >
+                    <option value="">Selectează limba</option>
+                    <option value="română">Română</option>
+                    <option value="engleză">Engleză</option>
+                    <option value="franceză">Franceză</option>
+                    <option value="germană">Germană</option>
+                    <option value="italiană">Italiană</option>
+                    <option value="altele">Altele</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Gen
+                  </label>
+                  <input
+                    type="text"
+                    name="genre"
+                    value={formData.genre}
+                    onChange={handleChange}
+                    placeholder="Dramă, Comedie, Tragedie..."
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Restricție de vârstă
+                  </label>
+                  <select
+                    name="age_restriction"
+                    value={formData.age_restriction}
+                    onChange={handleChange}
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  >
+                    <option value="">Fără restricții</option>
+                    <option value="3+">3+</option>
+                    <option value="7+">7+</option>
+                    <option value="12+">12+</option>
+                    <option value="15+">15+</option>
+                    <option value="18+">18+</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Sezon
+                  </label>
+                  <input
+                    type="text"
+                    name="season"
+                    value={formData.season}
+                    onChange={handleChange}
+                    placeholder="2023-2024"
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Număr de reprezentații din sezon
+                  </label>
+                  <input
+                    type="number"
+                    name="performances_count"
+                    value={formData.performances_count}
+                    onChange={handleChange}
+                    min="0"
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                    Total reprezentații
+                  </label>
+                  <input
+                    type="number"
+                    name="total_performances"
+                    value={formData.total_performances}
+                    onChange={handleChange}
+                    min="0"
+                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'reception' && (
+            <div className="space-y-4">
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Premii și distincții
+                </label>
+                <textarea
+                  name="awards"
+                  value={formData.awards}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Premii câștigate, nominalizări, distincții..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Recepția critică
+                </label>
+                <textarea
+                  name="critical_reception"
+                  value={formData.critical_reception}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Recenzii și opinii ale criticilor..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Acoperire media
+                </label>
+                <textarea
+                  name="press_coverage"
+                  value={formData.press_coverage}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Articole în presă, interviuri, reportaje..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Recepția publicului
+                </label>
+                <textarea
+                  name="audience_reception"
+                  value={formData.audience_reception}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Reacția publicului, rating-uri, feedback..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Context istoric
+                </label>
+                <textarea
+                  name="historical_context"
+                  value={formData.historical_context}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Contextul istoric în care a avut loc spectacolul..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Analiză critică
+                </label>
+                <textarea
+                  name="critical_analysis"
+                  value={formData.critical_analysis}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Analiză detaliată a spectacolului..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Impact și moștenire
+                </label>
+                <textarea
+                  name="reception_impact"
+                  value={formData.reception_impact}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Impactul spectacolului asupra teatrului și culturii..."
+                />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'production' && (
+            <div className="space-y-4">
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Note de producție
+                </label>
+                <textarea
+                  name="production_notes"
+                  value={formData.production_notes}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Note interne despre producție..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Concept artistic
+                </label>
+                <textarea
+                  name="artistic_concept"
+                  value={formData.artistic_concept}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Conceptul artistic al spectacolului..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Cerințe tehnice
+                </label>
+                <textarea
+                  name="technical_requirements"
+                  value={formData.technical_requirements}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Cerințe de scenă, lumini, sunet, costume..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Istoric turnee
+                </label>
+                <textarea
+                  name="tour_history"
+                  value={formData.tour_history}
+                  onChange={handleChange}
+                  rows={3}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Orașele și sălile unde a fost prezentat spectacolul..."
+                />
+              </div>
+
+              <div>
+                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                  Bibliografie
+                </label>
+                <textarea
+                  name="bibliography"
+                  value={formData.bibliography}
+                  onChange={handleChange}
+                  rows={4}
+                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
+                  placeholder="Surse bibliografice, materiale de referință..."
+                />
+              </div>
+            </div>
           )}
 
           {activeTab === 'gallery' && (
@@ -1047,3 +1521,4 @@ const ProductionForm = ({
 };
 
 export default ProductionForm;
+

@@ -197,12 +197,10 @@ const AdminDashboard = () => {
               onClick={() => window.location.href = '/lucrari'}
             />
           </div>
-        </div>
-
-        {/* Quick Actions */}
+        </div>        {/* Quick Actions */}
         <div>
           <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Acțiuni rapide</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
 
             <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/users'}>
@@ -213,6 +211,19 @@ const AdminDashboard = () => {
                 <div className="ml-4 min-w-0 flex-1">
                   <h4 className="font-semibold text-gray-900 text-base mb-1">Gestionare utilizatori</h4>
                   <p className="text-sm text-gray-500">Administrează utilizatori și permisiuni</p>
+                </div>
+              </div>
+            </StandardCard>
+
+            <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
+                         onClick={() => window.location.href = '/admin/homepage'}>
+              <div className="flex items-center">
+                <div className="p-3 bg-orange-50 rounded-full flex-shrink-0">
+                  <i className="fas fa-home text-orange-600 text-xl"></i>
+                </div>
+                <div className="ml-4 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-base mb-1">Gestionare Homepage</h4>
+                  <p className="text-sm text-gray-500">Configurează homepage și imagini</p>
                 </div>
               </div>
             </StandardCard>

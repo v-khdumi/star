@@ -1,9 +1,8 @@
 // Productions Basic Info Tab Component
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import FormInput from '../form/FormInput';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 import WorksDropdown from '../common/WorksDropdown';
-import SafeImage from '../common/SafeImage';
 import externalImageService from '../../services/externalImageService';
 
 const BasicInfoTab = ({
@@ -24,8 +23,31 @@ const BasicInfoTab = ({
   textSizeOverride,
   labelSizeOverride
 }) => {
+  // Add local state to force re-render when AI data is received
+  const [renderKey, setRenderKey] = useState(0);
+
+  // Debug effect to track formData changes
+  useEffect(() => {
+    console.log('🎭 ProductionBasicInfoTab - Form data received:', {
+      title: formData.title,
+      director: formData.director,
+      production_type: formData.production_type,
+      synopsis: formData.synopsis,
+      hasData: !!formData.title,
+      timestamp: new Date().toLocaleTimeString(),
+      fullFormData: formData
+    });
+    
+    // Force a re-render by triggering a small state change if needed
+    if (formData.title && formData.title !== '') {
+      console.log('🎭 ProductionBasicInfoTab - Detected AI data, ensuring component re-render');
+      setRenderKey(prev => prev + 1);
+    }
+  }, [formData]);
+
   // Handle form field changes
   const onChange = (e) => {
+    console.log('🎭 ProductionBasicInfoTab - Field change:', e.target.name, '=', e.target.value);
     if (handleChange) {
       handleChange(e);
     } else {
@@ -35,7 +57,7 @@ const BasicInfoTab = ({
   };
   
   return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+    <div key={renderKey} className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
         <h3 className="text-base font-medium text-gray-700 flex items-center gap-2">
         </h3>
@@ -43,6 +65,7 @@ const BasicInfoTab = ({
         {/* Two-column layout for basic info fields */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-4">            {/* Title section - Main titles */}            <FormInput
+              key={`title-${renderKey}`}
               label="Titlu principal"
               name="title"
               value={formData.title || ''}
@@ -55,6 +78,7 @@ const BasicInfoTab = ({
               compact={true}
             />
               <FormInput
+              key={`title_en-${renderKey}`}
               label="Titlu în engleză"
               name="title_en"
               value={formData.title_en || ''}
@@ -66,6 +90,7 @@ const BasicInfoTab = ({
               compact={true}
             />
               <FormInput
+              key={`original_title-${renderKey}`}
               label="Titlu original"
               name="original_title"
               value={formData.original_title || ''}

@@ -31,19 +31,16 @@ const WorksPage = () => {
   };
   // State for works and filters
   const [works, setWorks] = useState([]);
-  const [authors, setAuthors] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [authors, setAuthors] = useState([]);  const [categories, setCategories] = useState([]);
   const [genres, setGenres] = useState([]);
-  const [publicationPlaces, setPublicationPlaces] = useState([]);
-  const [firstLetters, setFirstLetters] = useState([]);
-  const [filters, setFilters] = useState({ 
+  const [languages, setLanguages] = useState([]);
+  const [publicationPlaces, setPublicationPlaces] = useState([]);  const [filters, setFilters] = useState({ 
     title: '', 
     authorId: '', 
     category: '', 
     genre: '', 
-    publicationPlace: '', 
-    year: '',
-    firstLetter: '' 
+    language: '',
+    publicationPlace: ''
   });
   const [sort, setSort] = useState('titleAsc');
   const [total, setTotal] = useState(0);
@@ -65,20 +62,21 @@ const WorksPage = () => {
   const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
-      try {
-        console.log('🔍 Setting up work filter options...');
+      try {        console.log('🔍 Setting up work filter options...');
         
         // Use the new dedicated filter options endpoint
         const filterOptionsResponse = await apiAdapter.getWorkFilterOptions();
+        console.log('📊 Raw filter options response:', filterOptionsResponse);
+        console.log('📊 Response success:', filterOptionsResponse.success);
+        console.log('📊 Response data:', filterOptionsResponse.data);
         
         if (filterOptionsResponse.success && filterOptionsResponse.data) {
           const { categories, genres, languages, publicationPlaces, authors, years } = filterOptionsResponse.data;
-          
-          setCategories(categories || []);
+            setCategories(categories || []);
           setGenres(genres || []);
+          setLanguages(languages || []);
           setPublicationPlaces(publicationPlaces || []);
           setAuthors(authors || []);
-          setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
           
           console.log('✅ Work filter options loaded from dedicated endpoint:', {
             categories: categories?.length || 0,
@@ -87,26 +85,24 @@ const WorksPage = () => {
             publicationPlaces: publicationPlaces?.length || 0,
             authors: authors?.length || 0,
             years: years?.length || 0
-          });
-        } else {
+          });        } else {
           // Fallback if endpoint fails
           setCategories(['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu']);
           setGenres(['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism']);
+          setLanguages(['Română', 'Franceză', 'Germană', 'Engleză', 'Italiană']);
           setPublicationPlaces(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
           setAuthors([]);
-          setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
           
           console.log('⚠️ Using fallback work filter options');
-        }
-      } catch (error) {
+        }      } catch (error) {
         console.error('❌ Error loading work filter options:', error);
         
         // Fallback options
         setCategories(['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu']);
         setGenres(['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism']);
+        setLanguages(['Română', 'Franceză', 'Germană', 'Engleză', 'Italiană']);
         setPublicationPlaces(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
         setAuthors([]);
-        setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
       }
     };
     fetchOptions();
@@ -116,38 +112,83 @@ const WorksPage = () => {
     setError(null);
     try {
       console.log('🔍 Loading works from API...', { filters, sort });
-        // Add institution filter for editors (only if user is authenticated)
-      const editorFilters = { ...filters };
       
-      // If user is authenticated and is a editor (not admin), filter by their institution
+      // Build API parameters with proper mapping
+      const apiParams = {
+        page: currentPage,
+        limit: itemsPerPage,
+        sort,
+      };
+      
+      // Add filter parameters only if they have values
+      if (filters.title && filters.title.trim()) {
+        apiParams.search = filters.title.trim();
+      }
+      
+      if (filters.category && filters.category.trim()) {
+        apiParams.category = filters.category.trim();
+      }
+      
+      if (filters.genre && filters.genre.trim()) {
+        apiParams.genre = filters.genre.trim();
+      }
+      
+      if (filters.publicationPlace && filters.publicationPlace.trim()) {
+        apiParams.publicationPlace = filters.publicationPlace.trim();
+      }
+        if (filters.authorId && filters.authorId.toString().trim()) {
+        apiParams.authorId = filters.authorId.toString().trim();
+      }
+
+      // Add institution filter for editors (only if user is authenticated)
       if (user && user.role === 'editor') {
         const userInstitution = getUserInstitution();
         if (userInstitution) {
-          editorFilters.institutionId = userInstitution;
+          apiParams.institutionId = userInstitution;
           console.log('🔒 Filtering for editor institution:', userInstitution);
         }
       }
 
+      console.log('📡 Final API parameters:', apiParams);
+
       // Try to load from API (Express backend)
-      const apiData = await apiAdapter.getWorks({
-        limit: 10000, // Load more records to show real data
-        sort,
-        ...editorFilters
-      });
+      const apiData = await apiAdapter.getWorks(apiParams);
       
       if (apiData && apiData.success && apiData.data) {
         console.log('✅ Successfully loaded from API:', apiData.data.length, 'works');
         console.log('✅ Total count from pagination:', apiData.pagination?.total || apiData.data.length);
+          let filteredWorks = [...apiData.data];
         
-        let filteredWorks = [...apiData.data];
-        
-        // Apply client-side filtering if needed (for search with diacritics)
+        // Apply client-side filtering for all filters (for search with diacritics and other filters)
         if (filters.title && filters.title.trim()) {
           const searchTerm = normalizeText(filters.title.trim());
           filteredWorks = filteredWorks.filter(work => {
             const workTitle = normalizeText(work.title || '');
             return workTitle.includes(searchTerm);
           });
+          console.log(`🔍 After title filtering: ${filteredWorks.length} works`);
+        }
+
+        // Apply genre filter
+        if (filters.genre && filters.genre.trim()) {
+          filteredWorks = filteredWorks.filter(work => 
+            (work.genre || work.work_genre || '')?.toLowerCase().includes(filters.genre.toLowerCase())
+          );
+          console.log(`🎭 After genre filtering: ${filteredWorks.length} works`);
+        }
+
+        // Apply language filter
+        if (filters.language && filters.language.trim()) {
+          filteredWorks = filteredWorks.filter(work => 
+            (work.language || work.original_language || work.work_language || '')?.toLowerCase().includes(filters.language.toLowerCase())
+          );
+          console.log(`🌍 After language filtering: ${filteredWorks.length} works`);
+        }        // Apply publication place filter
+        if (filters.publicationPlace && filters.publicationPlace.trim()) {
+          filteredWorks = filteredWorks.filter(work => 
+            (work.publication_place || work.published_location || work.place_of_publication || '')?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
+          );
+          console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
         }
         
         setWorks(filteredWorks);
@@ -164,7 +205,7 @@ const WorksPage = () => {
       setWorks([]);
       setTotal(0);    }
     setLoading(false);
-  }, [filters, sort, user, getUserInstitution]);
+  }, [filters, sort, currentPage, itemsPerPage, user, getUserInstitution]);
   // Fetch works when filters/sort change
   useEffect(() => {
     fetchWorks();
@@ -174,16 +215,14 @@ const WorksPage = () => {
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-  };
-  const handleResetFilters = () => {
+  };  const handleResetFilters = () => {    
     setFilters({ 
       title: '', 
       authorId: '', 
       category: '', 
       genre: '', 
-      publicationPlace: '', 
-      year: '',
-      firstLetter: '' 
+      language: '',
+      publicationPlace: ''
     });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
@@ -311,10 +350,7 @@ const WorksPage = () => {
             Adaugă lucrare
           </StandardButton>
         </div>
-      ) : null}
-    >
-      <div className="pb-6">
-        {/* Ultra compact search bar */}
+      ) : null}    >      <div className="pb-6">{/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
             {/* Search input - ultra compact */}
@@ -410,6 +446,24 @@ const WorksPage = () => {
                         <option value="">Toate genurile</option>
                         {genres.map(genre => (
                           <option key={genre} value={genre}>{genre}</option>
+                        ))}                      </select>
+                    </div>
+
+                    {/* Language Filter */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-globe mr-1 text-gray-500"></i>
+                        Limba
+                      </label>
+                      <select
+                        name="language"
+                        value={filters.language}
+                        onChange={handleFilterChange}
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                      >
+                        <option value="">Toate limbile</option>
+                        {languages.map(language => (
+                          <option key={language} value={language}>{language}</option>
                         ))}
                       </select>
                     </div>
@@ -430,44 +484,7 @@ const WorksPage = () => {
                         {publicationPlaces.map(place => (
                           <option key={place} value={place}>{place}</option>
                         ))}
-                      </select>
-                    </div>
-
-                    {/* Year Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-calendar mr-1 text-gray-500"></i>
-                        An publicare
-                      </label>
-                      <input
-                        type="number"
-                        name="year"
-                        value={filters.year}
-                        onChange={handleFilterChange}
-                        placeholder="ex. 1950"
-                        min="1800"
-                        max="2024"
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      />
-                    </div>
-
-                    {/* First Letter Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-font mr-1 text-gray-500"></i>
-                        Prima literă
-                      </label>
-                      <select
-                        name="firstLetter"
-                        value={filters.firstLetter}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate literele</option>
-                        {firstLetters.map(l => (
-                          <option key={l} value={l}>{l}</option>
-                        ))}
-                      </select>
-                    </div>
+                      </select>                    </div>
                     
                     {/* Reset Button */}
                     <button
@@ -655,8 +672,7 @@ const WorksPage = () => {
                                     <i className="fas fa-book text-4xl"></i>
                                   </div>
                                 )}                                {canEditContent(work.institution_id) && (
-                                  <div className="absolute top-2 right-2 flex space-x-1">
-                                    <StandardButton
+                                  <div className="absolute top-2 right-2 flex space-x-1">                                    <StandardButton
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
@@ -665,7 +681,9 @@ const WorksPage = () => {
                                       size="sm"
                                       className="bg-white bg-opacity-90 rounded-full min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                       icon="fas fa-edit"
-                                    />
+                                    >
+                                      Editează
+                                    </StandardButton>
                                     <StandardButton
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -675,7 +693,9 @@ const WorksPage = () => {
                                       size="sm"
                                       className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                       icon="fas fa-trash-alt"
-                                    />
+                                    >
+                                      Șterge
+                                    </StandardButton>
                                   </div>
                                 )}</div>
                               <div className="p-3 sm:p-4">
@@ -761,26 +781,27 @@ const WorksPage = () => {
                                 
                                 {/* Action Buttons - Compact vertical stack */}
                                 {canEditContent(work.institution_id) && (
-                                  <div className="flex flex-col gap-1 flex-shrink-0">
-                                    <button
+                                  <div className="flex flex-col gap-1 flex-shrink-0">                                    <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
                                       }}
-                                      className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                      className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors text-xs whitespace-nowrap"
                                       title="Editează"
                                     >
-                                      <i className="fas fa-edit text-xs"></i>
+                                      <i className="fas fa-edit text-xs mr-1"></i>
+                                      Editează
                                     </button>
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleDelete(work.id);
                                       }}
-                                      className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                                      className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors text-xs whitespace-nowrap"
                                       title="Șterge"
                                     >
-                                      <i className="fas fa-trash-alt text-xs"></i>
+                                      <i className="fas fa-trash-alt text-xs mr-1"></i>
+                                      Șterge
                                     </button>
                                   </div>
                                 )}
@@ -861,29 +882,46 @@ const WorksPage = () => {
             </div>
           </div>
         </div>
-      </div>      {/* Form Modal */}
+      </div>      {/* 80% Width Form Modal to match admin layout */}
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4 overflow-auto backdrop-blur-sm">
-          <StandardCard className="w-full max-w-4xl max-h-screen overflow-y-auto shadow-2xl border-0 rounded-lg">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800">
-                {editWork ? 'Editează lucrarea' : 'Adaugă lucrare nouă'}
-              </h3>
-              <StandardButton
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowForm(false)}
-                className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
-              >
-                <i className="fas fa-times"></i>
-              </StandardButton>
-            </div>            <WorkForm 
-              work={editWork} 
-              onSubmit={handleFormSubmit} 
-              onCancel={() => setShowForm(false)}
-              buttonText={editWork ? 'Salvează modificările' : 'Adaugă'} 
-            />
-          </StandardCard>
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      {editWork ? 'Editează lucrarea' : 'Adaugă lucrare nouă'}
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {editWork ? 'Modifică informațiile despre lucrare' : 'Completează formularul pentru a adăuga o lucrare nouă'}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowForm(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <WorkForm 
+                  work={editWork} 
+                  onSubmit={handleFormSubmit} 
+                  onCancel={() => setShowForm(false)}
+                  buttonText={editWork ? 'Salvează modificările' : 'Adaugă'} 
+                />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

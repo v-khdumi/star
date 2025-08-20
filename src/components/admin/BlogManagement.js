@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import adminApi from '../../services/adminApi';
 import LoadingSpinner from '../common/LoadingSpinner';
 import ErrorMessage from '../common/ErrorMessage';
@@ -18,14 +18,10 @@ const BlogManagement = () => {
     status: '',
     category: '',
     search: ''
-  });
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  });  const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingPost, setEditingPost] = useState(null);
-  useEffect(() => {
-    loadData();
-  }, [filters, loadData]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -41,11 +37,14 @@ const BlogManagement = () => {
       setStats(statsData.data || {});
     } catch (err) {
       console.error('Error loading blog data:', err);
-      setError(err.message);
-    } finally {
+      setError(err.message);    } finally {
       setLoading(false);
     }
-  };
+  }, [filters]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const handleCreatePost = () => {
     setEditingPost(null);
@@ -232,22 +231,6 @@ const BlogManagement = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Categorie</label>
-                <select
-                  value={filters.category}
-                  onChange={(e) => setFilters({ ...filters, category: e.target.value, page: 1 })}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2"
-                >
-                  <option value="">Toate categoriile</option>
-                  {categories.map(category => (
-                    <option key={category.id} value={category.slug}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Căutare</label>
                 <input
                   type="text"
@@ -260,7 +243,7 @@ const BlogManagement = () => {
 
               <div className="flex items-end">
                 <button
-                  onClick={() => setFilters({ page: 1, limit: 10, status: '', category: '', search: '' })}
+                  onClick={() => setFilters({ page: 1, limit: 10, status: '', search: '' })}
                   className="bg-gray-200 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-300 transition-colors"
                 >
                   Reset
@@ -307,11 +290,10 @@ const BlogManagement = () => {
                               className="h-10 w-10 rounded-lg object-cover mr-3"
                             />
                           )}
-                          <div>
-                            <div className="text-sm font-medium text-gray-900">
+                          <div>                            <div className="text-sm font-medium text-gray-900">
                               {post.title}
                               {post.is_featured && (
-                                <i className="fas fa-star text-yellow-400 ml-2" title="Articol în evidență"></i>
+                                <i className="fas fa-bookmark text-yellow-400 ml-2" title="Articol în evidență"></i>
                               )}
                             </div>
                             <div className="text-sm text-gray-500">

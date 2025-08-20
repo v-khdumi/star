@@ -1052,6 +1052,198 @@ class ApiAdapter {
       };
     }
   }
+
+  /**
+   * Get homepage settings
+   * @returns {Promise} Promise that resolves to homepage settings data
+   */
+  async getHomepageSettings() {
+    try {
+      console.log('📄 Fetching homepage settings from API...');
+      const response = await apiClient.get('/homepage/settings');
+      console.log('✅ Homepage settings fetched successfully:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching homepage settings:', error);
+      // Return default settings as fallback
+      return {
+        success: false,
+        error: error.message,
+        data: {
+          heroTitle: 'Biblioteca Digitală STAR',
+          heroSubtitle: 'Descoperă patrimoniul cultural român',
+          heroDescription: 'O colecție vastă de lucrări, personalități și instituții din cultura română.',
+          featuredContent: {
+            works: [],
+            persons: [],
+            institutions: [],
+            productions: []
+          }
+        }
+      };
+    }
+  }
+
+  /**
+   * Get about content
+   * @returns {Promise} Promise that resolves to about content data
+   */
+  async getAboutContent() {
+    try {
+      console.log('📄 Fetching about content from API...');
+      const response = await apiClient.get('/admin/about-content');
+      console.log('✅ About content fetched successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching about content:', error);
+      // Return default content as fallback
+      return {
+        success: false,
+        error: error.message,
+        data: {
+          title: 'Despre STAR',
+          content: 'Conținutul nu a putut fi încărcat. Vă rugăm încercați mai târziu.',
+          lastModified: new Date().toISOString()
+        }
+      };
+    }
+  }
+
+  /**
+   * Update about content
+   * @param {Object} contentData The content data to update
+   * @returns {Promise} Promise that resolves to update result
+   */
+  async updateAboutContent(contentData) {
+    try {
+      console.log('💾 Updating about content via API...', contentData);
+      const response = await apiClient.put('/admin/about-content', contentData);
+      console.log('✅ About content updated successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error updating about content:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get admin homepage settings (for admin interface)
+   * @returns {Promise} Promise that resolves to admin homepage settings data
+   */
+  async getAdminHomepageSettings() {
+    try {
+      console.log('📄 Fetching admin homepage settings from API...');
+      const response = await apiClient.get('/admin/homepage/settings');
+      console.log('✅ Admin homepage settings fetched successfully:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching admin homepage settings:', error);
+      // Return default admin settings as fallback
+      return {
+        success: false,
+        error: error.message,
+        data: {
+          heroTitle: 'Biblioteca Digitală STAR',
+          heroSubtitle: 'Descoperă patrimoniul cultural român',
+          heroDescription: 'O colecție vastă de lucrări, personalități și instituții din cultura română.',
+          featuredContent: {
+            works: [],
+            persons: [],
+            institutions: [],
+            productions: []
+          },
+          heroImages: [],
+          sectionImages: []
+        }
+      };
+    }
+  }
+  /**
+   * Update homepage settings (for admin interface)
+   * @param {Object} settings The settings data to update
+   * @returns {Promise} Promise that resolves to update result
+   */
+  async updateHomepageSettings(settings) {
+    try {
+      console.log('💾 Updating homepage settings via API...', settings);
+      const response = await apiClient.put('/admin/homepage/settings', settings);
+      console.log('✅ Homepage settings updated successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error updating homepage settings:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get latest items for homepage (public)
+   * @param {number} limit Number of items to return
+   * @returns {Promise} Promise that resolves to latest items data
+   */
+  async getHomepageLatestItems(limit = 6) {
+    try {
+      console.log('📄 Fetching latest homepage items from API...');
+      const response = await apiClient.get(`/homepage/latest-items?limit=${limit}`);
+      console.log('✅ Latest homepage items fetched successfully:', response.data);
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching latest homepage items:', error);
+      return {
+        success: false,
+        error: error.message,
+        data: []
+      };
+    }
+  }
+
+  /**
+   * Create a new editor user
+   * @param {Object} userData Editor user data
+   * @returns {Promise} Promise that resolves to creation result
+   */
+  async createEditor(userData) {
+    try {
+      console.log('👤 Creating editor user via API...', userData);
+      const response = await apiClient.post('/admin/users/editor', userData);
+      console.log('✅ Editor user created successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error creating editor user:', error);
+      throw error;
+    }
+  }
+  /**
+   * Create a new admin user
+   * @param {Object} userData Admin user data
+   * @returns {Promise} Promise that resolves to creation result
+   */
+  async createAdmin(userData) {
+    try {
+      console.log('👑 Creating admin user via API...', userData);
+      const response = await apiClient.post('/admin/users/admin', userData);
+      console.log('✅ Admin user created successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error creating admin user:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get admin configuration
+   * @returns {Promise} Promise that resolves to admin config data
+   */
+  async getAdminConfig() {
+    try {
+      console.log('⚙️ Fetching admin configuration via API...');
+      const response = await apiClient.get('/admin/config');
+      console.log('✅ Admin configuration fetched successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error fetching admin configuration:', error);
+      throw error;
+    }
+  }
 }
 
 // Export singleton instance

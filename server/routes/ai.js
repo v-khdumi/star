@@ -102,6 +102,43 @@ router.post('/autocomplete-person', authenticateToken, rateLimit, async (req, re
   }
 });
 
+// AI person search endpoint (alias for autocomplete-person for backward compatibility)
+router.post('/search-person', authenticateToken, rateLimit, async (req, res) => {
+  try {
+    const { query, name } = req.body;
+    const personName = query || name; // Support both 'query' and 'name' parameters
+    const userId = req.user?.id;
+    
+    if (!personName || typeof personName !== 'string' || personName.trim().length === 0) {
+      return res.status(400).json({ 
+        success: false,
+        error: 'Person name is required and must be a non-empty string' 
+      });
+    }
+
+    console.log('🤖 AI Person search for:', personName);
+
+    const result = await aiService.searchPersonByName(personName.trim(), userId);
+    
+    // Return in the format expected by PersonForm
+    res.json({
+      success: result.success,
+      person: result.data,
+      error: result.error
+    });
+
+  } catch (error) {
+    console.error('AI Person search error:', error);
+    
+    res.status(500).json({ 
+      success: false,
+      error: 'Internal server error',
+      details: error.message || 'Unknown error occurred',
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
 // AI work autocomplete endpoint - REAL implementation
 router.post('/autocomplete-work', authenticateToken, rateLimit, async (req, res) => {
   try {
@@ -148,11 +185,11 @@ router.post('/autocomplete-production', authenticateToken, rateLimit, async (req
         success: false,
         error: 'Production title is required and must be a non-empty string' 
       });
-    }
-
-    console.log('🤖 AI Production search for:', title);
+    }    console.log('🤖 AI Production search for:', title);
 
     const result = await aiService.searchProductionByTitle(title.trim(), userId);
+    
+    console.log('🎭 Backend AI Production result:', JSON.stringify(result, null, 2));
     
     res.json({
       success: true,

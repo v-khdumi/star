@@ -1,49 +1,31 @@
-const { Pool } = require('pg');
+const pool = require('./config/database');
 
-const pool = new Pool({
-  user: 'postgres',
-  password: 'REDACTED', 
-  host: 'localhost',
-  port: 5432,
-  database: 'arttech',
-});
-
-async function simpleCheck() {
+async function checkAndUpdateHomepage() {
   try {
-    console.log('🔍 Testing database connection...');
+    console.log('🔍 Checking homepage_settings table...');
     
-    const client = await pool.connect();
-    console.log('✅ Database connected successfully');
+    // Check current data
+    const currentData = await pool.query('SELECT * FROM homepage_settings WHERE id = 1');
+    console.log('📊 Current data:', currentData.rows[0]);
     
-    // Check if tables exist
-    const tablesResult = await client.query(`
-      SELECT table_name 
-      FROM information_schema.tables 
-      WHERE table_schema = 'public' 
-      AND table_name LIKE '__%'
-      ORDER BY table_name
+    // Update with correct images
+    const updateResult = await pool.query(`
+      UPDATE homepage_settings 
+      SET 
+        hero_background_image = '/assets/images/production.png',
+        logo_url = '/assets/images/logo_inp_directia_patrimoniului_digital.jpg',
+        updated_at = NOW()
+      WHERE id = 1
+      RETURNING *
     `);
     
-    console.log('📋 Available tables:', tablesResult.rows.map(r => r.table_name).join(', '));
+    console.log('✅ Updated data:', updateResult.rows[0]);
     
-    // Check person table specifically
-    if (tablesResult.rows.some(r => r.table_name === '__person')) {
-      const personCount = await client.query('SELECT COUNT(*) FROM __person');
-      console.log(`👥 Persons in database: ${personCount.rows[0].count}`);
-      
-      const personSample = await client.query('SELECT id, first_name, last_name, biography FROM __person LIMIT 3');
-      console.log('📝 Sample persons:');
-      personSample.rows.forEach(p => {
-        console.log(`  • ID ${p.id}: ${p.first_name} ${p.last_name} ${p.biography ? '(has bio)' : '(no bio)'}`);
-      });
-    }
-    
-    client.release();
-    await pool.end();
-    
+    process.exit(0);
   } catch (error) {
-    console.error('❌ Database error:', error.message);
+    console.error('❌ Error:', error);
+    process.exit(1);
   }
 }
 
-simpleCheck();
+checkAndUpdateHomepage();

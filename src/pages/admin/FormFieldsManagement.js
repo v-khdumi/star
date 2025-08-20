@@ -463,7 +463,7 @@ const FormFieldsManagement = () => {
                 title="Editează câmpul"
               >
                 <i className="fas fa-edit mr-1"></i>
-                <span className="sm:hidden">Edit</span>
+                <span className="sm:hidden">Editează</span>
                 <span className="hidden sm:inline">Editează</span>
               </button>
               
@@ -518,7 +518,7 @@ const FormFieldsManagement = () => {
       title="Gestionare câmpuri formulare" 
       subtitle="Configurează câmpurile din formularele aplicației"
     >
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6 max-w-full overflow-hidden">
         {/* Alerts */}
         {error && (
           <StandardAlert type="error" message={error} onClose={() => setError('')} />

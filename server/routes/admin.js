@@ -1,12 +1,216 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
+const config = require('../config');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const multer = require('multer');
+const fs = require('fs');
+const path = require('path');
+const { v4: uuidv4 } = require('uuid');
 
 const router = express.Router();
 
 // Apply authentication middleware to all admin routes
 router.use(authenticateToken);
 router.use(requireAdmin);
+
+// Debug middleware to log all admin routes
+router.use((req, res, next) => {
+  console.log(`🔍 Admin route accessed: ${req.method} ${req.path} with params:`, req.params);
+  next();
+});
+
+// Configure multer for file uploads
+const upload = multer({ 
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Allow only image files
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'), false);
+    }
+  }
+});
+
+// ============= HELPER FUNCTIONS FOR HARDCODED VALUES MODIFICATION =============
+
+/**
+ * Helper function to identify which React component file contains specific hardcoded values
+ */
+const getComponentFileForCategory = (category) => {
+  const basePath = path.join(__dirname, '..', '..', 'src', 'components');
+  
+  const categoryMappings = {
+    'production_genre': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
+    'production_type': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
+    'production_language': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
+    'work_category': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
+    'work_genre': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
+    'work_language': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
+    'person_profession': path.join(basePath, 'persons', 'BasicInfoTab.js'),
+    'person_qualification': path.join(basePath, 'persons', 'BasicInfoTab.js'),
+  };
+  
+  return categoryMappings[category] || null;
+};
+
+/**
+ * Helper function to get the variable name for a specific category
+ */
+const getVariableNameForCategory = (category) => {
+  const variableMappings = {
+    'production_genre': 'productionGenres',
+    'production_type': 'productionTypes', 
+    'production_language': 'productionLanguages',
+    'work_category': 'workCategories',
+    'work_genre': 'workGenres',
+    'work_language': 'workLanguages',
+    'person_profession': 'professionOptions',
+    'person_qualification': 'qualificationOptions'
+  };
+  
+  return variableMappings[category] || null;
+};
+
+/**
+ * Function to update hardcoded values in React component files
+ */
+const updateHardcodedValue = async (category, oldValue, newValue) => {
+  try {
+    const filePath = getComponentFileForCategory(category);
+    const variableName = getVariableNameForCategory(category);
+    
+    if (!filePath || !variableName) {
+      console.log(`⚠️  No mapping found for category: ${category}`);
+      return false;
+    }
+
+    if (!fs.existsSync(filePath)) {
+      console.log(`⚠️  File not found: ${filePath}`);
+      return false;
+    }
+
+    // Read the file content
+    let fileContent = fs.readFileSync(filePath, 'utf8');
+    
+    // Create a regex to find and replace the specific value in the array
+    const regex = new RegExp(`(['"\`])${oldValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['"\`])`, 'g');
+    const replacement = `$1${newValue}$2`;
+    
+    // Check if the old value exists in the file
+    if (!regex.test(fileContent)) {
+      console.log(`⚠️  Value "${oldValue}" not found in ${filePath}`);
+      return false;
+    }
+
+    // Reset regex for actual replacement
+    const replaceRegex = new RegExp(`(['"\`])${oldValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['"\`])`, 'g');
+    fileContent = fileContent.replace(replaceRegex, replacement);
+    
+    // Write the updated content back to the file
+    fs.writeFileSync(filePath, fileContent, 'utf8');
+    
+    console.log(`✅ Successfully updated "${oldValue}" to "${newValue}" in ${filePath}`);
+    return true;
+    
+  } catch (error) {
+    console.error(`❌ Error updating hardcoded value:`, error);
+    return false;
+  }
+};
+
+/**
+ * Function to add a new hardcoded value to a React component file
+ */
+const addHardcodedValue = async (category, newValue) => {
+  try {
+    const filePath = getComponentFileForCategory(category);
+    const variableName = getVariableNameForCategory(category);
+    
+    if (!filePath || !variableName) {
+      console.log(`⚠️  No mapping found for category: ${category}`);
+      return false;
+    }
+
+    if (!fs.existsSync(filePath)) {
+      console.log(`⚠️  File not found: ${filePath}`);
+      return false;
+    }
+
+    // Read the file content
+    let fileContent = fs.readFileSync(filePath, 'utf8');
+    
+    // Find the array definition and add the new value
+    const arrayRegex = new RegExp(`(const\\s+${variableName}\\s*=\\s*\\[)([^\\]]*)(\\])`, 's');
+    const match = fileContent.match(arrayRegex);
+    
+    if (!match) {
+      console.log(`⚠️  Array ${variableName} not found in ${filePath}`);
+      return false;
+    }
+
+    const arrayContent = match[2];
+    const lastItem = arrayContent.trim().endsWith(',') ? '' : ',';
+    
+    // Add the new value to the array
+    const newArrayContent = `${arrayContent}${lastItem}\n    '${newValue}'`;
+    fileContent = fileContent.replace(arrayRegex, `$1${newArrayContent}$3`);
+    
+    // Write the updated content back to the file
+    fs.writeFileSync(filePath, fileContent, 'utf8');
+    
+    console.log(`✅ Successfully added "${newValue}" to ${variableName} in ${filePath}`);
+    return true;
+    
+  } catch (error) {
+    console.error(`❌ Error adding hardcoded value:`, error);
+    return false;
+  }
+};
+
+/**
+ * Function to remove a hardcoded value from a React component file
+ */
+const removeHardcodedValue = async (category, valueToRemove) => {
+  try {
+    const filePath = getComponentFileForCategory(category);
+    const variableName = getVariableNameForCategory(category);
+    
+    if (!filePath || !variableName) {
+      console.log(`⚠️  No mapping found for category: ${category}`);
+      return false;
+    }
+
+    if (!fs.existsSync(filePath)) {
+      console.log(`⚠️  File not found: ${filePath}`);
+      return false;
+    }
+
+    // Read the file content
+    let fileContent = fs.readFileSync(filePath, 'utf8');
+    
+    // Remove the value from the array (with possible trailing comma)
+    const valueRegex = new RegExp(`\\s*['"\`]${valueToRemove.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]\\s*,?`, 'g');
+    fileContent = fileContent.replace(valueRegex, '');
+    
+    // Clean up any double commas or trailing commas before closing bracket
+    fileContent = fileContent.replace(/,\s*,/g, ',').replace(/,\s*\]/g, ']');
+    
+    // Write the updated content back to the file
+    fs.writeFileSync(filePath, fileContent, 'utf8');
+    
+    console.log(`✅ Successfully removed "${valueToRemove}" from ${variableName} in ${filePath}`);
+    return true;
+    
+  } catch (error) {
+    console.error(`❌ Error removing hardcoded value:`, error);
+    return false;
+  }
+};
 
 // ============= DASHBOARD STATISTICS =============
 
@@ -17,11 +221,11 @@ router.get('/dashboard/stats', async (req, res) => {
     
     const statsQuery = `
       SELECT 
-        (SELECT COUNT(*) FROM directus_users WHERE status = 'active') as active_users,
-        (SELECT COUNT(*) FROM directus_users WHERE status = 'pending') as pending_users,
-        (SELECT COUNT(*) FROM directus_users WHERE role = (SELECT id FROM directus_roles WHERE name = 'Administrator')) as admin_users,
-        (SELECT COUNT(*) FROM directus_users WHERE role = (SELECT id FROM directus_roles WHERE name = 'editor')) as editor_users,
-        (SELECT COUNT(*) FROM directus_users) as total_users,
+        (SELECT COUNT(*) FROM __users WHERE status = 'active') as active_users,
+        (SELECT COUNT(*) FROM __users WHERE status = 'pending') as pending_users,
+        (SELECT COUNT(*) FROM __users WHERE role = (SELECT id FROM __roles WHERE name = 'Administrator')) as admin_users,
+        (SELECT COUNT(*) FROM __users WHERE role = (SELECT id FROM __roles WHERE name = 'editor')) as editor_users,
+        (SELECT COUNT(*) FROM __users) as total_users,
         (SELECT COUNT(*) FROM __institution) as total_institutions,
         (SELECT COUNT(*) FROM __person) as total_persons,
         (SELECT COUNT(*) FROM __production) as total_productions,
@@ -46,7 +250,7 @@ router.get('/dashboard/stats', async (req, res) => {
           image_url IS NULL OR image_url = '' OR 
           created_at IS NULL OR genre IS NULL OR genre = ''
         ) as works_incomplete,        -- Recent activity (last 7 days) - using available date columns
-        (SELECT COUNT(*) FROM directus_users WHERE last_access >= NOW() - INTERVAL '7 days') as recent_users,
+        (SELECT COUNT(*) FROM __users WHERE last_access >= NOW() - INTERVAL '7 days') as recent_users,
         0 as recent_persons,  -- No date_created column available
         0 as recent_institutions,  -- No date_created column available  
         0 as recent_productions,  -- No date_created column available
@@ -145,12 +349,16 @@ router.get('/dashboard/completeness', async (req, res) => {
 // Get all users with enhanced filtering
 router.get('/users', async (req, res) => {
   try {
-    console.log('Admin users endpoint called with query:', req.query);
+    console.log('🔍 Admin users endpoint called with query:', req.query);
     const { page = 1, limit = 50, search, status, role, institution_id } = req.query;
-    const offset = (page - 1) * limit;    // First, get users without the problematic JOIN to avoid UUID vs integer type error
+    const offset = (page - 1) * limit;
+    
+    console.log('🔍 Parsed parameters:', {
+      page, limit, search, status, role, institution_id, offset
+    });// First, get users without the problematic JOIN to avoid UUID vs integer type error
     let query = `
       SELECT u.*
-      FROM directus_users u
+      FROM __users u
       WHERE 1=1
     `;
     
@@ -188,7 +396,7 @@ router.get('/users', async (req, res) => {
         try {
           // Try UUID format first
           const roleResult = await pool.query(
-            'SELECT name FROM directus_roles WHERE id = $1',
+            'SELECT name FROM __roles WHERE id = $1',
             [user.role]
           );
           
@@ -197,7 +405,7 @@ router.get('/users', async (req, res) => {
           } else if (!isNaN(user.role)) {
             // If no result and role looks like a number, try casting
             const roleResultInt = await pool.query(
-              'SELECT name FROM directus_roles WHERE id = $1::integer',
+              'SELECT name FROM __roles WHERE id = $1::integer',
               [user.role]
             );
             
@@ -247,13 +455,31 @@ router.get('/users', async (req, res) => {
     }));    // Filter by role if specified
     let filteredUsers = usersWithRoles;
     if (role && role !== 'all') {
-      filteredUsers = usersWithRoles.filter(user => user.role_name === role);
+      console.log('🔍 Filtering by role:', role);
+      console.log('🔍 Available role_names in users:', [...new Set(usersWithRoles.map(u => u.role_name))]);
+      
+      if (role === 'admin') {
+        // Admin filter - match both Administrator and admin roles
+        filteredUsers = usersWithRoles.filter(user => 
+          ['Administrator', 'admin'].includes(user.role_name)
+        );
+      } else if (role === 'editor') {
+        // Editor filter - match editor role
+        filteredUsers = usersWithRoles.filter(user => 
+          user.role_name === 'editor'
+        );
+      } else {
+        // Exact match for other roles
+        filteredUsers = usersWithRoles.filter(user => user.role_name === role);
+      }
+      
+      console.log('🔍 After role filtering:', filteredUsers.length, 'users');
     }
 
     // Get total count with same filters (without role filter to avoid JOIN)
     let countQuery = `
       SELECT COUNT(*) 
-      FROM directus_users u
+      FROM __users u
       WHERE 1=1
     `;
     const countParams = [];
@@ -318,7 +544,7 @@ router.post('/users/editor', async (req, res) => {
 
     // Check if user already exists
     const existingUser = await pool.query(
-      'SELECT id FROM directus_users WHERE email = $1',
+      'SELECT id FROM __users WHERE email = $1',
       [email]
     );
 
@@ -331,7 +557,7 @@ router.post('/users/editor', async (req, res) => {
 
     // Get editor role ID
     const roleResult = await pool.query(
-      'SELECT id FROM directus_roles WHERE name = $1',
+      'SELECT id FROM __roles WHERE name = $1',
       ['editor']
     );
 
@@ -343,15 +569,25 @@ router.post('/users/editor', async (req, res) => {
     }    const editorRoleId = roleResult.rows[0].id;
     const status = auto_approve ? 'active' : 'pending';
 
-    // Create the user
+    // Generate a temporary password for the new editor
+    const crypto = require('crypto');
+    const tempPassword = crypto.randomBytes(8).toString('hex'); // 16 character temporary password
+    
+    // Hash the password
+    const hashedPassword = await bcrypt.hash(tempPassword, config.BCRYPT_SALT_ROUNDS || 12);
+    
+    console.log(`🔑 Generated temporary password for ${email}: ${tempPassword}`);    // Create the user with hashed password
     const userResult = await pool.query(`
-      INSERT INTO directus_users 
-      (id, email, first_name, last_name, role, institution_id, status)
-      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)
-      RETURNING *
-    `, [email, first_name, last_name, editorRoleId, institution_id, status]);    res.json({
+      INSERT INTO __users 
+      (email, password, first_name, last_name, role, institution_id, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id, email, first_name, last_name, role, institution_id, status, created_at
+    `, [email, hashedPassword, first_name, last_name, editorRoleId, institution_id, status]);res.json({
       success: true,
-      data: userResult.rows[0],
+      data: {
+        ...userResult.rows[0],
+        temporaryPassword: tempPassword // Include temp password in response for admin to share
+      },
       message: auto_approve ? 'Editor created and approved' : 'Editor created, pending approval'
     });
   } catch (error) {
@@ -363,7 +599,7 @@ router.post('/users/editor', async (req, res) => {
 // Create new administrator
 router.post('/users/admin', async (req, res) => {
   try {
-    const { email, first_name, last_name, institution_id, auto_approve = true } = req.body; // Admins are usually auto-approved
+    const { email, first_name, last_name, auto_approve = true } = req.body; // Admins are usually auto-approved
 
     if (!email || !first_name || !last_name) {
       return res.status(400).json({ 
@@ -374,7 +610,7 @@ router.post('/users/admin', async (req, res) => {
 
     // Check if user already exists
     const existingUser = await pool.query(
-      'SELECT id FROM directus_users WHERE email = $1',
+      'SELECT id FROM __users WHERE email = $1',
       [email]
     );
 
@@ -387,7 +623,7 @@ router.post('/users/admin', async (req, res) => {
 
     // Get Administrator role ID
     const roleResult = await pool.query(
-      'SELECT id FROM directus_roles WHERE name = $1',
+      'SELECT id FROM __roles WHERE name = $1',
       ['Administrator']
     );
 
@@ -396,22 +632,30 @@ router.post('/users/admin', async (req, res) => {
         success: false, 
         error: 'Administrator role not found' 
       });
-    }
-
-    const adminRoleId = roleResult.rows[0].id;
+    }    const adminRoleId = roleResult.rows[0].id;
     const status = auto_approve ? 'active' : 'pending';
 
-    // Create the user (institution_id is optional for admins)
-    const userResult = await pool.query(`
-      INSERT INTO directus_users 
-      (id, email, first_name, last_name, role, institution_id, status)
-      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)
-      RETURNING *
-    `, [email, first_name, last_name, adminRoleId, institution_id || null, status]);
+    // Generate a temporary password for the new administrator
+    const crypto = require('crypto');
+    const tempPassword = crypto.randomBytes(8).toString('hex'); // 16 character temporary password
+    
+    // Hash the password
+    const hashedPassword = await bcrypt.hash(tempPassword, config.BCRYPT_SALT_ROUNDS || 12);
+    
+    console.log(`🔑 Generated temporary password for ${email}: ${tempPassword}`);
 
-    res.json({
+    // Create the user with hashed password
+    const userResult = await pool.query(`
+      INSERT INTO __users 
+      (email, password, first_name, last_name, role, status)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, email, first_name, last_name, role, status, created_at
+    `, [email, hashedPassword, first_name, last_name, adminRoleId, status]);    res.json({
       success: true,
-      data: userResult.rows[0],
+      data: {
+        ...userResult.rows[0],
+        temporaryPassword: tempPassword // Include temp password in response for admin to share
+      },
       message: auto_approve ? 'Administrator created and approved' : 'Administrator created, pending approval'
     });
   } catch (error) {
@@ -426,7 +670,7 @@ router.post('/users/:userId/approve', async (req, res) => {
     const { userId } = req.params;
     const { institution_id } = req.body;
 
-    let updateQuery = 'UPDATE directus_users SET status = $1';
+    let updateQuery = 'UPDATE __users SET status = $1';
     let params = ['active'];
     let paramIndex = 2;
 
@@ -464,7 +708,7 @@ router.post('/users/:userId/reject', async (req, res) => {
     console.log('Rejecting user with reason:', reason);
 
     const result = await pool.query(`
-      UPDATE directus_users 
+      UPDATE __users 
       SET status = 'rejected' 
       WHERE id = $1 
       RETURNING *
@@ -496,7 +740,7 @@ router.post('/users/:userId/toggle-status', async (req, res) => {
     const newStatus = active ? 'active' : 'inactive';
 
     const result = await pool.query(`
-      UPDATE directus_users 
+      UPDATE __users 
       SET status = $1 
       WHERE id = $2 
       RETURNING *
@@ -517,6 +761,141 @@ router.post('/users/:userId/toggle-status', async (req, res) => {
   }
 });
 
+// Reset user password with temporary password
+router.post('/users/:userId/reset-password', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    
+    console.log(`🔄 Password reset requested for user ID: ${userId} by admin: ${req.user?.email}`);
+
+    // Check if user exists
+    const userCheck = await pool.query('SELECT email, first_name, last_name FROM __users WHERE id = $1', [userId]);
+    
+    if (userCheck.rows.length === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'User not found' 
+      });
+    }    const user = userCheck.rows[0];
+    
+    // Get initial admin email from environment
+    const initialAdminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'test@admin.com';
+    
+    // Prevent password reset for initial admin user
+    if (user.email === initialAdminEmail) {
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Cannot reset password for the initial administrator user for security reasons' 
+      });
+    }
+
+    // Generate a new temporary password
+    const crypto = require('crypto');
+    const newTempPassword = crypto.randomBytes(8).toString('hex'); // 16 character temporary password
+    
+    // Hash the new password
+    const hashedPassword = await bcrypt.hash(newTempPassword, config.BCRYPT_SALT_ROUNDS || 12);
+    
+    console.log(`🔑 Generated new temporary password for ${user.email}: ${newTempPassword}`);
+
+    // Update the user's password
+    const result = await pool.query(`
+      UPDATE __users 
+      SET password = $1, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $2 
+      RETURNING id, email, first_name, last_name, status
+    `, [hashedPassword, userId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'User not found' });
+    }    res.json({
+      success: true,
+      data: {
+        ...result.rows[0],
+        temporaryPassword: newTempPassword // Include temp password in response for admin
+      },
+      message: 'Password reset successfully. User must change password at next login.'
+    });
+  } catch (error) {
+    console.error('Error resetting password:', error);
+    res.status(500).json({ success: false, error: 'Failed to reset password' });
+  }
+});
+
+// Delete user
+router.delete('/users/:userId', async (req, res) => {
+  console.log(`🎯 DELETE /users/:userId route triggered for userId: ${req.params.userId}`);
+  try {
+    const { userId } = req.params;
+    
+    console.log(`🗑️ User deletion requested for user ID: ${userId} by admin: ${req.user?.email}`);
+
+    // Check if user exists and get role information
+    const userCheck = await pool.query(`
+      SELECT u.*, r.name as role_name 
+      FROM __users u
+      LEFT JOIN __roles r ON u.role = r.id
+      WHERE u.id = $1
+    `, [userId]);
+    
+    if (userCheck.rows.length === 0) {
+      console.log(`❌ User with ID ${userId} not found in database`);
+      return res.status(404).json({ success: false, error: 'User not found' });
+    }
+
+    const user = userCheck.rows[0];
+    console.log(`👤 Found user: ${user.email} with role: ${user.role_name}`);
+      // Get initial admin email from environment
+    const initialAdminEmail = process.env.DEFAULT_ADMIN_EMAIL || 'test@admin.com';
+    const currentUserEmail = req.user?.email;
+    
+    console.log(`🔍 Permission check - Current user: ${currentUserEmail}, Initial admin: ${initialAdminEmail}, Target user: ${user.email}`);
+    
+    // Prevent deletion of initial admin user from environment variables
+    if (user.email === initialAdminEmail) {
+      console.log(`🚫 Cannot delete initial admin user: ${user.email}`);
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Cannot delete the initial administrator user for security reasons' 
+      });
+    }
+    
+    // Only allow main admin to delete other administrators
+    if (user.role_name === 'Administrator' && currentUserEmail !== initialAdminEmail) {
+      console.log(`🚫 Only main admin can delete other administrators: ${user.email}`);
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Only the main administrator can delete other administrator accounts' 
+      });
+    }
+
+    // Delete the user
+    const deleteResult = await pool.query(`
+      DELETE FROM __users 
+      WHERE id = $1 
+      RETURNING id, email, first_name, last_name, role, status
+    `, [userId]);
+
+    if (deleteResult.rows.length === 0) {
+      return res.status(500).json({ success: false, error: 'Failed to delete user' });
+    }
+
+    console.log(`✅ User deleted successfully: ${deleteResult.rows[0].email}`);
+
+    res.json({
+      success: true,
+      data: {
+        ...deleteResult.rows[0],
+        role_name: user.role_name  // Include the role name from our earlier query
+      },
+      message: 'User deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting user:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete user' });
+  }
+});
+
 // ============= REGISTRATION LINKS MANAGEMENT =============
 
 // Get all registration links
@@ -532,7 +911,7 @@ router.get('/registration-links', async (req, res) => {
           max_uses INTEGER DEFAULT NULL,
           current_uses INTEGER DEFAULT 0,
           is_active BOOLEAN DEFAULT true,
-          created_by UUID,
+          created_by INTEGER,
           created_at TIMESTAMP DEFAULT NOW(),
           updated_at TIMESTAMP DEFAULT NOW()
       );
@@ -542,11 +921,11 @@ router.get('/registration-links', async (req, res) => {
     
     // Update existing table if needed - change created_by type to UUID
     try {
-      await pool.query('ALTER TABLE registration_links ALTER COLUMN created_by TYPE UUID USING created_by::text::uuid');
+      await pool.query('ALTER TABLE registration_links ALTER COLUMN created_by TYPE INTEGER USING created_by::text::integer');
     } catch (alterError) {
       // If column doesn't exist or conversion fails, add it as UUID
       try {
-        await pool.query('ALTER TABLE registration_links ADD COLUMN IF NOT EXISTS created_by UUID');
+        await pool.query('ALTER TABLE registration_links ADD COLUMN IF NOT EXISTS created_by INTEGER');
       } catch (addError) {
         console.log('Column handling completed');
       }
@@ -558,7 +937,7 @@ router.get('/registration-links', async (req, res) => {
     await pool.query('CREATE INDEX IF NOT EXISTS idx_registration_links_active ON registration_links(is_active)');
     
     // Add institution_id to directus_users if not exists
-    await pool.query('ALTER TABLE directus_users ADD COLUMN IF NOT EXISTS institution_id INTEGER');
+    await pool.query('ALTER TABLE __users ADD COLUMN IF NOT EXISTS institution_id INTEGER');
     
     console.log('✅ Registration links table setup completed');
     
@@ -566,7 +945,7 @@ router.get('/registration-links', async (req, res) => {
       SELECT rl.*, i.name as institution_name, u.first_name || ' ' || u.last_name as created_by_name
       FROM registration_links rl
       LEFT JOIN __institution i ON rl.institution_id = i.id
-      LEFT JOIN directus_users u ON rl.created_by = u.id
+      LEFT JOIN __users u ON rl.created_by = u.id
       ORDER BY rl.created_at DESC
     `;
     
@@ -668,7 +1047,7 @@ router.get('/institutions', async (req, res) => {
              COUNT(DISTINCT pr.id) as production_count,
              COUNT(DISTINCT w.id) as work_count
       FROM __institution i
-      LEFT JOIN directus_users u ON i.id = u.institution_id
+      LEFT JOIN __users u ON i.id = u.institution_id
       LEFT JOIN __production pr ON i.id = pr.institution_id
       LEFT JOIN __cast c ON pr.id = c.production_id
       LEFT JOIN __person p ON c.performer_id = p.id
@@ -706,8 +1085,8 @@ router.get('/institutions/:institutionId/stats', async (req, res) => {
          FROM __work w 
          JOIN __production prod ON w.id = prod.work_id 
          WHERE prod.institution_id = $1) as works_count,
-        (SELECT COUNT(*) FROM directus_users WHERE institution_id = $1) as users_count,
-        (SELECT COUNT(*) FROM directus_users WHERE institution_id = $1 AND status = 'active') as active_users_count
+        (SELECT COUNT(*) FROM __users WHERE institution_id = $1) as users_count,
+        (SELECT COUNT(*) FROM __users WHERE institution_id = $1 AND status = 'active') as active_users_count
     `;
     
     const result = await pool.query(statsQuery, [institutionId]);
@@ -850,8 +1229,8 @@ router.post('/fix-editor-institution/:userId', authenticateToken, requireAdmin, 
     // Verify user exists and is a editor
     const userCheck = await pool.query(`
       SELECT u.id, u.email, u.first_name, u.last_name, u.institution_id, r.name as role_name
-      FROM directus_users u
-      LEFT JOIN directus_roles r ON u.role = r.id
+      FROM __users u
+      LEFT JOIN __roles r ON u.role = r.id
       WHERE u.id = $1
     `, [userId]);
     
@@ -873,7 +1252,7 @@ router.post('/fix-editor-institution/:userId', authenticateToken, requireAdmin, 
     
     // Update user institution
     const updateResult = await pool.query(`
-      UPDATE directus_users 
+      UPDATE __users 
       SET institution_id = $1 
       WHERE id = $2 
       RETURNING id, email, first_name, last_name, institution_id
@@ -923,7 +1302,7 @@ router.get('/reports/user-activity', async (req, res) => {
         u.last_access,
         u.role,
         u.institution_id
-      FROM directus_users u
+      FROM __users u
       WHERE u.last_access >= $1::date OR u.last_access IS NOT NULL
       ORDER BY u.last_access DESC NULLS LAST
     `;
@@ -939,7 +1318,7 @@ router.get('/reports/user-activity', async (req, res) => {
       if (user.role) {
         try {
           const roleResult = await pool.query(
-            'SELECT name FROM directus_roles WHERE id = $1',
+            'SELECT name FROM __roles WHERE id = $1',
             [user.role]
           );
           if (roleResult.rows.length > 0) {
@@ -1122,15 +1501,12 @@ router.get('/reports/institutions', async (req, res) => {
       GROUP BY i.id, i.name, it.name, 
                i.city, i.county, i.telephone, i.email, i.website
       ORDER BY i.name
-    `;
-
-    const result = await pool.query(institutionQuery);
-      const reportData = {
+    `;    const result = await pool.query(institutionQuery);
+    
+    const reportData = {
       generated_at: new Date().toISOString(),
       summary: {
         total_institutions: result.rows.length,
-        institutions_with_users: result.rows.filter(i => parseInt(i.user_count) > 0).length,
-        total_users: result.rows.reduce((sum, row) => sum + parseInt(row.user_count), 0),
         total_content: result.rows.reduce((sum, row) => sum + parseInt(row.person_count) + parseInt(row.production_count) + parseInt(row.work_count), 0)
       },
       institutions: result.rows
@@ -1153,137 +1529,8 @@ router.get('/reports/institutions', async (req, res) => {
       data: reportData
     });
   } catch (error) {
-    console.error('Error generating institution report:', error);
-    res.status(500).json({ success: false, error: 'Failed to generate institution report' });
-  }
-});
-
-// ============= AI MANAGEMENT =============
-
-// Get AI settings
-router.get('/ai/settings', async (req, res) => {
-  try {
-    console.log('🤖 Getting AI settings for user:', req.user?.email);
-    
-    // Check if AI settings table exists, create if not
-    const checkTableQuery = `
-      SELECT EXISTS (
-        SELECT FROM information_schema.tables 
-        WHERE table_schema = 'public' 
-        AND table_name = 'ai_settings'
-      );
-    `;
-    
-    const tableExists = await pool.query(checkTableQuery);
-    
-    if (!tableExists.rows[0].exists) {
-      // Create AI settings table
-      const createTableQuery = `
-        CREATE TABLE ai_settings (
-          id SERIAL PRIMARY KEY,
-          enabled BOOLEAN DEFAULT true,
-          max_tokens INTEGER DEFAULT 1500,
-          temperature DECIMAL(3,2) DEFAULT 0.7,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_by UUID REFERENCES directus_users(id)
-        );
-        
-        INSERT INTO ai_settings (enabled, max_tokens, temperature) 
-        VALUES (true, 1500, 0.7);
-      `;
-      
-      await pool.query(createTableQuery);
-      console.log('✅ AI settings table created');
-    }
-    
-    // Get current AI settings
-    const settingsQuery = 'SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1';
-    const result = await pool.query(settingsQuery);
-    
-    const settings = result.rows[0] || {
-      enabled: true,
-      max_tokens: 1500,
-      temperature: 0.7
-    };
-    
-    res.json({
-      success: true,
-      data: {
-        settings: {
-          enabled: settings.enabled,
-          maxTokens: settings.max_tokens,
-          temperature: settings.temperature
-        },
-        environmentModel: process.env.AI_MODEL || 'gpt-3.5-turbo'
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error getting AI settings:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get AI settings'
-    });
-  }
-});
-
-// Update AI settings
-router.put('/ai/settings', async (req, res) => {
-  try {
-    console.log('🤖 Updating AI settings for user:', req.user?.email);
-    console.log('New settings:', req.body);
-    
-    const { enabled, maxTokens, temperature } = req.body;
-    
-    // Validate input
-    if (typeof enabled !== 'boolean') {
-      return res.status(400).json({
-        success: false,
-        error: 'enabled must be a boolean'
-      });
-    }
-    
-    if (maxTokens && (typeof maxTokens !== 'number' || maxTokens < 100 || maxTokens > 4000)) {
-      return res.status(400).json({
-        success: false,
-        error: 'maxTokens must be a number between 100 and 4000'
-      });
-    }
-    
-    if (temperature && (typeof temperature !== 'number' || temperature < 0 || temperature > 2)) {
-      return res.status(400).json({
-        success: false,
-        error: 'temperature must be a number between 0 and 2'
-      });
-    }
-      // Update AI settings
-    const updateQuery = `
-      UPDATE ai_settings 
-      SET 
-        enabled = $1, 
-        max_tokens = $2, 
-        temperature = $3, 
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = (SELECT id FROM ai_settings ORDER BY id DESC LIMIT 1)
-    `;
-    
-    await pool.query(updateQuery, [
-      enabled,
-      maxTokens || 1500,
-      temperature || 0.7
-    ]);
-    
-    console.log('✅ AI settings updated successfully');
-    
-    res.json({
-      success: true,
-      message: 'AI settings updated successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error updating AI settings:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update AI settings'
-    });
+    console.error('Error generating institutions report:', error);
+    res.status(500).json({ success: false, error: 'Failed to generate institutions report' });
   }
 });
 
@@ -1443,13 +1690,11 @@ router.get('/about-content', async (req, res) => {
         updated_at TIMESTAMP DEFAULT NOW(),
         updated_by UUID REFERENCES directus_users(id)
       )
-    `);
-    
-    const result = await pool.query(`
-      SELECT content, updated_at, 
+    `);    const result = await pool.query(`
+      SELECT ac.content, ac.updated_at, 
              u.first_name || ' ' || u.last_name as updated_by_name
       FROM about_content ac
-      LEFT JOIN directus_users u ON ac.updated_by = u.id
+      LEFT JOIN __users u ON ac.updated_by = u.id
       ORDER BY ac.updated_at DESC
       LIMIT 1
     `);
@@ -1460,8 +1705,7 @@ router.get('/about-content', async (req, res) => {
         content: null
       });
     }
-    
-    res.json({
+      res.json({
       success: true,
       content: result.rows[0].content,
       lastUpdated: result.rows[0].updated_at,
@@ -1482,13 +1726,14 @@ router.put('/about-content', async (req, res) => {
     const { content } = req.body;
     
     console.log('📄 Updating about us content by user:', req.user?.email);
+    console.log('📄 Request user object:', req.user);
+    console.log('📄 Content length:', content?.length);
     
     if (!content || content.trim() === '') {
       return res.status(400).json({
         success: false,
         error: 'Content is required'
-      });
-    }
+      });    }
     
     // Create table if it doesn't exist
     await pool.query(`
@@ -1496,7 +1741,7 @@ router.put('/about-content', async (req, res) => {
         id SERIAL PRIMARY KEY,
         content TEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT NOW(),
-        updated_by UUID REFERENCES directus_users(id)
+        updated_by INTEGER REFERENCES __users(id)
       )
     `);
     
@@ -1879,8 +2124,8 @@ router.get('/vocabulary-requests', async (req, res) => {
         du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
         i.name as requester_institution
       FROM vocabulary_requests vr
-      LEFT JOIN directus_users du_requester ON vr.requested_by = du_requester.id
-      LEFT JOIN directus_users du_reviewer ON vr.reviewed_by = du_reviewer.id
+      LEFT JOIN __users du_requester ON vr.requested_by = du_requester.id
+      LEFT JOIN __users du_reviewer ON vr.reviewed_by = du_reviewer.id
       LEFT JOIN __institution i ON du_requester.institution_id = i.id
       ${whereClause}
       ORDER BY vr.created_at DESC
@@ -1976,8 +2221,7 @@ router.post('/vocabulary-requests/:id/approve', async (req, res) => {
       throw error;
     } finally {
       client.release();
-    }
-  } catch (error) {
+    }  } catch (error) {
     console.error('Error approving vocabulary request:', error);
     res.status(500).json({ success: false, error: 'Failed to approve vocabulary request' });
   }
@@ -2010,6 +2254,691 @@ router.post('/vocabulary-requests/:id/reject', async (req, res) => {
   }
 });
 
+// ============= VOCABULARY ITEMS MANAGEMENT =============
+
+// Get all vocabulary items for management
+router.get('/vocabulary-items', async (req, res) => {
+  try {
+    const { category, search, page = 1, limit = 20 } = req.query; // Default to 20 items per page
+    const offset = (parseInt(page) - 1) * parseInt(limit);
+
+    console.log('🔍 Fetching vocabulary items with filters:', { category, search, page, limit });
+
+    // Start with vocabulary_requests table (the main source)
+    let vocabularyData = [];
+    
+    try {
+      console.log('📊 Fetching from vocabulary_requests table...');
+      
+      // Get items from vocabulary_requests table (approved ones)
+      const vocabRequestsQuery = `
+        SELECT vr.*, 
+               COALESCE(du_requester.first_name || ' ' || du_requester.last_name, 'System') as requester_name,
+               COALESCE(du_requester.email, 'system@domain.com') as requester_email
+        FROM vocabulary_requests vr
+        LEFT JOIN __users du_requester ON vr.requested_by = du_requester.id
+        WHERE vr.status = 'approved'
+        ORDER BY vr.created_at DESC
+      `;
+      const vocabRequestsResult = await pool.query(vocabRequestsQuery);
+      
+      console.log(`📊 Found ${vocabRequestsResult.rows.length} approved vocabulary requests`);
+      
+      vocabRequestsResult.rows.forEach(row => {
+        vocabularyData.push({
+          id: row.id,
+          category: row.category,
+          value: row.value || row.requested_value || '',
+          requested_value: row.requested_value || row.value || '',
+          display_name: row.display_name || row.requested_value || row.value || '',
+          description: row.description || '',
+          status: row.status,
+          created_at: row.created_at,
+          source: 'vocabulary_requests',
+          requester_name: row.requester_name,
+          requester_email: row.requester_email,
+          editable: true // Items from vocabulary_requests can be edited/deleted
+        });
+      });
+
+    } catch (dbError) {
+      console.error('❌ Error fetching from vocabulary_requests:', dbError.message);
+      // Continue with empty data rather than failing
+    }
+
+    // Add a few key vocabulary items from other tables (read-only)
+    try {
+      console.log('📊 Fetching additional vocabulary from other tables...');
+        // Helper function to safely add items from other tables
+      const addVocabularyItems = (items, sourceCategory, source, tableName) => {
+        items.forEach((item, index) => {
+          const value = item.value || item.name || item.genre || item.language || item.qualifier || '';
+          if (value && value.trim()) {
+            vocabularyData.push({
+              id: `${source}_${index}_${Date.now()}`, // Unique ID for display purposes
+              category: sourceCategory,
+              value: value,
+              requested_value: value,
+              display_name: value,
+              description: `Existent în sistem (${tableName})`,
+              status: 'approved',
+              created_at: new Date().toISOString(),
+              source: source,
+              requester_name: 'System',
+              requester_email: 'system@domain.com',
+              editable: true // Allow admins to edit all vocabulary items
+            });
+          }
+        });
+      };// Get ALL vocabulary from different tables
+        // 1. Work categories from __work_category table
+      try {
+        const workCategoriesResult = await pool.query(`
+          SELECT DISTINCT wc.name as value 
+          FROM __work_category wc
+          INNER JOIN __work w ON w.category_id = wc.id
+          WHERE wc.name IS NOT NULL AND wc.name != '' AND LENGTH(TRIM(wc.name)) > 1
+        `);
+        
+        // Add hardcoded work categories from forms
+        const hardcodedWorkCategories = [
+          { value: 'Teatru' }, { value: 'Roman' }, { value: 'Poezie' }, 
+          { value: 'Dramă' }, { value: 'Nuvelă' }, { value: 'Eseu' }, 
+          { value: 'Proză' }, { value: 'Operă' }, { value: 'Operetă' }, 
+          { value: 'Musical' }, { value: 'Balet' }
+        ];
+        
+        // Combine DB categories with hardcoded ones
+        const allWorkCategories = [...workCategoriesResult.rows, ...hardcodedWorkCategories];
+        addVocabularyItems(allWorkCategories, 'work_category', '__work_category', 'Categorii lucrări');
+      } catch (err) {
+        console.log('⚠️ Could not fetch work categories:', err.message);
+      }      // 2. Work genres
+      try {
+        const workGenresResult = await pool.query(`
+          SELECT DISTINCT genre as value FROM __work 
+          WHERE genre IS NOT NULL AND genre != '' AND LENGTH(TRIM(genre)) > 1
+        `);
+        
+        // Add hardcoded work genres from forms
+        const hardcodedWorkGenres = [
+          { value: 'drama' }, { value: 'comedie' }, { value: 'tragedie' }, 
+          { value: 'roman' }, { value: 'nuvela' }, { value: 'poezie' }
+        ];
+        
+        // Combine DB genres with hardcoded ones
+        const allWorkGenres = [...workGenresResult.rows, ...hardcodedWorkGenres];
+        addVocabularyItems(allWorkGenres, 'work_genre', '__work', 'Lucrări');
+      } catch (err) {
+        console.log('⚠️ Could not fetch work genres:', err.message);
+      }      // 3. Work languages  
+      try {
+        const workLanguagesResult = await pool.query(`
+          SELECT DISTINCT language as value FROM __work 
+          WHERE language IS NOT NULL AND language != '' AND LENGTH(TRIM(language)) > 1
+          UNION
+          SELECT DISTINCT original_language as value FROM __work 
+          WHERE original_language IS NOT NULL AND original_language != '' AND LENGTH(TRIM(original_language)) > 1
+        `);
+        
+        // Add hardcoded work languages from forms
+        const hardcodedWorkLanguages = [
+          { value: 'romana' }, { value: 'engleza' }, { value: 'franceza' }, 
+          { value: 'germana' }, { value: 'italiana' }, { value: 'spaniola' }, 
+          { value: 'rusa' }
+        ];
+        
+        // Combine DB languages with hardcoded ones
+        const allWorkLanguages = [...workLanguagesResult.rows, ...hardcodedWorkLanguages];
+        addVocabularyItems(allWorkLanguages, 'work_language', '__work', 'Limbi lucrări');
+      } catch (err) {
+        console.log('⚠️ Could not fetch work languages:', err.message);
+      }// 4. Production genres
+      try {
+        const prodGenresResult = await pool.query(`
+          SELECT DISTINCT genre as value FROM __production 
+          WHERE genre IS NOT NULL AND genre != '' AND LENGTH(TRIM(genre)) > 1
+        `);
+        
+        // Add hardcoded production genres from forms
+        const hardcodedProductionGenres = [
+          { value: 'drama' }, { value: 'comedie' }, { value: 'tragedie' }, 
+          { value: 'musical' }, { value: 'opera' }, { value: 'balet' }, 
+          { value: 'opereta' }, { value: 'dans' }, { value: 'concert' }, 
+          { value: 'recital' }, { value: 'spectacol_coregrafic' }, 
+          { value: 'teatru_pentru_copii' }, { value: 'altele' }
+        ];
+        
+        // Combine DB genres with hardcoded ones
+        const allProductionGenres = [...prodGenresResult.rows, ...hardcodedProductionGenres];
+        addVocabularyItems(allProductionGenres, 'production_genre', '__production', 'Spectacole');
+      } catch (err) {
+        console.log('⚠️ Could not fetch production genres:', err.message);
+      }      // 5. Production types
+      try {
+        const prodTypesResult = await pool.query(`
+          SELECT DISTINCT production_type as value FROM __production 
+          WHERE production_type IS NOT NULL AND production_type != '' AND LENGTH(TRIM(production_type)) > 1
+        `);
+        
+        // Add hardcoded production types from forms
+        const hardcodedProductionTypes = [
+          { value: 'teatru' }, { value: 'opera' }, { value: 'balet' }, 
+          { value: 'opereta' }, { value: 'musical' }, { value: 'dans' }, 
+          { value: 'concert' }, { value: 'film' }, { value: 'altele' }
+        ];
+        
+        // Combine DB types with hardcoded ones
+        const allProductionTypes = [...prodTypesResult.rows, ...hardcodedProductionTypes];
+        addVocabularyItems(allProductionTypes, 'production_production_type', '__production', 'Tipuri spectacole');
+      } catch (err) {
+        console.log('⚠️ Could not fetch production types:', err.message);
+      }      // 6. Production languages
+      try {
+        const prodLanguagesResult = await pool.query(`
+          SELECT DISTINCT language as value FROM __production 
+          WHERE language IS NOT NULL AND language != '' AND LENGTH(TRIM(language)) > 1
+        `);
+        
+        // Add hardcoded production languages from forms
+        const hardcodedProductionLanguages = [
+          { value: 'romana' }, { value: 'engleza' }, { value: 'franceza' }, 
+          { value: 'germana' }, { value: 'italiana' }, { value: 'spaniola' }, 
+          { value: 'rusa' }, { value: 'maghiara' }, { value: 'bulgara' }, 
+          { value: 'sarba' }, { value: 'ucraineana' }, { value: 'altele' }
+        ];
+        
+        // Combine DB languages with hardcoded ones
+        const allProductionLanguages = [...prodLanguagesResult.rows, ...hardcodedProductionLanguages];
+        addVocabularyItems(allProductionLanguages, 'production_language', '__production', 'Limbi spectacole');
+      } catch (err) {
+        console.log('⚠️ Could not fetch production languages:', err.message);
+      }      // 7. Person professions from qualifier field
+      try {
+        const professionsResult = await pool.query(`
+          SELECT DISTINCT qualifier as value FROM __person 
+          WHERE qualifier IS NOT NULL AND qualifier != '' AND qualifier != 'Unknown' 
+          AND LENGTH(TRIM(qualifier)) > 2
+        `);
+        
+        // Add hardcoded person professions from forms
+        const hardcodedPersonProfessions = [
+          { value: 'Actor' }, { value: 'Actriță' }, { value: 'Regizor' }, 
+          { value: 'Dramaturg' }, { value: 'Scenograf' }, { value: 'Coregraf' }, 
+          { value: 'Compozitor' }, { value: 'Director artistic' }, 
+          { value: 'Director executiv' }, { value: 'Critic teatral' }, 
+          { value: 'Profesor' }, { value: 'Traducător' }, { value: 'Producător' }, 
+          { value: 'Scenograf lumini' }, { value: 'Scenograf sunet' }, { value: 'Altele' }
+        ];
+        
+        // Combine DB professions with hardcoded ones
+        const allPersonProfessions = [...professionsResult.rows, ...hardcodedPersonProfessions];
+        addVocabularyItems(allPersonProfessions, 'person_profession', '__person', 'Profesii persoane');
+      } catch (err) {
+        console.log('⚠️ Could not fetch person professions:', err.message);
+      }      // 8. Person qualifications (filtered from qualifier field for qualification-like values)
+      try {
+        const qualificationsResult = await pool.query(`
+          SELECT DISTINCT qualifier as value FROM __person 
+          WHERE qualifier IS NOT NULL AND qualifier != '' 
+          AND (qualifier ILIKE '%principal%' 
+               OR qualifier ILIKE '%secundar%' 
+               OR qualifier ILIKE '%asistent%' 
+               OR qualifier ILIKE '%artistic%' 
+               OR qualifier ILIKE '%executiv%'
+               OR qualifier ILIKE '%director%'
+               OR qualifier ILIKE '%critic%'
+               OR qualifier ILIKE '%profesor%'
+               OR qualifier ILIKE '%specialist%'
+               OR qualifier ILIKE '%expert%')
+        `);
+        
+        // Add hardcoded person qualifications from forms
+        const hardcodedPersonQualifications = [
+          { value: 'Actor principal' }, { value: 'Actor secundar' }, 
+          { value: 'Regizor principal' }, { value: 'Regizor asistent' },
+          { value: 'Dramaturg' }, { value: 'Scenograf' }, { value: 'Coregraf' }, 
+          { value: 'Compozitor' }, { value: 'Director artistic' },
+          { value: 'Director executiv' }, { value: 'Critic teatral' }, 
+          { value: 'Profesor' }, { value: 'Traducător' }, { value: 'Producător' }, 
+          { value: 'Scenograf lumini' }, { value: 'Scenograf sunet' }, { value: 'Altele' }
+        ];
+        
+        // Combine DB qualifications with hardcoded ones
+        const allPersonQualifications = [...qualificationsResult.rows, ...hardcodedPersonQualifications];
+        addVocabularyItems(allPersonQualifications, 'person_qualification', '__person', 'Calificări persoane');
+      } catch (err) {
+        console.log('⚠️ Could not fetch person qualifications:', err.message);
+      }
+
+      // 9. Countries from __country table
+      try {
+        const countriesResult = await pool.query(`
+          SELECT DISTINCT c.name as value 
+          FROM __country c
+          WHERE c.name IS NOT NULL AND c.name != '' AND LENGTH(TRIM(c.name)) > 1
+          UNION
+          SELECT DISTINCT nationality as value
+          FROM __person 
+          WHERE nationality IS NOT NULL 
+            AND nationality != '' 
+            AND nationality != 'Unknown'
+            AND LENGTH(TRIM(nationality)) > 1
+        `);
+        addVocabularyItems(countriesResult.rows, 'person_country', '__country', 'Țări/Naționalități');
+      } catch (err) {
+        console.log('⚠️ Could not fetch countries:', err.message);
+      }
+
+      // 10. Institution types
+      try {
+        const institutionTypesResult = await pool.query(`
+          SELECT DISTINCT type as value FROM __institution 
+          WHERE type IS NOT NULL AND type != '' AND LENGTH(TRIM(type)) > 1
+        `);
+        addVocabularyItems(institutionTypesResult.rows, 'institution_type', '__institution', 'Tipuri instituții');
+      } catch (err) {
+        console.log('⚠️ Could not fetch institution types:', err.message);
+      }
+
+      // 11. Cities from institutions
+      try {
+        const citiesResult = await pool.query(`
+          SELECT DISTINCT city as value FROM __institution 
+          WHERE city IS NOT NULL AND city != '' AND LENGTH(TRIM(city)) > 1
+        `);
+        addVocabularyItems(citiesResult.rows, 'location_city', '__institution', 'Orașe');
+      } catch (err) {
+        console.log('⚠️ Could not fetch cities:', err.message);
+      }
+
+    } catch (dbError) {
+      console.log('⚠️ Could not fetch additional vocabulary, continuing with vocabulary_requests only:', dbError.message);
+    }    // Remove duplicates and filter by category and search
+    const uniqueItems = [];
+    const seenValues = new Set();
+    
+    vocabularyData.forEach(item => {
+      // For items from vocabulary_requests, use the actual ID, for others use the generated key
+      const key = item.source === 'vocabulary_requests' ? 
+        `vocab_req_${item.id}` : 
+        `${item.category}_${item.requested_value.toLowerCase()}`;
+        
+      if (!seenValues.has(key)) {
+        seenValues.add(key);
+        
+        // Apply category filter
+        if (category && category !== 'all' && item.category !== category) {
+          return;
+        }
+        
+        // Apply search filter
+        if (search && search.trim()) {
+          const searchTerm = search.trim().toLowerCase();
+          const itemValue = (item.requested_value || '').toLowerCase();
+          if (!itemValue.includes(searchTerm)) {
+            return;
+          }
+        }
+        
+        uniqueItems.push(item);
+      }
+    });
+
+    // Sort by category then by value
+    uniqueItems.sort((a, b) => {
+      if (a.category !== b.category) {
+        return a.category.localeCompare(b.category);
+      }
+      return (a.requested_value || '').localeCompare(b.requested_value || '');
+    });
+
+    // Apply pagination
+    const total = uniqueItems.length;
+    const paginatedItems = uniqueItems.slice(offset, offset + parseInt(limit));
+
+    console.log(`✅ Found ${total} vocabulary items, returning ${paginatedItems.length} for page ${page}`);
+    
+    // Add some debug info about the data
+    const categoryBreakdown = {};
+    uniqueItems.forEach(item => {
+      categoryBreakdown[item.category] = (categoryBreakdown[item.category] || 0) + 1;
+    });
+    console.log('📊 Category breakdown:', categoryBreakdown);
+
+    res.json({
+      success: true,
+      data: paginatedItems,
+      pagination: {
+        total: total,
+        page: parseInt(page),
+        limit: parseInt(limit),
+        pages: Math.ceil(total / limit)
+      },
+      debug: {
+        categoriesFound: Object.keys(categoryBreakdown),
+        totalItems: total,
+        sources: [...new Set(uniqueItems.map(item => item.source))]
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching vocabulary items:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch vocabulary items',
+      details: error.message 
+    });
+  }
+});
+
+// Update vocabulary item
+router.put('/vocabulary-items/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { requested_value, description } = req.body;
+    const adminId = req.user.id;
+
+    console.log('🔧 PUT vocabulary-items called with ID:', id);
+    console.log('🔧 Request body:', { requested_value, description });
+
+    if (!requested_value || !requested_value.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Termenul este obligatoriu'
+      });
+    }
+
+    // Check if the ID is from vocabulary_requests (direct update) or from other sources (create new entry)
+    if (id.includes('__') || id.includes('_')) {
+      // This is a generated ID from other tables or hardcoded values
+      console.log('🔧 Processing generated ID:', id);
+      
+      // Parse the ID to extract category information
+      // Handle IDs like "__institution_16_1755729706778" or "production_genre_1_timestamp"
+      const parts = id.startsWith('__') ? id.substring(2).split('_') : id.split('_');
+      console.log('🔍 ID parts:', parts);
+      
+      let category = 'unknown';
+      let entityType = 'unknown';
+      let requestType = 'unknown';
+      
+      if (parts.length >= 1) {
+        const firstPart = parts[0];
+        const secondPart = parts[1];
+        
+        // Handle different ID patterns
+        if (firstPart === 'production' && secondPart === 'genre') {
+          category = 'production_genre';
+          entityType = 'production';
+          requestType = 'genre';
+        } else if (firstPart === 'production' && secondPart === 'production') {
+          category = 'production_production_type';
+          entityType = 'production';
+          requestType = 'type';
+        } else if (firstPart === 'production' && secondPart === 'language') {
+          category = 'production_language';
+          entityType = 'production';
+          requestType = 'language';
+        } else if (firstPart === 'work' && secondPart === 'category') {
+          category = 'work_category';
+          entityType = 'work';
+          requestType = 'category';
+        } else if (firstPart === 'work' && secondPart === 'genre') {
+          category = 'work_genre';
+          entityType = 'work';
+          requestType = 'genre';
+        } else if (firstPart === 'work' && secondPart === 'language') {
+          category = 'work_language';
+          entityType = 'work';
+          requestType = 'language';
+        } else if (firstPart === 'person' && secondPart === 'profession') {
+          category = 'person_profession';
+          entityType = 'person';
+          requestType = 'profession';
+        } else if (firstPart === 'person' && secondPart === 'qualification') {
+          category = 'person_qualification';
+          entityType = 'person';
+          requestType = 'qualification';
+        } else if (firstPart === 'person' && secondPart === 'country') {
+          category = 'person_country';
+          entityType = 'person';
+          requestType = 'country';
+        } else if (firstPart === 'institution' && secondPart === 'type') {
+          category = 'institution_type';
+          entityType = 'institution';
+          requestType = 'type';
+        } else if (firstPart === 'location' && secondPart === 'city') {
+          category = 'location_city';
+          entityType = 'location';
+          requestType = 'city';
+        } else {
+          // Single word categories (like "institution" from "__institution_16_1755729706778")
+          category = `institution_type`;  // Default institution entries to institution_type
+          entityType = 'institution';
+          requestType = 'type';
+        }
+      }
+      
+      console.log('📊 Parsed category info:', { category, entityType, requestType });
+
+      // Create a new vocabulary request entry for this system/hardcoded item
+      const insertQuery = `
+        INSERT INTO vocabulary_requests (
+          category, value, requested_value, display_name, description,
+          entity_type, request_type, status, requested_by, approved_by, created_at, approved_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        RETURNING *
+      `;
+
+      const result = await pool.query(insertQuery, [
+        category,
+        requested_value.trim(),
+        requested_value.trim(),
+        requested_value.trim(),
+        description || `Modificat din sistem de către admin`,
+        entityType,
+        requestType,
+        'approved', // Auto-approved since admin is making the change
+        adminId,
+        adminId, // Self-approved
+        new Date().toISOString(),
+        new Date().toISOString()
+      ]);
+
+      console.log('✅ Created new vocabulary request for system item:', result.rows[0]);
+
+      return res.json({
+        success: true,
+        message: 'Element de vocabular actualizat cu succes',
+        data: result.rows[0]
+      });    } else {
+      // This is a regular vocabulary_requests entry - update directly
+      const updateQuery = `
+        UPDATE vocabulary_requests 
+        SET requested_value = $1, 
+            value = $1,
+            display_name = $1,
+            description = $2,
+            updated_at = $3
+        WHERE id = $4
+        RETURNING id, category, value, requested_value, display_name, description, 
+                 status, created_at, updated_at, entity_type, request_type
+      `;
+
+      const result = await pool.query(updateQuery, [
+        requested_value.trim(),
+        description || '',
+        new Date().toISOString(),
+        id
+      ]);
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: 'Elementul de vocabular nu a fost găsit'
+        });
+      }
+
+      console.log('✅ Updated vocabulary request:', result.rows[0]);
+
+      // Ensure the response includes all necessary fields including category
+      const updatedItem = result.rows[0];
+      
+      return res.json({
+        success: true,
+        message: 'Element de vocabular actualizat cu succes',
+        data: {
+          ...updatedItem,
+          editable: true,
+          source: 'vocabulary_requests'
+        }
+      });
+    }
+  } catch (error) {
+    console.error('❌ Error updating vocabulary item:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Eroare la actualizarea elementului de vocabular',
+      details: error.message
+    });
+  }
+});
+
+// Delete vocabulary item
+router.delete('/vocabulary-items/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Check if the ID is from vocabulary_requests (direct delete) or from other sources (mark as override)
+    if (id.includes('__') || id.includes('_')) {
+      // This is a generated ID from other tables or hardcoded values
+      // Parse the ID to extract category information (same logic as PUT)
+      const parts = id.split('_');
+      let category = 'unknown';
+      let entityType = 'unknown';
+      let requestType = 'unknown';
+      
+      if (parts.length >= 2) {
+        if (parts[0] === 'production' && parts[1] === 'genre') {
+          category = 'production_genre';
+          entityType = 'production';
+          requestType = 'genre';
+        } else if (parts[0] === 'production' && parts[1] === 'production') {
+          category = 'production_production_type';
+          entityType = 'production';
+          requestType = 'type';
+        } else if (parts[0] === 'production' && parts[1] === 'language') {
+          category = 'production_language';
+          entityType = 'production';
+          requestType = 'language';
+        } else if (parts[0] === 'work' && parts[1] === 'category') {
+          category = 'work_category';
+          entityType = 'work';
+          requestType = 'category';
+        } else if (parts[0] === 'work' && parts[1] === 'genre') {
+          category = 'work_genre';
+          entityType = 'work';
+          requestType = 'genre';
+        } else if (parts[0] === 'work' && parts[1] === 'language') {
+          category = 'work_language';
+          entityType = 'work';
+          requestType = 'language';
+        } else if (parts[0] === 'person' && parts[1] === 'profession') {
+          category = 'person_profession';
+          entityType = 'person';
+          requestType = 'profession';
+        } else if (parts[0] === 'person' && parts[1] === 'qualification') {
+          category = 'person_qualification';
+          entityType = 'person';
+          requestType = 'qualification';
+        } else if (parts[0] === 'person' && parts[1] === 'country') {
+          category = 'person_country';
+          entityType = 'person';
+          requestType = 'country';
+        } else if (parts[0] === 'institution' && parts[1] === 'type') {
+          category = 'institution_type';
+          entityType = 'institution';
+          requestType = 'type';
+        } else if (parts[0] === 'location' && parts[1] === 'city') {
+          category = 'location_city';
+          entityType = 'location';
+          requestType = 'city';
+        } else {
+          category = `${parts[0]}_${parts[1]}`;
+          entityType = parts[0];
+          requestType = parts[1];
+        }
+      }
+
+      // Create a "deletion override" entry in vocabulary_requests
+      // This will effectively hide the system/hardcoded item
+      const insertQuery = `
+        INSERT INTO vocabulary_requests (
+          category, value, requested_value, display_name, description,
+          entity_type, request_type, status, requested_by, approved_by, 
+          created_at, approved_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        RETURNING *
+      `;
+
+      const originalValue = id.split('_').slice(2, -1).join('_'); // Extract original value from ID
+      const result = await pool.query(insertQuery, [
+        category,
+        `DELETED_${originalValue}`,
+        `DELETED_${originalValue}`,
+        `ȘTERS: ${originalValue}`,
+        `Element șters din sistem de către admin`,
+        entityType,
+        requestType,
+        'deleted', // Special status to mark as deleted override
+        req.user.id,
+        req.user.id,
+        new Date().toISOString(),
+        new Date().toISOString()
+      ]);
+
+      console.log('✅ Created deletion override for system item:', result.rows[0]);
+
+      return res.json({
+        success: true,
+        message: 'Element de vocabular șters cu succes',
+        data: result.rows[0]
+      });
+
+    } else {
+      // This is a regular vocabulary_requests entry - delete directly
+      const result = await pool.query(`
+        DELETE FROM vocabulary_requests
+        WHERE id = $1 AND status = 'approved'
+        RETURNING *
+      `, [id]);
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({
+          success: false,
+          error: 'Elementul nu a fost găsit sau nu poate fi șters'
+        });
+      }
+
+      console.log('✅ Deleted vocabulary request:', result.rows[0]);
+
+      return res.json({
+        success: true,
+        message: 'Element șters cu succes',
+        data: result.rows[0]
+      });
+    }
+
+  } catch (error) {
+    console.error('❌ Error deleting vocabulary item:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Eroare la ștergerea elementului',
+      details: error.message
+    });
+  }
+});
+
 // ============= NOTIFICATIONS MANAGEMENT =============
 
 // Get admin notifications
@@ -2017,9 +2946,14 @@ router.get('/notifications', async (req, res) => {
   try {
     const { status = 'all', type = 'all', page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
-
     let whereClause = 'WHERE (recipient_id IS NULL OR recipient_id = $1)';
     let params = [req.user.id];
+    
+    console.log('🔍 Notifications debug:', {
+      userId: req.user.id,
+      userIdType: typeof req.user.id,
+      params: params
+    });
 
     if (status !== 'all') {
       whereClause += ` AND status = $${params.length + 1}`;
@@ -2027,17 +2961,16 @@ router.get('/notifications', async (req, res) => {
     }
 
     if (type !== 'all') {
-      whereClause += ` AND type = $${params.length + 1}`;
-      params.push(type);
+      whereClause += ` AND type = $${params.length + 1}`;      params.push(type);
     }
-
+    
     const query = `
       SELECT 
         an.*,
         du.first_name || ' ' || du.last_name as created_by_name,
         du.email as created_by_email
       FROM admin_notifications an
-      LEFT JOIN directus_users du ON an.created_by = du.id
+      LEFT JOIN __users du ON an.created_by = du.id
       ${whereClause}
       ORDER BY 
         CASE WHEN an.status = 'unread' THEN 0 ELSE 1 END,
@@ -2153,8 +3086,8 @@ router.get('/content-approvals', async (req, res) => {
         du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
         i.name as submitter_institution
       FROM content_approval_requests car
-      LEFT JOIN directus_users du_submitter ON car.submitted_by = du_submitter.id
-      LEFT JOIN directus_users du_reviewer ON car.reviewed_by = du_reviewer.id
+      LEFT JOIN __users du_submitter ON car.submitted_by = du_submitter.id
+      LEFT JOIN __users du_reviewer ON car.reviewed_by = du_reviewer.id
       LEFT JOIN __institution i ON du_submitter.institution_id = i.id
       ${whereClause}
       ORDER BY car.created_at DESC
@@ -2300,7 +3233,731 @@ router.post('/content-approvals/:id/reject', async (req, res) => {
     res.json({ success: true, message: 'Content rejected' });
   } catch (error) {
     console.error('Error rejecting content:', error);
-    res.status(500).json({ success: false, error: 'Failed to reject content' });
+    res.status(500).json({ success: false, error: 'Failed to reject content' });  }
+});
+
+// ============= BLOG MANAGEMENT =============
+
+// Get all blog posts for admin (including drafts and all statuses)
+router.get('/blog/posts', async (req, res) => {
+  try {
+    console.log('📝 Admin blog posts endpoint called with query:', req.query);
+    console.log('📝 Admin user:', req.user?.email);
+    
+    const { page = 1, limit = 10, status, category, search } = req.query;
+    const offset = (page - 1) * limit;
+      let whereClause = "1=1";
+    const params = [];
+    let paramCount = 0;
+    
+    console.log('🔍 Initial filters - status:', status, 'category:', category, 'search:', search);
+    
+    if (status && status !== 'all') {
+      paramCount++;
+      whereClause += ` AND bp.status = $${paramCount}`;
+      params.push(status);
+      console.log('📋 Status filter applied:', status);
+    }
+    
+    if (category && category !== 'all') {
+      paramCount++;
+      whereClause += ` AND bc.slug = $${paramCount}`;
+      params.push(category);
+    }
+    
+    if (search) {
+      paramCount++;
+      whereClause += ` AND (bp.title ILIKE $${paramCount} OR bp.excerpt ILIKE $${paramCount})`;
+      params.push(`%${search}%`);
+    }
+      // Add pagination params
+    params.push(limit, offset);
+
+    console.log('🔍 Final WHERE clause:', whereClause);
+    console.log('🔍 Final params:', params);
+    console.log('🔍 Param count:', paramCount);
+    
+    const fullQuery = `      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.content, bp.featured_image,
+             bp.status, bp.is_featured, bp.tags, bp.created_at, bp.published_at, 
+             bp.view_count, bp.author_id,
+             bc.id as category_id, bc.name as category_name, bc.slug as category_slug,
+             u.first_name || ' ' || u.last_name as author_name
+      FROM blog_posts bp
+      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
+      LEFT JOIN __users u ON bp.author_id = u.id
+      WHERE ${whereClause}
+      ORDER BY bp.created_at DESC
+      LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}
+    `;
+    
+    console.log('🔍 Executing SQL query:', fullQuery);
+      const result = await pool.query(fullQuery, params);
+
+    console.log('🔍 Query result rows:', result.rows.length);
+    
+    // Get total count
+    const countResult = await pool.query(`      SELECT COUNT(*) as total
+      FROM blog_posts bp
+      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
+      LEFT JOIN __users u ON bp.author_id = u.id
+      WHERE ${whereClause}
+        `, params.slice(0, paramCount));
+
+    res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: parseInt(countResult.rows[0].total),
+        pages: Math.ceil(countResult.rows[0].total / limit)
+      }
+    });
+    
+    console.log('✅ Admin blog posts response sent:', {
+      success: true,
+      postsCount: result.rows.length,
+      total: countResult.rows[0].total
+    });
+  } catch (error) {
+    console.error('❌ Error fetching admin blog posts:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch blog posts'
+    });
+  }
+});
+
+// Get single blog post by ID for admin
+router.get('/blog/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+      const result = await pool.query(`
+      SELECT bp.*, 
+             bc.name as category_name, bc.slug as category_slug, bc.color as category_color,
+             u.first_name || ' ' || u.last_name as author_name,
+             u.email as author_email
+      FROM blog_posts bp
+      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
+      LEFT JOIN __users u ON bp.author_id = u.id
+      WHERE bp.id = $1
+    `, [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    // Get gallery images for the blog post
+    const galleryResult = await pool.query(`
+      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
+             df.filename_download, df.title as file_title, df.type, df.filesize
+      FROM blog_post_images bpi
+      LEFT JOIN directus_files df ON bpi.image_id = df.id::text
+      WHERE bpi.blog_post_id = $1
+      ORDER BY bpi.rank ASC
+    `, [id]);
+    
+    const blogPost = result.rows[0];
+    blogPost.gallery_images = galleryResult.rows || [];
+    
+    res.json({
+      success: true,
+      data: blogPost
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog post:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch blog post'
+    });
+  }
+});
+
+// Create new blog post
+router.post('/blog/posts', async (req, res) => {
+  try {
+    const { 
+      title, slug, excerpt, content, category_id, tags, 
+      status = 'draft', is_featured = false, featured_image, author_id,
+      gallery_images = [] 
+    } = req.body;
+    
+    console.log('📝 Creating blog post with gallery images:', gallery_images?.length || 0);
+    
+    // Generate slug if not provided
+    const finalSlug = slug || title.toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .trim('-');
+    
+    const published_at = status === 'published' ? new Date() : null;    const result = await pool.query(`
+      INSERT INTO blog_posts (title, slug, excerpt, content, category_id, tags, 
+                             status, is_featured, featured_image, author_id, published_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *
+    `, [title, finalSlug, excerpt, content, category_id, tags, 
+        status, is_featured, featured_image, author_id, published_at]);
+    
+    const blogPost = result.rows[0];
+    console.log('✅ Blog post created with ID:', blogPost.id);
+    
+    // Handle gallery images if provided
+    if (gallery_images && gallery_images.length > 0) {
+      console.log('📸 Processing gallery images for blog post:', blogPost.id);
+      
+      for (let i = 0; i < gallery_images.length; i++) {
+        const image = gallery_images[i];
+        if (image.id) { // image.id is the directus_files ID
+          await pool.query(`
+            INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
+            VALUES ($1, $2, $3, $4, $5)
+          `, [blogPost.id, image.id, image.title || '', image.description || '', i + 1]);
+          
+          console.log('📸 Added gallery image:', image.id);
+        }
+      }
+    }
+    
+    res.json({
+      success: true,
+      data: blogPost,
+      message: 'Blog post created successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error creating blog post:', error);
+    if (error.code === '23505') { // Unique constraint violation
+      res.status(400).json({
+        success: false,
+        error: 'A blog post with this slug already exists'
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to create blog post'
+      });
+    }
+  }
+});
+
+// Update blog post
+router.put('/blog/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { 
+      title, slug, excerpt, content, category_id, tags, 
+      status, is_featured, featured_image, gallery_images = []
+    } = req.body;
+    
+    console.log('📝 Updating blog post', id, 'with gallery images:', gallery_images?.length || 0);
+    
+    // If status is being changed to published and it wasn't published before, set published_at
+    const currentPost = await pool.query('SELECT status FROM blog_posts WHERE id = $1', [id]);
+    const published_at = (status === 'published' && currentPost.rows[0]?.status !== 'published') 
+      ? new Date() : undefined;
+    
+    let updateQuery = `
+      UPDATE blog_posts 
+      SET title = $1, slug = $2, excerpt = $3, content = $4, category_id = $5, 
+          tags = $6, status = $7, is_featured = $8, featured_image = $9, updated_at = NOW()
+    `;
+    
+    let params = [title, slug, excerpt, content, category_id, tags, status, is_featured, featured_image];
+    
+    if (published_at !== undefined) {
+      updateQuery += `, published_at = $${params.length + 1}`;
+      params.push(published_at);
+    }
+    
+    updateQuery += ` WHERE id = $${params.length + 1} RETURNING *`;
+    params.push(id);
+    
+    const result = await pool.query(updateQuery, params);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    // Handle gallery images update
+    if (gallery_images !== undefined) {
+      console.log('📸 Updating gallery images for blog post:', id);
+      
+      // Remove existing gallery images
+      await pool.query('DELETE FROM blog_post_images WHERE blog_post_id = $1', [id]);
+      
+      // Add new gallery images
+      if (gallery_images.length > 0) {
+        for (let i = 0; i < gallery_images.length; i++) {
+          const image = gallery_images[i];
+          if (image.id) { // image.id is the directus_files ID
+            await pool.query(`
+              INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
+              VALUES ($1, $2, $3, $4, $5)
+            `, [id, image.id, image.title || '', image.description || '', i + 1]);
+            
+            console.log('📸 Updated gallery image:', image.id);
+          }
+        }
+      }
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Blog post updated successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error updating blog post:', error);
+    if (error.code === '23505') { // Unique constraint violation
+      res.status(400).json({
+        success: false,
+        error: 'A blog post with this slug already exists'
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: 'Failed to update blog post'
+      });
+    }
+  }
+});
+
+// Delete blog post
+router.delete('/blog/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const result = await pool.query('DELETE FROM blog_posts WHERE id = $1 RETURNING *', [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Blog post deleted successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error deleting blog post:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to delete blog post'
+    });
+  }
+});
+
+// Associate gallery images with blog post
+router.post('/blog/posts/:id/gallery', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { gallery_images = [] } = req.body;
+    
+    console.log('📸 Associating gallery images with blog post:', id, 'images count:', gallery_images.length);
+    
+    // Verify blog post exists
+    const postCheck = await pool.query('SELECT id FROM blog_posts WHERE id = $1', [id]);
+    if (postCheck.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    // Remove existing gallery images for this post
+    await pool.query('DELETE FROM blog_post_images WHERE blog_post_id = $1', [id]);
+    
+    // Add new gallery images
+    const addedImages = [];
+    if (gallery_images.length > 0) {
+      for (let i = 0; i < gallery_images.length; i++) {
+        const image = gallery_images[i];
+        if (image.image_id) {
+          const result = await pool.query(`
+            INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING *
+          `, [id, image.image_id, image.title || '', image.description || '', i + 1]);
+          
+          addedImages.push(result.rows[0]);
+          console.log('📸 Added gallery image:', image.image_id, 'to post:', id);
+        }
+      }
+    }
+    
+    res.json({
+      success: true,
+      data: addedImages,
+      message: `Successfully associated ${addedImages.length} images with blog post`
+    });
+  } catch (error) {
+    console.error('❌ Error associating gallery images:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to associate gallery images with blog post'
+    });
+  }
+});
+
+// Get gallery images for blog post
+router.get('/blog/posts/:id/gallery', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    console.log('📸 Getting gallery images for blog post:', id);
+    
+    const galleryResult = await pool.query(`
+      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
+             df.filename_download, df.title as file_title, df.type, df.filesize
+      FROM blog_post_images bpi
+      LEFT JOIN directus_files df ON bpi.image_id = df.id::text
+      WHERE bpi.blog_post_id = $1
+      ORDER BY bpi.rank ASC
+    `, [id]);
+    
+    res.json({
+      success: true,
+      data: galleryResult.rows,
+      message: 'Gallery images retrieved successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog post gallery:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch gallery images'
+    });
+  }
+});
+
+// Publish blog post
+router.patch('/blog/posts/:id/publish', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const result = await pool.query(`
+      UPDATE blog_posts 
+      SET status = 'published', published_at = COALESCE(published_at, NOW()), updated_at = NOW()
+      WHERE id = $1 
+      RETURNING *
+    `, [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Blog post published successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error publishing blog post:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to publish blog post'
+    });
+  }
+});
+
+// Unpublish blog post
+router.patch('/blog/posts/:id/unpublish', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const result = await pool.query(`
+      UPDATE blog_posts 
+      SET status = 'draft', updated_at = NOW()
+      WHERE id = $1 
+      RETURNING *
+    `, [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Blog post not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Blog post unpublished successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error unpublishing blog post:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to unpublish blog post'
+    });
+  }
+});
+
+// Get blog categories for admin
+router.get('/blog/categories', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT bc.id, bc.name, bc.slug, bc.description, bc.color,
+             COUNT(bp.id) as total_posts,
+             COUNT(CASE WHEN bp.status = 'published' THEN 1 END) as published_posts
+      FROM blog_categories bc
+      LEFT JOIN blog_posts bp ON bc.category_id = bp.id
+      GROUP BY bc.id, bc.name, bc.slug, bc.description, bc.color
+      ORDER BY bc.name ASC
+    `);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog categories:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch blog categories'
+    });
+  }
+});
+
+// Get blog statistics
+router.get('/blog/stats', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        COUNT(*) as totalPosts,
+        COUNT(CASE WHEN status = 'published' THEN 1 END) as publishedPosts,
+        COUNT(CASE WHEN status = 'draft' THEN 1 END) as draftPosts,
+        SUM(view_count) as totalViews,
+        (SELECT COUNT(*) FROM blog_categories) as totalCategories
+      FROM blog_posts
+    `);
+    
+    res.json({
+      success: true,
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog stats:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch blog statistics'
+    });
+  }
+});
+
+// ============= HOMEPAGE MANAGEMENT =============
+
+// Upload image endpoint
+router.post('/upload', upload.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: 'No file uploaded'
+      });
+    }
+
+    const { originalname, mimetype, buffer } = req.file;
+    const filename = `${Date.now()}-${originalname}`;
+
+    // Store in directus_files table
+    const result = await pool.query(`
+      INSERT INTO directus_files (id, filename_download, filename_disk, title, type, filesize, uploaded_by, uploaded_on, storage)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), 'local')
+      RETURNING id, filename_download, filename_disk
+    `, [
+      originalname,
+      filename,
+      originalname,
+      mimetype,
+      buffer.length,
+      req.user.id
+    ]);
+
+    // Save file to uploads directory (in a real app, you'd save to filesystem or cloud storage)
+    const fs = require('fs');
+    const path = require('path');
+    const uploadsDir = path.join(__dirname, '../uploads');
+    
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+    
+    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+
+    res.json({
+      success: true,
+      data: {
+        id: result.rows[0].id,
+        filename: result.rows[0].filename_download,
+        url: `/uploads/${filename}`
+      }
+    });
+
+  } catch (error) {
+    console.error('❌ Error uploading file:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to upload file'
+    });
+  }
+});
+
+// Get homepage settings
+router.get('/homepage/settings', async (req, res) => {
+  try {
+    console.log('🏠 Getting homepage settings for admin');
+
+    // Create table if it doesn't exist (ensure header title columns exist)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homepage_settings (
+        id SERIAL PRIMARY KEY,
+        hero_background_image VARCHAR(500),
+        logo_url VARCHAR(500),
+        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // Ensure header title columns exist for existing table
+    await pool.query(`
+      ALTER TABLE homepage_settings 
+      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
+    `);
+
+    // Get or create settings
+    let result = await pool.query('SELECT * FROM homepage_settings WHERE id = 1');
+    console.log('🏠 Current settings from DB:', result.rows);
+      if (result.rows.length === 0) {
+      // Create default settings with actual image paths and header titles
+      console.log('🏠 Creating default settings');
+      result = await pool.query(`
+        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle) 
+        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale') 
+        RETURNING *
+      `);
+      console.log('🏠 Created settings:', result.rows[0]);
+    } else {
+      // Update existing settings if they have old values or missing header titles
+      const currentSettings = result.rows[0];
+      if (currentSettings.hero_background_image === '/assets/images/bg-hero.jpg' || 
+          currentSettings.logo_url === '/assets/images/logo.png' ||
+          !currentSettings.header_title || !currentSettings.header_subtitle) {
+        console.log('🏠 Updating old settings to correct defaults');
+        result = await pool.query(`
+          UPDATE homepage_settings 
+          SET hero_background_image = COALESCE(NULLIF(hero_background_image, '/assets/images/bg-hero.jpg'), '/assets/images/production.png'),
+              logo_url = COALESCE(NULLIF(logo_url, '/assets/images/logo.png'), '/assets/images/logo_inp_directia_patrimoniului_digital.jpg'),
+              header_title = COALESCE(header_title, 'Repertoriul Digital'),
+              header_subtitle = COALESCE(header_subtitle, 'Spectacole teatrale și muzicale'),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = 1 
+          RETURNING *
+        `);
+        console.log('🏠 Updated settings:', result.rows[0]);
+      }
+    }
+
+    console.log('🏠 Returning settings:', result.rows[0]);
+    res.json({
+      success: true,
+      data: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error('❌ Error fetching homepage settings:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch homepage settings'
+    });
+  }
+});
+
+// Update homepage settings
+router.put('/homepage/settings', async (req, res) => {
+  try {
+    const { hero_background_image, logo_url, header_title, header_subtitle } = req.body;
+    console.log('🏠 Updating homepage settings:', { hero_background_image, logo_url, header_title, header_subtitle });
+
+    // Create table if it doesn't exist with header title columns
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homepage_settings (
+        id SERIAL PRIMARY KEY,
+        hero_background_image VARCHAR(500),
+        logo_url VARCHAR(500),
+        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // Ensure header title columns exist for existing table
+    await pool.query(`
+      ALTER TABLE homepage_settings 
+      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
+    `);
+
+    const result = await pool.query(`
+      INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, updated_at)
+      VALUES (1, $1, $2, $3, $4, CURRENT_TIMESTAMP)
+      ON CONFLICT (id) DO UPDATE SET
+        hero_background_image = EXCLUDED.hero_background_image,
+        logo_url = EXCLUDED.logo_url,
+        header_title = EXCLUDED.header_title,
+        header_subtitle = EXCLUDED.header_subtitle,
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING *
+    `, [hero_background_image, logo_url, header_title, header_subtitle]);
+
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Homepage settings updated successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error updating homepage settings:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update homepage settings'
+    });
+  }
+});
+
+// ============= ADMIN CONFIGURATION =============
+
+// Get admin configuration (for checking permissions)
+router.get('/config', async (req, res) => {
+  try {
+    console.log('⚙️ Getting admin configuration');
+    
+    res.json({
+      success: true,
+      data: {
+        defaultAdminEmail: config.DEFAULT_ADMIN.email
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching admin configuration:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch admin configuration'
+    });
   }
 });
 
