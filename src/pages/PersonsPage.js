@@ -1,10 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import PersonForm from '../components/persons/PersonForm.new';
+import PersonForm from '../components/persons/PersonForm';
 import ProfileModal from '../components/persons/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
-import { useContentApproval } from '../services/contentApprovalService';
-import SafeImage from '../components/common/SafeImage';
+// import { useContentApproval } from '../services/contentApprovalService';
 import externalImageService from '../services/externalImageService';
 import { 
   StandardCard, 
@@ -12,17 +11,31 @@ import {
   StandardAlert
 } from '../components/common';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
+// Removed EnhancedPersonSearch - using simple search like other pages
+
+// Helper function to normalize text for search (removes diacritics)
+const normalizeText = (text) => {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+    .replace(/ă/g, 'a')
+    .replace(/â/g, 'a')
+    .replace(/î/g, 'i')
+    .replace(/ș/g, 's')
+    .replace(/ț/g, 't');
+};
 
 const PersonsPage = () => {
   console.log('🔍 PersonsPage component is rendering...');  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
-  const { handleFormSubmission } = useContentApproval();
+  // const { handleFormSubmission } = useContentApproval();
   console.log('🔍 Auth context loaded:', { user, canManageContent: typeof canManageContent });
     // State for persons and filters
   const [persons, setPersons] = useState([]);
   const [professions, setProfessions] = useState([]);
   const [countries, setCountries] = useState([]);
-  const [firstLetters, setFirstLetters] = useState([]);
-  const [filters, setFilters] = useState({ name: '', profession: '', country: '', firstLetter: '' });
+  // Add a normalized countries list for the form (objects with id/name)
+  const [countriesForForm, setCountriesForForm] = useState([]);  const [filters, setFilters] = useState({ name: '', profession: '', country: '' });
   const [sort, setSort] = useState('lastNameAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -40,43 +53,118 @@ const PersonsPage = () => {
   // Profile modal state
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
-    // Fetch filter options on mount
+  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        console.log('🔍 Setting up person filter options...');
+        console.log('🔍 STARTING: Setting up person filter options...');
         
         // Use the new dedicated filter options endpoint
+        console.log('🔍 CALLING: apiAdapter.getPersonFilterOptions()...');
         const filterOptionsResponse = await apiAdapter.getPersonFilterOptions();
+        console.log('🔍 RESPONSE: Filter options response received:', filterOptionsResponse);
         
         if (filterOptionsResponse.success && filterOptionsResponse.data) {
-          const { professions, countries, firstLetters } = filterOptionsResponse.data;
+          const { professions, countries } = filterOptionsResponse.data;
           
+          console.log('🔍 RAW DATA: Raw filter response data:', filterOptionsResponse.data);
+          console.log('🔍 PROFESSIONS: Professions received:', professions);
+          console.log('🔍 COUNTRIES: Countries received:', countries);
+          
+          console.log('🔍 SETTING STATE: Setting professions to:', professions || []);
           setProfessions(professions || []);
-          setCountries(countries || []);
-          setFirstLetters(firstLetters || []);
           
-          console.log('✅ Person filter options loaded from dedicated endpoint:', {
+          // Normalize countries for filters (strings) and for form (objects with id/name)
+          if (Array.isArray(countries)) {
+            // Detect shape: objects or strings
+            if (countries.length > 0 && typeof countries[0] === 'object') {
+              const objectCountries = countries.map(c => ({ id: c.id ?? c.value ?? c.code ?? c.name ?? String(c), name: c.name ?? c.label ?? String(c) }));
+              console.log('🔍 SETTING STATE: Setting countries (from objects) to:', objectCountries.map(c => c.name));
+              setCountries(objectCountries.map(c => c.name));
+              setCountriesForForm(objectCountries);
+            } else {
+              const stringCountries = countries.map(String);
+              console.log('🔍 SETTING STATE: Setting countries (from strings) to:', stringCountries);
+              setCountries(stringCountries);
+              setCountriesForForm(stringCountries.map(name => ({ id: name, name })));
+            }
+          } else {
+            console.log('🔍 SETTING STATE: Countries is not array, setting to empty');
+            setCountries([]);
+            setCountriesForForm([]);
+          }
+          
+          console.log('✅ SUCCESS: Person filter options loaded from dedicated endpoint:', {
             professions: professions?.length || 0,
-            countries: countries?.length || 0,
-            firstLetters: firstLetters?.length || 0
-          });
-        } else {
-          // Fallback if endpoint fails
-          setProfessions(['Actor', 'Regizor', 'Compozitor', 'Libretist', 'Coregraf']);
-          setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
-          setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
+            countries: Array.isArray(countries) ? countries.length : 0
+          });} else {
+          console.warn('❌ Filter options response failed, trying direct backend calls:', filterOptionsResponse);
           
-          console.log('⚠️ Using fallback person filter options');
+          // Try direct backend calls to get data from database
+          try {
+            console.log('🔄 Attempting direct backend calls for professions and countries...');
+            
+            // Try to get professions directly from backend
+            const professionsResponse = await apiAdapter.getProfessions();
+            let professionsFromDB = [];
+            if (professionsResponse && professionsResponse.success && professionsResponse.data) {
+              professionsFromDB = professionsResponse.data;
+              console.log('✅ Got professions from direct backend call:', professionsFromDB.length);
+            }
+            
+            // Try to get countries from backend (use clientAPI directly if needed)
+            let countriesFromDB = [];
+            try {
+              const countriesResponse = await fetch('/api/countries');
+              if (countriesResponse.ok) {
+                const countriesData = await countriesResponse.json();
+                if (countriesData && Array.isArray(countriesData.data)) {
+                  countriesFromDB = countriesData.data.map(c => c.name || c.country_name || String(c));
+                  console.log('✅ Got countries from direct backend call:', countriesFromDB.length);
+                }
+              }
+            } catch (countryError) {
+              console.warn('⚠️ Could not fetch countries directly:', countryError);
+            }
+            
+            // Set the data from database or empty arrays if failed
+            setProfessions(professionsFromDB.length > 0 ? professionsFromDB : []);
+            setCountries(countriesFromDB.length > 0 ? countriesFromDB : []);
+            setCountriesForForm((countriesFromDB.length > 0 ? countriesFromDB : []).map(name => ({ id: name, name })));
+            
+            console.log('✅ Set filter options from direct database calls:', {
+              professions: professionsFromDB.length,
+              countries: countriesFromDB.length
+            });
+            
+          } catch (directCallError) {
+            console.error('❌ Direct backend calls also failed:', directCallError);
+            
+            // Only use empty arrays as final fallback - no static data
+            setProfessions([]);
+            setCountries([]);
+            setCountriesForForm([]);
+            
+            console.log('⚠️ Using empty arrays - database connection may be down');
+          }
         }
       } catch (error) {
         console.error('❌ Error loading person filter options:', error);
-        
-        // Fallback options
-        setProfessions(['Actor', 'Regizor', 'Compozitor', 'Libretist', 'Coregraf']);
-        setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
-        setFirstLetters(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']);
-      }    };
+          // Fallback options - expanded list
+        const fallbackProfessions = [
+          'Actor', 'Actriță', 'Regizor', 'Regizor asistent', 'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 
+          'Director artistic', 'Director executiv', 'Critic teatral', 'Profesor', 'Traducător', 'Producător', 
+          'Scenograf lumini', 'Scenograf sunet', 'Costume designer', 'Machiaj artist', 'Choreograf', 'Libretist',
+          'Director tehnic', 'Manager teatru', 'Asistent regizor', 'Repetitor', 'Consultant artistic', 'Curator'
+        ];
+        const fallbackCountries = [
+          'România', 'Germania', 'Franța', 'Italia', 'Austria', 'Spania', 'Marea Britanie', 'SUA', 'Canada', 
+          'Rusia', 'Ucraina', 'Republica Moldova', 'Ungaria', 'Bulgaria', 'Serbia', 'Croația', 'Slovenia', 
+          'Grecia', 'Turcia', 'Polonia', 'Cehia', 'Slovacia', 'Norvegia', 'Suedia', 'Danemarca', 'Finlanda'
+        ];setProfessions(fallbackProfessions);
+        setCountries(fallbackCountries);
+        setCountriesForForm(fallbackCountries.map(name => ({ id: name, name })));
+      }};
     fetchOptions();
   }, []);
   // Define fetchPersons function
@@ -130,26 +218,44 @@ const PersonsPage = () => {
             combined: person.image || person.image_url
           });
         });
+          let filteredPersons = [...apiData.data];
         
-        let filteredPersons = [...apiData.data];
-        
-        // Apply client-side filtering if needed (for search with diacritics)
+        // Apply client-side filtering for all filters (for search with diacritics and other filters)
         if (filters.name && filters.name.trim()) {
-          // Backend already filtered correctly, just implement pagination
-          const searchTotal = filteredPersons.length;
-          const startIndex = (currentPage - 1) * itemsPerPage;
-          const endIndex = startIndex + itemsPerPage;
-          const paginatedResults = filteredPersons.slice(startIndex, endIndex);
-          
-          setPersons(paginatedResults);
-          setTotal(searchTotal);
-          console.log(`✅ Search results: ${searchTotal} total, showing ${paginatedResults.length} on page ${currentPage}`);
-        } else {
-          // No search active, use server-side pagination
-          setPersons(filteredPersons);
-          setTotal(apiData.pagination?.total || filteredPersons.length);
-          console.log(`✅ Set ${filteredPersons.length} persons from server pagination`);
+          const searchTerm = normalizeText(filters.name.trim());
+          filteredPersons = filteredPersons.filter(person => {
+            const fullName = normalizeText(`${person.first_name || ''} ${person.last_name || ''}`.trim());
+            const firstName = normalizeText(person.first_name || '');
+            const lastName = normalizeText(person.last_name || '');
+            return fullName.includes(searchTerm) || firstName.includes(searchTerm) || lastName.includes(searchTerm);
+          });
+          console.log(`🔍 After name filtering: ${filteredPersons.length} persons`);
         }
+
+        // Apply profession filter
+        if (filters.profession && filters.profession.trim()) {
+          filteredPersons = filteredPersons.filter(person => 
+            (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
+          );
+          console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
+        }
+
+        // Apply country filter
+        if (filters.country && filters.country.trim()) {
+          filteredPersons = filteredPersons.filter(person => 
+            (person.country || person.birth_country || person.nationality || '')?.toLowerCase().includes(filters.country.toLowerCase())
+          );
+          console.log(`🌍 After country filtering: ${filteredPersons.length} persons`);
+        }
+
+        // Apply pagination to filtered results
+        const startIndex = (currentPage - 1) * itemsPerPage;
+        const endIndex = startIndex + itemsPerPage;
+        const paginatedResults = filteredPersons.slice(startIndex, endIndex);
+        
+        setPersons(paginatedResults);
+        setTotal(filteredPersons.length);
+        console.log(`✅ Final results: ${filteredPersons.length} total, showing ${paginatedResults.length} on page ${currentPage}`);
       } else {
         console.warn('⚠️ No data received from API');
         setPersons([]);
@@ -171,9 +277,8 @@ const PersonsPage = () => {
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-  };
-  const handleResetFilters = () => {
-    setFilters({ name: '', profession: '', country: '', firstLetter: '' });
+  };  const handleResetFilters = () => {
+    setFilters({ name: '', profession: '', country: '' });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
 
@@ -274,47 +379,22 @@ const handleFormSubmit = async (data) => {
     try {
       console.log('📝 Form submitted:', data);
       const mappedData = mapPersonFormToDirectus(data);
-      let result;
       
       if (editPerson) {        
-        // Update existing person - handle through approval service
-        result = await handleFormSubmission('person', mappedData, async (formData) => {
-          return await apiAdapter.updatePerson(editPerson.id, formData);
-        }, {
-          metadata: { 
-            action: 'update',
-            entity_id: editPerson.id,
-            entity_name: `${editPerson.first_name} ${editPerson.last_name}`
-          }
-        });
-        
-        if (result.status === 'pending_approval') {
-          setSuccess('Modificările la persoană au fost trimise pentru aprobare. Veți fi notificat când vor fi aprobate.');
-        } else {
-          setSuccess('Persoana a fost actualizată cu succes.');
-        }
+        // Update existing person - direct API call
+        console.log('🔄 Updating person:', editPerson.id, mappedData);
+        await apiAdapter.updatePerson(editPerson.id, mappedData);
+        setSuccess('Persoana a fost actualizată cu succes.');
       } else {        
-        // Create new person - handle through approval service
-        result = await handleFormSubmission('person', mappedData, async (formData) => {
-          return await apiAdapter.createPerson(formData);
-        }, {
-          metadata: { 
-            action: 'create',
-            entity_name: `${data.firstName} ${data.lastName}`
-          }
-        });
-        
-        if (result.status === 'pending_approval') {
-          setSuccess('Persoana a fost trimisă pentru aprobare. Veți fi notificat când va fi aprobată.');
-        } else {
-          setSuccess('Persoana a fost adăugată cu succes.');
-          // For new persons, change sort to show newest first
-          console.log('🔄 Changing sort to show newest persons first after creation');
-          setSort('id_desc'); // or 'lastEditDesc' to show by last edit date
-        }
+        // Create new person - direct API call
+        console.log('➕ Creating new person:', mappedData);
+        await apiAdapter.createPerson(mappedData);
+        setSuccess('Persoana a fost adăugată cu succes.');
+        // For new persons, change sort to show newest first
+        console.log('🔄 Changing sort to show newest persons first after creation');
+        setSort('id_desc'); // or 'lastEditDesc' to show by last edit date
       }
-      
-      setShowForm(false);
+        setShowForm(false);
       setEditPerson(null);
       setCurrentPage(1);
       fetchPersons(); // Refresh the list
@@ -322,8 +402,6 @@ const handleFormSubmit = async (data) => {
         setSuccess('');
       }, 5000);
       
-      // Return the result so PersonForm can access the created person data
-      return result;
     } catch (err) {
       console.error('Error saving person:', err);
       
@@ -343,7 +421,8 @@ const handleFormSubmit = async (data) => {
       
       // Re-throw error for PersonForm to handle
       throw err;
-    }  };
+    }
+  };
 
 const handleViewPerson = (person, e) => {
     e.preventDefault();
@@ -371,12 +450,11 @@ const handleViewPerson = (person, e) => {
             Adaugă persoană
           </StandardButton>
         </div>
-      ) : null}
-    >
-      <div className="pb-6">        {/* Ultra compact search bar */}
+      ) : null}    >      <div className="pb-6">
+        {/* Simple search bar consistent with other pages */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
-            {/* Search input - ultra compact */}
+            {/* Search input - consistent with InstitutionsPage */}
             <div className="flex-1 relative">
               <input
                 type="text"
@@ -400,7 +478,7 @@ const handleViewPerson = (person, e) => {
               )}
             </div>
           </div>
-        </div>        {/* Content wrapper with better centering and responsive max-width */}
+        </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
@@ -428,28 +506,8 @@ const handleViewPerson = (person, e) => {
                         onChange={handleFilterChange}
                         className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
-                        <option value="">Toate profesiile</option>
-                        {professions.map(p => (
+                        <option value="">Toate profesiile</option>                      {professions.map(p => (
                           <option key={p} value={p}>{p}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* First Letter Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-font mr-1 text-gray-500"></i>
-                        Prima literă
-                      </label>
-                      <select
-                        name="firstLetter"
-                        value={filters.firstLetter}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate literele</option>
-                        {firstLetters.map(l => (
-                          <option key={l} value={l}>{l}</option>
                         ))}
                       </select>
                     </div>
@@ -588,10 +646,9 @@ const handleViewPerson = (person, e) => {
                 </div>
               </StandardCard>
 
-              {/* Success and error messages */}
-              {success && (
+              {/* Success and error messages */}              {success && (
                 <StandardAlert 
-                  variant="success" 
+                  type="success" 
                   dismissible 
                   onDismiss={() => setSuccess('')}
                   className="mb-3"
@@ -601,7 +658,7 @@ const handleViewPerson = (person, e) => {
               )}
               {error && (
                 <StandardAlert 
-                  variant="error" 
+                  type="error" 
                   dismissible 
                   onDismiss={() => setError(null)}
                   className="mb-3"
@@ -631,29 +688,16 @@ const handleViewPerson = (person, e) => {
                             hoverable                            noPadding
                             onClick={(e) => handleViewPerson(person, e)}
                           >                            <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
-                              {console.log('🔍 DEBUG: About to render SafeImage for person:', {
-                                personId: person.id,
-                                personName: `${person.first_name} ${person.last_name}`,
-                                image: person.image,
-                                image_url: person.image_url,
-                                combined: person.image || person.image_url
-                              })}
-                              <SafeImage
-                                src={person.image || person.image_url}
+                              <img
+                                src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
                                 alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
                                 className="w-full h-full object-cover"
-                                fallbackSrc={externalImageService.getFallbackImage('person')}
-                                fallbackIcon={externalImageService.getFallbackIcon('person')}
                                 onError={(e) => {
-                                  externalImageService.handleImageError(
-                                    person.image || person.image_url, 
-                                    'person', 
-                                    `PersonsPage card for ${person.first_name} ${person.last_name}`
-                                  );
+                                  e.target.src = externalImageService.getFallbackImage('person');
                                 }}
-                              />                              {canEditContent(person.institution_id) && (
-                                <div className="absolute top-2 right-2 flex space-x-1">
-                                  <StandardButton
+                              />
+                              {canEditContent(person.institution_id) && (
+                                <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleEdit(person);
@@ -662,7 +706,9 @@ const handleViewPerson = (person, e) => {
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                     icon="fas fa-edit"
-                                  />
+                                  >
+                                    Editează
+                                  </StandardButton>
                                   <StandardButton
                                     onClick={(e) => {
                                       e.stopPropagation();
@@ -672,7 +718,9 @@ const handleViewPerson = (person, e) => {
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                     icon="fas fa-trash-alt"
-                                  />
+                                  >
+                                    Șterge
+                                  </StandardButton>
                                 </div>
                               )}
                             </div>                            <div className="p-3 sm:p-4">
@@ -711,20 +759,13 @@ const handleViewPerson = (person, e) => {
                                onClick={(e) => handleViewPerson(person, e)}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-start gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - Responsive sizing */}
-                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  <SafeImage
-                                    src={person.image || person.image_url}
+                                {/* Image/Logo - Responsive sizing */}                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                  <img
+                                    src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
                                     alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
                                     className="w-full h-full object-cover"
-                                    fallbackSrc={externalImageService.getFallbackImage('person')}
-                                    fallbackIcon={externalImageService.getFallbackIcon('person')}
                                     onError={(e) => {
-                                      externalImageService.handleImageError(
-                                        person.image || person.image_url, 
-                                        'person', 
-                                        `PersonsPage list item for ${person.first_name} ${person.last_name}`
-                                      );
+                                      e.target.src = externalImageService.getFallbackImage('person');
                                     }}
                                   />
                                 </div>
@@ -761,26 +802,27 @@ const handleViewPerson = (person, e) => {
 
                               {/* Action Buttons - Compact vertical stack for mobile */}
                               {canEditContent(person.institution_id) && (
-                                <div className="flex flex-col gap-1 flex-shrink-0">
-                                  <button
+                                <div className="flex flex-col gap-1 flex-shrink-0">                                  <button
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleEdit(person);
                                     }}
-                                    className="text-gray-400 hover:text-blue-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    className="text-gray-400 hover:text-blue-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
                                     title="Editează"
                                   >
-                                    <i className="fas fa-edit text-xs"></i>
+                                    <i className="fas fa-edit text-xs mr-1"></i>
+                                    Editează
                                   </button>
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleDelete(person.id);
                                     }}
-                                    className="text-gray-400 hover:text-red-600 transition-colors p-1 w-6 h-6 flex items-center justify-center rounded"
+                                    className="text-gray-400 hover:text-red-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
                                     title="Șterge"
                                   >
-                                    <i className="fas fa-trash-alt text-xs"></i>
+                                    <i className="fas fa-trash-alt text-xs mr-1"></i>
+                                    Șterge
                                   </button>
                                 </div>
                               )}
@@ -860,29 +902,45 @@ const handleViewPerson = (person, e) => {
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Form Modal */}
+      </div>      {/* 80% Width Form Modal to match admin layout */}
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-2 sm:p-4 overflow-auto backdrop-blur-sm">
-          <StandardCard className="w-full max-w-4xl max-h-screen overflow-y-auto shadow-2xl border-0 rounded-lg">
-            <div className="flex justify-between items-center mb-4 pb-2 border-b border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800">
-                {editPerson ? 'Editează persoana' : 'Adaugă persoană nouă'}
-              </h3>
-              <StandardButton
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowForm(false)}
-                className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
-              >
-                <i className="fas fa-times"></i>
-              </StandardButton>
-            </div>            <PersonForm 
-              person={editPerson} 
-              onSubmit={handleFormSubmit}            buttonText={editPerson ? 'Salvează modificările' : 'Adaugă'} 
-            />
-          </StandardCard>
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      {editPerson ? 'Editează persoana' : 'Adaugă persoană nouă'}
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {editPerson ? 'Modifică informațiile despre persoană' : 'Completează formularul pentru a adăuga o persoană nouă'}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowForm(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <PersonForm 
+                  person={editPerson} 
+                  onSave={handleFormSubmit}
+                  onCancel={() => setShowForm(false)}
+                  countries={countriesForForm}
+                  buttonText={editPerson ? 'Salvează modificările' : 'Adaugă'} 
+                />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

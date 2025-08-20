@@ -1,0 +1,584 @@
+﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
+import apiAdapter from '../../services/apiAdapter';
+
+/**
+ * PersonDropdown - A searchable dropdown component for person selection
+ * with option to open person form in modal if person doesn't exist
+ */
+const PersonDropdown = ({
+  label = "Selectează persoana",
+  name,
+  value = '',
+  onChange,
+  onPersonSelect,
+  placeholder = "Caută persoană...",
+  error,
+  required = false,
+  compact = false,
+  className = '',
+  disabled = false,
+  showCreateButton = true,
+  createButtonText = "Adaugă persoană nouă",
+  allowClear = true,
+  maxItems = 10,
+  textSizeOverride,
+  labelSizeOverride,
+  // New props for modal system
+  onCreateNew, // Callback when user wants to create new person
+  onRefreshOptions, // Callback to refresh persons list
+  canCreateNew = true // Whether to show create button
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [persons, setPersons] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [selectedPerson, setSelectedPerson] = useState(null);
+  
+  const dropdownRef = useRef(null);
+  const inputRef = useRef(null);
+  const blurTimeoutRef = useRef(null);
+  
+  // Find selected person based on value and update search query
+  useEffect(() => {
+    if (value && persons.length > 0) {
+      const person = persons.find(p => 
+        p.id === value || 
+        p.id === parseInt(value) || 
+        `${p.first_name || p.firstName} ${p.last_name || p.lastName}`.trim() === value
+      );
+      if (person) {
+        setSelectedPerson(person);
+        setSearchQuery(`${person.first_name || person.firstName} ${person.last_name || person.lastName}`.trim());
+      }
+    } else if (!value) {
+      setSelectedPerson(null);
+      setSearchQuery('');
+    }
+  }, [value, persons]);
+
+  // Load all persons (first 50) when dropdown opens without search
+  const loadAllPersons = useCallback(async () => {
+    setLoading(true);
+    try {
+      console.log('🔍 Loading all persons...');
+      const response = await apiAdapter.searchPersons('', { limit: 50 });
+      const personsData = Array.isArray(response) ? response : response.data || [];
+      
+      const formattedPersons = personsData.slice(0, 50).map(person => ({
+        id: person.id,
+        firstName: person.first_name || person.firstName || '',
+        lastName: person.last_name || person.lastName || '',
+        profession: person.profession || '',
+        institution: person.institution_name || person.institution || '',
+        imageUrl: person.image_url || person.imageUrl || '',
+        first_name: person.first_name || person.firstName || '',
+        last_name: person.last_name || person.lastName || ''
+      }));
+      
+      setPersons(formattedPersons);
+      console.log('✅ Loaded all persons:', formattedPersons.length);
+    } catch (error) {
+      console.error('❌ Error loading all persons:', error);
+      setPersons([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Search persons with debouncing
+  const searchPersons = useCallback(async (query, options = {}) => {
+    if (!query || query.length < 2) {
+      console.log('⚠️ Query too short, not searching:', query);
+      return; // Don't clear persons list, just return
+    }
+
+    setLoading(true);
+    try {
+      console.log('🔍 Searching persons with query:', query);
+      const response = await apiAdapter.searchPersons(query, options);
+      const personsData = Array.isArray(response) ? response : response.data || [];
+      
+      // Limit results and ensure proper format
+      const formattedPersons = personsData.slice(0, maxItems).map(person => ({
+        id: person.id,
+        firstName: person.first_name || person.firstName || '',
+        lastName: person.last_name || person.lastName || '',
+        profession: person.profession || '',
+        institution: person.institution_name || person.institution || '',
+        imageUrl: person.image_url || person.imageUrl || '',
+        // Keep original format for backward compatibility
+        first_name: person.first_name || person.firstName || '',
+        last_name: person.last_name || person.lastName || ''
+      }));
+
+      setPersons(formattedPersons);
+      console.log('✅ Found persons from search:', formattedPersons.length);
+      console.log('📝 Persons data:', formattedPersons.map(p => ({
+        id: p.id,
+        name: `${p.firstName} ${p.lastName}`,
+        hasName: !!(p.firstName && p.lastName)
+      })));
+    } catch (error) {
+      console.error('❌ Error searching persons:', error);
+      // Don't clear persons on error, keep current list
+    } finally {
+      setLoading(false);
+    }
+  }, [maxItems]);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (window.personSearchTimeout) {
+        clearTimeout(window.personSearchTimeout);
+        window.personSearchTimeout = null;
+      }
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  // Handle input change with immediate search
+  const handleInputChange = (e) => {
+    const newValue = e.target.value;
+    console.log('📝 Input changed to:', newValue);
+    setSearchQuery(newValue);
+    setIsOpen(true);
+    setHighlightedIndex(-1);
+    
+    // Clear any existing timeout to prevent multiple calls
+    if (window.personSearchTimeout) {
+      clearTimeout(window.personSearchTimeout);
+    }
+    
+    // Only clear selection if input is completely cleared
+    if (newValue === '') {
+      console.log('🧹 Input cleared completely, will clear selection and load all persons');
+      setSelectedPerson(null);
+      if (onChange) {
+        onChange({ target: { name, value: '' } });
+      }
+      if (onPersonSelect) {
+        onPersonSelect(null);
+      }
+      // Load all persons after a short delay
+      window.personSearchTimeout = setTimeout(() => {
+        loadAllPersons();
+      }, 100);
+    } else if (newValue.trim().length >= 2) {
+      // Search after a debounce delay
+      console.log('🔍 Will search for:', newValue.trim(), 'after delay');
+      window.personSearchTimeout = setTimeout(() => {
+        searchPersons(newValue.trim());
+      }, 300);
+    }
+    // For queries shorter than 2 characters, don't do anything
+  };
+
+  // Handle person selection
+  const handlePersonSelect = (person) => {
+    console.log('👤 Person selected:', person);
+    
+    // Cancel any pending blur timeout
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    
+    // Immediately close dropdown and update state
+    setIsOpen(false);
+    setSearchQuery(`${person.firstName || person.first_name} ${person.lastName || person.last_name}`.trim());
+    setHighlightedIndex(-1);
+    setSelectedPerson(person);
+    
+    // Call callbacks
+    if (onChange) {
+      onChange({ target: { name, value: person.id } });
+    }
+    if (onPersonSelect) {
+      onPersonSelect(person);
+    }
+    
+    console.log('✅ Person selection completed');
+  };
+
+  // Handle keyboard navigation
+  const handleKeyDown = (e) => {
+    if (!isOpen) return;
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        setHighlightedIndex(prev => 
+          prev < persons.length - 1 ? prev + 1 : 0
+        );
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setHighlightedIndex(prev => 
+          prev > 0 ? prev - 1 : persons.length - 1
+        );
+        break;
+      case 'Enter':
+        e.preventDefault();
+        if (highlightedIndex >= 0 && persons[highlightedIndex]) {
+          handlePersonSelect(persons[highlightedIndex]);
+        }
+        break;
+      case 'Escape':
+        e.preventDefault();
+        setIsOpen(false);
+        setHighlightedIndex(-1);
+        break;
+      default:
+        // Do nothing for other keys
+        break;
+    }
+  };
+
+  // Handle focus - load all persons when dropdown opens
+  const handleFocus = () => {
+    console.log('🎯 Input focused');
+    
+    // Cancel any pending blur timeout
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    
+    setIsOpen(true);
+    // If no search query and no persons loaded, load all persons
+    if (!searchQuery.trim() && persons.length === 0) {
+      console.log('🔄 No search query and no persons loaded, loading all...');
+      loadAllPersons();
+    } else if (searchQuery.trim() && searchQuery.length >= 2 && persons.length === 0) {
+      console.log('🔍 Have search query but no persons, searching...');
+      searchPersons(searchQuery.trim());
+    }
+  };
+
+  // Improved blur handling
+  const handleBlur = (e) => {
+    console.log('🔥 Blur event triggered, target:', e.relatedTarget);
+    
+    // Check if the blur is moving to an element inside our dropdown
+    if (dropdownRef.current && e.relatedTarget && dropdownRef.current.contains(e.relatedTarget)) {
+      console.log('🎯 Blur to element inside dropdown, keeping open');
+      return;
+    }
+    
+    // Set a timeout to close the dropdown, but store the reference so we can cancel it
+    blurTimeoutRef.current = setTimeout(() => {
+      console.log('❌ Closing dropdown from blur after delay');
+      setIsOpen(false);
+      setHighlightedIndex(-1);
+      blurTimeoutRef.current = null;
+    }, 150); // Reduced delay but still enough for click events
+  };
+
+  // Handle clear selection
+  const handleClear = () => {
+    setSearchQuery('');
+    setPersons([]);
+    setSelectedPerson(null);
+    setIsOpen(false);
+    
+    if (onChange) {
+      onChange({ target: { name, value: '' } });
+    }
+    if (onPersonSelect) {
+      onPersonSelect(null);
+    }
+    
+    inputRef.current?.focus();
+  };
+
+  // Handle create new person - use modal callback instead of navigation
+  const handleCreatePerson = () => {
+    console.log('🆕 Request to create new person:', searchQuery);
+    
+    // Cancel any pending blur timeout immediately
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    
+    if (onCreateNew) {
+      // Extract first and last name from search query
+      const searchTerms = searchQuery.trim().split(' ');
+      const firstName = searchTerms[0] || '';
+      const lastName = searchTerms.slice(1).join(' ') || '';
+      
+      // Call the modal callback with pre-filled data
+      onCreateNew({
+        firstName,
+        lastName,
+        fullSearchQuery: searchQuery.trim()
+      });
+    } else {
+      console.warn('⚠️ onCreateNew callback not provided, cannot open modal');
+    }
+    
+    // Close dropdown after requesting creation
+    setIsOpen(false);
+    setHighlightedIndex(-1);
+  };
+
+  // Refresh options when callback is provided (called after person creation)
+  const handleRefreshOptions = useCallback(() => {
+    if (onRefreshOptions) {
+      onRefreshOptions();
+    }
+    
+    // Also refresh the current dropdown
+    if (searchQuery.trim() && searchQuery.length >= 2) {
+      searchPersons(searchQuery.trim());
+    } else {
+      loadAllPersons();
+    }
+  }, [onRefreshOptions, searchQuery, searchPersons, loadAllPersons]);
+
+  // Expose refresh function to parent
+  useEffect(() => {
+    if (onRefreshOptions) {
+      // Store reference for external refresh calls
+      window[`personDropdownRefresh_${name}`] = handleRefreshOptions;
+    }
+    
+    return () => {
+      if (window[`personDropdownRefresh_${name}`]) {
+        delete window[`personDropdownRefresh_${name}`];
+      }
+    };
+  }, [name, handleRefreshOptions, onRefreshOptions]);
+
+  // Improved click outside handler
+  useEffect(() => {
+    const handleDocumentClick = (event) => {
+      // Only close if click is outside the entire dropdown component
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        console.log('🖱️ Document click outside dropdown');
+        
+        // Cancel any pending blur timeout since we're handling it here
+        if (blurTimeoutRef.current) {
+          clearTimeout(blurTimeoutRef.current);
+          blurTimeoutRef.current = null;
+        }
+        
+        setIsOpen(false);
+        setHighlightedIndex(-1);
+      }
+    };
+
+    if (isOpen) {
+      // Add listener only when dropdown is open
+      document.addEventListener('mousedown', handleDocumentClick);
+      document.addEventListener('click', handleDocumentClick);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleDocumentClick);
+      document.removeEventListener('click', handleDocumentClick);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className={`relative ${className}`} ref={dropdownRef}>
+      {/* Label */}
+      {label && (
+        <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || (compact ? 'text-xs' : 'text-sm')}`}>
+          {label}
+          {required && <span className="text-red-500 ml-1">*</span>}
+        </label>
+      )}
+
+      {/* Input container */}
+      <div className="relative">
+        <input
+          ref={inputRef}
+          type="text"
+          name={name}
+          value={searchQuery}
+          onChange={handleInputChange}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          disabled={disabled}
+          className={`
+            w-full border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent transition-colors
+            ${textSizeOverride ? `py-1.5 px-2 ${textSizeOverride}` : (compact ? 'py-1.5 px-2 text-xs' : 'py-2 px-3 text-sm')}
+            ${error ? 'border-red-500 ring-red-100' : ''}
+            ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}
+            pr-8
+          `}
+        />
+
+        {/* Loading/Clear button */}
+        <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+          {loading ? (
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
+          ) : searchQuery && allowClear ? (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="text-gray-400 hover:text-gray-600 focus:outline-none"
+              tabIndex={-1}
+            >
+              <i className="fas fa-times text-xs"></i>
+            </button>
+          ) : (
+            <i className="fas fa-search text-gray-400 text-xs"></i>
+          )}
+        </div>
+      </div>
+
+      {/* Dropdown */}
+      {isOpen && (
+        <div 
+          className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto"
+          onMouseDown={(e) => {
+            console.log('🔒 Dropdown container mousedown - preventing blur');
+            // Prevent the input from losing focus when clicking in dropdown
+            e.preventDefault();
+          }}
+        >
+          {loading ? (
+            <div className="px-3 py-2 text-sm text-gray-500 flex items-center">
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500 mr-2"></div>
+              Se caută...
+            </div>
+          ) : persons.length > 0 ? (
+            <>
+              {persons.map((person, index) => (
+                <div
+                  key={person.id}
+                  className={`
+                    px-3 py-2 cursor-pointer border-b border-gray-100 last:border-b-0
+                    ${index === highlightedIndex ? 'bg-blue-50' : 'hover:bg-gray-50'}
+                    ${compact ? 'text-xs' : 'text-sm'}
+                  `}
+                  onMouseDown={(e) => {
+                    console.log('👆 MouseDown on person:', person.firstName, person.lastName);
+                    e.preventDefault(); // Prevent blur
+                    handlePersonSelect(person);
+                  }}
+                  onClick={(e) => {
+                    console.log('👆 Click on person:', person.firstName, person.lastName);
+                    e.stopPropagation();
+                    handlePersonSelect(person);
+                  }}
+                  onMouseEnter={() => {
+                    setHighlightedIndex(index);
+                  }}
+                >
+                  <div className="flex items-center space-x-2">
+                    {/* Person avatar */}
+                    <div className="flex-shrink-0 w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center overflow-hidden">
+                      {person.imageUrl ? (
+                        <img 
+                          src={person.imageUrl} 
+                          alt=""
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.target.style.display = 'none';
+                            e.target.nextSibling.style.display = 'flex';
+                          }}
+                        />
+                      ) : null}
+                      <div className={`w-full h-full flex items-center justify-center ${person.imageUrl ? 'hidden' : ''}`}>
+                        <i className="fas fa-user text-gray-400 text-xs"></i>
+                      </div>
+                    </div>
+                    
+                    {/* Person info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-gray-900 truncate">
+                        {person.firstName || person.first_name} {person.lastName || person.last_name}
+                      </div>
+                      {(person.profession || person.institution) && (
+                        <div className="text-xs text-gray-500 truncate">
+                          {[person.profession, person.institution].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              
+              {/* Create new person button */}
+              {showCreateButton && canCreateNew && searchQuery.trim() && (
+                <div className="border-t border-gray-200">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      console.log('🆕 MouseDown on create button');
+                      e.preventDefault(); // Prevent blur
+                      handleCreatePerson();
+                    }}
+                    onClick={(e) => {
+                      console.log('🆕 Click on create button');
+                      e.stopPropagation();
+                      handleCreatePerson();
+                    }}
+                    className={`
+                      w-full px-3 py-2 text-left hover:bg-blue-50 text-blue-600 font-medium
+                      ${compact ? 'text-xs' : 'text-sm'}
+                    `}
+                  >
+                    <i className="fas fa-plus mr-2"></i>
+                    {createButtonText}: "{searchQuery.trim()}"
+                  </button>
+                </div>
+              )}
+            </>
+          ) : searchQuery.length >= 2 ? (
+            <div className="px-3 py-2">
+              <div className={`text-gray-500 mb-2 ${compact ? 'text-xs' : 'text-sm'}`}>
+                Nu s-au găsit persoane pentru "{searchQuery}"
+              </div>
+              {showCreateButton && canCreateNew && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    console.log('🆕 MouseDown on create button (no results)');
+                    e.preventDefault(); // Prevent blur
+                    handleCreatePerson();
+                  }}
+                  onClick={(e) => {
+                    console.log('🆕 Click on create button (no results)');
+                    e.stopPropagation();
+                    handleCreatePerson();
+                  }}
+                  className={`
+                    w-full px-2 py-1 text-left bg-blue-50 hover:bg-blue-100 text-blue-600 font-medium rounded
+                    ${compact ? 'text-xs' : 'text-sm'}
+                  `}
+                >
+                  <i className="fas fa-plus mr-2"></i>
+                  {createButtonText}: "{searchQuery.trim()}"
+                </button>
+              )}
+            </div>
+          ) : searchQuery.length > 0 ? (
+            <div className={`px-3 py-2 text-gray-500 ${compact ? 'text-xs' : 'text-sm'}`}>
+              Introduceți cel puțin 2 caractere pentru căutare
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Error message */}
+      {error && (
+        <p className={`mt-1 text-red-600 ${compact ? 'text-xs' : 'text-sm'}`}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+};
+
+export default PersonDropdown;

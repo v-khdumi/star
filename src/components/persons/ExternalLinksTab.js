@@ -11,29 +11,28 @@ const ExternalLinksTab = ({
   labelSizeOverride
 }) => {  // Ensure formData has the required properties
   const safeFormData = {
-    wikipediaUrl: '',
-    imdbUrl: '',
-    cinemagiaProfil: '',
+    wikipedia_url: '',
+    imdb_url: '',
+    cinemagia_url: '',
     digital_library_url: '',
     ...formData
-  };  return (
+  };return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
         
         {/* Two-column layout for external links */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <FormInput
+          <div className="space-y-4">            <FormInput
               label="Wikipedia"
-              name="wikipediaUrl"
-              value={safeFormData.wikipediaUrl || ''}
+              name="wikipedia_url"
+              value={safeFormData.wikipedia_url || ''}
               onChange={handleChange}
               type="url"
               placeholder="https://ro.wikipedia.org/wiki/Nume_Prenume"
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
-              compact={true}              append={safeFormData.wikipediaUrl ? (
+              compact={true}              append={safeFormData.wikipedia_url ? (
                 <a 
-                  href={formatWikipediaUrl(safeFormData.wikipediaUrl)}
+                  href={formatWikipediaUrl(safeFormData.wikipedia_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border-l rounded-r flex items-center"
@@ -41,20 +40,18 @@ const ExternalLinksTab = ({
                   →
                 </a>
               ) : null}
-            />
-
-            <FormInput
+            />            <FormInput
               label="IMDb"
-              name="imdbUrl"
-              value={safeFormData.imdbUrl || ''}
+              name="imdb_url"
+              value={safeFormData.imdb_url || ''}
               onChange={handleChange}
               type="url"
               placeholder="https://www.imdb.com/name/nm..."
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
-              compact={true}              append={safeFormData.imdbUrl ? (
+              compact={true}              append={safeFormData.imdb_url ? (
                 <a 
-                  href={formatImdbUrl(safeFormData.imdbUrl)}
+                  href={formatImdbUrl(safeFormData.imdb_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border-l rounded-r flex items-center"
@@ -65,19 +62,18 @@ const ExternalLinksTab = ({
             />
           </div>
           
-          <div className="space-y-4">
-            <FormInput
+          <div className="space-y-4">            <FormInput
               label="Cinemagia"
-              name="cinemagiaProfil"
-              value={safeFormData.cinemagiaProfil || ''}
+              name="cinemagia_url"
+              value={safeFormData.cinemagia_url || ''}
               onChange={handleChange}
               type="url"
               placeholder="https://www.cinemagia.ro/actori/..."
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
-              compact={true}              append={safeFormData.cinemagiaProfil ? (
+              compact={true}              append={safeFormData.cinemagia_url ? (
                 <a 
-                  href={formatCinemagiaUrl(safeFormData.cinemagiaProfil)}
+                  href={formatCinemagiaUrl(safeFormData.cinemagia_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border-l rounded-r flex items-center"

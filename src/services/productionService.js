@@ -3,10 +3,9 @@ import apiClient from './apiClient';
 class ProductionService {
   /**
    * Get all productions with optional filtering
-   */
-  async getAll(params = {}) {
+   */  async getAll(params = {}) {
     try {
-      const response = await apiClient.get('/api/productions', { params });
+      const response = await apiClient.get('/productions', { params });
       return response.data;
     } catch (error) {
       console.error('Error fetching productions:', error);
@@ -108,9 +107,8 @@ class ProductionService {
   /**
    * Get root productions (top-level, no parents)
    */
-  async getRoots() {
-    try {
-      const response = await apiClient.get('/api/productions/roots/list');
+  async getRoots() {    try {
+      const response = await apiClient.get('/productions/roots/list');
       return response.data;
     } catch (error) {
       console.error('Error fetching root productions:', error);
@@ -120,10 +118,9 @@ class ProductionService {
 
   /**
    * Get production types
-   */
-  async getTypes() {
+   */  async getTypes() {
     try {
-      const response = await apiClient.get('/api/productions/types');
+      const response = await apiClient.get('/productions/types');
       return response.data;
     } catch (error) {
       console.error('Error fetching production types:', error);
@@ -133,10 +130,9 @@ class ProductionService {
 
   /**
    * Get production genres
-   */
-  async getGenres() {
+   */  async getGenres() {
     try {
-      const response = await apiClient.get('/api/productions/genres');
+      const response = await apiClient.get('/productions/genres');
       return response.data;
     } catch (error) {
       console.error('Error fetching production genres:', error);
@@ -146,10 +142,9 @@ class ProductionService {
 
   /**
    * Get production count
-   */
-  async getCount() {
+   */  async getCount() {
     try {
-      const response = await apiClient.get('/api/productions/count');
+      const response = await apiClient.get('/productions/count');
       return response.data;
     } catch (error) {
       console.error('Error fetching production count:', error);
@@ -159,10 +154,9 @@ class ProductionService {
 
   /**
    * Get recent productions
-   */
-  async getRecent() {
+   */  async getRecent() {
     try {
-      const response = await apiClient.get('/api/productions/recent');
+      const response = await apiClient.get('/productions/recent');
       return response.data;
     } catch (error) {
       console.error('Error fetching recent productions:', error);

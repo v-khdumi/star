@@ -54,6 +54,15 @@ const FormInput = ({
       }
     });
   };
+  // Debug logging for specific fields that should contain AI data
+  if (['title', 'synopsis', 'program_notes', 'awards', 'bibliography'].includes(name)) {
+    console.log(`🔧 FormInput [${name}] - Rendering:`, {
+      hasValue: !!value,
+      valueLength: value ? value.length : 0,
+      valuePreview: value ? value.substring(0, 50) + (value.length > 50 ? '...' : '') : 'NO VALUE',
+      timestamp: new Date().toLocaleTimeString()
+    });
+  }
   
   const renderField = () => {
     switch (type) {

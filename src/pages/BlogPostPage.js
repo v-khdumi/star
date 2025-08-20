@@ -25,7 +25,6 @@ const BlogPostPage = () => {
       console.error('Error fetching related posts:', error);
     }
   }, []);
-
   const fetchPost = useCallback(async () => {
     try {
       setLoading(true);
@@ -33,11 +32,19 @@ const BlogPostPage = () => {
       const response = await apiAdapter.getBlogPost(slug);
       
       if (response.success) {
-        setPost(response.data);
-        // Fetch related posts if we have a category
-        if (response.data.category_id) {
-          fetchRelatedPosts(response.data.category_id, response.data.id);
-        }
+        // The backend returns { post: {...}, related: [...] }
+        const postData = response.data.post;
+        const relatedData = response.data.related;
+        
+        setPost(postData);
+        setRelatedPosts(relatedData || []);
+        
+        console.log('✅ Blog post fetched:', {
+          title: postData?.title,
+          slug: postData?.slug,
+          content_length: postData?.content?.length || 0,
+          related_count: relatedData?.length || 0
+        });
       } else {
         setError('Articolul nu a fost găsit');
       }
@@ -47,7 +54,7 @@ const BlogPostPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [slug, fetchRelatedPosts]);
+  }, [slug]);
 
   useEffect(() => {
     fetchPost();

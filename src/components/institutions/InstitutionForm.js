@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
+import aiSettingsService from '../../services/aiSettingsService';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 
 // Import utils
@@ -11,6 +11,7 @@ import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 // Import form components
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
+import FormInput from '../form/FormInput';
 
 // Import tab components
 import TabsNavigation from './TabsNavigation';
@@ -27,18 +28,50 @@ const InstitutionForm = ({
   onCancel,
   buttonText = 'Salvează' 
 }) => {  const { isAdmin, iseditor } = useAuth();
-  const { aiEnabled } = useAIEnabled();
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(true);
   const { fields: dynamicFields, loading: fieldsLoading, getInitialFormData, validateFields } = useDynamicFields('institution');
   const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
+
+  // Check AI search availability on component mount
+  useEffect(() => {
+    const checkSearchEnabled = async () => {
+      try {
+        setSearchLoading(true);
+        const enabled = await aiSettingsService.isSearchEnabled();
+        setSearchEnabled(enabled);
+        console.log('🔍 AI Search status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Search status:', error);
+        setSearchEnabled(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    };
+
+    checkSearchEnabled();
+
+    // Listen for AI settings changes
+    const handleSearchSettingsChange = () => {
+      checkSearchEnabled();
+    };
+
+    aiSettingsService.addListener(handleSearchSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleSearchSettingsChange);
+    };
+  }, []);
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
-
   // Tabs configuration - Include dynamic fields tab if there are custom fields
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-building' },
     { id: 'address', label: 'Adresă & Contact', icon: 'fas fa-map-marker-alt' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
+    { id: 'details', label: 'Detalii și structură', icon: 'fas fa-info-circle' },
+    { id: 'programs', label: 'Programe și activități', icon: 'fas fa-calendar' },
     ...(isAdmin() || iseditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
@@ -66,6 +99,7 @@ const InstitutionForm = ({
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);  const [formData, setFormData] = useState({
+    // Basic Information
     name: '',
     name_en: '',
     short_name: '',
@@ -73,21 +107,68 @@ const InstitutionForm = ({
     is_public: null, // Default to null (unselected)
     founded_year: '',
     closed_year: '',
-    description: '',
-    description_en: '',
+    // Contact & Location
     address: '',
     city: '',
+    county: '',
     country: '',
+    postal_code: '',
     phone: '',
+    telephone: '',
     email: '',
+    // Descriptions
+    description: '',
+    description_en: '',
+    // Social Media & Links
     website: '',
     facebook: '',
+    facebook_url: '',
     instagram: '',
+    instagram_url: '',
     twitter: '',
+    twitter_url: '',
     youtube: '',
+    youtube_url: '',
+    linkedin_url: '',
     digital_library_url: '',
     wikipedia_url: '',
+    // Images & Media
     image_url: '',
+    logo: '',
+    logo_url: '',    // Structure & Facilities
+    capacity: '',
+    stages: '',
+    facilities: '',
+    architectural_style: '',
+    architect: '',
+    renovations: '',
+    technical_specifications: '',
+    accessibility_features: '',
+    // Personnel & Management
+    current_director: '',
+    director: '', // Database field
+    former_directors: '',
+    key_personnel: '',
+    // Institution Details  
+    history: '', // Database field
+    location: '', // Database field
+    code: '', // Database field
+    // Activities & Programs
+    notable_productions: '',
+    activities: '',
+    achievements: '', // Database field
+    educational_programs: '',
+    partnerships: '',
+    funding: '',
+    // Operations
+    ticket_office_hours: '',
+    season_schedule: '',
+    // Awards & Recognition
+    awards: '',
+    // Documentation
+    bibliography: '',
+    notes: '',
+    // System
     isActive: true,
     // Dynamic fields will be added here via useEffect
     ...getInitialFormData()
@@ -942,10 +1023,9 @@ const InstitutionForm = ({
           {errors.form}
         </div>
       ) : null}
-      
-      <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
-        {/* AI Search Area - Only show if AI is enabled */}
-        {aiEnabled ? (
+        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
+        {/* AI Search Area - Only show if AI search is enabled */}
+        {!searchLoading && searchEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
@@ -1022,19 +1102,20 @@ const InstitutionForm = ({
                   Șterge datele
                 </button>
               </div>
-            )}
-          </div>
-        ) : null}
+            )}          </div>
+        )}
           {/* Tabs Navigation with Size Toggle - Fixed below AI search */}
         <div className="flex items-center justify-between mb-4">
-          <TabsNavigation 
-            tabs={tabs} 
-            activeTab={activeTab} 
-            setActiveTab={setActiveTab} 
-          />
+          <div className="flex-1 min-w-0">
+            <TabsNavigation 
+              tabs={tabs} 
+              activeTab={activeTab} 
+              setActiveTab={setActiveTab} 
+            />
+          </div>
           
           {/* Size Toggle Button */}
-          <div className="flex items-center gap-2">
+          <div className="flex-shrink-0 ml-4">
             <SizeToggleButton 
               isLargeSize={isLargeSize}
               onToggle={toggleTextSize}
@@ -1225,8 +1306,7 @@ const InstitutionForm = ({
             </div>
           ) : null}
             {/* Description Tab */}
-          {activeTab === 'description' ? (
-            <DescriptionTab 
+          {activeTab === 'description' ? (            <DescriptionTab 
               formData={formData}
               handleChange={handleChange}
               errors={errors}
@@ -1240,6 +1320,185 @@ const InstitutionForm = ({
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
             />
+          ) : null}
+
+          {/* Details and Structure Tab */}
+          {activeTab === 'details' ? (
+            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <i className="fas fa-info-circle text-blue-600"></i>
+                  <h3 className="text-lg font-medium text-gray-900">Detalii și structură</h3>
+                </div>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <FormInput
+                      label="Director/Manager"
+                      name="director"
+                      type="text"
+                      value={formData.director || ''}
+                      onChange={handleChange}
+                      placeholder="ex: Ion Popescu"
+                      error={errors.director}
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                    />
+                    
+                    <FormInput
+                      label="Capacitate"
+                      name="capacity"
+                      type="number"
+                      value={formData.capacity || ''}
+                      onChange={handleChange}
+                      placeholder="ex: 500"
+                      error={errors.capacity}
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                    />
+                    
+                    <FormInput
+                      label="Cod intern"
+                      name="code"
+                      type="text"
+                      value={formData.code || ''}
+                      onChange={handleChange}
+                      placeholder="ex: TNB-001"
+                      error={errors.code}
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                    />
+                  </div>
+                  
+                  <div className="space-y-4">
+                    <FormInput
+                      label="Localizare detaliată"
+                      name="location"
+                      type="textarea"
+                      value={formData.location || ''}
+                      onChange={handleChange}
+                      placeholder="Detalii despre localizare, orientare, accesibilitate"
+                      error={errors.location}
+                      textSizeOverride={textSizeClass}
+                      labelSizeOverride={labelSizeClass}
+                      textareaRows={3}
+                      autoResize={true}
+                    />
+                  </div>
+                </div>
+                
+                <div className="w-full">
+                  <FormInput
+                    label="Istoric instituțional"
+                    name="history"
+                    type="textarea"
+                    value={formData.history || ''}
+                    onChange={handleChange}
+                    placeholder="Istoricul instituției, evenimente importante, transformări majore"
+                    error={errors.history}
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={6}
+                    autoResize={true}
+                  />
+                </div>
+                
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <h4 className="text-sm font-medium text-blue-800 mb-2 flex items-center gap-2">
+                    <i className="fas fa-info-circle text-blue-600"></i>
+                    Informații utile
+                  </h4>
+                  <ul className="text-sm text-blue-700 space-y-1">
+                    <li>• Capacitatea se referă la numărul de locuri disponibile</li>
+                    <li>• Istoricul poate include informații despre fondatori, renovări, evenimente importante</li>
+                    <li>• Localizarea detaliată poate include informații despre accesibilitate și transport</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Programs and Activities Tab */}
+          {activeTab === 'programs' ? (
+            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <i className="fas fa-calendar text-blue-600"></i>
+                  <h3 className="text-lg font-medium text-gray-900">Programe și activități</h3>
+                </div>
+                
+                <div className="grid grid-cols-1 gap-6">
+                  <FormInput
+                    label="Activități principale"
+                    name="activities"
+                    type="textarea"
+                    value={formData.activities || ''}
+                    onChange={handleChange}
+                    placeholder="Descrieți activitățile principale ale instituției: spectacole, evenimente, programe educaționale"
+                    error={errors.activities}
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={5}
+                    autoResize={true}
+                  />
+                  
+                  <FormInput
+                    label="Producții remarcabile"
+                    name="notable_productions"
+                    type="textarea"
+                    value={formData.notable_productions || ''}
+                    onChange={handleChange}
+                    placeholder="Spectacole, producții sau evenimente care au marcat istoria instituției"
+                    error={errors.notable_productions}
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={5}
+                    autoResize={true}
+                  />
+                  
+                  <FormInput
+                    label="Realizări și performanțe"
+                    name="achievements"
+                    type="textarea"
+                    value={formData.achievements || ''}
+                    onChange={handleChange}
+                    placeholder="Realizări artistice, performanțe notabile, recorduri, impact cultural"
+                    error={errors.achievements}
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={5}
+                    autoResize={true}
+                  />
+                  
+                  <FormInput
+                    label="Premii și distincții"
+                    name="awards"
+                    type="textarea"
+                    value={formData.awards || ''}
+                    onChange={handleChange}
+                    placeholder="Premii obținute, distincții, recunoașteri oficiale"
+                    error={errors.awards}
+                    textSizeOverride={textSizeClass}
+                    labelSizeOverride={labelSizeClass}
+                    textareaRows={4}
+                    autoResize={true}
+                  />
+                </div>
+                
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                  <h4 className="text-sm font-medium text-green-800 mb-2 flex items-center gap-2">
+                    <i className="fas fa-lightbulb text-green-600"></i>
+                    Sugestii pentru completare
+                  </h4>
+                  <ul className="text-sm text-green-700 space-y-1">
+                    <li>• Includeți cronologic producțiile remarcabile</li>
+                    <li>• Menționați colaborările importante cu artiști renumiți</li>
+                    <li>• Specificați premiile cu anul obținerii</li>
+                    <li>• Descrieți impactul cultural și social al instituției</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           ) : null}{/* Gallery Tab */}          {activeTab === 'gallery' ? (
             <GalleryTab
               imageGallery={imageGallery}

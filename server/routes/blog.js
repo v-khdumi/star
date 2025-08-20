@@ -33,24 +33,22 @@ router.get('/posts', async (req, res) => {
     
     // Add pagination params
     params.push(limit, offset);
-      const result = await pool.query(`
-      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.featured_image,
+      const result = await pool.query(`      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.featured_image,
              bp.published_at, bp.view_count, bp.tags, bp.is_featured,
              bc.name as category_name, bc.slug as category_slug, bc.color as category_color,
              u.first_name || ' ' || u.last_name as author_name
       FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id::text = u.id::text
+      LEFT JOIN __users u ON bp.author_id = u.id
       WHERE ${whereClause}
       ORDER BY bp.is_featured DESC, bp.published_at DESC
       LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}
     `, params);
       // Get total count
-    const countResult = await pool.query(`
-      SELECT COUNT(*) as total
+    const countResult = await pool.query(`      SELECT COUNT(*) as total
       FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id::text = u.id::text
+      LEFT JOIN __users u ON bp.author_id = u.id
       WHERE ${whereClause}
     `, params.slice(0, paramCount));
     
@@ -81,10 +79,10 @@ router.get('/featured', async (req, res) => {
     const result = await pool.query(`
       SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.featured_image,
              bp.published_at, bp.view_count, bp.tags,
-             bc.name as category_name, bc.slug as category_slug, bc.color as category_color,
-             u.first_name || ' ' || u.last_name as author_name      FROM blog_posts bp
+             bc.name as category_name, bc.slug as category_slug, bc.color as category_color,             u.first_name || ' ' || u.last_name as author_name
+      FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id::text = u.id::text
+      LEFT JOIN __users u ON bp.author_id = u.id
       WHERE bp.status = 'published' AND bp.is_featured = true
       ORDER BY bp.published_at DESC
       LIMIT $1
@@ -108,13 +106,13 @@ router.get('/posts/:slug', async (req, res) => {
   try {
     const { slug } = req.params;
     
-    const result = await pool.query(`
-      SELECT bp.*, 
+    const result = await pool.query(`      SELECT bp.*, 
              bc.name as category_name, bc.slug as category_slug, bc.color as category_color,
              u.first_name || ' ' || u.last_name as author_name,
-             u.email as author_email      FROM blog_posts bp
+             u.email as author_email
+      FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id::text = u.id::text
+      LEFT JOIN __users u ON bp.author_id = u.id
       WHERE bp.slug = $1 AND bp.status = 'published'
     `, [slug]);
     
@@ -127,6 +125,16 @@ router.get('/posts/:slug', async (req, res) => {
     
     // Increment view count
     await pool.query('UPDATE blog_posts SET view_count = view_count + 1 WHERE id = $1', [result.rows[0].id]);
+    
+    // Get gallery images for the blog post
+    const galleryResult = await pool.query(`
+      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
+             df.filename_download, df.title as file_title, df.type, df.filesize
+      FROM blog_post_images bpi
+      LEFT JOIN directus_files df ON bpi.image_id = df.id::text
+      WHERE bpi.blog_post_id = $1
+      ORDER BY bpi.rank ASC
+    `, [result.rows[0].id]);
     
     // Get related posts (same category, excluding current post)
     const relatedResult = await pool.query(`
@@ -141,6 +149,7 @@ router.get('/posts/:slug', async (req, res) => {
     
     const post = result.rows[0];
     post.view_count += 1; // Update local copy
+    post.gallery_images = galleryResult.rows || []; // Add gallery images
     
     res.json({
       success: true,
@@ -190,13 +199,13 @@ router.get('/categories/:slug/posts', async (req, res) => {
     const { page = 1, limit = 10 } = req.query;
     const offset = (page - 1) * limit;
     
-    const result = await pool.query(`
-      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.featured_image,
+    const result = await pool.query(`      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.featured_image,
              bp.published_at, bp.view_count, bp.tags,
              bc.name as category_name, bc.color as category_color,
-             u.first_name || ' ' || u.last_name as author_name      FROM blog_posts bp
+             u.first_name || ' ' || u.last_name as author_name
+      FROM blog_posts bp
       INNER JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN directus_users u ON bp.author_id = u.id
+      LEFT JOIN __users u ON bp.author_id = u.id
       WHERE bc.slug = $1 AND bp.status = 'published'
       ORDER BY bp.published_at DESC
       LIMIT $2 OFFSET $3

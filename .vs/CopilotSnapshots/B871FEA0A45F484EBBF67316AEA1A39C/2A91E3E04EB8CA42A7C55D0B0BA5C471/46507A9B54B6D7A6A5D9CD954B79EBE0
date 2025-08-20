@@ -1,0 +1,540 @@
+﻿import React, { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useContentAccess } from '../hooks/useContentAccess';
+import PersonForm from '../components/persons/PersonForm.new';
+import ProfileModal from '../components/persons/ProfileModal';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
+
+import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
+import { 
+  StandardCard, 
+  StandardButton,
+  StandardAlert
+} from '../components/common';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+const PersonsPage = () => {
+  const { user, getUserInstitution } = useAuth();
+  const { canManageContent, canEditContent } = useContentAccess();
+  const { handleFormSubmission } = useContentApproval();
+  
+  // State for persons and filters
+  const [persons, setPersons] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('list');
+  
+  const [filters, setFilters] = useState({
+    search: '',
+    profession: '',
+    nationality: ''
+  });
+  
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(20);
+  
+  // Admin functionality states
+  const [editPerson, setEditPerson] = useState(null);
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  
+  // Profile modal state
+  const [selectedPerson, setSelectedPerson] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Load persons
+  const loadPersons = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      console.log('Loading persons...', { filters, currentPage, itemsPerPage });
+      
+      // Check if user is editor and get their institution
+      const userInstitution = getUserInstitution();
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      
+      if (iseditor) {
+        console.log('User is editor for institution:', userInstitution);
+      }
+      
+      // Prepare API parameters
+      const apiParams = {
+        page: currentPage,
+        limit: itemsPerPage,
+        ...filters
+      };
+      
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
+      }
+      
+      console.log('API call parameters:', apiParams);
+      
+      const response = await apiAdapter.getPersons(apiParams);
+      
+      if (response.success) {
+        let filteredPersons = [...response.data];
+        
+        console.log(`Received ${filteredPersons.length} persons from API`);
+        
+        setPersons(filteredPersons);
+        setTotal(response.pagination?.total || response.total || filteredPersons.length);
+        console.log(`Final result: ${filteredPersons.length} persons, total: ${response.pagination?.total || response.total || filteredPersons.length}`);
+      } else {
+        console.error('API response not successful:', response);
+        setPersons([]);
+        setTotal(0);
+      }
+    } catch (err) {
+      console.error('Error loading persons:', err);
+      setError(err.message || 'Eroare la încărcarea persoanelor');
+      setPersons([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentPage, itemsPerPage, filters, user, getUserInstitution]);
+  
+  // Initial load and reload when dependencies change
+  useEffect(() => {
+    loadPersons();
+  }, [loadPersons]);
+
+  // Handle filter changes
+  const handleFilterChange = (e) => {
+    setFilters({ ...filters, [e.target.name]: e.target.value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  // Handle reset filters
+  const handleResetFilters = () => {
+    setFilters({
+      search: '',
+      profession: '',
+      nationality: ''
+    });
+    setCurrentPage(1);
+  };
+  
+  // Handle view person
+  const handleViewPerson = (person, e) => {
+    e.preventDefault();
+    setSelectedPerson(person);
+    setShowProfileModal(true);
+  };
+  
+  // Handle add person
+  const handleAdd = () => {
+    setEditPerson(null);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle edit person
+  const handleEdit = (person) => {
+    setEditPerson(person);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle delete person
+  const handleDelete = async (id) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sigur doriți să ștergeți această persoană?')) {
+      return;
+    }
+    
+    try {
+      console.log('Deleting person:', id);
+      const response = await apiAdapter.deletePerson(id);
+      if (response.success) {
+        setSuccess('Persoană ștearsă cu succes');
+        setCurrentPage(1);
+        loadPersons();
+        
+        // Clear success message after 5 seconds
+        setTimeout(() => {
+          setSuccess('');
+        }, 5000);
+      }
+    } catch (err) {
+      console.error('Error deleting person:', err);
+      setError('Eroare la ștergerea persoanei');
+      
+      // Clear error message after 3 seconds
+      setTimeout(() => {
+        setError('');
+      }, 3000);
+    }
+  };
+
+  // Handle form submit
+  const handleFormSubmit = async (formData) => {
+    if (!canManageContent()) return;
+    
+    try {
+      console.log('Form submitted:', formData);
+      let response;
+      
+      if (editPerson) {
+        // Update existing person
+        response = await handleFormSubmission('person', formData, async (data) => {
+          return await apiAdapter.updatePerson(editPerson.id, data);
+        }, user, {
+          metadata: { 
+            action: 'update',
+            entity_id: editPerson.id,
+            entity_name: editPerson.first_name + ' ' + editPerson.last_name
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Modificările la persoană au fost trimise pentru aprobat');
+        } else {
+          setSuccess('Persoana a fost actualizată cu succes.');
+        }
+      } else {
+        // Create new person
+        response = await handleFormSubmission('person', formData, async (data) => {
+          return await apiAdapter.createPerson(data);
+        }, user, {
+          metadata: { 
+            action: 'create',
+            entity_name: formData.first_name + ' ' + formData.last_name
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Persoana a fost trimisă pentru aprobat');
+        } else {
+          setSuccess('Persoana a fost creată cu succes.');
+        }
+      }
+      
+      setIsFormModalOpen(false);
+      setEditPerson(null);
+      setCurrentPage(1);
+      loadPersons();
+      
+      // Clear success message after 5 seconds
+      setTimeout(() => {
+        setSuccess('');
+      }, 5000);
+      
+    } catch (err) {
+      console.error('Error submitting person form:', err);
+      setError('Eroare la salvarea persoanei');
+      
+      // Clear error message after 3 seconds
+      setTimeout(() => {
+        setError('');
+      }, 3000);
+    }
+  };
+
+  const totalPages = Math.ceil(total / itemsPerPage);
+
+  return (
+    <StandardPageLayout>
+      <div className="min-h-screen bg-gray-50 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Page Header */}
+          <div className="mb-8">
+            <div className="md:flex md:items-center md:justify-between">
+              <div className="flex-1 min-w-0">
+                <h1 className="text-2xl font-bold leading-7 text-gray-900 sm:text-3xl sm:truncate">
+                  Persoane
+                </h1>
+                <div className="mt-1 flex flex-col sm:flex-row sm:flex-wrap sm:mt-0 sm:space-x-6">
+                  <div className="mt-2 flex items-center text-sm text-gray-500">
+                    <i className="fas fa-users mr-1.5"></i>
+                    {total} {total === 1 ? 'persoană' : 'persoane'}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="mt-4 flex md:mt-0 md:ml-4 space-x-3">
+                {canManageContent() && (
+                  <StandardButton
+                    variant="primary"
+                    onClick={handleAdd}
+                    icon="fas fa-plus"
+                  >
+                    Adaugă persoană
+                  </StandardButton>
+                )}
+                
+                <StandardButton
+                  variant="secondary"
+                  onClick={() => setShowFilters(!showFilters)}
+                  icon="fas fa-filter"
+                >
+                  {showFilters ? 'Ascunde' : 'Filtre'}
+                </StandardButton>
+              </div>
+            </div>
+          </div>
+
+          {/* Alerts */}
+          {error && (
+            <StandardAlert 
+              type="error" 
+              title="Eroare"
+              onClose={() => setError('')}
+            >
+              {error}
+            </StandardAlert>
+          )}
+          
+          {success && (
+            <StandardAlert 
+              type="success" 
+              title="Succes"
+              onClose={() => setSuccess('')}
+            >
+              {success}
+            </StandardAlert>
+          )}
+
+          {/* Loading State */}
+          {loading && (
+            <div className="text-center py-12">
+              <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+              <p className="mt-2 text-gray-600">Se încarcă persoanele...</p>
+            </div>
+          )}
+
+          {/* Empty State */}
+          {!loading && persons.length === 0 && (
+            <div className="text-center py-12">
+              <i className="fas fa-users text-gray-400 text-6xl mb-4"></i>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">
+                Nu s-au găsit persoane
+              </h3>
+              <p className="text-gray-500 mb-6">
+                {Object.values(filters).some(v => v) 
+                  ? 'Încercați să modificați filtrele sau să adăugați o nouă persoană.'
+                  : 'Începeți prin a adăuga prima persoană.'
+                }
+              </p>
+              {canManageContent() && (
+                <StandardButton
+                  variant="primary"
+                  onClick={handleAdd}
+                  icon="fas fa-plus"
+                >
+                  Adaugă prima persoană
+                </StandardButton>
+              )}
+            </div>
+          )}
+
+          {/* List View */}
+          {!loading && persons.length > 0 && (
+            <StandardCard className="mb-8">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Persoană
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Profesie
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Perioada
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Naționalitate
+                      </th>
+                      {canManageContent() && (
+                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Acțiuni
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {persons.map((person) => (
+                      <tr 
+                        key={person.id} 
+                        className="hover:bg-gray-50 cursor-pointer"
+                        onClick={(e) => handleViewPerson(person, e)}
+                      >
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="flex items-center">
+                            <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center mr-4">
+                              <i className="fas fa-user text-gray-400"></i>
+                            </div>
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">
+                                {person.first_name} {person.last_name}
+                              </div>
+                              {person.other_names && (
+                                <div className="text-sm text-gray-500">
+                                  {person.other_names}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            {person.profession || 'Neprecizat'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {person.birth_year || '?'}
+                          {person.death_year && ` - ${person.death_year}`}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          {person.nationality || 'Neprecizată'}
+                        </td>
+                        {canManageContent() && (
+                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            <div className="flex space-x-2 justify-end">
+                              <StandardButton
+                                variant="secondary"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleEdit(person);
+                                }}
+                                icon="fas fa-edit"
+                              >
+                                Editează
+                              </StandardButton>
+                              <StandardButton
+                                variant="danger"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDelete(person.id);
+                                }}
+                                icon="fas fa-trash"
+                              >
+                                Șterge
+                              </StandardButton>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Pagination */}
+          {!loading && totalPages > 1 && (
+            <div className="flex items-center justify-between">
+              <div className="flex-1 flex justify-between sm:hidden">
+                <StandardButton
+                  variant="secondary"
+                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Precedenta
+                </StandardButton>
+                <StandardButton
+                  variant="secondary"
+                  onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Următoarea
+                </StandardButton>
+              </div>
+              <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm text-gray-700">
+                    Afișează pagina {currentPage} din {totalPages}
+                  </p>
+                </div>
+                <div>
+                  <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+                    <StandardButton
+                      variant="secondary"
+                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                      disabled={currentPage === 1}
+                      className="rounded-l-md"
+                    >
+                      Precedenta
+                    </StandardButton>
+                    
+                    <StandardButton
+                      variant="secondary"
+                      onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                      disabled={currentPage === totalPages}
+                      className="rounded-r-md"
+                    >
+                      Următoarea
+                    </StandardButton>
+                  </nav>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Person Form Modal */}
+      {isFormModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg w-full max-w-6xl max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200">
+              <h2 className="text-xl font-semibold text-gray-900">
+                {editPerson ? 'Editează persoana' : 'Adaugă persoană nouă'}
+              </h2>
+              <button
+                onClick={() => setIsFormModalOpen(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+            
+            <div className="overflow-y-auto max-h-[calc(90vh-120px)]">
+              <PersonForm
+                person={editPerson}
+                editMode={!!editPerson}
+                onSubmit={handleFormSubmit}
+                onCancel={() => setIsFormModalOpen(false)}
+                buttonText={editPerson ? 'Actualizează' : 'Adaugă'}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Profile Modal */}
+      {showProfileModal && selectedPerson && (
+        <ProfileModal
+          person={selectedPerson}
+          isOpen={showProfileModal}
+          onClose={() => {
+            setShowProfileModal(false);
+            setSelectedPerson(null);
+          }}
+          onEdit={canManageContent() ? () => {
+            setShowProfileModal(false);
+            handleEdit(selectedPerson);
+          } : null}
+          onDelete={canManageContent() ? () => {
+            setShowProfileModal(false);
+            handleDelete(selectedPerson.id);
+          } : null}
+        />
+      )}
+    </StandardPageLayout>
+  );
+};
+
+export default PersonsPage;

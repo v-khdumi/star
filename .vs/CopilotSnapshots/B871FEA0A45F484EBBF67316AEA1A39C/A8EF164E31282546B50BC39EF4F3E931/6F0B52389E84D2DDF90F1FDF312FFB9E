@@ -1,0 +1,339 @@
+﻿import React, { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useContentAccess } from '../hooks/useContentAccess';
+import ProductionForm from '../components/productions/ProductionForm';
+import ProfileModal from '../components/productions/ProfileModal';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
+
+import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
+import { 
+  StandardCard, 
+  StandardButton,
+  StandardAlert
+} from '../components/common';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+const ProductionsPage = () => {
+  const { user, getUserInstitution } = useAuth();
+  const { canManageContent, canEditContent } = useContentAccess();
+  const { handleFormSubmission } = useContentApproval();
+  
+  // Helper function to normalize text for search (remove diacritics)
+  const normalizeText = (text) => {
+    return text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+      .replace(/ă/g, 'a')
+      .replace(/â/g, 'a')
+      .replace(/î/g, 'i')
+      .replace(/ș/g, 's')
+      .replace(/ț/g, 't');
+  };
+  
+  // State for productions and filters
+  const [productions, setProductions] = useState([]);
+  const [genres, setGenres] = useState([]);
+  const [types, setTypes] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [institutions, setInstitutions] = useState([]);
+  const [sort, setSort] = useState('idDesc');
+  const [total, setTotal] = useState(0);  const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [showFilters, setShowFilters] = useState(false); // Filters hidden by default
+  const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
+  
+  // Updated filters state to match search field name
+  const [filters, setFilters] = useState({
+    search: '',
+    genre: '',
+    type: '',
+    city: '',
+    year: '',
+    institution: ''
+  });
+  
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(20);
+    // Admin functionality states
+  const [editProduction, setEditProduction] = useState(null);
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  
+  // Profile modal state
+  const [selectedProduction, setSelectedProduction] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  // Fetch filter options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        console.log('🔍 Setting up production filter options...');
+        
+        // Use the new dedicated filter options endpoint
+        const filterOptionsResponse = await apiAdapter.getProductionFilterOptions();
+          if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { genres, types, cities, institutions, years } = filterOptionsResponse.data;
+          
+          console.log('🔍 Raw filter options received:', filterOptionsResponse.data);
+          console.log('🔍 Individual arrays:', { genres, types, cities, institutions, years });
+            setGenres(genres || []);
+          setTypes(types || []);
+          setCities(cities || []);
+          setInstitutions(institutions || []);
+          
+          console.log('✅ Production filter options loaded from dedicated endpoint:', {
+            genres: genres?.length || 0,
+            types: types?.length || 0,
+            cities: cities?.length || 0,
+            institutions: institutions?.length || 0,
+            years: years?.length || 0
+          });
+          
+          // Debug: check actual array contents
+          console.log('🔍 Genres array:', genres);
+          console.log('🔍 Types array:', types);
+          console.log('🔍 Cities array:', cities);
+          console.log('🔍 Institutions array:', institutions?.slice(0, 5), '...');
+          
+          // Debug: check if state was actually set
+          setTimeout(() => {
+            console.log('🔍 State check after setting - this should show the current state');
+          }, 100);
+        } else {
+          // Fallback if endpoint fails
+          setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
+          setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
+          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+          setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
+          
+          console.log('⚠️ Using fallback production filter options');
+        }
+      } catch (error) {
+        console.error('❌ Error loading production filter options:', error);
+        
+        // Fallback options
+        setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
+        setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
+        setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
+      }
+    };    fetchOptions();
+  }, []);
+
+  // Debug: Monitor state changes
+  useEffect(() => {
+    console.log('🔍 State updated - genres:', genres?.length || 0, genres?.slice(0, 3));
+    console.log('🔍 State updated - types:', types?.length || 0, types?.slice(0, 3));
+    console.log('🔍 State updated - cities:', cities?.length || 0, cities?.slice(0, 3));
+    console.log('🔍 State updated - institutions:', institutions?.length || 0, institutions?.slice(0, 3));
+  }, [genres, types, cities, institutions]);
+    // Load productions
+  const loadProductions = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      console.log('🔍 Loading productions...', { filters, sort, currentPage, itemsPerPage });
+      
+      // Check if user is editor and get their institution
+      const userInstitution = getUserInstitution();
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      
+      if (iseditor) {
+        console.log('🔒 User is editor for institution:', userInstitution);
+      }
+      
+      // Prepare API parameters
+      const apiParams = {
+        page: currentPage,
+        limit: itemsPerPage,
+        sort,
+        ...filters
+      };
+      
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
+      }
+      
+      console.log('📡 API call parameters:', apiParams);
+      
+      const response = await apiAdapter.getProductions(apiParams);
+      
+      if (response.success) {
+        let filteredProductions = [...response.data];
+        
+        console.log(`📊 Received ${filteredProductions.length} productions from API`);
+        
+        // Apply client-side filtering for search with diacritics (if search term exists)
+        if (filters.search && filters.search.trim()) {
+          const searchTerm = normalizeText(filters.search.trim());
+          console.log('🔍 Applying client-side search filter:', searchTerm);
+          
+          filteredProductions = filteredProductions.filter(production => {
+            const title = normalizeText(production.title || '');
+            const description = normalizeText(production.description || '');
+            const institution = normalizeText(production.institution_name || '');
+            const director = normalizeText(production.director || '');
+            
+            return title.includes(searchTerm) || 
+                   description.includes(searchTerm) || 
+                   institution.includes(searchTerm) ||
+                   director.includes(searchTerm);
+          });
+          
+          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
+        }
+          // Apply additional client-side filters
+        if (filters.genre && filters.genre.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
+          );
+          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.type && filters.type.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
+          );
+          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.city && filters.city.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
+          );
+          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.year && filters.year.trim()) {
+          filteredProductions = filteredProductions.filter(production => {
+            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
+            return premiereYear && premiereYear.toString() === filters.year;
+          });
+          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
+        }
+        
+        if (filters.institution && filters.institution.trim()) {
+          filteredProductions = filteredProductions.filter(production => 
+            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
+          );
+          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
+        }
+        
+        setProductions(filteredProductions);
+        setTotal(response.pagination?.total || response.total || filteredProductions.length);
+        console.log(`✅ Final result: ${filteredProductions.length} productions, total: ${response.pagination?.total || response.total || filteredProductions.length}`);
+      } else {
+        console.error('❌ API response not successful:', response);
+        setProductions([]);
+        setTotal(0);
+      }
+    } catch (err) {
+      console.error('❌ Error loading productions:', err);
+      setError(err.message || 'Eroare la încărcarea spectacolelor');
+      setProductions([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);
+  
+  // Initial load and reload when dependencies change
+  useEffect(() => {
+    loadProductions();
+  }, [loadProductions]);
+  
+  // Handle filter changes
+  const handleFilterChange = (e) => {
+    setFilters({ ...filters, [e.target.name]: e.target.value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  // Handle reset filters
+  const handleResetFilters = () => {
+    setFilters({
+      search: '',
+      genre: '',
+      type: '',
+      city: '',
+      year: '',
+      institution: ''
+    });
+    setCurrentPage(1);
+  };
+  
+  // Handle view production
+  const handleViewProduction = (production, e) => {
+    e.preventDefault();
+    setSelectedProduction(production);
+    setShowProfileModal(true);
+  };
+  
+  // Handle add production
+  const handleAdd = () => {
+    setEditProduction(null);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle edit production
+  const handleEdit = (production) => {
+    setEditProduction(production);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle delete production
+  const handleDelete = async (id) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sigur doriți să ștergeți acest spectacol?')) {
+      return;
+    }
+    
+    try {
+      console.log('🗑️ Deleting production:', id);
+      const response = await apiAdapter.deleteProduction(id);
+      if (response.success) {
+        setSuccess('Spectacol șters cu succes');
+        setCurrentPage(1);
+        loadProductions();
+        
+        // Clear success message after 5 seconds
+        setTimeout(() => {
+          setSuccess('');
+        }, 5000);
+      }
+    } catch (err) {
+      console.error('❌ Error deleting production:', err);
+      setError('Eroare la ștergerea spectacolului');
+      
+      // Clear error message after 3 seconds
+      setTimeout(() => {
+        setError('');
+      }, 3000);
+    }
+  };
+    // Handle form submit
+  const handleFormSubmit = async (formData) => {
+    if (!canManageContent()) return;
+    
+    try {
+      console.log('📝 Form submitted:', formData);
+      let response;
+      
+      if (editProduction) {
+        // Update existing production - handle through approval service
+        response = await handleFormSubmission('production', formData, async (data) => {
+          return await apiAdapter.updateProduction(editProduction.id, data);
+        }, user, {
+          metadata: { 
+            action: 'update',
+            entity_id: editProduction.id,
+            entity_name: editProduction.title
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Modificările la spectacol au fost trimise pentru aprobat

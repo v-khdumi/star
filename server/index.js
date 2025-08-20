@@ -13,6 +13,8 @@ const aiRoutes = require('./routes/ai');
 const blogRoutes = require('./routes/blog');
 const generalRoutes = require('./routes/general');
 const duplicatesRoutes = require('./routes/duplicates');
+const integratedDataRoutes = require('./routes/integrated-data');
+const entitiesRoutes = require('./routes/entities');
 
 const app = express();
 
@@ -27,10 +29,9 @@ console.log(`🔧 Configured port: ${PORT}`);
 // Middleware
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '../build')));
 
 // Test database connection and initialize admin
-pool.connect(async (err, client, release) => {
+pool.connect(async (err, connection, release) => {
   if (err) {
     console.error('❌ Error connecting to PostgreSQL:', err);
     // Don't exit in production, allow startup without DB initially
@@ -39,7 +40,7 @@ pool.connect(async (err, client, release) => {
     }
   } else {
     console.log('✅ Connected to PostgreSQL database');
-    release();
+    if (release) release();
     
     // Initialize default admin user if not exists
     try {
@@ -50,13 +51,15 @@ pool.connect(async (err, client, release) => {
   }
 });
 
-// Routes
+// API Routes (must come BEFORE static file serving)
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/editor', editorRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/blog', blogRoutes);
 app.use('/api/admin/duplicates', duplicatesRoutes);
+app.use('/api/integrated', integratedDataRoutes);
+app.use('/api/entities', entitiesRoutes);
 app.use('/api', generalRoutes);
 
 // Health check endpoint
@@ -83,8 +86,22 @@ app.get('/health', async (req, res) => {
   }
 });
 
-// Serve React app for all other routes
-app.get('*', (req, res) => {
+// Serve static files AFTER API routes, but exclude /api routes
+app.use(express.static(path.join(__dirname, '../build'), {
+  setHeaders: (res, path) => {
+    // Don't cache HTML files to ensure updates are seen
+    if (path.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  }
+}));
+
+// Serve React app for all other routes (except API routes)
+app.get('*', (req, res, next) => {
+  // Skip if this is an API route that wasn't handled above
+  if (req.path.startsWith('/api/')) {
+    return next(); // Let it fall through to a 404 or error handler
+  }
   res.sendFile(path.join(__dirname, '../build/index.html'));
 });
 

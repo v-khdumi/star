@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
 import { StandardCard, StandardButton, StandardAlert } from '../../components/common';
-import apiClient from '../../services/apiClient';
+import apiAdapter from '../../services/apiAdapter';
 
 const AboutContentManagement = () => {
   const { isAdmin } = useAuth();
@@ -98,16 +98,15 @@ const AboutContentManagement = () => {
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
   }
-
   const loadContent = async () => {
     try {
       setLoading(true);
       setError('');
       
-      const response = await apiClient.get('/admin/about-content');
+      const response = await apiAdapter.getAboutContent();
       
-      if (response.data.success) {
-        setContent(response.data.content || defaultContent);
+      if (response.success) {
+        setContent(response.content || defaultContent);
       } else {
         setContent(defaultContent);
       }
@@ -121,21 +120,18 @@ const AboutContentManagement = () => {
       setLoading(false);
     }
   };
-
   const handleSave = async () => {
     try {
       setSaving(true);
       setError('');
       setSuccess('');
 
-      const response = await apiClient.put('/admin/about-content', {
-        content: content.trim()
-      });
+      const response = await apiAdapter.updateAboutContent(content.trim());
 
-      if (response.data.success) {
+      if (response.success) {
         setSuccess('Conținutul paginii "Despre noi" a fost salvat cu succes!');
       } else {
-        setError(response.data.error || 'Eroare la salvarea conținutului');
+        setError(response.error || 'Eroare la salvarea conținutului');
       }
     } catch (error) {
       console.error('Error saving about content:', error);
@@ -194,20 +190,19 @@ const AboutContentManagement = () => {
       textarea.setSelectionRange(start + newText.length, start + newText.length);
     }, 0);
   };
-
   return (
     <AdminLayout 
       title="Gestionare pagină Despre noi" 
       subtitle="Editează conținutul paginii Despre noi"
     >
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6 max-w-full overflow-hidden">
         {/* Alerts */}
         {error && (
           <StandardAlert type="error" message={error} onClose={() => setError('')} />
         )}
         {success && (
           <StandardAlert type="success" message={success} onClose={() => setSuccess('')} />
-        )}        {/* Toolbar */}
+        )}{/* Toolbar */}
         <StandardCard>
           <div className="p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">

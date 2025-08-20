@@ -1,0 +1,245 @@
+﻿import React, { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import InstitutionForm from '../components/institutions/InstitutionForm'
+import ProfileModal from '../components/institutions/ProfileModal'; 
+import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
+import StandardCard from '../components/common/StandardCard';
+import StandardAlert from '../components/common/StandardAlert';
+import StandardButton from '../components/common/StandardButton';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
+
+// Helper function to normalize text for search (removes diacritics)
+const normalizeText = (text) => {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, ''); // Remove diacritics
+};
+
+const InstitutionsPage = () => {
+  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  const { handleFormSubmission } = useContentApproval();// State for institutions and filters
+  const [institutions, setInstitutions] = useState([]);
+  const [institutionTypes, setInstitutionTypes] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [countries, setCountries] = useState([]);
+  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '', firstLetter: '' });
+  const [sort, setSort] = useState('nameAsc');
+  const [total, setTotal] = useState(0);  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(20);
+    // Admin functionality states
+  const [showForm, setShowForm] = useState(false);
+  const [editInstitution, setEditInstitution] = useState(null);
+  // Profile modal state
+  const [selectedInstitution, setSelectedInstitution] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  // Fetch filter options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        console.log('🔍 Setting up institution filter options...');
+        
+        // Use the new dedicated filter options endpoint
+        const filterOptionsResponse = await apiAdapter.getInstitutionFilterOptions();
+        
+        if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { types, cities, countries } = filterOptionsResponse.data;
+          
+          setInstitutionTypes(types || []);
+          setCities(cities || []);
+          setCountries(countries || []);
+          
+          console.log('✅ Institution filter options loaded from dedicated endpoint:', {
+            types: types?.length || 0,
+            cities: cities?.length || 0,
+            countries: countries?.length || 0
+          });
+        } else {
+          // Fallback if endpoint fails
+          setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
+          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+          setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
+          
+          console.log('⚠️ Using fallback institution filter options');
+        }
+      } catch (error) {
+        console.error('❌ Error loading institution filter options:', error);
+        
+        // Fallback options
+        setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
+        setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
+        setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
+      }    };
+    fetchOptions();
+  }, [])
+
+  // Fetch institutions function
+  const fetchInstitutions = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      console.log(' Loading institutions from Directus...', { filters, sort });
+        
+      // Check if user is editor and get their institution
+      const userInstitution = getUserInstitution();
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      
+      if (iseditor) {
+        console.log(' User is editor for institution:', userInstitution);
+      }
+      
+      // Try to load from Directus
+      const apiData = await apiAdapter.getInstitutions({
+        sort,
+        ...filters
+      });
+      if (apiData && apiData.data) {
+        console.log(' Successfully loaded from API:', apiData.data.length, 'institutions');
+        console.log(' Total count from pagination:', apiData.pagination?.total || apiData.data.length);
+        
+        let filteredInstitutions = [...apiData.data];
+        
+        // Apply editor filtering - editors can only see their own institution
+        if (iseditor) {
+          filteredInstitutions = filteredInstitutions.filter(institution => 
+            institution.id === userInstitution
+          );
+          console.log(` editor filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
+        }
+        
+        // Apply client-side filtering if needed (for search with diacritics)
+        if (filters.name && filters.name.trim()) {
+          const searchTerm = normalizeText(filters.name.trim());
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            const institutionName = normalizeText(institution.name || '');
+            return institutionName.includes(searchTerm);
+          });
+        }
+        
+        setInstitutions(filteredInstitutions);
+        setTotal(apiData.pagination?.total || filteredInstitutions.length);
+        console.log(` Set ${filteredInstitutions.length} institutions`);
+      } else {
+        console.warn(' No data received from Directus');
+        setInstitutions([]);
+        setTotal(0);
+      }    } catch (err) {
+      console.error(' Error fetching institutions:', err);
+      setError('Eroare la încărcarea instituțiilor.');
+      setInstitutions([]);
+      setTotal(0);    }
+    setLoading(false);
+  }, [filters, sort, user, getUserInstitution]);
+
+  // Fetch filter options on mount
+  useEffect(() => {
+    const fetchOptions = async () => {
+      try {
+        console.log(' Setting up filter options from Directus...');
+        // Try to get data from Directus to extract filter options
+        const apiData = await apiAdapter.getInstitutions();
+        if (apiData && apiData.data) {
+          // Extract unique values from API data for filters
+          const uniqueTypes = [...new Set(apiData.data.map(i => i.type).filter(Boolean))];
+          const uniqueCities = [...new Set(apiData.data.map(i => i.city).filter(Boolean))];
+          const uniqueCountries = [...new Set(apiData.data.map(i => i.country).filter(Boolean))];
+          
+          setInstitutionTypes(uniqueTypes);
+          setCities(uniqueCities);
+          setCountries(uniqueCountries);
+          
+          console.log(' Filter options set from API:', {
+            types: uniqueTypes.length,
+            cities: uniqueCities.length,
+            countries: uniqueCountries.length
+          });
+        }
+      } catch (error) {
+        console.error(' Error setting up filter options:', error);
+      }
+    };
+    fetchOptions();
+  }, []);
+    // Fetch institutions when filters/sort/page change
+  useEffect(() => {
+    fetchInstitutions();
+  }, [fetchInstitutions]);
+
+  // Handlers
+  const handleFilterChange = (e) => {
+    setFilters({ ...filters, [e.target.name]: e.target.value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  const handleResetFilters = () => {
+    setFilters({ name: '', type: '', city: '', country: '' });
+    setCurrentPage(1); // Reset to first page when filters are reset
+  };
+  
+  // Admin functionality handlers
+  const handleAdd = () => {
+    setEditInstitution(null);
+    setShowForm(true);
+  };
+  
+  const handleEdit = (institution) => {
+    setEditInstitution(institution);
+    setShowForm(true);
+  };
+  const handleViewInstitution = (institution, e) => {
+    e.preventDefault();
+    setSelectedInstitution(institution);
+    setShowProfileModal(true);
+  };
+    const handleDelete = async (id) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sigur vrei să ștergi această instituție?')) return;
+    try {
+      console.log(' Deleting institution:', id);
+        await apiAdapter.deleteInstitution(id);
+      setSuccess('Instituția a fost ștearsă cu succes.');
+      
+      setCurrentPage(1);
+      fetchInstitutions(); // Refresh the list
+      
+      // Clear success message after 5 seconds
+      setTimeout(() => {
+        setSuccess('');
+      }, 5000);    } catch (error) {
+      console.error(' Error deleting institution:', error);
+      setError(error.response?.data?.message || 'Eroare la ștergere.');
+      
+      setTimeout(() => {
+        setError(null);
+      }, 3000);
+    }
+  };    const handleFormSubmit = async (data) => {
+    if (!canManageContent()) return;
+    
+    try {
+      console.log('📝 Form submitted:', data);
+      
+      if (editInstitution) {
+        // Update existing institution - handle through approval service
+        const result = await handleFormSubmission('institution', data, async (formData) => {
+          return await apiAdapter.updateInstitution(editInstitution.id, formData);
+        }, user, {
+          metadata: { 
+            action: 'update',
+            entity_id: editInstitution.id,
+            entity_name: editInstitution.name
+          }
+        });
+        
+        if (result.status === 'pending_approval') {
+          setSuccess('Modificările la instituție au fost trimise pentru aprobat

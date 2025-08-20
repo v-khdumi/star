@@ -1,6 +1,5 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import SafeImage from '../common/SafeImage';
 import externalImageService from '../../services/externalImageService';
 
 const ProductionGalleryTab = ({
@@ -85,23 +84,14 @@ const ProductionGalleryTab = ({
         </div>
         
         <div className="flex gap-3 items-start">
-          {/* Image preview */}
-          <div className="relative w-20 h-20 rounded-md overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0">
-            <SafeImage
+          {/* Image preview */}          <div className="relative w-20 h-20 rounded-md overflow-hidden bg-gray-100 border border-gray-200 flex-shrink-0">
+            <img
               src={previewImage}
               alt="Poster spectacol"
               className={`w-full h-full object-cover transition-opacity duration-200 ${
                 previewImage === '/images/profile-placeholder.jpg' ? 'opacity-50' : 'opacity-100'
               }`}
-              fallbackSrc={externalImageService.getFallbackImage('production')}
-              fallbackIcon={externalImageService.getFallbackIcon('production')}
-              onError={(e) => {
-                externalImageService.handleImageError(
-                  previewImage, 
-                  'production', 
-                  'ProductionGalleryTab poster preview'
-                );
-              }}
+              onError={(e) => { e.target.src = externalImageService.getFallbackImage('production'); }}
             />
             {selectedGalleryImage && (
               <div className="absolute top-1 right-1 bg-blue-500 text-white rounded-full w-4 h-4 flex items-center justify-center">
@@ -251,22 +241,13 @@ const ProductionGalleryTab = ({
                     ? 'border-blue-500 shadow-lg'
                     : 'border-gray-200 hover:border-blue-300'
                 }`}
-                onClick={() => handleSelectFromGallery(image)}
-                title={`${selectedGalleryImage?.id === image.id ? 'Imagine de afiș activă' : 'Faceți clic pentru a selecta ca imagine de afiș'} - ${image.name || image.filename}`}
+                onClick={() => handleSelectFromGallery(image)}                title={`${selectedGalleryImage?.id === image.id ? 'Imagine de afiș activă' : 'Faceți clic pentru a selecta ca imagine de afiș'} - ${image.name || image.filename}`}
               >
-                <SafeImage
+                <img
                   src={image.url}
                   alt={image.title || "Gallery image"}
                   className="w-full h-full object-cover"
-                  fallbackSrc={externalImageService.getFallbackImage('production')}
-                  fallbackIcon={externalImageService.getFallbackIcon('production')}
-                  onError={(e) => {
-                    externalImageService.handleImageError(
-                      image.url, 
-                      'production', 
-                      `ProductionGalleryTab gallery for ${image.title || 'image'}`
-                    );
-                  }}
+                  onError={(e) => { e.target.src = externalImageService.getFallbackImage('production'); }}
                 />
                 
                 {/* Selection indicator */}
@@ -298,11 +279,11 @@ const ProductionGalleryTab = ({
                       if (window.confirm('Ștergeți această imagine din galerie?')) {
                         handleDeleteFromGallery(image.id);
                       }
-                    }}
-                    className="bg-red-500 text-white p-1.5 rounded-full hover:bg-red-600 transition-colors"
+                    }}                    className="bg-red-500 text-white px-2 py-1 rounded-full hover:bg-red-600 transition-colors flex items-center text-xs"
                     title="Șterge din galerie"
                   >
-                    <i className="fas fa-trash text-xs"></i>
+                    <i className="fas fa-trash text-xs mr-1"></i>
+                    Șterge
                   </button>
                 </div>
                 

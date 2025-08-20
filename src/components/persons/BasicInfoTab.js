@@ -1,41 +1,42 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
-import { useAuth } from '../../context/AuthContext';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 
 const BasicInfoTab = ({ 
-  formData, 
-  handleChange, 
-  errors, 
+  formData = {}, 
+  handleChange = () => {}, 
+  errors = {}, 
   professionOptions = [], 
   qualificationOptions = [],
-  countryOptions,
-  newCountry,
-  setNewCountry,
-  handleAddCountry,
-  handleRemoveCountry,
-  setFormData,
+  countryOptions = [],
+  newCountry = '',
+  setNewCountry = () => {},
+  handleAddCountry = () => {},
+  handleRemoveCountry = () => {},
+  setFormData = () => {},
   // Institution fields
-  availableInstitutions,
-  loadingInstitutions,
+  availableInstitutions = [],
+  loadingInstitutions = false,
   userRole = '',
   // Text size override props
   textSizeOverride,
   labelSizeOverride
 }) => {
-  const { isAdmin, isEditor } = useAuth();
-
-  // Convert professionOptions to the format expected by VocabularyRequestDropdown
-  // Add default options if array is empty
-  const defaultProfessions = [
-    'Actor', 'Actriță', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
-    'Compozitor', 'Director artistic', 'Director executiv', 'Critic teatral', 
-    'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet'
-  ];
+  // Debug log to see what we receive
+  console.log('🔍 BasicInfoTab: professionOptions received:', professionOptions);
+  console.log('🔍 BasicInfoTab: professionOptions type:', typeof professionOptions);
+  console.log('🔍 BasicInfoTab: professionOptions length:', Array.isArray(professionOptions) ? professionOptions.length : 'not array');
   
-  const effectiveProfessions = Array.isArray(professionOptions) && professionOptions.length > 0 
-    ? professionOptions 
-    : defaultProfessions;
+  // Use professionOptions from API directly, or empty array if not available
+  // This ensures we always try to use database data first
+  const effectiveProfessions = Array.isArray(professionOptions) ? professionOptions : [];
+  
+  console.log('🔍 BasicInfoTab: Using professions:', effectiveProfessions.length, 'items from database');
+  if (effectiveProfessions.length > 0) {
+    console.log('🔍 BasicInfoTab: First few professions:', effectiveProfessions.slice(0, 5));
+  } else {
+    console.log('⚠️ BasicInfoTab: No professions available from database');
+  }
 
   const formattedProfessionOptions = effectiveProfessions.map(profession => ({
     value: profession,
@@ -118,9 +119,7 @@ const BasicInfoTab = ({
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
-            />
-
-            <VocabularyRequestDropdown
+            />            <VocabularyRequestDropdown
               label="Profesie"
               name="profession"
               value={formData.profession}
@@ -130,6 +129,30 @@ const BasicInfoTab = ({
               entityType="person"
               requestType="profession"
               required
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+
+            <FormInput
+              label="Calificator"
+              name="qualifier"
+              value={formData.qualifier}
+              onChange={handleChange}
+              error={errors.qualifier}
+              placeholder="ex: Actor român de teatru și cinematografie"
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={true}
+            />
+
+            <FormInput
+              label="Date generale"
+              name="dates"
+              value={formData.dates}
+              onChange={handleChange}
+              error={errors.dates}
+              placeholder="ex: 1950 - 2020"
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
@@ -154,8 +177,7 @@ const BasicInfoTab = ({
                 {errors.sex && (
                   <p className="mt-1 text-xs text-red-600">{errors.sex}</p>
                 )}
-              </div>              
-              <FormInput
+              </div>                <FormInput
                 label="Naționalitate"
                 name="nationality"
                 value={formData.nationality}
@@ -167,6 +189,35 @@ const BasicInfoTab = ({
                 compact={true}
               />
             </div>
+          </div>
+        </div>
+
+        {/* Additional fields in single row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <FormInput
+            label="Cod persoană"
+            name="code"
+            value={formData.code}
+            onChange={handleChange}
+            error={errors.code}
+            placeholder="ex: P001"
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
+          />
+          
+          <div className="flex items-center">
+            <input
+              id="actor"
+              type="checkbox"
+              name="actor"
+              checked={formData.actor}
+              onChange={(e) => setFormData(prev => ({ ...prev, actor: e.target.checked }))}
+              className="h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+            />
+            <label htmlFor="actor" className={`ml-1.5 block text-gray-700 ${labelSizeOverride || 'text-xs'}`}>
+              Are statut de actor
+            </label>
           </div>
         </div>        
         {/* Institution - simple dropdown without header like in ProductionBasicInfoTab */}
@@ -198,14 +249,25 @@ const BasicInfoTab = ({
 
         {/* Birth and death information - without header like in ProductionBasicInfoTab */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
-          <div className="space-y-4">              
-              <FormInput
+          <div className="space-y-4">              <FormInput
                 label="Data nașterii"
-                name="birthDate"
+                name="birth_date"
                 type="date"
-                value={formData.birthDate}
+                value={formData.birth_date}
                 onChange={handleChange}
-                error={errors.birthDate}
+                error={errors.birth_date}
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+                
+              <FormInput
+                label="Anul nașterii"
+                name="birth_year"
+                value={formData.birth_year}
+                onChange={handleChange}
+                error={errors.birth_year}
+                placeholder="ex: 1975"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
@@ -213,10 +275,10 @@ const BasicInfoTab = ({
                 
               <FormInput
                 label="Locul nașterii"
-                name="birthPlace"
-                value={formData.birthPlace}
+                name="birth_place"
+                value={formData.birth_place}
                 onChange={handleChange}
-                error={errors.birthPlace}
+                error={errors.birth_place}
                 placeholder="ex: București, România"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
@@ -224,14 +286,25 @@ const BasicInfoTab = ({
               />
             </div>
             
-            <div className="space-y-4">              
-              <FormInput
+            <div className="space-y-4">              <FormInput
                 label="Data decesului"
-                name="deathDate"
+                name="death_date"
                 type="date"
-                value={formData.deathDate}
+                value={formData.death_date}
                 onChange={handleChange}
-                error={errors.deathDate}
+                error={errors.death_date}
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+                
+              <FormInput
+                label="Anul decesului"
+                name="death_year"
+                value={formData.death_year}
+                onChange={handleChange}
+                error={errors.death_year}
+                placeholder="ex: 2020"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
@@ -239,10 +312,10 @@ const BasicInfoTab = ({
                 
               <FormInput
                 label="Locul decesului"
-                name="deathPlace"
-                value={formData.deathPlace}
+                name="death_place"
+                value={formData.death_place}
                 onChange={handleChange}
-                error={errors.deathPlace}
+                error={errors.death_place}
                 placeholder="ex: București, România"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
@@ -256,10 +329,9 @@ const BasicInfoTab = ({
           <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
             Țări de activitate
           </label>
-          
-          <div className="min-h-[30px] flex flex-wrap items-center gap-1 mb-1">
-            {formData.countriesOfActivity.length > 0 ? (
-              formData.countriesOfActivity.map((country, index) => (
+            <div className="min-h-[30px] flex flex-wrap items-center gap-1 mb-1">
+            {formData.countries_of_activity.length > 0 ? (
+              formData.countries_of_activity.map((country, index) => (
                 <span 
                   key={index} 
                   className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-700 rounded-full text-xs"
@@ -284,16 +356,14 @@ const BasicInfoTab = ({
               value={newCountry}
               onChange={(e) => setNewCountry(e.target.value)}
               className={`flex-1 py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-l-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'}`}
-            >
-              <option value="">Selectează o țară...</option>
+            >              <option value="">Selectează o țară...</option>
               {(Array.isArray(countryOptions) ? countryOptions : [])
-                .filter(country => !formData.countriesOfActivity.includes(country))
+                .filter(country => !(formData.countries_of_activity || []).includes(country))
                 .sort((a, b) => String(a || '').localeCompare(String(b || '')))
                 .map((country, index) => (
                   <option key={index} value={country}>{country}</option>
                 ))
-            }
-            </select>
+            }</select>
             <button
               type="button"
               onClick={handleAddCountry}
@@ -301,6 +371,7 @@ const BasicInfoTab = ({
               className="px-2 py-1 bg-blue-600 text-white rounded-r-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs"
             >
               <i className="fas fa-plus"></i>
+              Adaugă
             </button>
           </div>
         </div>
@@ -322,24 +393,6 @@ const BasicInfoTab = ({
       </div>
     </div>
   );
-};
-
-// Default props to ensure safety
-BasicInfoTab.defaultProps = {
-  formData: {},
-  handleChange: () => {},
-  errors: {},
-  professionOptions: [],
-  qualificationOptions: [],
-  countryOptions: [],
-  newCountry: '',
-  setNewCountry: () => {},
-  handleAddCountry: () => {},
-  handleRemoveCountry: () => {},
-  setFormData: () => {},
-  availableInstitutions: [], // Ensure this is always an array
-  loadingInstitutions: false,
-  userRole: ''
 };
 
 export default BasicInfoTab;

@@ -188,22 +188,9 @@ const DuplicateDetection = () => {
                 </p>
                 <p className="text-xs sm:text-sm text-gray-500">
                   grupuri de duplicate
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="space-y-1">
-                  <div className="text-xs text-red-600">
-                    Înaltă: {data.high_priority || 0}
-                  </div>
-                  <div className="text-xs text-yellow-600">
-                    Medie: {data.medium_priority || 0}
-                  </div>
-                  <div className="text-xs text-blue-600">
-                    Scăzută: {data.low_priority || 0}
-                  </div>
-                </div>
-              </div>
-            </div>            <button
+                </p>              </div>
+              {/* Priority labels section removed - unwanted display */}
+            </div><button
               onClick={() => setActiveTab(entityType)}
               className="mt-4 w-full bg-purple-600 hover:bg-purple-700 text-white px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors"
             >
@@ -218,7 +205,7 @@ const DuplicateDetection = () => {
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 sm:p-6">
           <h3 className="text-base sm:text-lg font-semibold text-blue-900 mb-4">
             <i className="fas fa-info-circle mr-2"></i>
-            Despre Detecția Duplicatelor
+            Despre detecția duplicatelor
           </h3>
           <div className="space-y-3 text-sm text-blue-800">
             <p>
@@ -362,7 +349,7 @@ const DuplicateDetection = () => {
   ];
   return (
     <AdminLayout
-      title="Detecția Duplicatelor"
+      title="Detecția duplicatelor"
       subtitle="Identifică și gestionează înregistrările duplicate din sistem"
     >
       <div className="space-y-6">        {/* Refresh Button */}

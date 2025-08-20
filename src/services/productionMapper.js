@@ -24,8 +24,7 @@ export function mapProductionDataToFormFields(data) {
   const crewString = Array.isArray(data.team) || Array.isArray(data.crew)
     ? (data.team || data.crew).map(item => typeof item === 'object' ? `${item.name}: ${item.role}` : item).join('\n')
     : data.crew || data.team || '';
-  
-  return {
+  const mappedResult = {
     // Basic Info Tab
     title: data.title || data.name || data.title_ro || '',
     title_en: data.title_en || data.english_title || '',
@@ -87,10 +86,20 @@ export function mapProductionDataToFormFields(data) {
     imdb_url: data.imdb_url || data.imdbUrl || '',
     digital_library_url: data.digital_library_url || '',
     trailer_url: data.trailer_url || data.trailerUrl || '',
-    
-    // System fields
+      // System fields
     isActive: data.is_active !== undefined ? data.is_active : true
   };
+
+  console.log('🎭 Mapping completed. Result preview:', {
+    title: mappedResult.title,
+    synopsis: mappedResult.synopsis ? `YES (${mappedResult.synopsis.length} chars)` : 'NO',
+    program_notes: mappedResult.program_notes ? `YES (${mappedResult.program_notes.length} chars)` : 'NO',
+    awards: mappedResult.awards ? `YES (${mappedResult.awards.length} chars)` : 'NO',
+    director: mappedResult.director,
+    totalFields: Object.keys(mappedResult).filter(k => mappedResult[k]).length
+  });
+
+  return mappedResult;
 }
 
 export default mapProductionDataToFormFields;

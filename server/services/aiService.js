@@ -65,10 +65,9 @@ class AIService {
     console.log(`🎭 Searching for production: ${searchTerm}`);
     return await this.productionService.searchProductionByTitle(searchTerm, userId);
   }
-
   async enhanceProductionData(productionData) {
     console.log(`✨ Enhancing production data: ${productionData.title}`);
-    return await this.productionService.enhanceProductionData(productionData);
+    return await this.productionService.enhanceProductionDataWithAI(productionData);
   }
   // Chat-related methods
   async handleChatMessage(message, userId = null, context = {}) {

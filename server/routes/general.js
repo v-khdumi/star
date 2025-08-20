@@ -2,8 +2,112 @@ const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { authenticateToken, requireeditor } = require('../middleware/auth');
+const path = require('path');
+const fs = require('fs');
 
 const router = express.Router();
+
+// Optional authentication middleware for filtering
+const optionalAuth = (req, res, next) => {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  if (token) {
+    // Try to authenticate, but don't fail if token is invalid
+    try {
+      const jwt = require('jsonwebtoken');
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      req.user = decoded;
+    } catch (err) {
+      // Token invalid, continue without user
+      req.user = null;
+    }
+  }
+  next();
+};
+
+// ============= IMAGE SERVING ENDPOINT =============
+
+// Serve images by hash ID
+router.get('/images/:imageId', async (req, res) => {
+  try {
+    const { imageId } = req.params;
+    console.log('🖼️ Serving image:', imageId);
+
+    // Validate imageId format (should be 32-character hash)
+    if (!/^[a-f0-9]{32}$/i.test(imageId)) {
+      console.log('❌ Invalid image ID format:', imageId);
+      return res.status(400).json({ error: 'Invalid image ID format' });
+    }
+
+    // Define possible image extensions
+    const extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+    const uploadsDir = path.join(__dirname, '../../uploads');
+    
+    // Ensure uploads directory exists
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      console.log('📁 Created uploads directory');
+    }
+
+    // Try to find the image file with different extensions
+    let imagePath = null;
+    for (const ext of extensions) {
+      const testPath = path.join(uploadsDir, `${imageId}.${ext}`);
+      if (fs.existsSync(testPath)) {
+        imagePath = testPath;
+        break;
+      }
+    }
+
+    // If image not found, serve a placeholder
+    if (!imagePath) {
+      console.log('⚠️ Image not found, serving placeholder for:', imageId);
+      
+      // Return placeholder image path
+      const placeholderPath = path.join(__dirname, '../public/images/profile-placeholder.jpg');
+      
+      if (fs.existsSync(placeholderPath)) {
+        return res.sendFile(placeholderPath);
+      } else {
+        // If no placeholder exists, return a 1x1 transparent pixel
+        const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+        res.set({
+          'Content-Type': 'image/png',
+          'Content-Length': pixel.length,
+          'Cache-Control': 'public, max-age=86400' // Cache for 1 day
+        });
+        return res.send(pixel);
+      }
+    }
+
+    // Serve the found image
+    console.log('✅ Serving image from:', imagePath);
+    
+    // Set appropriate content type based on extension
+    const ext = path.extname(imagePath).toLowerCase();
+    const mimeTypes = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp'
+    };
+    
+    const contentType = mimeTypes[ext] || 'image/jpeg';
+    
+    // Set caching headers
+    res.set({
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=31536000', // Cache for 1 year
+      'ETag': imageId
+    });
+    
+    res.sendFile(imagePath);
+    
+  } catch (error) {
+    console.error('❌ Error serving image:', error);
+    res.status(500).json({ error: 'Failed to serve image' });
+  }
+});
 
 // ============= PUBLIC ABOUT US PAGE =============
 
@@ -151,17 +255,39 @@ router.get('/fix-db-columns', async (req, res) => {
 const personImageCache = new Map();
 
 // Productions API
-router.get('/productions', async (req, res) => {
-  try {    const { 
+router.get('/productions', optionalAuth, async (req, res) => {
+  try {
+    console.log('🎭 Productions endpoint called with ALL params:', req.query);
+    console.log('🔍 Individual filter params:', {
+      search: req.query.search,
+      genre: req.query.genre,
+      type: req.query.type, 
+      city: req.query.city,
+      year: req.query.year,
+      institution: req.query.institution,
+      institution_id: req.query.institution_id
+    });
+    
+    const { 
       page = 1, 
       limit = 1000, 
       search, 
-      institution_id, 
+      institution_id,
+      // Additional filter parameters
+      genre,
+      type,
+      city,
+      year,
+      institution, 
       sort = 'id',
       order = 'desc' 
     } = req.query;
 
-    const offset = (page - 1) * limit;    let query = `
+    const offset = (page - 1) * limit;
+    
+    // Check if user is editor and needs institution filtering
+    const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
+    const userInstitutionId = req.user?.institution_id;    let query = `
       SELECT p.*, 
              i.name as institution_name, 
              i.city as institution_city,
@@ -169,19 +295,28 @@ router.get('/productions', async (req, res) => {
              w.name_ro as work_title,
              pg.name as genre_name, 
              pt.name as type_name,
-             p.venue as city,
+             i.city as city,
              p.production_type as type,
-             COALESCE(pt.name, p.production_type) as production_type_display
+             COALESCE(pt.name, p.production_type) as production_type_display,
+             h.name as hall_name,
+             h.name_en as hall_name_en
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
       LEFT JOIN __work w ON p.work_id = w.id
-      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
-      LEFT JOIN __production_type pt ON p.type_id = pt.id
+      LEFT JOIN __production_genre pg ON p.genre_id = pg.id      LEFT JOIN __production_type pt ON p.type_id = pt.id
+      LEFT JOIN __hall h ON (h.institution_id = p.institution_id AND h.name = p.premiere_hall)
       WHERE 1=1
     `;
     
     const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
+    let paramIndex = 1;
+    
+    // Add institution filter for editors
+    if (isEditor && userInstitutionId) {
+      query += ` AND p.institution_id = $${paramIndex}`;
+      params.push(userInstitutionId);
+      paramIndex++;
+    }    // Add search filter with diacritics normalization
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
@@ -209,12 +344,45 @@ router.get('/productions', async (req, res) => {
       query += `)`;
     }
 
-    // Add institution filter for editors
-    if (institution_id) {
+    // Add genre filter
+    if (genre) {
+      query += ` AND (p.genre ILIKE $${paramIndex} OR pg.name ILIKE $${paramIndex})`;
+      params.push(`%${genre}%`);
+      paramIndex++;
+    }
+
+    // Add type filter
+    if (type) {
+      query += ` AND (p.production_type ILIKE $${paramIndex} OR pt.name ILIKE $${paramIndex})`;
+      params.push(`%${type}%`);
+      paramIndex++;
+    }
+
+    // Add city filter
+    if (city) {
+      query += ` AND (p.venue ILIKE $${paramIndex} OR i.city ILIKE $${paramIndex})`;
+      params.push(`%${city}%`);
+      paramIndex++;
+    }
+
+    // Add year filter
+    if (year) {
+      query += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${paramIndex}`;
+      params.push(year);
+      paramIndex++;
+    }    // Add institution name filter (in addition to institution_id)
+    if (institution) {
+      query += ` AND i.name ILIKE $${paramIndex}`;
+      params.push(`%${institution}%`);
+      paramIndex++;
+    }
+
+    // Add institution_id filter (if not already filtered for editors)
+    if (institution_id && !(isEditor && userInstitutionId)) {
       query += ` AND p.institution_id = $${paramIndex}`;
       params.push(institution_id);
       paramIndex++;
-    }    // Add sorting
+    }// Add sorting
     const validSorts = ['premiere_date', 'title', 'premiere_year', 'id'];
     const validOrders = ['asc', 'desc'];
     
@@ -228,18 +396,28 @@ router.get('/productions', async (req, res) => {
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(limit, offset);
 
-    const result = await pool.query(query, params);
-
-    // Get total count
+    const result = await pool.query(query, params);    // Get total count
     let countQuery = `
       SELECT COUNT(*) 
       FROM __production p
       LEFT JOIN __work w ON p.work_id = w.id
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
+      LEFT JOIN __production_type pt ON p.type_id = pt.id
       WHERE 1=1
     `;
     
     const countParams = [];
-    let countParamIndex = 1;    // Add search filter with diacritics normalization for count query
+    let countParamIndex = 1;
+
+    // Add institution filter for editors
+    if (isEditor && userInstitutionId) {
+      countQuery += ` AND p.institution_id = $${countParamIndex}`;
+      countParams.push(userInstitutionId);
+      countParamIndex++;
+    }
+
+    // Add search filter with diacritics normalization for count query
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
@@ -266,7 +444,41 @@ router.get('/productions', async (req, res) => {
       countQuery += `)`;
     }
 
-    if (institution_id) {
+    // Add genre filter to count query
+    if (genre) {
+      countQuery += ` AND (p.genre ILIKE $${countParamIndex} OR pg.name ILIKE $${countParamIndex})`;
+      countParams.push(`%${genre}%`);
+      countParamIndex++;
+    }
+
+    // Add type filter to count query
+    if (type) {
+      countQuery += ` AND (p.production_type ILIKE $${countParamIndex} OR pt.name ILIKE $${countParamIndex})`;
+      countParams.push(`%${type}%`);
+      countParamIndex++;
+    }
+
+    // Add city filter to count query
+    if (city) {
+      countQuery += ` AND (p.venue ILIKE $${countParamIndex} OR i.city ILIKE $${countParamIndex})`;
+      countParams.push(`%${city}%`);
+      countParamIndex++;
+    }
+
+    // Add year filter to count query
+    if (year) {
+      countQuery += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${countParamIndex}`;
+      countParams.push(year);
+      countParamIndex++;
+    }    // Add institution name filter to count query
+    if (institution) {
+      countQuery += ` AND i.name ILIKE $${countParamIndex}`;
+      countParams.push(`%${institution}%`);
+      countParamIndex++;
+    }
+
+    // Add institution_id filter to count query (if not already filtered for editors)
+    if (institution_id && !(isEditor && userInstitutionId)) {
       countQuery += ` AND p.institution_id = $${countParamIndex}`;
       countParams.push(institution_id);
     }
@@ -297,9 +509,13 @@ router.get('/productions/:id', async (req, res) => {
         p.*,
         i.name as institution_name,
         i.city as institution_city,
-        i.county as institution_county
+        i.county as institution_county,
+        h.name as hall_name,
+        h.name_en as hall_name_en,
+        (SELECT COUNT(*) FROM __performance perf WHERE perf.production_id = p.id) as performance_count
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
+      LEFT JOIN __hall h ON (h.institution_id = p.institution_id AND h.name = p.premiere_hall)
       WHERE p.id = $1
     `, [id]);
 
@@ -316,6 +532,177 @@ router.get('/productions/:id', async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// ============= VOCABULARY REQUEST ENDPOINT =============
+
+// Submit vocabulary request - handles both admin direct addition and editor approval workflow
+router.post('/vocabulary-request', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    console.log('📝 Vocabulary request received:', req.body);
+    console.log('👤 User role:', req.user?.role);
+    console.log('👤 User ID:', req.user?.id);    // Note: vocabulary_requests table already exists with different structure
+    // Using existing columns: category, value, display_name, etc.
+    
+    // Ensure admin_notifications table exists 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS admin_notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(50) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        message TEXT,
+        related_entity_type VARCHAR(50),
+        related_entity_id INTEGER,
+        status VARCHAR(20) DEFAULT 'unread',
+        created_by UUID REFERENCES __users(id),
+        read_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);    const { entity_type, request_type, requested_value, description } = req.body;
+    const userId = req.user.id;
+    const userRole = req.user.role;
+
+    // Validate required fields
+    if (!entity_type || !request_type || !requested_value?.trim()) {
+      console.log('❌ Validation failed - missing required fields');
+      return res.status(400).json({
+        success: false,
+        error: 'Missing required fields: entity_type, request_type, requested_value'
+      });
+    }    // Check for admin roles (case insensitive)
+    const adminRoles = ['Administrator', 'admin', 'Admin', 'ADMIN', 'administrator', 'ADMINISTRATOR'];
+    const isAdmin = adminRoles.includes(userRole);
+    
+    // Calculate category
+    const category = `${entity_type}_${request_type}`;
+    
+    // Check if the request already exists using existing table structure
+    const existingRequest = await pool.query(`
+      SELECT id, status FROM vocabulary_requests
+      WHERE category = $1 AND value ILIKE $2
+    `, [category, requested_value.trim()]);
+
+    if (existingRequest.rows.length > 0) {
+      const existing = existingRequest.rows[0];
+      let message = 'Acest element există deja';
+      
+      if (existing.status === 'pending') {
+        message = 'Acest element este deja în așteptarea aprobării';
+      } else if (existing.status === 'approved') {
+        message = 'Acest element a fost deja aprobat și este disponibil';
+      } else if (existing.status === 'rejected') {
+        message = 'Acest element a fost respins anterior';
+      }
+
+      return res.status(409).json({
+        success: false,
+        error: message,
+        existing_request_id: existing.id
+      });
+    }
+
+    if (isAdmin) {      // ADMIN FLOW: Add directly to the appropriate vocabulary table
+      console.log('🔧 Admin adding vocabulary directly...');
+      
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');        // Insert into vocabulary_requests table for tracking (with approved status)
+        // Using existing table structure: category, value, display_name
+        const requestResult = await client.query(`
+          INSERT INTO vocabulary_requests 
+          (category, value, display_name, description, requested_by, status, approved_at, reviewed_by, entity_type, request_type, requested_value)
+          VALUES ($1, $2, $3, $4, $5, 'approved', NOW(), $6, $7, $8, $9)
+          RETURNING id        `, [
+          category, // category
+          requested_value.trim(), // value
+          requested_value.trim(), // display_name
+          description?.trim() || '', // description
+          userId, // requested_by
+          userId, // reviewed_by (admin reviews own request)
+          entity_type, // entity_type
+          request_type, // request_type
+          requested_value.trim() // requested_value
+        ]);
+
+        console.log('✅ Admin vocabulary request created with ID:', requestResult.rows[0].id);
+
+        await client.query('COMMIT');
+        
+        console.log('✅ Admin successfully added vocabulary item directly');
+        
+        return res.json({
+          success: true,
+          message: `${requested_value} a fost adăugat cu succes în vocabular.`,
+          request_id: requestResult.rows[0].id,
+          status: 'approved',
+          added_directly: true
+        });
+        
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+      
+    } else {      // EDITOR FLOW: Create request for admin approval
+      console.log('📋 Editor creating vocabulary request for approval...');
+      
+      const requestResult = await pool.query(`
+        INSERT INTO vocabulary_requests 
+        (category, value, display_name, description, requested_by, status, entity_type, request_type, requested_value)
+        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8)
+        RETURNING id      `, [
+        category, // category
+        requested_value.trim(), // value
+        requested_value.trim(), // display_name
+        description?.trim() || '', // description
+        userId, // requested_by
+        entity_type, // entity_type
+        request_type, // request_type
+        requested_value.trim() // requested_value
+      ]);
+
+      const requestId = requestResult.rows[0].id;
+      console.log('✅ Editor vocabulary request created with ID:', requestId);
+
+      // Create notification for admins
+      try {
+        await pool.query(`
+          INSERT INTO admin_notifications 
+          (type, title, message, related_entity_type, related_entity_id, created_by, status)
+          VALUES ($1, $2, $3, $4, $5, $6, 'unread')
+        `, [
+          'vocabulary_request',
+          'Cerere vocabular nou',
+          `${req.user.first_name || req.user.email} a solicitat adăugarea: "${requested_value}" pentru ${entity_type}/${request_type}`,
+          'vocabulary_request',
+          requestId,
+          userId
+        ]);
+        console.log('✅ Admin notification created for vocabulary request');
+      } catch (notificationError) {
+        console.log('⚠️ Could not create admin notification:', notificationError.message);
+        // Don't fail the request if notification fails
+      }
+
+      return res.json({
+        success: true,
+        message: `Cererea pentru "${requested_value}" a fost trimisă către administrator pentru aprobare.`,
+        request_id: requestId,
+        status: 'pending'
+      });
+    }
+
+  } catch (error) {
+    console.error('❌ Error processing vocabulary request:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Eroare la procesarea cererii de vocabular'
+    });
+  }
+});
+
+// ============= PRODUCTIONS API =============
 
 // Create Production API
 router.post('/productions', authenticateToken, requireeditor, async (req, res) => {
@@ -925,6 +1312,110 @@ router.get('/institutions/:id', async (req, res) => {
   }
 });
 
+// Get filter options for institutions
+router.get('/filter-options/institutions', async (req, res) => {
+  try {
+    console.log('🔍 Getting institution filter options...');
+    
+    // Get cities from institutions
+    const citiesQuery = `
+      SELECT DISTINCT city 
+      FROM __institution 
+      WHERE city IS NOT NULL AND city != '' 
+      ORDER BY city
+    `;
+    const citiesResult = await pool.query(citiesQuery);
+    let cities = citiesResult.rows.map(row => row.city);
+    
+    // Add common Romanian cities if list is empty
+    if (cities.length === 0) {
+      cities = ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța', 'Craiova', 'Brașov', 'Galați'];
+    }
+    
+    // Get institution types dynamically from existing institutions
+    // Try multiple approaches to get type data
+    let types = [];
+    
+    // First try: get from type field directly if it exists
+    try {
+      const typesDirectQuery = `
+        SELECT DISTINCT type 
+        FROM __institution 
+        WHERE type IS NOT NULL AND type != '' 
+        ORDER BY type
+      `;
+      const typesDirectResult = await pool.query(typesDirectQuery);
+      if (typesDirectResult.rows.length > 0) {
+        types = typesDirectResult.rows.map(row => row.type);
+        console.log('✅ Got types from type field:', types.length);
+      }
+    } catch (error) {
+      console.log('⚠️ Type field query failed, trying type_id approach:', error.message);
+    }
+    
+    // Second try: get from type_id joined with institution_type table
+    if (types.length === 0) {
+      try {
+        const typesJoinQuery = `
+          SELECT DISTINCT it.name 
+          FROM __institution i
+          JOIN __institution_type it ON i.type_id = it.id
+          WHERE it.name IS NOT NULL AND it.name != ''
+          ORDER BY it.name
+        `;
+        const typesJoinResult = await pool.query(typesJoinQuery);
+        if (typesJoinResult.rows.length > 0) {
+          types = typesJoinResult.rows.map(row => row.name);
+          console.log('✅ Got types from institution_type table:', types.length);
+        }
+      } catch (error) {
+        console.log('⚠️ Institution_type join query failed:', error.message);
+      }
+    }
+    
+    // Fallback to default types if nothing found
+    if (types.length === 0) {
+      types = ['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală', 'Conservator', 'Centru Cultural', 'Muzeu', 'Altele'];
+      console.log('⚠️ Using fallback types:', types.length);
+    }
+      // Get countries from institutions (using county field since country doesn't exist)
+    const countriesQuery = `
+      SELECT DISTINCT county 
+      FROM __institution 
+      WHERE county IS NOT NULL AND county != '' 
+      ORDER BY county
+    `;
+    const countriesResult = await pool.query(countriesQuery);
+    let countries = countriesResult.rows.map(row => row.county);
+    
+    // Add common countries if list is empty
+    if (countries.length === 0) {
+      countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Marea Britanie', 'SUA'];
+    }
+    
+    console.log('✅ Institution filter options:', {
+      cities: cities.length,
+      types: types.length,
+      countries: countries.length
+    });
+    
+    res.json({
+      success: true,
+      data: {
+        cities,
+        types,
+        countries
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error getting institution filter options:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to get institution filter options'
+    });
+  }
+});
+
 // Create Institution API
 router.post('/institutions', authenticateToken, async (req, res) => {  try {
     console.log('🏛️ Creating new institution with data:', req.body);
@@ -1265,16 +1756,18 @@ router.get('/statistics', async (req, res) => {
 router.get('/ai/status', async (req, res) => {
   try {
     console.log('🤖 Public AI status check requested');
-    
-    // Create AI settings table if it doesn't exist
+      // Create AI settings table if it doesn't exist
     const createTableQuery = `
       CREATE TABLE IF NOT EXISTS ai_settings (
         id SERIAL PRIMARY KEY,
         enabled BOOLEAN DEFAULT true,
         max_tokens INTEGER DEFAULT 1500,
         temperature DECIMAL(3,2) DEFAULT 0.7,
+        chat_enabled BOOLEAN DEFAULT true,
+        page_enabled BOOLEAN DEFAULT true,
+        search_enabled BOOLEAN DEFAULT true,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_by UUID REFERENCES directus_users(id)
+        updated_by UUID REFERENCES __users(id)
       )
     `;
     
@@ -1283,21 +1776,22 @@ router.get('/ai/status', async (req, res) => {
     // Get current AI settings
     let settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
     
-    if (settingsResult.rows.length === 0) {
-      // Create default settings
+    if (settingsResult.rows.length === 0) {      // Create default settings
       await pool.query(`
-        INSERT INTO ai_settings (enabled, max_tokens, temperature)
-        VALUES (true, 1500, 0.7)
+        INSERT INTO ai_settings (enabled, max_tokens, temperature, chat_enabled, page_enabled, search_enabled)
+        VALUES (true, 1500, 0.7, true, true, true)
       `);
       settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
     }
     
     const settings = settingsResult.rows[0];
-    
-    res.json({
+      res.json({
       success: true,
       data: {
-        enabled: settings.enabled
+        enabled: settings.enabled,
+        chatEnabled: settings.chat_enabled,
+        pageEnabled: settings.page_enabled,
+        searchEnabled: settings.search_enabled
       }
     });
   } catch (error) {
@@ -1470,12 +1964,142 @@ router.get('/images/gallery/person/:personId', async (req, res) => {
       images: images,
       message: 'Gallery loaded successfully'
     });
-    
-  } catch (error) {
+      } catch (error) {
     console.error('❌ Gallery load error:', error);
     res.status(500).json({
       success: false,
       error: 'Failed to load gallery',
+      details: error.message
+    });
+  }
+});
+
+// Gallery endpoint for productions (spectacole)
+router.get('/images/gallery/production/:productionId', async (req, res) => {
+  try {
+    const { productionId } = req.params;
+    console.log('📷 Getting gallery for production:', productionId);    // Get images associated with production (without directus_files JOIN)
+    const galleryQuery = `
+      SELECT 
+        pi.id as association_id,
+        pi.image_id,
+        pi.title,
+        pi.description,
+        pi.position,
+        pi.rank
+      FROM __production_image pi
+      WHERE pi.production_id = $1::bigint
+      ORDER BY pi.position ASC, pi.rank ASC, pi.id ASC
+    `;
+    
+    const result = await pool.query(galleryQuery, [productionId]);    const images = result.rows.map(row => ({
+      id: row.image_id,
+      url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+      filename: row.title || `production_${productionId}_image_${row.position || row.association_id}`,
+      title: row.title,
+      description: row.description,
+      position: row.position,
+      rank: row.rank,
+      association_id: row.association_id
+    }));
+    
+    res.json({
+      success: true,
+      images: images,
+      message: 'Production gallery loaded successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Production gallery load error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to load production gallery',
+      details: error.message
+    });
+  }
+});
+
+// Gallery endpoint for institutions
+router.get('/images/gallery/institution/:institutionId', async (req, res) => {
+  try {
+    const { institutionId } = req.params;
+    console.log('📷 Getting gallery for institution:', institutionId);    // Get images associated with institution (without directus_files JOIN)
+    const galleryQuery = `
+      SELECT 
+        ii.id as association_id,
+        ii.image_id,
+        ii.title,
+        ii.description,
+        ii.position,
+        ii.rank
+      FROM __institution_image ii
+      WHERE ii.institution_id = $1::bigint
+      ORDER BY ii.position ASC, ii.rank ASC, ii.id ASC
+    `;
+    
+    const result = await pool.query(galleryQuery, [institutionId]);      const images = result.rows.map(row => ({
+        id: row.image_id,
+        url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+        filename: row.title || `institution_${institutionId}_image_${row.position || row.association_id}`,
+        title: row.title,
+        description: row.description,
+        position: row.position,
+        rank: row.rank,
+        association_id: row.association_id
+      }));
+    
+    res.json({
+      success: true,
+      images: images,
+      message: 'Institution gallery loaded successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Institution gallery load error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to load institution gallery',
+      details: error.message
+    });
+  }
+});
+
+// Gallery endpoint for works (lucrări)
+router.get('/images/gallery/work/:workId', async (req, res) => {
+  try {
+    const { workId } = req.params;
+    console.log('📷 Getting gallery for work:', workId);    // Get images associated with work (without directus_files JOIN)
+    const galleryQuery = `
+      SELECT 
+        wi.id as association_id,
+        wi.image_id,
+        wi.title,
+        wi.description
+      FROM __work_image wi
+      WHERE wi.work_id = $1::bigint
+      ORDER BY wi.id ASC
+    `;
+    
+    const result = await pool.query(galleryQuery, [workId]);    const images = result.rows.map(row => ({
+        id: row.image_id,
+        url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+        filename: row.title || `work_${workId}_image_${row.association_id}`,
+        title: row.title,
+        description: row.description,
+        association_id: row.association_id
+      }));
+    
+    res.json({
+      success: true,
+      images: images,
+      message: 'Work gallery loaded successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Work gallery load error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to load work gallery',
       details: error.message
     });
   }
@@ -1513,43 +2137,34 @@ router.get('/files/:fileId', async (req, res) => {
     const { fileId } = req.params;
     console.log('📁 Serving file from database:', fileId);
     
-    // Get file info and binary data from database
-    const fileQuery = 'SELECT id, filename_disk, filename_download, type, filesize, data, storage FROM directus_files WHERE id = $1';
-    const fileResult = await pool.query(fileQuery, [fileId]);
-    
-    if (fileResult.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false, 
-        error: 'File not found' 
-      });
+    // Check if fileId is MD5 hash format (32 hex chars)
+    if (/^[a-f0-9]{32}$/.test(fileId)) {
+      console.log('🔍 MD5 hash detected, serving placeholder for:', fileId);
+      
+      // For now, serve a simple placeholder response
+      // In production, you would implement proper image storage/retrieval
+      const placeholderSvg = `
+        <svg width="400" height="300" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">
+          <rect width="400" height="300" fill="#f3f4f6"/>
+          <path d="M100 120 Q200 100 300 120 Q300 180 200 200 Q100 180 100 120 Z" fill="#d1d5db"/>
+          <path d="M100 180 Q200 160 300 180 Q300 240 200 260 Q100 240 100 180 Z" fill="#9ca3af"/>
+          <circle cx="150" cy="140" r="12" fill="#6b7280"/>
+          <circle cx="250" cy="140" r="12" fill="#6b7280"/>
+          <path d="M170 170 Q200 180 230 170" stroke="#6b7280" stroke-width="3" fill="none"/>
+          <text x="200" y="280" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#6b7280">Image ${fileId.substring(0, 8)}</text>
+        </svg>`;
+      
+      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', 'public, max-age=31536000');
+      return res.send(placeholderSvg);
     }
     
-    const fileData = fileResult.rows[0];
-    
-    // Handle external URLs (stored in filename_disk for external storage type)
-    if (fileData.storage === 'external' && fileData.filename_disk) {
-      // For external files, redirect to the original URL
-      console.log('🔗 Redirecting to external URL:', fileData.filename_disk);
-      return res.redirect(fileData.filename_disk);
-    }
-    
-    // Handle regular uploaded files (binary data in database)
-    if (!fileData.data) {
-      return res.status(404).json({ 
-        success: false, 
-        error: 'File data not found' 
-      });
-    }
-    
-    // Set proper headers for image serving
-    res.setHeader('Content-Type', fileData.type || 'application/octet-stream');
-    res.setHeader('Content-Length', fileData.filesize || fileData.data.length);
-    res.setHeader('Content-Disposition', `inline; filename="${fileData.filename_download}"`);
-    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
-    res.setHeader('ETag', `"${fileId}"`); // Add ETag for better caching
-    
-    // Send the binary data directly
-    res.send(fileData.data);
+    // For non-MD5 IDs, return 404
+    console.log('❌ Invalid or unsupported file ID format:', fileId);
+    return res.status(404).json({ 
+      success: false, 
+      error: 'File not found' 
+    });
     
   } catch (error) {
     console.error('❌ File serving error:', error);
@@ -1561,10 +2176,90 @@ router.get('/files/:fileId', async (req, res) => {
   }
 });
 
+// Debug endpoint to investigate image ID mismatch
+router.get('/debug/images/:productionId', async (req, res) => {
+  try {
+    const { productionId } = req.params;
+    console.log('🔍 DEBUG: Investigating image IDs for production:', productionId);
+
+    // First check what database we're connected to
+    const dbInfoQuery = 'SELECT current_database() as db_name';
+    const dbInfo = await pool.query(dbInfoQuery);
+    console.log('📊 Connected to database:', dbInfo.rows[0].db_name);
+
+    // Get image IDs from __production_image
+    const productionImages = await pool.query(`
+      SELECT image_id, title, position, rank
+      FROM __production_image 
+      WHERE production_id = $1 
+      ORDER BY position ASC 
+      LIMIT 10
+    `, [productionId]);
+
+    console.log('📷 Production images found:', productionImages.rows.length);
+
+    // Check which ones exist in directus_files
+    const imageChecks = [];
+    for (const img of productionImages.rows) {
+      const fileCheck = await pool.query(`
+        SELECT id, filename_download, title as file_title 
+        FROM directus_files 
+        WHERE id = $1
+      `, [img.image_id]);
+      
+      imageChecks.push({
+        image_id: img.image_id,
+        title: img.title,
+        position: img.position,
+        rank: img.rank,
+        exists_in_directus: fileCheck.rows.length > 0,
+        filename: fileCheck.rows[0]?.filename_download || null,
+        file_title: fileCheck.rows[0]?.file_title || null
+      });
+    }
+
+    // Get sample actual files from directus_files
+    const actualFiles = await pool.query(`
+      SELECT id, filename_download, title 
+      FROM directus_files 
+      ORDER BY id 
+      LIMIT 10
+    `);
+
+    // Get total counts
+    const totalProductionImages = await pool.query(`
+      SELECT COUNT(*) as count 
+      FROM __production_image 
+      WHERE production_id = $1
+    `, [productionId]);
+
+    const totalDirectusFiles = await pool.query(`
+      SELECT COUNT(*) as count 
+      FROM directus_files
+    `);
+
+    res.json({
+      production_id: productionId,
+      total_production_images: totalProductionImages.rows[0].count,
+      total_directus_files: totalDirectusFiles.rows[0].count,
+      production_images: imageChecks,
+      sample_actual_files: actualFiles.rows,
+      message: 'Debug data retrieved successfully'
+    });
+
+  } catch (error) {
+    console.error('❌ DEBUG endpoint error:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
 // PERSONS CRUD ENDPOINTS
 
 // GET /persons - Lista persoane cu filtrare și paginare
-router.get('/persons', async (req, res) => {
+router.get('/persons', optionalAuth, async (req, res) => {
   try {
     const { 
       page = 1, 
@@ -1574,20 +2269,43 @@ router.get('/persons', async (req, res) => {
       nationality,
       sort = 'last_name',
       order = 'asc' 
-    } = req.query;
-
-    const offset = (page - 1) * limit;
+    } = req.query;    const offset = (page - 1) * limit;
+    
+    // Check if user is editor and needs institution filtering
+    const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
+    const userInstitutionId = req.user?.institution_id;
+    
     let query = `
-            SELECT p.*, 
+      SELECT DISTINCT p.*, 
              c.name as country_name,
              p.qualifier as profession
       FROM __person p
-      LEFT JOIN __country c ON p.country_id = c.id
-      WHERE 1=1
-    `;
+      LEFT JOIN __country c ON p.country_id = c.id`;
     
+    // For editors, add JOIN with productions and cast to filter by institution
+    if (isEditor && userInstitutionId) {
+      query += `
+      INNER JOIN __cast cast ON p.id = cast.performer_id
+      INNER JOIN __production prod ON cast.production_id = prod.id`;
+    }
+    
+    query += `
+      WHERE 1=1`;
+    
+    // Add institution filter for editors
+    if (isEditor && userInstitutionId) {
+      query += ` AND prod.institution_id = $1`;
+    }    
     const params = [];
-    let paramIndex = 1;    // Add search filter with support for full names and normalized search (without diacritics)
+    let paramIndex = 1;
+    
+    // Add institution parameter for editors first
+    if (isEditor && userInstitutionId) {
+      params.push(userInstitutionId);
+      paramIndex++;
+    }
+
+    // Add search filter with support for full names and normalized search (without diacritics)
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
@@ -1641,18 +2359,31 @@ router.get('/persons', async (req, res) => {
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(limit, offset);
 
-    const result = await pool.query(query, params);
-
-    // Get total count
+    const result = await pool.query(query, params);    // Get total count
     let countQuery = `
-      SELECT COUNT(*) 
+      SELECT COUNT(DISTINCT p.id) 
       FROM __person p
-      LEFT JOIN __country c ON p.country_id = c.id
-      WHERE 1=1
-    `;
+      LEFT JOIN __country c ON p.country_id = c.id`;
+    
+    // For editors, add same JOINs as in main query
+    if (isEditor && userInstitutionId) {
+      countQuery += `
+      INNER JOIN __cast cast ON p.id = cast.performer_id
+      INNER JOIN __production prod ON cast.production_id = prod.id`;
+    }
+    
+    countQuery += `
+      WHERE 1=1`;
     
     const countParams = [];
-    let countParamIndex = 1;    if (search) {
+    let countParamIndex = 1;
+    
+    // Add institution filter for editors
+    if (isEditor && userInstitutionId) {
+      countQuery += ` AND prod.institution_id = $${countParamIndex}`;
+      countParams.push(userInstitutionId);
+      countParamIndex++;
+    }if (search) {
       countQuery += ` AND (
         p.first_name ILIKE $${countParamIndex} 
         OR p.last_name ILIKE $${countParamIndex}
@@ -2190,9 +2921,49 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
             })),
             suggestion: 'Verificați dacă această persoană există deja în sistem sau modificați datele pentru a le diferenția.'
           });
-        }
-      }
+        }      }
     }
+
+    // Build dates string from available data
+    let datesString = '';
+    if (birth_year && death_year) {
+      datesString = `${birth_year} - ${death_year}`;
+    } else if (birth_year) {
+      datesString = `${birth_year} - `;
+    } else if (birth_date && death_date) {
+      const birthYear = new Date(birth_date).getFullYear();
+      const deathYear = new Date(death_date).getFullYear();
+      datesString = `${birthYear} - ${deathYear}`;
+    } else if (birth_date) {
+      const birthYear = new Date(birth_date).getFullYear();
+      datesString = `${birthYear} - `;
+    }
+
+    // Map profession/qualification to qualifier field
+    const qualifierValue = profession || qualification || '';
+
+    // Use biography or description for biography field
+    const biographyValue = biography || description || '';
+
+    // Map country 
+    let countryIdValue = country_id;
+    if (!countryIdValue && nationality) {
+      const countryMapping = {
+        'Română': 122,
+        'România': 122,
+        'Romanian': 122,
+        'Germană': 45,
+        'Germania': 45,
+        'Franceză': 75,
+        'Franța': 75,
+        'Italiană': 108,
+        'Italia': 108
+      };
+      countryIdValue = countryMapping[nationality] || null;
+    }
+
+    // Set actor flag based on profession
+    const actorFlag = profession && profession.toLowerCase().includes('actor');
 
     // Update work
     const updateQuery = `
@@ -2304,23 +3075,27 @@ router.delete('/persons/:id', async (req, res) => {
 // ====================================
 
 // GET /works - Listare lucrări cu filtrare și paginare
-router.get('/works', async (req, res) => {
-  try {    const {
+router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       page = 1,
       limit = 20,
       search = '',
-      // author = '', // Currently not used in filtering
       category = '',
       genre = '',
       language = '',
       year = '',
+      publicationPlace = '',
+      authorId = '',
       sort = 'name_ro',
       order = 'asc'
     } = req.query;
 
-    const offset = (page - 1) * limit;    // Build dynamic query with filters
+    const offset = (page - 1) * limit;
+    
+    // Check if user is editor and needs institution filtering
+    const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
+    const userInstitutionId = req.user?.institution_id;    // Build dynamic query with filters
     let query = `
-      SELECT 
+      SELECT DISTINCT
         w.*,
         wc.name as category_name,
         STRING_AGG(
@@ -2330,12 +3105,27 @@ router.get('/works', async (req, res) => {
       FROM __work w
       LEFT JOIN __work_category wc ON w.category_id = wc.id
       LEFT JOIN __work_author wa ON w.id = wa.work_id
-      LEFT JOIN __person p ON wa.author_id = p.id
+      LEFT JOIN __person p ON wa.author_id = p.id`;
+    
+    // For editors, add JOIN with productions to filter by institution
+    if (isEditor && userInstitutionId) {
+      query += `
+      INNER JOIN __production prod ON w.id = prod.work_id`;
+    }
+    
+    query += `
       WHERE 1=1
     `;
 
     const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
+    let paramIndex = 1;
+    
+    // Add institution filter for editors
+    if (isEditor && userInstitutionId) {
+      query += ` AND prod.institution_id = $${paramIndex}`;
+      params.push(userInstitutionId);
+      paramIndex++;
+    }// Add search filter with diacritics normalization
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
@@ -2382,12 +3172,22 @@ router.get('/works', async (req, res) => {
       query += ` AND w.language ILIKE $${paramIndex}`;
       params.push(`%${language}%`);
       paramIndex++;
-    }
-
-    // Add year filter
+    }    // Add year filter
     if (year) {
       query += ` AND (w.year_written = $${paramIndex} OR w.publication_year = $${paramIndex})`;
       params.push(year);
+      paramIndex++;
+    }    // Add publication place filter
+    if (publicationPlace) {
+      query += ` AND w.publication_place ILIKE $${paramIndex}`;
+      params.push(`%${publicationPlace}%`);
+      paramIndex++;
+    }
+
+    // Add author filter
+    if (authorId) {
+      query += ` AND wa.author_id = $${paramIndex}`;
+      params.push(authorId);
       paramIndex++;
     }
 
@@ -2462,11 +3262,22 @@ router.get('/works', async (req, res) => {
       countQuery += ` AND w.language ILIKE $${countParamIndex}`;
       countParams.push(`%${language}%`);
       countParamIndex++;
-    }
-
-    if (year) {
+    }    if (year) {
       countQuery += ` AND (w.year_written = $${countParamIndex} OR w.publication_year = $${countParamIndex})`;
       countParams.push(year);
+      countParamIndex++;
+    }    // Add publication place filter to count query
+    if (publicationPlace) {
+      countQuery += ` AND w.publication_place ILIKE $${countParamIndex}`;
+      countParams.push(`%${publicationPlace}%`);
+      countParamIndex++;
+    }
+
+    // Add author filter to count query
+    if (authorId) {
+      countQuery += ` AND wa.author_id = $${countParamIndex}`;
+      countParams.push(authorId);
+      countParamIndex++;
     }
 
     const countResult = await pool.query(countQuery, countParams);
@@ -2594,20 +3405,12 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       wikipedia_url,
       website_url,
       goodreads_url,
-      historical_context,
-      literary_analysis,
+      historical_context,      literary_analysis,
       reception_impact,
       notable_quotes,
       authors = [],
       forceDuplicateCreation // Flag to force creation despite duplicates
-    } = req.body;    // Helper function to sanitize integer values
-    const sanitizeInteger = (value) => {
-      if (value === null || value === undefined || value === '') {
-        return null;
-      }
-      const parsed = parseInt(value, 10);
-      return isNaN(parsed) ? null : parsed;
-    };
+    } = req.body;
 
     // Validate required fields
     if (!name_ro) {
@@ -3046,18 +3849,44 @@ router.get('/filter-options/productions', async (req, res) => {
   try {
     console.log('🔍 Getting production filter options...');
     
+    // EMERGENCY FIX: Add missing entity_type column to vocabulary_requests table
+    try {
+      await pool.query(`
+        ALTER TABLE vocabulary_requests 
+        ADD COLUMN IF NOT EXISTS entity_type VARCHAR(50);
+      `);
+      console.log('✅ Added entity_type column to vocabulary_requests table');
+      
+      await pool.query(`
+        ALTER TABLE vocabulary_requests 
+        ADD COLUMN IF NOT EXISTS request_type VARCHAR(50);
+      `);
+      console.log('✅ Added request_type column to vocabulary_requests table');
+        await pool.query(`
+        ALTER TABLE vocabulary_requests 
+        ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'pending';
+      `);
+      console.log('✅ Added status column to vocabulary_requests table');
+      
+      // Add requested_value column
+      await pool.query(`
+        ALTER TABLE vocabulary_requests 
+        ADD COLUMN IF NOT EXISTS requested_value TEXT;
+      `);
+      console.log('✅ Added requested_value column to vocabulary_requests table');
+    } catch (alterError) {
+      console.log('⚠️ Columns may already exist:', alterError.message);
+    }
+    
     // DEBUG: Check if vocabulary_requests table exists and has data
     const tableCheckQuery = `SELECT COUNT(*) as total FROM vocabulary_requests`;
     const tableCheckResult = await pool.query(tableCheckQuery);
     console.log('🎭 DEBUG - Total vocabulary_requests records:', tableCheckResult.rows[0].total);
     
-    const genreCheckQuery = `SELECT COUNT(*) as total FROM vocabulary_requests WHERE entity_type = 'production' AND request_type = 'genre'`;
-    const genreCheckResult = await pool.query(genreCheckQuery);
-    console.log('🎭 DEBUG - Production genre requests:', genreCheckResult.rows[0].total);
-    
-    const approvedCheckQuery = `SELECT COUNT(*) as total FROM vocabulary_requests WHERE entity_type = 'production' AND request_type = 'genre' AND status = 'approved'`;
-    const approvedCheckResult = await pool.query(approvedCheckQuery);
-    console.log('🎭 DEBUG - Approved production genre requests:', approvedCheckResult.rows[0].total);
+    // Skip vocabulary_requests queries if they cause errors and use fallback data
+    let genres = ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet'];
+    let types = ['Teatru', 'Operă', 'Balet', 'Concert', 'Recital'];
+    let languages = ['Română', 'Engleză', 'Franceză', 'Germană'];
     
     // Get genres - from genre field in __production table (but many are null)
     const genresQuery = `
@@ -3083,16 +3912,15 @@ router.get('/filter-options/productions', async (req, res) => {
     
     // DEBUG: Log approved genres
     console.log('🎭 DEBUG - Approved genres from vocabulary_requests:', approvedGenres);
-    console.log('🎭 DEBUG - Approved genres query result rows:', approvedGenresResult.rows.length);
+    console.log('🎭 DEBUG - Approved genres query result rows:', approvedGenresResult.rows.length);    // Add hardcoded genres from production forms (using values, not labels)
+    const hardcodedGenres = [
+      'drama', 'comedie', 'tragedie', 'musical', 'opera', 'balet', 'opereta', 
+      'dans', 'concert', 'recital', 'spectacol_coregrafic', 'teatru_pentru_copii', 'altele'
+    ];
     
-    // Combine existing and approved genres, removing duplicates
-    let allGenres = [...new Set([...existingGenres, ...approvedGenres])];
-    
-    // Add some default genres if still empty
-    if (allGenres.length === 0) {
-      allGenres = ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet'];
-    }
-    const genres = allGenres.sort();
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allGenres = [...new Set([...existingGenres, ...approvedGenres, ...hardcodedGenres])];
+    genres = allGenres.sort();
     
     // Get production types - from production_type field (but many are null)
     const typesQuery = `
@@ -3116,15 +3944,14 @@ router.get('/filter-options/productions', async (req, res) => {
     `;
     const approvedTypesResult = await pool.query(approvedTypesQuery);
     const approvedTypes = approvedTypesResult.rows.map(row => row.requested_value);
+      // Add hardcoded production types from production forms
+    const hardcodedTypes = [
+      'teatru', 'opera', 'balet', 'opereta', 'musical', 'dans', 'concert', 'film', 'altele'
+    ];
     
-    // Combine existing and approved types, removing duplicates
-    let allTypes = [...new Set([...existingTypes, ...approvedTypes])];
-    
-    // Add some default types if still empty
-    if (allTypes.length === 0) {
-      allTypes = ['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital'];
-    }
-    const types = allTypes.sort();
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allTypes = [...new Set([...existingTypes, ...approvedTypes, ...hardcodedTypes])];
+    types = allTypes.sort();
     
     // Get languages - from language field 
     const languagesQuery = `
@@ -3148,20 +3975,50 @@ router.get('/filter-options/productions', async (req, res) => {
     `;
     const approvedLanguagesResult = await pool.query(approvedLanguagesQuery);
     const approvedLanguages = approvedLanguagesResult.rows.map(row => row.requested_value);
+      // Add hardcoded languages from production forms  
+    const hardcodedLanguages = [
+      'romana', 'engleza', 'franceza', 'germana', 'italiana', 'spaniola', 'rusa', 
+      'maghiara', 'bulgara', 'sarba', 'ucraineana', 'altele'
+    ];
     
-    // Combine existing and approved languages, removing duplicates
-    const allLanguages = [...new Set([...existingLanguages, ...approvedLanguages])];
-    const languages = allLanguages.sort();
-    
-    // Get cities - from venue field (which contains city names based on debugging)
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    const allLanguages = [...new Set([...existingLanguages, ...approvedLanguages, ...hardcodedLanguages])];
+    languages = allLanguages.sort();// Get cities - primarily from institution cities, with fallback to venue parsing
     const citiesQuery = `
-      SELECT DISTINCT venue 
-      FROM __production 
-      WHERE venue IS NOT NULL AND venue != '' 
-      ORDER BY venue
+      SELECT DISTINCT city FROM (
+        -- Get cities from institutions
+        SELECT i.city 
+        FROM __institution i
+        INNER JOIN __production p ON p.institution_id = i.id
+        WHERE i.city IS NOT NULL AND i.city != '' 
+        
+        UNION
+        
+        -- Add some common Romanian cities if venues contain them
+        SELECT 'București' as city WHERE EXISTS (
+          SELECT 1 FROM __production WHERE venue LIKE '%București%'
+        )
+        UNION
+        SELECT 'Cluj-Napoca' as city WHERE EXISTS (
+          SELECT 1 FROM __production WHERE venue LIKE '%Cluj%'
+        )
+        UNION  
+        SELECT 'Iași' as city WHERE EXISTS (
+          SELECT 1 FROM __production WHERE venue LIKE '%Iași%'
+        )
+        UNION
+        SELECT 'Timișoara' as city WHERE EXISTS (
+          SELECT 1 FROM __production WHERE venue LIKE '%Timișoara%'
+        )
+        UNION
+        SELECT 'Constanța' as city WHERE EXISTS (
+          SELECT 1 FROM __production WHERE venue LIKE '%Constanța%'
+        )
+      ) cities_union
+      ORDER BY city
     `;
     const citiesResult = await pool.query(citiesQuery);
-    const cities = citiesResult.rows.map(row => row.venue);
+    const cities = citiesResult.rows.map(row => row.city);
     
     // Get institutions - from __institution table joined with productions
     const institutionsQuery = `
@@ -3210,6 +4067,211 @@ router.get('/filter-options/productions', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       error: 'Failed to get production filter options' 
+    });  }
+});
+
+// Get filter options for works
+router.get('/filter-options/works', async (req, res) => {
+  try {
+    console.log('🔍 Getting works filter options...');
+    
+    // Get categories from __work_category table
+    const categoriesQuery = `
+      SELECT DISTINCT wc.name 
+      FROM __work_category wc
+      INNER JOIN __work w ON w.category_id = wc.id
+      WHERE wc.name IS NOT NULL AND wc.name != ''
+      ORDER BY wc.name
+    `;
+    const categoriesResult = await pool.query(categoriesQuery);
+    const existingCategories = categoriesResult.rows.map(row => row.name);
+    
+    // Get approved work category vocabulary items
+    const approvedCategoriesQuery = `
+      SELECT DISTINCT requested_value 
+      FROM vocabulary_requests 
+      WHERE entity_type = 'work' 
+        AND request_type = 'category' 
+        AND status = 'approved' 
+        AND requested_value IS NOT NULL 
+        AND requested_value != ''
+      ORDER BY requested_value
+    `;
+    const approvedCategoriesResult = await pool.query(approvedCategoriesQuery);
+    const approvedCategories = approvedCategoriesResult.rows.map(row => row.requested_value);
+      // Add hardcoded categories from work forms
+    const hardcodedCategories = [
+      'Teatru', 'Roman', 'Poezie', 'Dramă', 'Nuvelă', 'Eseu', 'Proză', 'Operă', 'Operetă', 'Musical', 'Balet'
+    ];
+    
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allCategories = [...new Set([...existingCategories, ...approvedCategories, ...hardcodedCategories])];
+    const categories = allCategories.sort();
+    
+    // Get genres from works table - check multiple columns
+    const genresQuery = `
+      SELECT DISTINCT genre 
+      FROM __work 
+      WHERE genre IS NOT NULL AND genre != '' 
+      UNION
+      SELECT DISTINCT name_original as genre
+      FROM __work 
+      WHERE name_original IS NOT NULL AND name_original != ''
+      AND (genre IS NULL OR genre = '')
+      ORDER BY genre
+      LIMIT 50
+    `;
+    const genresResult = await pool.query(genresQuery);
+    const existingGenres = genresResult.rows.map(row => row.genre);
+    
+    // Get approved work genre vocabulary items
+    const approvedGenresQuery = `
+      SELECT DISTINCT requested_value 
+      FROM vocabulary_requests 
+      WHERE entity_type = 'work' 
+        AND request_type = 'genre' 
+        AND status = 'approved' 
+        AND requested_value IS NOT NULL 
+        AND requested_value != ''
+      ORDER BY requested_value
+    `;
+    const approvedGenresResult = await pool.query(approvedGenresQuery);
+    const approvedGenres = approvedGenresResult.rows.map(row => row.requested_value);
+      // Add hardcoded genres from work forms
+    const hardcodedGenres = [
+      'drama', 'comedie', 'tragedie', 'roman', 'nuvela', 'poezie'
+    ];
+    
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allGenres = [...new Set([...existingGenres, ...approvedGenres, ...hardcodedGenres])];
+    const genres = allGenres.sort();
+    
+    // Get languages from works table - check multiple columns
+    const languagesQuery = `
+      SELECT DISTINCT language 
+      FROM __work 
+      WHERE language IS NOT NULL AND language != '' 
+      UNION
+      SELECT DISTINCT original_language as language
+      FROM __work 
+      WHERE original_language IS NOT NULL AND original_language != ''
+      ORDER BY language
+      LIMIT 50
+    `;
+    const languagesResult = await pool.query(languagesQuery);
+    const existingLanguages = languagesResult.rows.map(row => row.language);
+    
+    // Get approved work language vocabulary items
+    const approvedLanguagesQuery = `
+      SELECT DISTINCT requested_value 
+      FROM vocabulary_requests 
+      WHERE entity_type = 'work' 
+        AND request_type = 'language' 
+        AND status = 'approved' 
+        AND requested_value IS NOT NULL 
+        AND requested_value != ''
+      ORDER BY requested_value
+    `;
+    const approvedLanguagesResult = await pool.query(approvedLanguagesQuery);
+    const approvedLanguages = approvedLanguagesResult.rows.map(row => row.requested_value);
+      // Add hardcoded languages from work forms
+    const hardcodedLanguages = [
+      'romana', 'engleza', 'franceza', 'germana', 'italiana', 'spaniola', 'rusa'
+    ];
+    
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allLanguages = [...new Set([...existingLanguages, ...approvedLanguages, ...hardcodedLanguages])];
+    const languages = allLanguages.sort();
+    
+    // Get publication places from works table - enhance with more data
+    const publicationPlacesQuery = `
+      SELECT DISTINCT publication_place 
+      FROM __work 
+      WHERE publication_place IS NOT NULL AND publication_place != '' 
+      UNION
+      SELECT DISTINCT c.name as publication_place
+      FROM __work w
+      INNER JOIN __country c ON w.country_id = c.id
+      WHERE c.name IS NOT NULL AND c.name != ''
+      ORDER BY publication_place
+      LIMIT 50
+    `;
+    const publicationPlacesResult = await pool.query(publicationPlacesQuery);
+    const existingPublicationPlaces = publicationPlacesResult.rows.map(row => row.publication_place);
+    
+    // Get approved work publication place vocabulary items
+    const approvedPublicationPlacesQuery = `
+      SELECT DISTINCT requested_value 
+      FROM vocabulary_requests 
+      WHERE entity_type = 'work' 
+        AND request_type = 'publication_place' 
+        AND status = 'approved' 
+        AND requested_value IS NOT NULL 
+        AND requested_value != ''
+      ORDER BY requested_value
+    `;
+    const approvedPublicationPlacesResult = await pool.query(approvedPublicationPlacesQuery);
+    const approvedPublicationPlaces = approvedPublicationPlacesResult.rows.map(row => row.requested_value);
+    
+    // Combine existing and approved publication places, removing duplicates
+    let allPublicationPlaces = [...new Set([...existingPublicationPlaces, ...approvedPublicationPlaces])];
+    
+    // Add fallback publication places if empty
+    if (allPublicationPlaces.length === 0) {
+      allPublicationPlaces = ['București', 'Cluj-Napoca', 'Iași', 'Paris', 'London', 'New York'];
+    }
+    const publicationPlaces = allPublicationPlaces.sort();
+    
+    // Get years from works table
+    const yearsQuery = `
+      SELECT DISTINCT year_written 
+      FROM __work 
+      WHERE year_written IS NOT NULL 
+      ORDER BY year_written DESC
+    `;
+    const yearsResult = await pool.query(yearsQuery);
+    const years = yearsResult.rows.map(row => row.year_written);
+    
+    // Get authors from work_author relationship
+    const authorsQuery = `
+      SELECT DISTINCT p.id, CONCAT(p.first_name, ' ', p.last_name) as name
+      FROM __person p
+      INNER JOIN __work_author wa ON p.id = wa.author_id
+      INNER JOIN __work w ON wa.work_id = w.id
+      WHERE p.first_name IS NOT NULL AND p.last_name IS NOT NULL
+      ORDER BY name
+    `;
+    const authorsResult = await pool.query(authorsQuery);
+    const authors = authorsResult.rows.map(row => ({
+      id: row.id,
+      name: row.name
+    }));
+    
+    console.log('✅ Works filter options loaded:', {
+      categories: categories.length,
+      genres: genres.length,
+      languages: languages.length,
+      publicationPlaces: publicationPlaces.length,
+      years: years.length,
+      authors: authors.length
+    });
+    
+    res.json({
+      success: true,
+      data: {
+        categories,
+        genres,
+        languages,
+        publicationPlaces,
+        years,
+        authors
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error getting works filter options:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to get works filter options' 
     });
   }
 });
@@ -3218,12 +4280,14 @@ router.get('/filter-options/productions', async (req, res) => {
 router.get('/filter-options/persons', async (req, res) => {
   try {
     console.log('🔍 Getting person filter options...');
-    
-    // Get professions from qualifier field
+      // Get professions from qualifier field with better filtering
     const professionsQuery = `
       SELECT DISTINCT qualifier 
       FROM __person 
-      WHERE qualifier IS NOT NULL AND qualifier != '' 
+      WHERE qualifier IS NOT NULL 
+        AND qualifier != '' 
+        AND qualifier != 'Unknown'
+        AND LENGTH(TRIM(qualifier)) > 2
       ORDER BY qualifier
     `;
     const professionsResult = await pool.query(professionsQuery);
@@ -3241,46 +4305,45 @@ router.get('/filter-options/persons', async (req, res) => {
     `;
     const approvedProfessionsResult = await pool.query(approvedProfessionsQuery);
     const approvedProfessions = approvedProfessionsResult.rows.map(row => row.requested_value);
+      // Add hardcoded professions from person forms
+    const hardcodedProfessions = [
+      'Actor', 'Actriță', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
+      'Compozitor', 'Director artistic', 'Director executiv', 'Critic teatral', 
+      'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet', 'Altele'
+    ];
     
-    // Combine existing and approved professions, removing duplicates
-    const allProfessions = [...new Set([...existingProfessions, ...approvedProfessions])];
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options
+    let allProfessions = [...new Set([...existingProfessions, ...approvedProfessions, ...hardcodedProfessions])];
     const professions = allProfessions.sort();
-    
-    // Get countries from __country table joined with persons
+      // Get countries from both __country table and nationality field
     const countriesQuery = `
       SELECT DISTINCT c.name 
       FROM __country c
       INNER JOIN __person p ON p.country_id = c.id
       WHERE c.name IS NOT NULL AND c.name != ''
-      ORDER BY c.name
-    `;
-    const countriesResult = await pool.query(countriesQuery);
-    const countries = countriesResult.rows.map(row => row.name);
-    
-    // Get first letters from last names
-    const firstLettersQuery = `
-      SELECT DISTINCT UPPER(LEFT(last_name, 1)) as letter
+      UNION
+      SELECT DISTINCT nationality as name
       FROM __person 
-      WHERE last_name IS NOT NULL AND last_name != ''
-      ORDER BY letter
-    `;
-    const firstLettersResult = await pool.query(firstLettersQuery);
-    const firstLetters = firstLettersResult.rows.map(row => row.letter);
+      WHERE nationality IS NOT NULL 
+        AND nationality != '' 
+        AND nationality != 'Unknown'
+        AND LENGTH(TRIM(nationality)) > 1
+      ORDER BY name
+    `;const countriesResult = await pool.query(countriesQuery);
+    const countries = countriesResult.rows.map(row => row.name);
     
     console.log('✅ Person filter options:', {
       professions: professions.length,
-      countries: countries.length,
-      firstLetters: firstLetters.length
+      countries: countries.length
     });
     
     res.json({
       success: true,
       data: {
         professions,
-        countries,
-        firstLetters
+        countries
       }
-    });  } catch (error) {
+    });} catch (error) {
     console.error('❌ Error getting person filter options:', error);
     res.status(500).json({ 
       success: false, 
@@ -3327,19 +4390,16 @@ router.get('/qualifications', async (req, res) => {
     `;
     const approvedQualificationsResult = await pool.query(approvedQualificationsQuery);
     const approvedQualifications = approvedQualificationsResult.rows.map(row => row.requested_value);
+      // Add hardcoded qualifications from person forms
+    const hardcodedQualifications = [
+      'Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent',
+      'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 'Director artistic',
+      'Director executiv', 'Critic teatral', 'Profesor', 'Traducător', 'Producător', 
+      'Scenograf lumini', 'Scenograf sunet', 'Altele'
+    ];
     
-    // Combine existing and approved qualifications, removing duplicates
-    let allQualifications = [...new Set([...existingQualifications, ...approvedQualifications])];
-    
-    // Add some default qualifications if still empty
-    if (allQualifications.length === 0) {
-      allQualifications = [
-        'Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent',
-        'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 'Director artistic',
-        'Director executiv', 'Critic teatral', 'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet'
-      ];
-    }
-    
+    // Combine all sources: existing DB + approved vocabulary + hardcoded options  
+    let allQualifications = [...new Set([...existingQualifications, ...approvedQualifications, ...hardcodedQualifications])];
     const qualifications = allQualifications.sort();
     
     console.log('✅ Qualifications loaded:', {
@@ -3356,12 +4416,19 @@ router.get('/qualifications', async (req, res) => {
 router.get('/countries', async (req, res) => {
   try {
     console.log('🔍 Getting countries for dropdown...');
-    
-    // Get countries from person filter options endpoint data
+      // Get countries from both nationality field and __country table
     const countriesQuery = `
+      SELECT DISTINCT c.name as nationality
+      FROM __country c
+      INNER JOIN __person p ON p.country_id = c.id
+      WHERE c.name IS NOT NULL AND c.name != ''
+      UNION
       SELECT DISTINCT nationality 
       FROM __person 
-      WHERE nationality IS NOT NULL AND nationality != '' 
+      WHERE nationality IS NOT NULL 
+        AND nationality != '' 
+        AND nationality != 'Unknown'
+        AND LENGTH(TRIM(nationality)) > 1
       UNION
       SELECT DISTINCT 'România' as nationality
       UNION
@@ -3413,11 +4480,14 @@ router.get('/professions', async (req, res) => {
   try {
     console.log('🔍 Getting professions for dropdown...');
     
-    // Get professions from qualifier field
+    // Get professions from qualifier field with better filtering
     const professionsQuery = `
       SELECT DISTINCT qualifier 
       FROM __person 
-      WHERE qualifier IS NOT NULL AND qualifier != '' 
+      WHERE qualifier IS NOT NULL 
+        AND qualifier != '' 
+        AND qualifier != 'Unknown'
+        AND LENGTH(TRIM(qualifier)) > 2
       ORDER BY qualifier
     `;
     const professionsResult = await pool.query(professionsQuery);
@@ -3465,941 +4535,595 @@ router.get('/professions', async (req, res) => {
   }
 });
 
-// Get filter options for institutions
-router.get('/filter-options/institutions', async (req, res) => {
-  try {
-    console.log('🔍 Getting institution filter options...');
-    
-    // Get institution types from __institution_type table
-    const typesQuery = `
-      SELECT DISTINCT it.name 
-      FROM __institution_type it
-      INNER JOIN __institution i ON i.type_id = it.id
-      WHERE it.name IS NOT NULL AND it.name != ''
-      ORDER BY it.name
-    `;
-    const typesResult = await pool.query(typesQuery);
-    const existingTypes = typesResult.rows.map(row => row.name);
-      // Get approved institution type vocabulary items
-    const approvedTypesQuery = `
-      SELECT DISTINCT requested_value 
-      FROM vocabulary_requests 
-      WHERE entity_type = 'institution' 
-        AND request_type = 'type' 
-        AND status = 'approved' 
-        AND requested_value IS NOT NULL 
-        AND requested_value != ''
-      ORDER BY requested_value
-    `;
-    const approvedTypesResult = await pool.query(approvedTypesQuery);
-    const approvedTypes = approvedTypesResult.rows.map(row => row.requested_value);
-    
-    // Combine existing and approved types, removing duplicates
-    const allTypes = [...new Set([...existingTypes, ...approvedTypes])];
-    const types = allTypes.sort();
-    
-    // Get cities from city field
-    const citiesQuery = `
-      SELECT DISTINCT city 
-      FROM __institution 
-      WHERE city IS NOT NULL AND city != '' 
-      ORDER BY city
-    `;
-    const citiesResult = await pool.query(citiesQuery);
-    const cities = citiesResult.rows.map(row => row.city);
-    
-    // Get countries (mostly România based on debugging)
-    const countriesQuery = `
-      SELECT DISTINCT 'România' as country
-      UNION
-      SELECT DISTINCT county as country
-      FROM __institution 
-      WHERE county IS NOT NULL AND county != '' AND county != city
-      ORDER BY country
-    `;
-    const countriesResult = await pool.query(countriesQuery);
-    const countries = countriesResult.rows.map(row => row.country);
-    
-    console.log('✅ Institution filter options:', {
-      types: types.length,
-      cities: cities.length,
-      countries: countries.length
-    });
-    
-    res.json({
-      success: true,
-      data: {
-        types,
-        cities,
-        countries
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error getting institution filter options:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: 'Failed to get institution filter options' 
-    });
-  }
-});
+// ============= ASSOCIATION ENDPOINTS =============
 
-// Get filter options for works
-router.get('/filter-options/works', async (req, res) => {
-  try {
-    console.log('🔍 Getting work filter options...');
-    
-    // Get categories from __work_category table
-    const categoriesQuery = `
-      SELECT DISTINCT wc.name 
-      FROM __work_category wc
-      INNER JOIN __work w ON w.category_id = wc.id
-      WHERE wc.name IS NOT NULL AND wc.name != ''
-      ORDER BY wc.name
-    `;
-    const categoriesResult = await pool.query(categoriesQuery);
-    const categories = categoriesResult.rows.map(row => row.name);
-      // Get genres from genre field in __work table
-    const genresQuery = `
-      SELECT DISTINCT genre 
-      FROM __work 
-      WHERE genre IS NOT NULL AND genre != '' 
-      ORDER BY genre
-    `;
-    const genresResult = await pool.query(genresQuery);
-    const existingGenres = genresResult.rows.map(row => row.genre);
-      // Get approved genre vocabulary items for works
-    const approvedGenresQuery = `
-      SELECT DISTINCT requested_value 
-      FROM vocabulary_requests 
-      WHERE entity_type = 'work' 
-        AND request_type = 'genre' 
-        AND status = 'approved' 
-        AND requested_value IS NOT NULL 
-        AND requested_value != ''
-      ORDER BY requested_value
-    `;
-    const approvedGenresResult = await pool.query(approvedGenresQuery);
-    const approvedGenres = approvedGenresResult.rows.map(row => row.requested_value);
-    
-    // Combine existing and approved genres, removing duplicates
-    const allGenres = [...new Set([...existingGenres, ...approvedGenres])];
-    const genres = allGenres.sort();
-      // Get languages from language field
-    const languagesQuery = `
-      SELECT DISTINCT language 
-      FROM __work 
-      WHERE language IS NOT NULL AND language != '' 
-      ORDER BY language
-    `;
-    const languagesResult = await pool.query(languagesQuery);
-    const existingLanguages = languagesResult.rows.map(row => row.language);
-      // Get approved language vocabulary items for works
-    const approvedLanguagesQuery = `
-      SELECT DISTINCT requested_value 
-      FROM vocabulary_requests 
-      WHERE entity_type = 'work' 
-        AND request_type = 'language' 
-        AND status = 'approved' 
-        AND requested_value IS NOT NULL 
-        AND requested_value != ''
-      ORDER BY requested_value
-    `;
-    const approvedLanguagesResult = await pool.query(approvedLanguagesQuery);
-    const approvedLanguages = approvedLanguagesResult.rows.map(row => row.requested_value);
-    
-    // Combine existing and approved languages, removing duplicates
-    const allLanguages = [...new Set([...existingLanguages, ...approvedLanguages])];
-    const languages = allLanguages.sort();
-    
-    // Get publication places
-    const publicationPlacesQuery = `
-      SELECT DISTINCT publication_place 
-      FROM __work 
-      WHERE publication_place IS NOT NULL AND publication_place != '' 
-      ORDER BY publication_place
-    `;
-    const publicationPlacesResult = await pool.query(publicationPlacesQuery);
-    const publicationPlaces = publicationPlacesResult.rows.map(row => row.publication_place);
-      // Get authors (persons who wrote works) - use author_id field
-    const authorsQuery = `
-      SELECT DISTINCT p.id, p.first_name, p.last_name
-      FROM __person p
-      INNER JOIN __work w ON w.author_id = p.id
-      WHERE p.first_name IS NOT NULL OR p.last_name IS NOT NULL
-      ORDER BY p.last_name, p.first_name
-    `;
-    const authorsResult = await pool.query(authorsQuery);
-    const authors = authorsResult.rows.map(row => ({
-      id: row.id,
-      name: `${row.first_name || ''} ${row.last_name || ''}`.trim()
-    }));
-    
-    // Get years from year_written or publication_year
-    const yearsQuery = `
-      SELECT DISTINCT COALESCE(year_written, publication_year) as year
-      FROM __work 
-      WHERE COALESCE(year_written, publication_year) IS NOT NULL
-      ORDER BY year DESC
-    `;
-    const yearsResult = await pool.query(yearsQuery);
-    const years = yearsResult.rows.map(row => row.year.toString());
-    
-    console.log('✅ Work filter options:', {
-      categories: categories.length,
-      genres: genres.length,
-      languages: languages.length,
-      publicationPlaces: publicationPlaces.length,
-      authors: authors.length,
-      years: years.length
-    });
-    
-    res.json({
-      success: true,
-      data: {
-        categories,
-        genres,
-        languages,
-        publicationPlaces,
-        authors,
-        years
-      }
-    });  } catch (error) {
-    console.error('❌ Error getting work filter options:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: 'Failed to get work filter options' 
-    });
-  }
-});
-
-// ============= VOCABULARY REQUEST ENDPOINTS FOR EDITORS =============
-
-// Request new vocabulary item (for editors)
-router.post('/vocabulary-request', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    const {
-      entity_type,     // 'work', 'production', 'person', 'institution'
-      request_type,    // 'genre', 'language', 'type', 'category', etc.
-      requested_value, // The new value being requested
-      description,     // Why this is needed
-      justification    // Additional context
-    } = req.body;
-
-    console.log('📝 Editor requesting new vocabulary:', {
-      entity_type,
-      request_type,
-      requested_value,
-      user: req.user.email
-    });
-
-    // Validate required fields
-    if (!entity_type || !request_type || !requested_value) {
-      return res.status(400).json({
-        success: false,
-        error: 'Entity type, request type, and requested value are required'
-      });
-    }
-
-    // Check if already exists or pending
-    const existingCheck = await pool.query(`
-      SELECT id, status FROM vocabulary_requests 
-      WHERE entity_type = $1 AND request_type = $2 AND requested_value ILIKE $3
-      AND status IN ('pending', 'approved')
-    `, [entity_type, request_type, requested_value]);
-
-    if (existingCheck.rows.length > 0) {
-      const existing = existingCheck.rows[0];
-      return res.status(409).json({
-        success: false,
-        error: existing.status === 'approved' 
-          ? 'This vocabulary item already exists'
-          : 'A request for this vocabulary item is already pending approval'
-      });
-    }
-
-    // Create vocabulary request
-    const result = await pool.query(`
-      INSERT INTO vocabulary_requests (
-        entity_type, request_type, requested_value, description, 
-        justification, requested_by, status, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())
-      RETURNING *
-    `, [
-      entity_type,
-      request_type,
-      requested_value,
-      description || '',
-      justification || '',
-      req.user.id
-    ]);
-
-    // Create admin notification
-    await pool.query(`
-      INSERT INTO admin_notifications (
-        type, title, message, related_entity_type, related_entity_id,
-        priority, created_by, created_at
-      ) VALUES (
-        'vocabulary_request', 
-        'New Vocabulary Request',
-        $1,
-        'vocabulary_request',
-        $2,
-        'normal',
-        $3,
-        NOW()
-      )
-    `, [
-      `Editor ${req.user.first_name} ${req.user.last_name} has requested a new ${request_type} for ${entity_type}: "${requested_value}"`,
-      result.rows[0].id,
-      req.user.id
-    ]);
-
-    console.log('✅ Vocabulary request created:', result.rows[0].id);
-
-    res.status(201).json({
-      success: true,
-      data: result.rows[0],
-      message: 'Vocabulary request submitted successfully. An administrator will review it soon.'
-    });
-
-  } catch (error) {
-    console.error('❌ Error creating vocabulary request:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to submit vocabulary request'
-    });
-  }
-});
-
-// Get editor's vocabulary requests
-router.get('/my-vocabulary-requests', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    const { status = 'all', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
-    let whereClause = 'WHERE vr.requested_by = $1';
-    let params = [req.user.id];
-
-    if (status !== 'all') {
-      whereClause += ' AND vr.status = $2';
-      params.push(status);
-    }
-
-    const query = `
-      SELECT 
-        vr.*,
-        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name
-      FROM vocabulary_requests vr
-      LEFT JOIN directus_users du_reviewer ON vr.reviewed_by = du_reviewer.id
-      ${whereClause}
-      ORDER BY vr.created_at DESC
-      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-    `;
-
-    params.push(limit, offset);
-    const result = await pool.query(query, params);
-
-    // Get total count
-    const countQuery = `SELECT COUNT(*) as total FROM vocabulary_requests vr ${whereClause}`;
-    const countParams = status !== 'all' ? [req.user.id, status] : [req.user.id];
-    const countResult = await pool.query(countQuery, countParams);
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        total: parseInt(countResult.rows[0].total),
-        page: parseInt(page),
-        limit: parseInt(limit),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-
-  } catch (error) {
-    console.error('Error fetching vocabulary requests:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch vocabulary requests' });
-  }
-});
-
-// Submit content for approval (forms that need admin approval)
-router.post('/submit-for-approval', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    const {
-      content_type,  // 'person', 'work', 'production', 'institution'
-      content_data,  // The actual form data
-      content_id,    // If updating existing content
-      is_update = false,
-      submission_notes
-    } = req.body;
-
-    console.log('📋 Editor submitting content for approval:', {
-      content_type,
-      is_update,
-      user: req.user.email,
-      content_id
-    });
-
-    // Validate required fields
-    if (!content_type || !content_data) {
-      return res.status(400).json({
-        success: false,
-        error: 'Content type and content data are required'
-      });
-    }
-
-    // Create approval request
-    const result = await pool.query(`
-      INSERT INTO content_approval_requests (
-        content_type, content_data, content_id, is_update,
-        submission_notes, submitted_by, status, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())
-      RETURNING *
-    `, [
-      content_type,
-      JSON.stringify(content_data),
-      content_id || null,
-      is_update,
-      submission_notes || '',
-      req.user.id
-    ]);
-
-    // Create admin notification
-    const actionText = is_update ? 'updated' : 'created';
-    await pool.query(`
-      INSERT INTO admin_notifications (
-        type, title, message, related_entity_type, related_entity_id,
-        priority, created_by, created_at
-      ) VALUES (
-        'content_approval', 
-        'Content Approval Request',
-        $1,
-        'content_approval_request',
-        $2,
-        'normal',
-        $3,
-        NOW()
-      )
-    `, [
-      `Editor ${req.user.first_name} ${req.user.last_name} has submitted a ${content_type} to be ${actionText} and needs approval`,
-      result.rows[0].id,
-      req.user.id
-    ]);
-
-    console.log('✅ Content approval request created:', result.rows[0].id);
-
-    res.status(201).json({
-      success: true,
-      data: result.rows[0],
-      message: 'Content submitted for approval successfully. An administrator will review it soon.'
-    });
-
-  } catch (error) {
-    console.error('❌ Error submitting content for approval:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to submit content for approval'
-    });
-  }
-});
-
-// Get editor's content submissions
-router.get('/my-content-submissions', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    const { status = 'all', content_type = 'all', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
-    let whereClause = 'WHERE car.submitted_by = $1';
-    let params = [req.user.id];
-
-    const conditions = [];
-    if (status !== 'all') {
-      conditions.push(`car.status = $${params.length + 1}`);
-      params.push(status);
-    }
-
-    if (content_type !== 'all') {
-      conditions.push(`car.content_type = $${params.length + 1}`);
-      params.push(content_type);
-    }
-
-    if (conditions.length > 0) {
-      whereClause += ' AND ' + conditions.join(' AND ');
-    }
-
-    const query = `
-      SELECT 
-        car.*,
-        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name
-      FROM content_approval_requests car
-      LEFT JOIN directus_users du_reviewer ON car.reviewed_by = du_reviewer.id
-      ${whereClause}
-      ORDER BY car.created_at DESC
-      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-    `;
-
-    params.push(limit, offset);
-    const result = await pool.query(query, params);
-
-    // Get total count
-    const countQuery = `SELECT COUNT(*) as total FROM content_approval_requests car ${whereClause}`;
-    const countParams = params.slice(0, params.length - 2);
-    const countResult = await pool.query(countQuery, countParams);
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        total: parseInt(countResult.rows[0].total),
-        page: parseInt(page),
-        limit: parseInt(limit),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching content submissions:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch content submissions' });
-  }
-});
-
-// ============= ENTITY RELATIONSHIPS ENDPOINTS =============
-
-// Get works associated with a person
-router.get('/persons/:id/works', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT 
-        w.id,
-        w.name_ro,
-        w.name_original,
-        wc.name as category
-      FROM __work w
-      LEFT JOIN __work_category wc ON w.category_id = wc.id
-      LEFT JOIN __work_author wa ON w.id = wa.work_id
-      LEFT JOIN __person p ON wa.author_id = p.id
-      WHERE wa.author_id = $1
-      ORDER BY w.name_ro
-    `, [id]);
-    
-    res.json({
-      success: true,
-      works: result.rows
-    });
-    
-  } catch (error) {
-    console.error('Error fetching person works:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch person works' });
-  }
-});
-
-// Get productions associated with a person
-router.get('/persons/:id/productions', async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('🎭 Getting productions for person ID:', id);    // Find person's name first
-    const personResult = await pool.query(`
-      SELECT first_name, last_name FROM __person WHERE id = $1
-    `, [id]);
-
-    if (personResult.rows.length === 0) {
-      return res.json({
-        success: true,
-        productions: []
-      });
-    }
-
-    const person = personResult.rows[0];
-    const personName = `${person.first_name} ${person.last_name}`.trim();
-      // Search for productions where this person appears in the cast or as director
-    const result = await pool.query(`
-      SELECT DISTINCT
-        p.id,
-        p.title,
-        i.name as institution_name,
-        p.premiere_year
-      FROM __production p
-      LEFT JOIN __institution i ON p.institution_id = i.id
-      WHERE (
-        p.director ILIKE $1 OR
-        p.production_cast ILIKE $1 OR
-        p.cast_members ILIKE $1
-      )
-      ORDER BY p.premiere_year DESC, p.title
-    `, [`%${personName}%`]);
-    
-    res.json({
-      success: true,
-      productions: result.rows
-    });
-    
-  } catch (error) {
-    console.error('Error fetching person productions:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch person productions' });
-  }
-});
-
-// Get persons associated with a work
-router.get('/works/:id/persons', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT 
-        p.id,
-        p.first_name,
-        p.last_name,
-        wa.role
-      FROM __person p
-      LEFT JOIN __work_author wa ON p.id = wa.author_id
-      WHERE wa.work_id = $1
-      ORDER BY wa.role, p.last_name, p.first_name
-    `, [id]);
-    
-    res.json({
-      success: true,
-      persons: result.rows
-    });
-    
-  } catch (error) {
-    console.error('Error fetching work persons:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch work persons' });
-  }
-});
-
-// Get productions based on a work
-router.get('/works/:id/productions', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT 
-        p.id,
-        p.title,
-        p.premiere_year
-      FROM __production p
-      WHERE p.work_id = $1
-      ORDER BY p.premiere_year DESC, p.title
-    `, [id]);
-    
-    res.json({
-      success: true,
-      productions: result.rows
-    });
-    
-  } catch (error) {
-    console.error('Error fetching work productions:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch work productions' });
-  }
-});
-
-// Get persons associated with a production
+// GET /productions/:id/persons - Get persons associated with a production
 router.get('/productions/:id/persons', async (req, res) => {
   try {
     const { id } = req.params;
-    
-    // Get production with cast data
-    const prodResult = await pool.query(`
-      SELECT production_cast, director
-      FROM __production
-      WHERE id = $1
-    `, [id]);
-    
-    const persons = [];
-    
-    if (prodResult.rows.length > 0) {
-      const production = prodResult.rows[0];
-      
-      // Add director if exists
-      if (production.director && production.director.trim()) {
-        persons.push({
-          id: null,
-          first_name: production.director.split(' ')[0] || production.director,
-          last_name: production.director.split(' ').slice(1).join(' ') || '',
-          role: 'Regizor'
-        });
-      }
-      
-      // Parse production_cast JSON if it exists
-      if (production.production_cast) {
-        try {
-          let castData;
-          
-          // Handle different JSON formats
-          if (typeof production.production_cast === 'string') {
-            if (production.production_cast.startsWith('[')) {
-              // Array format
-              castData = JSON.parse(production.production_cast);
-              if (Array.isArray(castData)) {
-                castData.forEach(member => {
-                  if (member.personName && member.role) {
-                    const nameParts = member.personName.split(' ');
-                    persons.push({
-                      id: member.personId || null,
-                      first_name: nameParts[0] || member.personName,
-                      last_name: nameParts.slice(1).join(' ') || '',
-                      role: member.role
-                    });
-                  }
-                });
-              }
-            } else if (production.production_cast.startsWith('{')) {
-              // Object format
-              castData = JSON.parse(production.production_cast);
-              if (castData.cast) {
-                const castMembers = castData.cast.split(',');
-                castMembers.forEach(member => {
-                  const cleanName = member.trim();
-                  if (cleanName) {
-                    const nameParts = cleanName.split(' ');
-                    persons.push({
-                      id: null,
-                      first_name: nameParts[0] || cleanName,
-                      last_name: nameParts.slice(1).join(' ') || '',
-                      role: 'Actor'
-                    });
-                  }
-                });
-              }
-            }
-          }
-        } catch (parseError) {
-          console.warn('Could not parse production_cast JSON:', parseError);
-        }
-      }
-    }
-    
-    res.json({
-      success: true,
-      persons: persons
-    });
-    
-  } catch (error) {
-    console.error('Error fetching production persons:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch production persons' });
-  }
-});
-
-// Get works associated with a production
-router.get('/productions/:id/works', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT 
-        w.id,
-        w.name_ro,
-        w.name_original,
-        wc.name as category
-      FROM __production p
-      LEFT JOIN __work w ON p.work_id = w.id
-      LEFT JOIN __work_category wc ON w.category_id = wc.id
-      WHERE p.id = $1 AND w.id IS NOT NULL
-      ORDER BY w.name_ro
-    `, [id]);
-    
-    res.json({
-      success: true,
-      works: result.rows
-    });
-    
-  } catch (error) {
-    console.error('Error fetching production works:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch production works' });
-  }
-});
-
-// Get persons associated with an institution
-router.get('/institutions/:id/persons', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    // Find persons through productions at this institution
-    const result = await pool.query(`
-      SELECT DISTINCT
-        p.id,
-        p.first_name,
-        p.last_name,
-        COALESCE(p.qualifier, 'Autor') as role
+    console.log('🎭👥 Getting persons for production:', id);    const query = `
+      SELECT DISTINCT 
+        p.*,
+        c.code as role,
+        c.code as cast_role,
+        CONCAT(p.first_name, ' ', p.last_name) as full_name
       FROM __person p
-      INNER JOIN __work_author wa ON p.id = wa.author_id
-      INNER JOIN __work w ON wa.work_id = w.id
-      INNER JOIN __production prod ON w.id = prod.work_id
-      WHERE prod.institution_id = $1
+      JOIN __cast c ON p.id = c.performer_id
+      JOIN __production prod ON c.production_id = prod.id
+      WHERE prod.id = $1
       ORDER BY p.last_name, p.first_name
-    `, [id]);
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} persons for production ${id}`);
     
     res.json({
       success: true,
       persons: result.rows
     });
-    
   } catch (error) {
-    console.error('Error fetching institution persons:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch institution persons' });
+    console.error('❌ Error getting persons for production:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get persons for production' 
+    });
   }
 });
 
-// Get productions associated with an institution
-router.get('/institutions/:id/productions', async (req, res) => {
+// GET /productions/:id/works - Get works associated with a production
+router.get('/productions/:id/works', async (req, res) => {
   try {
     const { id } = req.params;
-      const result = await pool.query(`
-      SELECT 
-        p.id,
-        p.title,
-        p.premiere_year
+    console.log('🎭📚 Getting works for production:', id);
+
+    const query = `
+      SELECT DISTINCT w.*
+      FROM __work w
+      JOIN __production p ON w.id = p.work_id
+      WHERE p.id = $1
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} works for production ${id}`);
+    
+    res.json({
+      success: true,
+      works: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting works for production:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get works for production' 
+    });
+  }
+});
+
+// GET /productions/:id/institutions - Get institutions associated with a production
+router.get('/productions/:id/institutions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🎭🏛️ Getting institutions for production:', id);
+
+    const query = `
+      SELECT DISTINCT i.*
+      FROM __institution i
+      JOIN __production p ON i.id = p.institution_id
+      WHERE p.id = $1
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} institutions for production ${id}`);
+    
+    res.json({
+      success: true,
+      institutions: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting institutions for production:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get institutions for production' 
+    });
+  }
+});
+
+// GET /persons/:id/productions - Get productions where a person appears
+router.get('/persons/:id/productions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('👤🎭 Getting productions for person:', id);    const query = `
+      SELECT DISTINCT 
+        p.*,
+        i.name as institution_name,
+        c.code as person_role,
+        c.code as cast_role
       FROM __production p
-      WHERE p.institution_id = $1
-      ORDER BY p.premiere_year DESC, p.title
-    `, [id]);
+      JOIN __cast c ON p.id = c.production_id
+      JOIN __person per ON c.performer_id = per.id
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE per.id = $1
+      ORDER BY p.premiere_date DESC, p.title
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} productions for person ${id}`);
     
     res.json({
       success: true,
       productions: result.rows
     });
-    
   } catch (error) {
-    console.error('Error fetching institution productions:', error);    res.status(500).json({ success: false, error: 'Failed to fetch institution productions' });
+    console.error('❌ Error getting productions for person:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get productions for person' 
+    });
   }
 });
 
-// ============= DROPDOWN DATA ENDPOINTS =============
-
-// Get qualifications for dropdown (distinct values from person table)
-router.get('/qualifications', async (req, res) => {
+// GET /persons/:id/works - Get works associated with a person through their productions
+router.get('/persons/:id/works', async (req, res) => {
   try {
-    console.log('🔍 Getting qualifications for dropdown...');
+    const { id } = req.params;
+    console.log('👤📚 Getting works for person:', id);
 
-    // Get distinct qualifications from __person table
-    const qualificationsQuery = `
-      SELECT DISTINCT qualification 
-      FROM __person 
-      WHERE qualification IS NOT NULL AND qualification != '' 
-      ORDER BY qualification
+    const query = `
+      SELECT DISTINCT w.*
+      FROM __work w
+      JOIN __production p ON w.id = p.work_id
+      JOIN __cast c ON p.id = c.production_id
+      JOIN __person per ON c.performer_id = per.id
+      WHERE per.id = $1
+      ORDER BY w.name_ro, w.name_original
     `;
-    const result = await pool.query(qualificationsQuery);
-    const qualifications = result.rows.map(row => row.qualification);
 
-    console.log('✅ Qualifications loaded:', qualifications.length, 'items');
-
-    res.json(qualifications);
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} works for person ${id}`);
+    
+    res.json({
+      success: true,
+      works: result.rows
+    });
   } catch (error) {
-    console.error('❌ Error getting qualifications:', error);
-    res.status(500).json([]);
+    console.error('❌ Error getting works for person:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get works for person' 
+    });
   }
 });
 
-// Get countries for dropdown
-router.get('/countries', async (req, res) => {
+// GET /institutions/:id/persons - Get persons associated with an institution
+router.get('/institutions/:id/persons', async (req, res) => {
   try {
-    console.log('🔍 Getting countries for dropdown...');
+    const { id } = req.params;
+    console.log('🏛️👥 Getting persons for institution:', id);
 
-    // Get countries from person filter options endpoint data
-    const countriesQuery = `
-      SELECT DISTINCT nationality 
-      FROM __person 
-      WHERE nationality IS NOT NULL AND nationality != '' 
-      UNION
-      SELECT DISTINCT 'România' as nationality
-      UNION
-      SELECT DISTINCT 'Germania' as nationality
-      UNION
-      SELECT DISTINCT 'Franța' as nationality
-      UNION
-      SELECT DISTINCT 'Italia' as nationality
-      UNION
-      SELECT DISTINCT 'Spania' as nationality
-      UNION
-      SELECT DISTINCT 'Marea Britanie' as nationality
-      UNION
-      SELECT DISTINCT 'SUA' as nationality
-      UNION
-      SELECT DISTINCT 'Canada' as nationality
-      UNION
-      SELECT DISTINCT 'Rusia' as nationality
-      UNION
-      SELECT DISTINCT 'Ucraina' as nationality
-      UNION
-      SELECT DISTINCT 'Republica Moldova' as nationality
-      UNION
-      SELECT DISTINCT 'Ungaria' as nationality
-      UNION
-      SELECT DISTINCT 'Bulgaria' as nationality
-      UNION
-      SELECT DISTINCT 'Serbia' as nationality
-      ORDER BY nationality
+    const query = `
+      SELECT DISTINCT 
+        p.*,
+        CONCAT(p.first_name, ' ', p.last_name) as full_name,
+        COUNT(DISTINCT prod.id) as productions_count
+      FROM __person p
+      JOIN __cast c ON p.id = c.performer_id
+      JOIN __production prod ON c.production_id = prod.id
+      WHERE prod.institution_id = $1
+      GROUP BY p.id, p.first_name, p.last_name, p.biography, p.birth_year, p.death_year, 
+               p.image_url, p.qualifier, p.country_id, p.other_names, p.sex, p.nationality
+      ORDER BY p.last_name, p.first_name
     `;
-    const result = await pool.query(countriesQuery);
-    const countries = result.rows.map(row => row.nationality);
 
-    console.log('✅ Countries loaded:', countries.length, 'items');
-
-    res.json(countries);
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} persons for institution ${id}`);
+    
+    res.json({
+      success: true,
+      persons: result.rows
+    });
   } catch (error) {
-    console.error('❌ Error getting countries:', error);
-    res.status(500).json([
-      'România', 'Franța', 'Germania', 'Italia', 'Spania', 
-      'Marea Britanie', 'SUA', 'Canada', 'Rusia', 'Ucraina', 
-      'Republica Moldova', 'Ungaria', 'Bulgaria', 'Serbia'
-    ]);
+    console.error('❌ Error getting persons for institution:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get persons for institution' 
+    });
   }
 });
 
-// Get professions for persons dropdown
-router.get('/professions', async (req, res) => {
+// GET /institutions/:id/productions - Get productions for an institution
+router.get('/institutions/:id/productions', async (req, res) => {
   try {
-    console.log('🔍 Getting professions for dropdown...');
+    const { id } = req.params;
+    console.log('🏛️🎭 Getting productions for institution:', id);
 
-    // Get professions from qualifier field
-    const professionsQuery = `
-      SELECT DISTINCT qualifier 
-      FROM __person 
-      WHERE qualifier IS NOT NULL AND qualifier != '' 
-      ORDER BY qualifier
+    const query = `
+      SELECT p.*, i.name as institution_name
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.institution_id = $1
+      ORDER BY p.premiere_date DESC, p.title
     `;
-    const professionsResult = await pool.query(professionsQuery);
-    const existingProfessions = professionsResult.rows.map(row => row.qualifier);
-      // Get approved profession vocabulary items
-    const approvedProfessionsQuery = `
-      SELECT DISTINCT requested_value 
-      FROM vocabulary_requests 
-      WHERE entity_type = 'person' 
-        AND request_type = 'profession' 
-        AND status = 'approved' 
-        AND requested_value IS NOT NULL 
-        AND requested_value != ''
-      ORDER BY requested_value
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} productions for institution ${id}`);
+    
+    res.json({
+      success: true,
+      productions: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting productions for institution:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get productions for institution' 
+    });
+  }
+});
+
+// GET /institutions/:id/works - Get works performed by an institution
+router.get('/institutions/:id/works', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🏛️📚 Getting works for institution:', id);
+
+    const query = `
+      SELECT DISTINCT w.*
+      FROM __work w
+      JOIN __production p ON w.id = p.work_id
+      WHERE p.institution_id = $1
+      ORDER BY w.name_ro, w.name_original
     `;
-    const approvedProfessionsResult = await pool.query(approvedProfessionsQuery);
-    const approvedProfessions = approvedProfessionsResult.rows.map(row => row.requested_value);
+
+    const result = await pool.query(query, [id]);
     
-    // Combine existing and approved professions, removing duplicates
-    let allProfessions = [...new Set([...existingProfessions, ...approvedProfessions])];
+    console.log(`✅ Found ${result.rows.length} works for institution ${id}`);
     
-    // Add some default professions if the list is still empty
-    if (allProfessions.length === 0) {
-      allProfessions = [
-        'Actor', 'Actriță', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
-        'Compozitor', 'Director artistic', 'Director executiv', 'Critic teatral', 
-        'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet'
-      ];
+    res.json({
+      success: true,
+      works: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting works for institution:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get works for institution' 
+    });
+  }
+});
+
+// GET /works/:id/productions - Get productions that performed a work
+router.get('/works/:id/productions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('📚🎭 Getting productions for work:', id);
+
+    const query = `
+      SELECT DISTINCT 
+        p.*,
+        i.name as institution_name
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.work_id = $1
+      ORDER BY p.premiere_date DESC, p.title
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} productions for work ${id}`);
+    
+    res.json({
+      success: true,
+      productions: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting productions for work:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get productions for work' 
+    });
+  }
+});
+
+// GET /works/:id/persons - Get persons associated with a work through productions
+router.get('/works/:id/persons', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('📚👥 Getting persons for work:', id);    const query = `
+      SELECT DISTINCT 
+        p.*,
+        CONCAT(p.first_name, ' ', p.last_name) as full_name,
+        c.code as person_role,
+        c.code as cast_role
+      FROM __person p
+      JOIN __cast c ON p.id = c.performer_id
+      JOIN __production prod ON c.production_id = prod.id
+      WHERE prod.work_id = $1
+      ORDER BY p.last_name, p.first_name
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} persons for work ${id}`);
+      res.json({
+      success: true,
+      persons: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting persons for work:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get persons for work' 
+    });
+  }
+});
+
+// ============= REVERSE ASSOCIATION ENDPOINTS FOR INSTITUTIONS =============
+
+// GET /persons/:id/institutions - Get institutions where a person worked
+router.get('/persons/:id/institutions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('👤🏛️ Getting institutions for person:', id);    const query = `
+      SELECT DISTINCT 
+        i.*,
+        COUNT(DISTINCT prod.id) as productions_count
+      FROM __institution i
+      JOIN __production prod ON i.id = prod.institution_id
+      JOIN __cast c ON prod.id = c.production_id
+      WHERE c.performer_id = $1
+      GROUP BY i.id
+      ORDER BY i.name
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} institutions for person ${id}`);
+    
+    res.json({
+      success: true,
+      institutions: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting institutions for person:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get institutions for person' 
+    });
+  }
+});
+
+// GET /works/:id/institutions - Get institutions that performed a work
+router.get('/works/:id/institutions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('📚🏛️ Getting institutions for work:', id);    const query = `
+      SELECT DISTINCT 
+        i.*,
+        COUNT(DISTINCT prod.id) as productions_count
+      FROM __institution i
+      JOIN __production prod ON i.id = prod.institution_id
+      WHERE prod.work_id = $1
+      GROUP BY i.id
+      ORDER BY i.name
+    `;
+
+    const result = await pool.query(query, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} institutions for work ${id}`);
+    
+    res.json({
+      success: true,
+      institutions: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting institutions for work:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get institutions for work' 
+    });  }
+});
+
+// ============= HOMEPAGE SETTINGS =============
+
+// Get homepage settings (public endpoint)
+router.get('/homepage/settings', async (req, res) => {
+  try {
+    console.log('🏠 Public homepage settings requested');
+    
+    const result = await pool.query(`
+      SELECT * FROM homepage_settings WHERE id = 1
+    `);
+    
+    let settings;
+    if (result.rows.length === 0) {
+      // Return default settings if none exist
+      settings = {
+        id: 1,
+        hero_background_image: '/assets/images/bg-hero.jpg',
+        recent_section_title: 'Date noi introduse',
+        show_latest_items: true
+      };
+    } else {
+      settings = result.rows[0];
     }
     
-    const professions = allProfessions.sort();
-    
-    console.log('✅ Professions loaded:', {
-      professions: professions.length
+    res.json({
+      success: true,
+      data: settings
     });
-    
-    res.json(professions);
   } catch (error) {
-    console.error('❌ Error getting professions:', error);
-    res.status(500).json([
-      'Actor', 'Actriță', 'Regizor', 'Dramaturg', 'Scenograf', 'Coregraf', 
-      'Compozitor', 'Director artistic', 'Director executiv', 'Critic teatral', 
-      'Profesor', 'Traducător', 'Producător', 'Scenograf lumini', 'Scenograf sunet'
-    ]);
+    console.error('❌ Error fetching public homepage settings:', error);
+    res.json({
+      success: true,
+      data: {
+        id: 1,
+        hero_background_image: '/assets/images/bg-hero.jpg',
+        recent_section_title: 'Date noi introduse',
+        show_latest_items: true
+      }
+    });
+  }
+});
+
+// Get latest items for homepage (public endpoint)
+router.get('/homepage/latest-items', async (req, res) => {
+  try {
+    console.log('🏠 Public latest items requested');
+    const limit = parseInt(req.query.limit) || 6;
+    
+    // Get latest items from all entities
+    const latestItemsQuery = `
+      (
+        SELECT 
+          'person' as type,
+          id,
+          CONCAT(first_name, ' ', last_name) as title,
+          COALESCE(SUBSTRING(biography, 1, 200), 'Persoană din domeniul teatral') as description,
+          image_url,
+          birth_year::text as date_info,
+          'person' as entity_type,
+          COALESCE(updated_at, created_at, NOW()) as sort_date
+        FROM __person 
+        WHERE first_name IS NOT NULL AND last_name IS NOT NULL
+        ORDER BY COALESCE(updated_at, created_at, NOW()) DESC
+        LIMIT ${Math.ceil(limit / 4)}
+      )
+      UNION ALL
+      (
+        SELECT 
+          'production' as type,
+          id,
+          title,
+          COALESCE(SUBSTRING(description, 1, 200), 'Producție teatrală') as description,
+          image_url,
+          premiere_date::text as date_info,
+          'production' as entity_type,
+          COALESCE(updated_at, created_at, premiere_date::timestamp, NOW()) as sort_date
+        FROM __production 
+        WHERE title IS NOT NULL
+        ORDER BY COALESCE(updated_at, created_at, premiere_date::timestamp, NOW()) DESC
+        LIMIT ${Math.ceil(limit / 4)}
+      )
+      UNION ALL
+      (
+        SELECT 
+          'work' as type,
+          id,
+          title,
+          COALESCE(SUBSTRING(description, 1, 200), 'Lucrare teatrală') as description,
+          image_url,
+          genre as date_info,
+          'work' as entity_type,
+          COALESCE(updated_at, created_at, NOW()) as sort_date
+        FROM __work 
+        WHERE title IS NOT NULL
+        ORDER BY COALESCE(updated_at, created_at, NOW()) DESC
+        LIMIT ${Math.ceil(limit / 4)}
+      )
+      UNION ALL
+      (
+        SELECT 
+          'institution' as type,
+          id,
+          name as title,
+          COALESCE(SUBSTRING(description, 1, 200), 'Instituție teatrală') as description,
+          image_url,
+          address as date_info,
+          'institution' as entity_type,
+          COALESCE(updated_at, created_at, NOW()) as sort_date
+        FROM __institution 
+        WHERE name IS NOT NULL
+        ORDER BY COALESCE(updated_at, created_at, NOW()) DESC
+        LIMIT ${Math.ceil(limit / 4)}
+      )
+      ORDER BY sort_date DESC
+      LIMIT $1
+    `;
+    
+    const result = await pool.query(latestItemsQuery, [limit]);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error fetching public latest items:', error);
+    res.json({
+      success: true,
+      data: []
+    });
+  }
+});
+
+// ============= HOMEPAGE SETTINGS =============
+
+// Get homepage settings (public endpoint)
+router.get('/homepage/settings', async (req, res) => {
+  try {
+    console.log('🏠 Getting homepage settings for public');
+
+    // Create table if it doesn't exist with header title columns
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homepage_settings (
+        id SERIAL PRIMARY KEY,
+        hero_background_image VARCHAR(500),
+        logo_url VARCHAR(500),
+        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // Ensure header title columns exist for existing table
+    await pool.query(`
+      ALTER TABLE homepage_settings 
+      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
+      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
+    `);
+
+    // Get or create settings
+    let result = await pool.query('SELECT * FROM homepage_settings WHERE id = 1');
+    
+    if (result.rows.length === 0) {
+      // Create default settings with header titles
+      result = await pool.query(`
+        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle) 
+        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale') 
+        RETURNING *
+      `);    } else {
+      // Ensure header titles are set for existing records only if they are NULL (not empty strings)
+      const currentSettings = result.rows[0];
+      if (currentSettings.header_title === null || currentSettings.header_subtitle === null) {
+        result = await pool.query(`
+          UPDATE homepage_settings 
+          SET header_title = COALESCE(header_title, 'Repertoriul Digital'),
+              header_subtitle = COALESCE(header_subtitle, 'Spectacole teatrale și muzicale'),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = 1 
+          RETURNING *
+        `);
+      }
+    }
+
+    res.json({
+      success: true,
+      data: result.rows[0]
+    });
+
+  } catch (error) {
+    console.error('❌ Error fetching homepage settings:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch homepage settings'
+    });
   }
 });
 

@@ -1,5 +1,5 @@
-import React from 'react';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
+import React, { useState, useEffect } from 'react';
+import aiSettingsService from '../../services/aiSettingsService';
 
 const AiSearchSection = ({ 
   aiSearchQuery, 
@@ -10,14 +10,42 @@ const AiSearchSection = ({
   aiSearchResults, 
   formData, 
   errors 
-}) => {  const { aiEnabled, loading } = useAIEnabled();
+}) => {
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  // Don't render the component if AI is disabled
-  if (loading) {
-    return null; // or a loading spinner
-  }
+  // Check AI search availability on component mount
+  useEffect(() => {
+    const checkSearchEnabled = async () => {
+      try {
+        setLoading(true);
+        const enabled = await aiSettingsService.isSearchEnabled();
+        setSearchEnabled(enabled);
+        console.log('🔍 AI Search status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking AI Search status:', error);
+        setSearchEnabled(false);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  if (!aiEnabled) {
+    checkSearchEnabled();
+
+    // Listen for AI settings changes
+    const handleSearchSettingsChange = () => {
+      checkSearchEnabled();
+    };
+
+    aiSettingsService.addListener(handleSearchSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleSearchSettingsChange);
+    };
+  }, []);
+
+  // Don't render the component if AI search is disabled or still loading
+  if (loading || !searchEnabled) {
     return null;
   }
 

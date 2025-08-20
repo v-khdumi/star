@@ -1,0 +1,41 @@
+﻿import apiClient from './apiClient';
+import { useAuth } from '../context/AuthContext';
+
+class ContentApprovalService {
+  constructor() {
+    this.baseURL = '/api';
+  }
+
+  /**
+   * Submit content for admin approval
+   * @param {string} contentType - Type of content (person, institution, production, work)
+   * @param {Object} contentData - The content data to be submitted
+   * @param {Object} metadata - Additional metadata (form fields, etc.)
+   * @returns {Promise} API response
+   */
+  async submitForApproval(contentType, contentData, metadata = {}) {
+    try {
+      console.log(`📋 Submitting ${contentType} for approval:`, contentData);
+
+      // Prepare the approval request payload
+      const approvalData = {
+        content_type: contentType,
+        content_data: contentData,
+        metadata: {
+          ...metadata,
+          submitted_at: new Date().toISOString(),
+          form_version: '1.0',
+          submission_method: 'form'
+        },
+        status: 'pending'
+      };
+
+      // Submit to content approval endpoint using apiClient
+      const response = await apiClient.post('/content-approval', approvalData);
+      
+      if (response.success) {
+        console.log(`✅ ${contentType} submitted for approval successfully:`, response);
+        return {
+          success: true,
+          data: response.data,
+          message: 'Conținutul a fost trimis pentru aprobat

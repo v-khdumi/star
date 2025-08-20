@@ -1,0 +1,198 @@
+﻿import React, { useEffect, useState, useCallback } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useContentAccess } from '../hooks/useContentAccess';
+import PersonForm from '../components/persons/PersonForm.new';
+import ProfileModal from '../components/persons/ProfileModal';
+import SafeImage from '../components/common/SafeImage';
+import externalImageService from '../services/externalImageService';
+
+import apiAdapter from '../services/apiAdapter';
+import { useContentApproval } from '../services/contentApprovalService';
+import { 
+  StandardCard, 
+  StandardButton,
+  StandardAlert
+} from '../components/common';
+import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+const PersonsPage = () => {
+  const { user, getUserInstitution } = useAuth();
+  const { canManageContent, canEditContent } = useContentAccess();
+  const { handleFormSubmission } = useContentApproval();
+  
+  // State for persons and filters
+  const [persons, setPersons] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('list');
+  
+  const [filters, setFilters] = useState({
+    search: '',
+    profession: '',
+    nationality: ''
+  });
+  
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(20);
+  
+  // Admin functionality states
+  const [editPerson, setEditPerson] = useState(null);
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
+  
+  // Profile modal state
+  const [selectedPerson, setSelectedPerson] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Load persons
+  const loadPersons = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      console.log('Loading persons...', { filters, currentPage, itemsPerPage });
+      
+      // Check if user is editor and get their institution
+      const userInstitution = getUserInstitution();
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      
+      if (iseditor) {
+        console.log('User is editor for institution:', userInstitution);
+      }
+      
+      // Prepare API parameters
+      const apiParams = {
+        page: currentPage,
+        limit: itemsPerPage,
+        ...filters
+      };
+      
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
+      }
+      
+      console.log('API call parameters:', apiParams);
+      
+      const response = await apiAdapter.getPersons(apiParams);
+      
+      if (response.success) {
+        let filteredPersons = [...response.data];
+        
+        console.log(`Received ${filteredPersons.length} persons from API`);
+        
+        setPersons(filteredPersons);
+        setTotal(response.pagination?.total || response.total || filteredPersons.length);
+        console.log(`Final result: ${filteredPersons.length} persons, total: ${response.pagination?.total || response.total || filteredPersons.length}`);
+      } else {
+        console.error('API response not successful:', response);
+        setPersons([]);
+        setTotal(0);
+      }
+    } catch (err) {
+      console.error('Error loading persons:', err);
+      setError(err.message || 'Eroare la încărcarea persoanelor');
+      setPersons([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentPage, itemsPerPage, filters, user, getUserInstitution]);
+  
+  // Initial load and reload when dependencies change
+  useEffect(() => {
+    loadPersons();
+  }, [loadPersons]);
+
+  // Handle filter changes
+  const handleFilterChange = (e) => {
+    setFilters({ ...filters, [e.target.name]: e.target.value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  // Handle reset filters
+  const handleResetFilters = () => {
+    setFilters({
+      search: '',
+      profession: '',
+      nationality: ''
+    });
+    setCurrentPage(1);
+  };
+  
+  // Handle view person
+  const handleViewPerson = (person, e) => {
+    e.preventDefault();
+    setSelectedPerson(person);
+    setShowProfileModal(true);
+  };
+  
+  // Handle add person
+  const handleAdd = () => {
+    setEditPerson(null);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle edit person
+  const handleEdit = (person) => {
+    setEditPerson(person);
+    setIsFormModalOpen(true);
+  };
+  
+  // Handle delete person
+  const handleDelete = async (id) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sigur doriți să ștergeți această persoană?')) {
+      return;
+    }
+    
+    try {
+      console.log('Deleting person:', id);
+      const response = await apiAdapter.deletePerson(id);
+      if (response.success) {
+        setSuccess('Persoană ștearsă cu succes');
+        setCurrentPage(1);
+        loadPersons();
+        
+        // Clear success message after 5 seconds
+        setTimeout(() => {
+          setSuccess('');
+        }, 5000);
+      }
+    } catch (err) {
+      console.error('Error deleting person:', err);
+      setError('Eroare la ștergerea persoanei');
+      
+      // Clear error message after 3 seconds
+      setTimeout(() => {
+        setError('');
+      }, 3000);
+    }
+  };
+
+  // Handle form submit
+  const handleFormSubmit = async (formData) => {
+    if (!canManageContent()) return;
+    
+    try {
+      console.log('Form submitted:', formData);
+      let response;
+      
+      if (editPerson) {
+        // Update existing person
+        response = await handleFormSubmission('person', formData, async (data) => {
+          return await apiAdapter.updatePerson(editPerson.id, data);
+        }, user, {
+          metadata: { 
+            action: 'update',
+            entity_id: editPerson.id,
+            entity_name: editPerson.first_name + ' ' + editPerson.last_name
+          }
+        });
+        
+        if (response.status === 'pending_approval') {
+          setSuccess('Modificările la persoană au fost trimise pentru aprobat

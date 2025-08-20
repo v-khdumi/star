@@ -115,8 +115,7 @@ Returnează un obiect JSON cu următoarea structură EXACTĂ:
   "academia_url": "Link către Academia.edu pentru studii academice sau gol",
   "jstor_url": "Link către JSTOR pentru articole academice sau gol",
   "youtube_url": "Link către lecturi/adaptări pe YouTube sau gol",
-  "podcast_url": "Link către podcast-uri despre lucrare sau gol",
-  "other_urls_text": "Alte link-uri relevante în română"
+  "podcast_url": "Link către podcast-uri despre lucrare sau gol",  "other_urls_text": "Alte link-uri relevante în română"
   
   // === IMAGINI ȘI MEDIA ===
   "image_url": "CĂUTAȚI ACTIV URL către coperta cărții sau imagine reprezentativă oficială din surse culturale românești",
@@ -125,6 +124,10 @@ Returnează un obiect JSON cu următoarea structură EXACTĂ:
   "cover_image": "Același URL imagine",
   "cover": "Același URL imagine",
   "thumbnail": "Același URL imagine redimensionat",
+  
+  // === BIBLIOGRAFIA ȘI RESURSE ACADEMICE ===
+  "bibliography": "Bibliografie completă: studii, articole, cărți despre această lucrare în română",
+  "digital_library_url": "Link către resurse din biblioteca digitală națională sau academică",
   
   // === METADATA ȘI ETICHETE ===
   "tags": ["Listă", "etichete", "relevante", "în", "română"]
@@ -285,14 +288,17 @@ Returnează DOAR obiectul JSON ca răspuns, fără explicații suplimentare.`;
       youtube_url: workData.youtube_url || '',
       podcast_url: workData.podcast_url || '',
       other_urls_text: workData.other_urls_text || '',
-      
-      // Images and media
+        // Images and media
       image_url: workData.image_url || workData.imageUrl || workData.image || workData.cover_image || workData.cover || '',
       imageUrl: workData.imageUrl || workData.image_url || workData.image || '',
       image: workData.image || workData.image_url || workData.imageUrl || '',
       cover_image: workData.cover_image || workData.image_url || '',
       cover: workData.cover || workData.cover_image || '',
       thumbnail: workData.thumbnail || workData.image_url || '',
+      
+      // Bibliography and academic resources
+      bibliography: workData.bibliography || workData.references || workData.academic_sources || '',
+      digital_library_url: workData.digital_library_url || workData.digitalLibraryUrl || workData.library_digital_url || '',
       
       // Metadata
       tags: Array.isArray(workData.tags) ? workData.tags : [],

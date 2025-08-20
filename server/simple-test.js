@@ -1,52 +1,23 @@
-console.log('🚀 Script pornit...');
+console.log('🔍 Starting test...');
 
-const { Pool } = require('pg');
+const pool = require('./config/database');
 
-console.log('📦 PostgreSQL package încărcat...');
-
-// Configurația bazei de date KHA din .env
-const pool = new Pool({
-  user: 'aadmin',
-  host: 'kha.postgres.database.azure.com',
-  database: 'performing_arts',
-  password: 'Parolamea123@',
-  port: 5432,
-  ssl: {
-    rejectUnauthorized: false
-  }
-});
-
-console.log('🔧 Pool creat...');
-
-async function testConnection() {
-  console.log('🔍 Începe testarea conexiunii...');
-  
+async function simpleTest() {
   try {
-    console.log('🔗 Încercare de conectare...');
+    console.log('📊 Checking users table...');
+    const result = await pool.query('SELECT id, email FROM __users LIMIT 3');
+    console.log('Users found:', result.rows.length);
+    result.rows.forEach(user => {
+      console.log(`  - ${user.id}: ${user.email}`);
+    });
     
-    const client = await pool.connect();
-    console.log('✅ Conexiune reușită!');
-    
-    // Test simplu
-    const result = await client.query('SELECT NOW()');
-    console.log('⏰ Ora bazei de date:', result.rows[0].now);
-    
-    client.release();
-    console.log('🔓 Client eliberat');
-    
+    console.log('✅ Test completed successfully');
   } catch (error) {
-    console.error('❌ Eroare:', error.message);
-    console.error('📝 Stack:', error.stack);
+    console.error('❌ Test failed:', error.message);
   } finally {
-    console.log('🔚 Închidere pool...');
-    await pool.end();
-    console.log('✅ Pool închis');
+    console.log('🔚 Exiting...');
+    process.exit(0);
   }
 }
 
-console.log('📞 Apelând funcția de test...');
-testConnection().then(() => {
-  console.log('🏁 Test finalizat');
-}).catch(err => {
-  console.error('💥 Eroare în test:', err);
-});
+simpleTest();

@@ -4,8 +4,9 @@ import { cleanText } from '../../utils/htmlUtils';
 import DynamicFieldsDisplay from './DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import SocialShareButtons from './SocialShareButtons';
-import SafeImage from './SafeImage';
 import externalImageService from '../../services/externalImageService';
+import EditableTextSection from './EditableTextSection';
+import { useAuth } from '../../context/AuthContext';
 
 const ProfileModal = ({ type, data, onClose, onEdit }) => {
   const [activeTab, setActiveTab] = useState('general');
@@ -13,6 +14,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
   const [loading, setLoading] = useState(false);
   const [gallery, setGallery] = useState([]);
   const [isVisible, setIsVisible] = useState(false);
+  const [currentData, setCurrentData] = useState(data);
   
   // Dynamic fields
   const { fields: dynamicFields } = useDynamicFields(type);
@@ -22,11 +24,20 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
     if (data) {
       console.log('ProfileModal received data:', data);
       console.log('Data fields available:', Object.keys(data));
+      setCurrentData(data);
       // Small delay to trigger CSS transition
       setTimeout(() => setIsVisible(true), 10);
     }
     return () => setIsVisible(false);
   }, [data]);
+
+  // Handle content update from rich text editor
+  const handleContentUpdate = (fieldName, newContent) => {
+    setCurrentData(prevData => ({
+      ...prevData,
+      [fieldName]: newContent
+    }));
+  };
 
   // Load gallery images when modal opens
   useEffect(() => {
@@ -282,184 +293,164 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                   </div>
                 )}
               </div>
-              
-              {/* Right column - Additional info */}
+                {/* Right column - Additional info */}
               <div className="md:col-span-2 space-y-4">
                 {/* Formare și studii */}
-                {data.education && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
-                      Formare și studii
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.education)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Formare și studii"
+                  icon="fas fa-graduation-cap"
+                  content={currentData.education}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="education"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate informații despre formarea și studiile acestei persoane."
+                />
                 
                 {/* Premii și distincții */}
-                {data.awards && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-award text-indigo-500 mr-2"></i>
-                      Premii și distincții
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.awards)}
-                    </div>
-                  </div>
-                )}
-                
-                {/* Realizări */}
-                {data.achievements && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-trophy text-indigo-500 mr-2"></i>
-                      Realizări
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.achievements)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Premii și distincții"
+                  icon="fas fa-award"
+                  content={currentData.awards}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="awards"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate premii și distincții pentru această persoană."
+                />
+                  {/* Realizări */}
+                <EditableTextSection
+                  title="Realizări"
+                  icon="fas fa-trophy"
+                  content={currentData.achievements}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="achievements"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate realizări pentru această persoană."
+                />
                 
                 {/* Momente importante din carieră */}
-                {data.career_highlights && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-star text-indigo-500 mr-2"></i>
-                      Momente importante din carieră
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.career_highlights)}
-                    </div>
-                  </div>
-                )}
-                
+                <EditableTextSection
+                  title="Momente importante din carieră"
+                  icon="fas fa-trophy"
+                  content={currentData.career_highlights}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="career_highlights"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate momente importante din cariera acestei persoane."
+                />                
                 {/* Alte nume */}
-                {data.other_names && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-id-card text-indigo-500 mr-2"></i>
-                      Alte nume
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.other_names)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Alte nume"
+                  icon="fas fa-id-card"
+                  content={currentData.other_names}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="other_names"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate alte nume pentru această persoană."
+                />
                 
                 {/* Activitate principală */}
-                {data.main_activity && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
-                      Activitate principală
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.main_activity)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Activitate principală"
+                  icon="fas fa-briefcase"
+                  content={currentData.main_activity}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="main_activity"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată activitatea principală pentru această persoană."
+                />
                 
                 {/* Biografie - Show on general tab as well */}
-                {(data.biography || data.description) && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-book-open text-indigo-500 mr-2"></i>
-                      Biografie
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.biography || data.description)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Biografie"
+                  icon="fas fa-book-open"
+                  content={currentData.biography || currentData.description}
+                  type="person"
+                  entityId={currentData.id}
+                  fieldName="biography"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată biografia pentru această persoană."
+                />
               </div>
             </div>
           );
-          
-        case 'biography':
+            case 'biography':
           return (
             <div className="space-y-4">
               {/* All biography-related content in one tab */}
               {/* Formare și studii */}
-              {data.education && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
-                    Formare și studii
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.education)}
-                  </div>
-                </div>
-              )}
-              
+              <EditableTextSection
+                title="Formare și studii"
+                icon="fas fa-graduation-cap"
+                content={currentData.education}
+                type="person"
+                entityId={currentData.id}
+                fieldName="education"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu sunt înregistrate informații despre formarea și studiile acestei persoane."
+              />              
               {/* Premii și distincții */}
-              {data.awards && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-award text-indigo-500 mr-2"></i>
-                    Premii și distincții
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.awards)}
-                  </div>
-                </div>
-              )}
+              <EditableTextSection
+                title="Premii și distincții"
+                icon="fas fa-award"
+                content={currentData.awards}
+                type="person"
+                entityId={currentData.id}
+                fieldName="awards"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu sunt înregistrate premii și distincții pentru această persoană."
+              />
               
               {/* Realizări */}
-              {data.achievements && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-trophy text-indigo-500 mr-2"></i>
-                    Realizări
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.achievements)}
-                  </div>
-                </div>
-              )}
+              <EditableTextSection
+                title="Realizări"
+                icon="fas fa-trophy"
+                content={currentData.achievements}
+                type="person"
+                entityId={currentData.id}
+                fieldName="achievements"
+                onContentUpdate={handleContentUpdate}              placeholder="Nu sunt înregistrate realizări pentru această persoană."
+              />
               
               {/* Momente importante din carieră */}
-              {data.career_highlights && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-star text-indigo-500 mr-2"></i>
-                    Momente importante din carieră
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.career_highlights)}
-                  </div>
-                </div>
-              )}
+              <EditableTextSection
+                title="Momente importante din carieră"
+                icon="fas fa-trophy"
+                content={currentData.career_highlights}
+                type="person"
+                entityId={currentData.id}
+                fieldName="career_highlights"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu sunt înregistrate momente importante din cariera acestei persoane."
+              />
               
               {/* Activitate principală */}
-              {data.main_activity && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
-                    Activitate principală
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.main_activity)}
-                  </div>
-                </div>
-              )}
-              
+              <EditableTextSection
+                title="Activitate principală"
+                icon="fas fa-briefcase"
+                content={currentData.main_activity}
+                type="person"
+                entityId={currentData.id}
+                fieldName="main_activity"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu este înregistrată activitatea principală pentru această persoană."
+              />              
               {/* Biografie */}
-              {(data.biography || data.description) && (
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-book-open text-indigo-500 mr-2"></i>
-                    Biografie
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.biography || data.description)}
-                  </div>
-                </div>
-              )}
+              <EditableTextSection
+                title="Biografie"
+                icon="fas fa-book-open"
+                content={currentData.biography || currentData.description}
+                type="person"
+                entityId={currentData.id}
+                fieldName="biography"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu este înregistrată biografia pentru această persoană."
+              />
               
               {/* Dynamic Fields Display */}
               {dynamicFields.length > 0 && (
@@ -490,16 +481,13 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
             <div className="space-y-4">
               {/* Profile Image */}              {data.image_url && (
                 <div className="bg-gray-50 rounded-lg p-4">
-                  <h4 className="text-sm font-semibold text-gray-700 mb-3">Fotografie</h4>
-                  <SafeImage
+                  <h4 className="text-sm font-semibold text-gray-700 mb-3">Fotografie</h4>                  <img
                     src={data.image_url} 
                     alt={`${data.first_name} ${data.last_name}`} 
                     className="w-full max-w-md mx-auto rounded-lg shadow-lg cursor-pointer hover:opacity-90 transition-opacity"
-                    fallbackSrc={externalImageService.getFallbackImage('person')}
-                    fallbackIcon="fas fa-user"
                     onClick={() => setSelectedImage({ url: data.image_url, title: 'Fotografie de profil' })}
                     onError={(e) => {
-                      externalImageService.handleImageError(data.image_url, 'person', 'ProfileModal media tab');
+                      e.target.src = externalImageService.getFallbackImage('person');
                     }}
                   />
                 </div>
@@ -570,14 +558,12 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                         key={image.id || index}
                         className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                         onClick={() => setSelectedImage(typeof image === 'string' ? { url: image } : image)}
-                      >                        <SafeImage
+                      >                        <img
                           src={typeof image === 'string' ? image : image.url || image.image_url || image.src}
                           alt={typeof image === 'string' ? `Gallery image ${index + 1}` : image.title || `Gallery image ${index + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          fallbackIcon="fas fa-image"
                           onError={(e) => {
-                            const imageUrl = typeof image === 'string' ? image : image.url || image.image_url || image.src;
-                            externalImageService.handleImageError(imageUrl, 'person', `ProfileModal gallery image ${index + 1}`);
+                            e.target.src = externalImageService.getFallbackImage('person');
                           }}
                         />
                         <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
@@ -821,22 +807,19 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                     </div>
                   </div>
                 )}
-              </div>
-
-              {/* Right column - Detailed information */}
+              </div>              {/* Right column - Detailed information */}
               <div className="md:col-span-2 space-y-4">
                 {/* Description - Priority to narrative field which is used in backend */}
-                {(data.narrative || data.description || data.short_description) && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-align-left text-indigo-500 mr-2"></i>
-                      Descriere
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.narrative || data.description || data.short_description)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Descriere"
+                  icon="fas fa-align-left"
+                  content={currentData.narrative || currentData.description || currentData.short_description}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="description"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrată o descriere pentru această instituție."
+                />
 
                 {/* Mission & Vision */}
                 {(data.mission || data.vision) && (
@@ -866,91 +849,79 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                       )}
                     </div>
                   </div>
-                )}
-
-                {/* History */}
-                {data.history && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-history text-indigo-500 mr-2"></i>
-                      Istoric
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.history)}
-                    </div>
-                  </div>
-                )}
+                )}                {/* History */}
+                <EditableTextSection
+                  title="Istoric"
+                  icon="fas fa-history"
+                  content={currentData.history}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="history"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este înregistrat istoricul acestei instituții."
+                />
 
                 {/* Activities */}
-                {data.activities && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-tasks text-indigo-500 mr-2"></i>
-                      Activități
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.activities)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Activități"
+                  icon="fas fa-tasks"
+                  content={currentData.activities}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="activities"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate activități pentru această instituție."
+                />
 
                 {/* Awards */}
-                {data.awards && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-award text-indigo-500 mr-2"></i>
-                      Premii și distincții
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.awards)}
-                    </div>
-                  </div>
-                )}
-
-                {/* Achievements */}
-                {data.achievements && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-trophy text-indigo-500 mr-2"></i>
-                      Realizări
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.achievements)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Premii și distincții"
+                  icon="fas fa-award"
+                  content={currentData.awards}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="awards"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate premii și distincții pentru această instituție."
+                />                {/* Achievements */}
+                <EditableTextSection
+                  title="Realizări"
+                  icon="fas fa-trophy"
+                  content={currentData.achievements}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="achievements"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate realizări pentru această instituție."
+                />
 
                 {/* Notable Productions */}
-                {data.notable_productions && (
-                  <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                      <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
-                      Producții notabile
-                    </h3>
-                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                      {cleanText(data.notable_productions)}
-                    </div>
-                  </div>
-                )}
+                <EditableTextSection
+                  title="Producții notabile"
+                  icon="fas fa-theater-masks"
+                  content={currentData.notable_productions}
+                  type="institution"
+                  entityId={currentData.id}
+                  fieldName="notable_productions"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu sunt înregistrate producții notabile pentru această instituție."
+                />
               </div>
             </div>
-          );
-
-        case 'description':
+          );        case 'description':
           return (
             <div className="space-y-4">
               {/* Romanian Description - Check for narrative field too */}
-              {(data.description || data.narrative || data.short_description) && (
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                    <i className="fas fa-align-left text-indigo-500 mr-2"></i>
-                    Descriere
-                  </h3>
-                  <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                    {cleanText(data.description || data.narrative || data.short_description)}
-                  </div>
-                </div>
-              )}
+              <EditableTextSection
+                title="Descriere"
+                icon="fas fa-align-left"
+                content={currentData.description || currentData.narrative || currentData.short_description}
+                type="institution"
+                entityId={currentData.id}
+                fieldName="description"
+                onContentUpdate={handleContentUpdate}
+                placeholder="Nu este înregistrată o descriere pentru această instituție."
+              />
               
               {/* English Description */}
               {(data.description_en || data.narrative_en || data.name_en) && (
@@ -1076,15 +1047,13 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Profile Image */}
                 {data.image_url && (
                   <div className="bg-gray-50 rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Imagine de profil</h4>                    <SafeImage
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Imagine de profil</h4>                    <img
                       src={data.image_url} 
                       alt={data.name || 'Imagine profil'} 
                       className="w-full rounded-lg shadow-lg cursor-pointer hover:opacity-90 transition-opacity"
-                      fallbackSrc={externalImageService.getFallbackImage('institution')}
-                      fallbackIcon="fas fa-building"
                       onClick={() => setSelectedImage({ url: data.image_url, title: 'Imagine de profil' })}
                       onError={(e) => {
-                        externalImageService.handleImageError(data.image_url, 'institution', 'ProfileModal media tab profile image');
+                        e.target.src = externalImageService.getFallbackImage('institution');
                       }}
                     />
                   </div>
@@ -1093,16 +1062,13 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Logo */}
                 {data.logo_url && (
                   <div className="bg-gray-50 rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Logo</h4>                    <div className="flex items-center justify-center h-64">
-                      <SafeImage
+                    <h4 className="text-sm font-semibold text-gray-700 mb-3">Logo</h4>                    <div className="flex items-center justify-center h-64">                      <img
                         src={data.logo_url} 
                         alt={`Logo ${data.name || ''}`} 
                         className="max-h-full max-w-full object-contain cursor-pointer hover:opacity-90 transition-opacity"
-                        fallbackSrc={externalImageService.getFallbackImage('institution')}
-                        fallbackIcon="fas fa-building"
                         onClick={() => setSelectedImage({ url: data.logo_url, title: 'Logo' })}
                         onError={(e) => {
-                          externalImageService.handleImageError(data.logo_url, 'institution', 'ProfileModal logo');
+                          e.target.src = externalImageService.getFallbackImage('institution');
                         }}
                       />
                     </div>
@@ -1128,14 +1094,12 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                         key={image.id || index}
                         className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                         onClick={() => setSelectedImage(typeof image === 'string' ? { url: image } : image)}
-                      >                        <SafeImage
+                      >                        <img
                           src={typeof image === 'string' ? image : image.url || image.image_url || image.src}
                           alt={typeof image === 'string' ? `Imagine ${index + 1}` : image.title || image.caption || `Imagine ${index + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                          fallbackIcon="fas fa-image"
                           onError={(e) => {
-                            const imageUrl = typeof image === 'string' ? image : image.url || image.image_url || image.src;
-                            externalImageService.handleImageError(imageUrl, 'general', `ProfileModal media gallery image ${index + 1}`);
+                            e.target.src = externalImageService.getFallbackImage('general');
                           }}
                         />
                         <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
@@ -1202,7 +1166,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
         {/* Modal */}
         <div className="flex items-center justify-center min-h-screen p-4">
           <div 
-            className={`relative bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden transform transition-all duration-200 ${
+            className={`relative bg-white rounded-lg shadow-xl w-[90%] max-w-7xl w-full max-h-[90vh] overflow-hidden transform transition-all duration-200 ${
               isVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -1212,27 +1176,23 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Profile image/logo */}
               <div className="flex-shrink-0">
                 <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">                  {type === 'institution' && (data.logo_url || data.image_url) ? (
-                    <SafeImage
+                    <img
                       src={data.logo_url || data.image_url} 
                       alt={data.name} 
                       className="w-full h-full object-cover"
-                      fallbackSrc={externalImageService.getFallbackImage('institution')}
-                      fallbackIcon="fas fa-building"
                       style={{ borderRadius: '50%' }}
                       onError={(e) => {
-                        externalImageService.handleImageError(data.logo_url || data.image_url, 'institution', 'ProfileModal header');
+                        e.target.src = externalImageService.getFallbackImage('institution');
                       }}
                     />
                   ) : type === 'person' && data.image_url ? (
-                    <SafeImage
+                    <img
                       src={data.image_url} 
                       alt={`${data.first_name} ${data.last_name}`} 
                       className="w-full h-full object-cover"
-                      fallbackSrc={externalImageService.getFallbackImage('person')}
-                      fallbackIcon="fas fa-user"
                       style={{ borderRadius: '50%' }}
                       onError={(e) => {
-                        externalImageService.handleImageError(data.image_url, 'person', 'ProfileModal header');
+                        e.target.src = externalImageService.getFallbackImage('person');
                       }}
                     />
                   ) : (

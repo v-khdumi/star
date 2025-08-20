@@ -232,7 +232,7 @@ const ProductionHierarchyViewer = ({ productionId }) => {
       {current && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
           <h4 className="text-sm font-semibold text-blue-900 mb-2 flex items-center">
-            <i className="fas fa-star text-blue-600 mr-2"></i>
+            <i className="fas fa-play-circle text-blue-600 mr-2"></i>
             Spectacolul curent
           </h4>
           <div className="text-sm text-blue-800">

@@ -1,19 +1,49 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAIEnabled } from '../../hooks/useAIEnabled';
+import aiSettingsService from '../../services/aiSettingsService';
 import aiService from '../../services/aiService';
 
 /**
  * Floating AI Chat Button with Popup
- * Appears in bottom-right corner on all pages when AI is enabled
+ * Appears in bottom-right corner on all pages when chat AI is enabled
  */
-const FloatingAIChat = () => {
-  const { aiEnabled, loading: aiLoading } = useAIEnabled();
+const FloatingAIChat = () => {  const [chatEnabled, setChatEnabled] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+
+  // Check chat AI availability on component mount and when settings change
+  useEffect(() => {
+    const checkChatEnabled = async () => {
+      try {
+        setLoading(true);
+        const enabled = await aiSettingsService.isChatEnabled();
+        setChatEnabled(enabled);
+        console.log('🤖 Chat AI status checked:', enabled);
+      } catch (error) {
+        console.error('❌ Error checking Chat AI status:', error);
+        setChatEnabled(false);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkChatEnabled();
+
+    // Listen for AI settings changes
+    const handleChatSettingsChange = () => {
+      checkChatEnabled();
+    };
+
+    aiSettingsService.addListener(handleChatSettingsChange);
+
+    return () => {
+      aiSettingsService.removeListener(handleChatSettingsChange);
+    };
+  }, []);
 
   // Auto-scroll to bottom when new messages are added
   const scrollToBottom = () => {
@@ -125,9 +155,8 @@ const FloatingAIChat = () => {
       }
     }, 100);
   };
-
-  // Don't render if AI is not enabled or still loading
-  if (!aiEnabled || aiLoading) {
+  // Don't render if chat AI is disabled or still loading
+  if (loading || !chatEnabled) {
     return null;
   }
 

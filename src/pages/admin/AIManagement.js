@@ -16,11 +16,13 @@ const AIManagement = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
-  
-  const [aiSettings, setAiSettings] = useState({
+    const [aiSettings, setAiSettings] = useState({
     enabled: true,
     maxTokens: 1500,
-    temperature: 0.7
+    temperature: 0.7,
+    chatEnabled: true,        // Chat AI din colțul paginii
+    pageEnabled: true,        // Pagina AI
+    searchEnabled: true       // Căutarea inteligentă din formulare
   });
   const [environmentModel, setEnvironmentModel] = useState('');
   const [tokenUsage, setTokenUsage] = useState({
@@ -54,12 +56,14 @@ const AIManagement = () => {
           maxTokens: 1500,
           temperature: 0.7
         };
-        
-        // Ensure proper type conversion
+          // Ensure proper type conversion
         setAiSettings({
           enabled: Boolean(settings.enabled),
           maxTokens: parseInt(settings.maxTokens) || 1500,
-          temperature: parseFloat(settings.temperature) || 0.7
+          temperature: parseFloat(settings.temperature) || 0.7,
+          chatEnabled: Boolean(settings.chatEnabled !== undefined ? settings.chatEnabled : true),
+          pageEnabled: Boolean(settings.pageEnabled !== undefined ? settings.pageEnabled : true),
+          searchEnabled: Boolean(settings.searchEnabled !== undefined ? settings.searchEnabled : true)
         });
         setEnvironmentModel(settingsResponse.data.environmentModel || '');
       }
@@ -88,23 +92,27 @@ const AIManagement = () => {
     return <Navigate to="/" replace />;
   }
 
-  const handleUpdateSettings = async () => {
-    try {
+  const handleUpdateSettings = async () => {    try {
       setLoading(true);
       
       // Ensure proper type conversion before sending to backend
       const settingsToUpdate = {
         enabled: Boolean(aiSettings.enabled),
         maxTokens: parseInt(aiSettings.maxTokens) || 1500,
-        temperature: parseFloat(aiSettings.temperature) || 0.7
+        temperature: parseFloat(aiSettings.temperature) || 0.7,
+        chatEnabled: Boolean(aiSettings.chatEnabled),
+        pageEnabled: Boolean(aiSettings.pageEnabled),
+        searchEnabled: Boolean(aiSettings.searchEnabled)
       };
       
       console.log('🔍 Updating settings with properly typed values:', settingsToUpdate);
       
       const response = await updateAISettings(settingsToUpdate);
-      
-      if (response.success) {
+        if (response.success) {
         setSuccess('Setări AI actualizate cu succes');
+        
+        // Clear cache and notify listeners for real-time updates
+        aiSettingsService.clearCache();
         
         // Clear AI cache when settings change
         if (window.localStorage) {
@@ -128,27 +136,30 @@ const AIManagement = () => {
       setLoading(false);
     }
   };
-
   const handleToggleAI = async () => {
     try {
       setLoading(true);
-      
-      const newSettings = {
+        const newSettings = {
         ...aiSettings,
         enabled: !aiSettings.enabled,
         maxTokens: parseInt(aiSettings.maxTokens) || 1500,
-        temperature: parseFloat(aiSettings.temperature) || 0.7
+        temperature: parseFloat(aiSettings.temperature) || 0.7,
+        chatEnabled: Boolean(aiSettings.chatEnabled),
+        pageEnabled: Boolean(aiSettings.pageEnabled),
+        searchEnabled: Boolean(aiSettings.searchEnabled)
       };
       
       console.log('🔄 Toggling AI from', aiSettings.enabled, 'to', newSettings.enabled);
       console.log('🔍 Settings being sent:', newSettings);
       
       const response = await updateAISettings(newSettings);
-      
-      if (response.success) {
+        if (response.success) {
         // Only update state after successful server response
         setAiSettings(newSettings);
         setSuccess('Setări AI actualizate cu succes');
+        
+        // Clear cache and notify listeners for real-time updates
+        aiSettingsService.clearCache();
         
         // Clear AI cache when settings change
         if (window.localStorage) {
@@ -171,6 +182,130 @@ const AIManagement = () => {
     } catch (err) {
       console.error('❌ Error toggling AI:', err);
       setError('Eroare la modificarea stării AI');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Funcție pentru dezactivare/activare Chat AI
+  const handleToggleChatAI = async () => {
+    try {
+      setLoading(true);
+        const newSettings = {
+        ...aiSettings,
+        chatEnabled: !aiSettings.chatEnabled,
+        maxTokens: parseInt(aiSettings.maxTokens) || 1500,
+        temperature: parseFloat(aiSettings.temperature) || 0.7,
+        enabled: Boolean(aiSettings.enabled),
+        pageEnabled: Boolean(aiSettings.pageEnabled),
+        searchEnabled: Boolean(aiSettings.searchEnabled)
+      };
+      
+      const response = await updateAISettings(newSettings);
+        if (response.success) {
+        setAiSettings(newSettings);
+        setSuccess(`Chat AI ${newSettings.chatEnabled ? 'activat' : 'dezactivat'} cu succes`);
+        
+        // Clear cache and notify listeners for real-time updates
+        aiSettingsService.clearCache();
+        
+        if (window.localStorage) {
+          const keys = Object.keys(window.localStorage);
+          keys.forEach(key => {
+            if (key.startsWith('ai_cache_') || key.startsWith('chat_')) {
+              window.localStorage.removeItem(key);
+            }
+          });
+        }
+      } else {
+        setError('Eroare la actualizarea setărilor Chat AI');
+      }
+    } catch (err) {
+      console.error('❌ Error toggling Chat AI:', err);
+      setError('Eroare la modificarea stării Chat AI');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Funcție pentru dezactivare/activare Pagina AI
+  const handleTogglePageAI = async () => {
+    try {
+      setLoading(true);
+        const newSettings = {
+        ...aiSettings,
+        pageEnabled: !aiSettings.pageEnabled,
+        maxTokens: parseInt(aiSettings.maxTokens) || 1500,
+        temperature: parseFloat(aiSettings.temperature) || 0.7,
+        enabled: Boolean(aiSettings.enabled),
+        chatEnabled: Boolean(aiSettings.chatEnabled),
+        searchEnabled: Boolean(aiSettings.searchEnabled)
+      };
+      
+      const response = await updateAISettings(newSettings);      if (response.success) {
+        setAiSettings(newSettings);
+        setSuccess(`Pagina AI ${newSettings.pageEnabled ? 'activată' : 'dezactivată'} cu succes`);
+        
+        // Clear cache and notify listeners for real-time updates
+        aiSettingsService.clearCache();
+        
+        // Clear cache
+        if (window.localStorage) {
+          const keys = Object.keys(window.localStorage);
+          keys.forEach(key => {
+            if (key.startsWith('ai_cache_') || key.startsWith('page_')) {
+              window.localStorage.removeItem(key);
+            }
+          });
+        }
+      } else {
+        setError('Eroare la actualizarea setărilor Pagina AI');
+      }
+    } catch (err) {
+      console.error('❌ Error toggling Page AI:', err);
+      setError('Eroare la modificarea stării Pagina AI');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Funcție pentru dezactivare/activare Căutarea Inteligentă
+  const handleToggleSearchAI = async () => {
+    try {
+      setLoading(true);
+        const newSettings = {
+        ...aiSettings,
+        searchEnabled: !aiSettings.searchEnabled,
+        maxTokens: parseInt(aiSettings.maxTokens) || 1500,
+        temperature: parseFloat(aiSettings.temperature) || 0.7,
+        enabled: Boolean(aiSettings.enabled),
+        chatEnabled: Boolean(aiSettings.chatEnabled),
+        pageEnabled: Boolean(aiSettings.pageEnabled)
+      };
+      
+      const response = await updateAISettings(newSettings);
+        if (response.success) {
+        setAiSettings(newSettings);
+        setSuccess(`Căutarea Inteligentă ${newSettings.searchEnabled ? 'activată' : 'dezactivată'} cu succes`);
+        
+        // Clear cache and notify listeners for real-time updates
+        aiSettingsService.clearCache();
+        
+        // Clear cache
+        if (window.localStorage) {
+          const keys = Object.keys(window.localStorage);
+          keys.forEach(key => {
+            if (key.startsWith('ai_cache_') || key.startsWith('search_')) {
+              window.localStorage.removeItem(key);
+            }
+          });
+        }
+      } else {
+        setError('Eroare la actualizarea setărilor Căutare Inteligentă');
+      }
+    } catch (err) {
+      console.error('❌ Error toggling Search AI:', err);
+      setError('Eroare la modificarea stării Căutare Inteligentă');
     } finally {
       setLoading(false);
     }
@@ -238,7 +373,7 @@ const AIManagement = () => {
                   ) : (
                     <i className={`fas ${aiSettings.enabled ? 'fa-pause' : 'fa-play'} mr-2`}></i>
                   )}
-                  {aiSettings.enabled ? 'Dezactivează AI' : 'Activează AI'}
+                  {aiSettings.enabled ? 'Dezactivează toate functionalitatile AI' : 'Activează AI'}
                 </StandardButton>
               </div>
             </div>
@@ -252,15 +387,145 @@ const AIManagement = () => {
                   </span>
                 </div>
               </div>
-            )}
-
-            {!aiSettings.enabled && (
+            )}            {!aiSettings.enabled && (
               <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
                 <div className="flex items-center text-orange-700">
                   <i className="fas fa-exclamation-triangle mr-2"></i>
                   <span className="text-sm">
                     Când AI este dezactivat, "Căutarea Inteligentă" și pagina AI Chat nu sunt disponibile pentru utilizatori.
                   </span>
+                </div>
+              </div>
+            )}
+
+            {/* Controale Granulare AI - în cadrul Status Azure OpenAI */}
+            {aiSettings.enabled && (
+              <div className="mt-6">
+                <h4 className="text-md font-semibold text-gray-800 mb-4">
+                  <i className="fas fa-toggle-on mr-2 text-blue-500"></i>
+                  Controale Granulare
+                </h4>
+                <p className="text-sm text-gray-600 mb-4">
+                  Controlează individual fiecare funcționalitate AI din aplicație.
+                </p>
+                
+                <div className="space-y-4">
+                  {/* Chat AI Control */}
+                  <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                    <div className="flex-1">
+                      <div className="flex items-center mb-1">
+                        <i className="fas fa-comments mr-2 text-green-500"></i>
+                        <span className="font-medium text-gray-900">Chat AI (Colțul Paginii)</span>
+                        <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                          aiSettings.chatEnabled 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-red-100 text-red-800'
+                        }`}>
+                          {aiSettings.chatEnabled ? 'Activ' : 'Dezactivat'}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-600">
+                        Controlează chat-ul AI din colțul din dreapta jos al paginii. Utilizatorii pot pune întrebări și primi răspunsuri AI.
+                      </p>
+                    </div>
+                    <StandardButton
+                      onClick={handleToggleChatAI}
+                      disabled={loading}
+                      variant={aiSettings.chatEnabled ? "danger" : "success"}
+                      size="sm"
+                      className="ml-4"
+                    >
+                      {aiSettings.chatEnabled ? (
+                        <>
+                          <i className="fas fa-ban mr-1"></i>
+                          Dezactivează
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-check mr-1"></i>
+                          Activează
+                        </>
+                      )}
+                    </StandardButton>
+                  </div>
+
+                  {/* Page AI Control */}
+                  <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                    <div className="flex-1">
+                      <div className="flex items-center mb-1">
+                        <i className="fas fa-robot mr-2 text-blue-500"></i>
+                        <span className="font-medium text-gray-900">Pagina AI</span>
+                        <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                          aiSettings.pageEnabled 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-red-100 text-red-800'
+                        }`}>
+                          {aiSettings.pageEnabled ? 'Activă' : 'Dezactivată'}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-600">
+                        Controlează accesul la pagina dedicată AI din meniul principal. Utilizatorii pot avea conversații extinse cu AI-ul.
+                      </p>
+                    </div>
+                    <StandardButton
+                      onClick={handleTogglePageAI}
+                      disabled={loading}
+                      variant={aiSettings.pageEnabled ? "danger" : "success"}
+                      size="sm"
+                      className="ml-4"
+                    >
+                      {aiSettings.pageEnabled ? (
+                        <>
+                          <i className="fas fa-ban mr-1"></i>
+                          Dezactivează
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-check mr-1"></i>
+                          Activează
+                        </>
+                      )}
+                    </StandardButton>
+                  </div>
+
+                  {/* Search AI Control */}
+                  <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                    <div className="flex-1">
+                      <div className="flex items-center mb-1">
+                        <i className="fas fa-search mr-2 text-purple-500"></i>
+                        <span className="font-medium text-gray-900">Căutare Inteligentă</span>
+                        <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                          aiSettings.searchEnabled 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-red-100 text-red-800'
+                        }`}>
+                          {aiSettings.searchEnabled ? 'Activă' : 'Dezactivată'}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-600">
+                        Controlează butoanele de "Căutare AI" din toate formularele aplicației (persoane, instituții, producții, opere).
+                      </p>
+                    </div>
+                    <StandardButton
+                      onClick={handleToggleSearchAI}
+                      disabled={loading}
+                      variant={aiSettings.searchEnabled ? "danger" : "success"}
+                      size="sm"
+                      className="ml-4"
+                    >
+                      {aiSettings.searchEnabled ? (
+                        <>
+                          <i className="fas fa-ban mr-1"></i>
+                          Dezactivează
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-check mr-1"></i>
+                          Activează
+                        </>
+                      )}
+                    </StandardButton>
+                  </div>
                 </div>
               </div>
             )}
@@ -342,15 +607,143 @@ const AIManagement = () => {
               </div>
             </div>
           </div>
-        </StandardCard>
-
-        {/* AI Settings */}
+        </StandardCard>        {/* AI Settings */}
         <StandardCard>
           <div className="p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-6">
               <i className="fas fa-cog mr-2 text-gray-500"></i>
               Configurări AI
             </h3>
+
+            {/* Controale Granulare AI */}
+            <div className="mb-8">
+              <h4 className="text-md font-semibold text-gray-800 mb-4">
+                <i className="fas fa-toggle-on mr-2 text-blue-500"></i>
+                Controale Granulare
+              </h4>
+              <p className="text-sm text-gray-600 mb-4">
+                Controlează individual fiecare funcționalitate AI din aplicație.
+              </p>
+              
+              <div className="space-y-4">
+                {/* Chat AI Control */}
+                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-1">
+                      <i className="fas fa-comments mr-2 text-green-500"></i>
+                      <span className="font-medium text-gray-900">Chat AI (Colțul Paginii)</span>
+                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                        aiSettings.chatEnabled 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {aiSettings.chatEnabled ? 'Activ' : 'Dezactivat'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600">
+                      Controlează chat-ul AI din colțul din dreapta jos al paginii. Utilizatorii pot pune întrebări și primi răspunsuri AI.
+                    </p>
+                  </div>
+                  <StandardButton
+                    onClick={handleToggleChatAI}
+                    disabled={loading}
+                    variant={aiSettings.chatEnabled ? "danger" : "success"}
+                    size="sm"
+                    className="ml-4"
+                  >
+                    {aiSettings.chatEnabled ? (
+                      <>
+                        <i className="fas fa-ban mr-1"></i>
+                        Dezactivează
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-check mr-1"></i>
+                        Activează
+                      </>
+                    )}
+                  </StandardButton>
+                </div>
+
+                {/* Page AI Control */}
+                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-1">
+                      <i className="fas fa-robot mr-2 text-blue-500"></i>
+                      <span className="font-medium text-gray-900">Pagina AI</span>
+                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                        aiSettings.pageEnabled 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {aiSettings.pageEnabled ? 'Activă' : 'Dezactivată'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600">
+                      Controlează accesul la pagina dedicată AI din meniul principal. Utilizatorii pot avea conversații extinse cu AI-ul.
+                    </p>
+                  </div>
+                  <StandardButton
+                    onClick={handleTogglePageAI}
+                    disabled={loading}
+                    variant={aiSettings.pageEnabled ? "danger" : "success"}
+                    size="sm"
+                    className="ml-4"
+                  >
+                    {aiSettings.pageEnabled ? (
+                      <>
+                        <i className="fas fa-ban mr-1"></i>
+                        Dezactivează
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-check mr-1"></i>
+                        Activează
+                      </>
+                    )}
+                  </StandardButton>
+                </div>
+
+                {/* Smart Search Control */}
+                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-1">
+                      <i className="fas fa-search mr-2 text-purple-500"></i>
+                      <span className="font-medium text-gray-900">Căutarea Inteligentă</span>
+                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
+                        aiSettings.searchEnabled 
+                          ? 'bg-green-100 text-green-800' 
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {aiSettings.searchEnabled ? 'Activă' : 'Dezactivată'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600">
+                      Controlează butoanele de "Căutare AI" din toate formularele aplicației (persoane, instituții, producții, opere).
+                    </p>
+                  </div>
+                  <StandardButton
+                    onClick={handleToggleSearchAI}
+                    disabled={loading}
+                    variant={aiSettings.searchEnabled ? "danger" : "success"}
+                    size="sm"
+                    className="ml-4"
+                  >
+                    {aiSettings.searchEnabled ? (
+                      <>
+                        <i className="fas fa-ban mr-1"></i>
+                        Dezactivează
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-check mr-1"></i>
+                        Activează
+                      </>
+                    )}
+                  </StandardButton>
+                </div>
+              </div>
+            </div>
             
             <div className="space-y-6">
               {/* Current AI Model */}

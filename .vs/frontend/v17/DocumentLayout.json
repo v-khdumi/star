@@ -1,0 +1,935 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\migrations\\create_approval_gallery_tables.sql||{CC5D8DF0-88F4-4BB2-9DBB-B48CEE65C30A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\migrations\\create_approval_gallery_tables.sql||{CC5D8DF0-88F4-4BB2-9DBB-B48CEE65C30A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.production||{8B382828-6202-11D1-8870-0000F87579D2}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:.env.production||{8B382828-6202-11D1-8870-0000F87579D2}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\InstitutionForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\institutions\\InstitutionForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\works\\WorkGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\institutions\\institutionsGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\layout\\Header.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\layout\\Header.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\works\\WorkForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\PersonDropdown.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\common\\PersonDropdown.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\general.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\routes\\general.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\BasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\persons\\BasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\index.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\index.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\package.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.development||{8B382828-6202-11D1-8870-0000F87579D2}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:.env.development||{8B382828-6202-11D1-8870-0000F87579D2}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\apiClient.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\services\\apiClient.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\start-dev.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:start-dev.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\DEVELOPMENT_GUIDE.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:DEVELOPMENT_GUIDE.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\PORT_FIX_SUMMARY.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:PORT_FIX_SUMMARY.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\PersonForm.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\persons\\PersonForm.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\GalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\persons\\GalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\productions\\ProductionBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\productions\\ProductionGalleryTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\productions\\ProductionForm.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\works\\WorkBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\institutions\\institutionsBasicInfoTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\institutions\\institutionsBasicInfoTab.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionTeamTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\productions\\ProductionTeamTab.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\Modal.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\Modal.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\admin\\AdminDashboard.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\admin\\AdminDashboard.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\EditorDashboard.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\EditorDashboard.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\AdminLayout.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\common\\AdminLayout.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\works\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\productions\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\institutions\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\components\\persons\\TabsNavigation.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css||{A5401142-F49D-43DB-90B1-F57BA349E55C}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\index.css||{A5401142-F49D-43DB-90B1-F57BA349E55C}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css||{8B382828-6202-11D1-8870-0000F87579D2}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\index.css||{8B382828-6202-11D1-8870-0000F87579D2}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\MOBILE_TABS_SCROLL_FIX.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:MOBILE_TABS_SCROLL_FIX.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\contentApprovalService.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\services\\contentApprovalService.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\ADMIN_FORM_SUBMISSION_FIX.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:ADMIN_FORM_SUBMISSION_FIX.md||{EFC0BB08-EA7D-40C6-A696-C870411A895B}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\PersonsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\WorksPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\WorksPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\InstitutionsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\InstitutionsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\ProductionsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\ProductionsPage.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\pages\\PersonsPage.new.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\contentApproval.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\routes\\contentApproval.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\media.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\routes\\media.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\migrations\\create_approval_gallery_tables.sql||{CC5D8DF0-88F4-4BB2-9DBB-B48CEE65C30A}|CodeFrame",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\migrations\\create_approval_gallery_tables.sql||{CC5D8DF0-88F4-4BB2-9DBB-B48CEE65C30A}|CodeFrame"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\mediaService.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:src\\services\\mediaService.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-azure-tables.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\setup-azure-tables.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\check-azure-database.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\check-azure-database.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-users-view.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\setup-users-view.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-final-azure.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\setup-final-azure.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\fix-azure-tables.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\fix-azure-tables.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}|"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\middleware\\auth.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:server\\middleware\\auth.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 16,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 54,
+              "Title": "auth.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\middleware\\auth.js",
+              "RelativeDocumentMoniker": "server\\middleware\\auth.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\middleware\\auth.js",
+              "RelativeToolTip": "server\\middleware\\auth.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwL8AAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-09T20:41:27.198Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 51,
+              "Title": "setup-users-view.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-users-view.js",
+              "RelativeDocumentMoniker": "server\\setup-users-view.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-users-view.js",
+              "RelativeToolTip": "server\\setup-users-view.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:25:52.63Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 50,
+              "Title": "check-azure-database.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\check-azure-database.js",
+              "RelativeDocumentMoniker": "server\\check-azure-database.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\check-azure-database.js",
+              "RelativeToolTip": "server\\check-azure-database.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:25:28.269Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 49,
+              "Title": "setup-azure-tables.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-azure-tables.js",
+              "RelativeDocumentMoniker": "server\\setup-azure-tables.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-azure-tables.js",
+              "RelativeToolTip": "server\\setup-azure-tables.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:25:04.815Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{40ea2e6b-2121-4bb8-a43e-c83c04b51041}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 52,
+              "Title": "setup-final-azure.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-final-azure.js",
+              "RelativeDocumentMoniker": "server\\setup-final-azure.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\setup-final-azure.js",
+              "RelativeToolTip": "server\\setup-final-azure.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:26:15.706Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": ".env.production",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.production",
+              "RelativeDocumentMoniker": ".env.production",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.production",
+              "RelativeToolTip": ".env.production",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2025-08-08T23:23:09.144Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 53,
+              "Title": "fix-azure-tables.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\fix-azure-tables.js",
+              "RelativeDocumentMoniker": "server\\fix-azure-tables.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\fix-azure-tables.js",
+              "RelativeToolTip": "server\\fix-azure-tables.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:26:41.32Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 41,
+              "Title": "WorksPage.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\WorksPage.js",
+              "RelativeDocumentMoniker": "src\\pages\\WorksPage.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\WorksPage.js",
+              "RelativeToolTip": "src\\pages\\WorksPage.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwIMDAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T22:02:21.728Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 42,
+              "Title": "InstitutionsPage.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\InstitutionsPage.js",
+              "RelativeDocumentMoniker": "src\\pages\\InstitutionsPage.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\InstitutionsPage.js",
+              "RelativeToolTip": "src\\pages\\InstitutionsPage.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwFEDAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T22:02:47.203Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 43,
+              "Title": "ProductionsPage.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\ProductionsPage.js",
+              "RelativeDocumentMoniker": "src\\pages\\ProductionsPage.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\ProductionsPage.js",
+              "RelativeToolTip": "src\\pages\\ProductionsPage.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwNQDAAAfAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T22:03:12.633Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 44,
+              "Title": "PersonsPage.new.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.new.js",
+              "RelativeDocumentMoniker": "src\\pages\\PersonsPage.new.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.new.js",
+              "RelativeToolTip": "src\\pages\\PersonsPage.new.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T22:48:12.265Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 45,
+              "Title": "contentApproval.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\contentApproval.js",
+              "RelativeDocumentMoniker": "server\\routes\\contentApproval.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\contentApproval.js",
+              "RelativeToolTip": "server\\routes\\contentApproval.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:14:15.766Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 46,
+              "Title": "media.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\media.js",
+              "RelativeDocumentMoniker": "server\\routes\\media.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\media.js",
+              "RelativeToolTip": "server\\routes\\media.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:14:49.474Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 48,
+              "Title": "mediaService.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\mediaService.js",
+              "RelativeDocumentMoniker": "src\\services\\mediaService.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\mediaService.js",
+              "RelativeToolTip": "src\\services\\mediaService.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T23:17:03.034Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 40,
+              "Title": "PersonsPage.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.js",
+              "RelativeDocumentMoniker": "src\\pages\\PersonsPage.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\PersonsPage.js",
+              "RelativeToolTip": "src\\pages\\PersonsPage.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwIMDAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T22:01:26.453Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "create_approval_gallery_tables.sql ",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\migrations\\create_approval_gallery_tables.sql",
+              "RelativeDocumentMoniker": "server\\migrations\\create_approval_gallery_tables.sql",
+              "ToolTip": "create_approval_gallery_tables.sql ",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000826|",
+              "WhenOpened": "2025-08-08T23:15:32.001Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 31,
+              "Title": "TabsNavigation.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\TabsNavigation.js",
+              "RelativeDocumentMoniker": "src\\components\\works\\TabsNavigation.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\TabsNavigation.js",
+              "RelativeToolTip": "src\\components\\works\\TabsNavigation.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwBoAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T21:35:26.182Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 32,
+              "Title": "TabsNavigation.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\TabsNavigation.js",
+              "RelativeDocumentMoniker": "src\\components\\productions\\TabsNavigation.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\TabsNavigation.js",
+              "RelativeToolTip": "src\\components\\productions\\TabsNavigation.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwBoAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T21:35:35.833Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 33,
+              "Title": "TabsNavigation.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\TabsNavigation.js",
+              "RelativeDocumentMoniker": "src\\components\\institutions\\TabsNavigation.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\TabsNavigation.js",
+              "RelativeToolTip": "src\\components\\institutions\\TabsNavigation.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwBoAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T21:35:46.293Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 34,
+              "Title": "TabsNavigation.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\TabsNavigation.js",
+              "RelativeDocumentMoniker": "src\\components\\persons\\TabsNavigation.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\TabsNavigation.js",
+              "RelativeToolTip": "src\\components\\persons\\TabsNavigation.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwBoAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T21:35:55.793Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 35,
+              "Title": "index.css",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css",
+              "RelativeDocumentMoniker": "src\\index.css",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css",
+              "RelativeToolTip": "src\\index.css",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwLwBAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003000|",
+              "WhenOpened": "2025-08-08T21:38:05.279Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 36,
+              "Title": "index.css",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css",
+              "RelativeDocumentMoniker": "src\\index.css",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\index.css",
+              "RelativeToolTip": "src\\index.css",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003000|",
+              "WhenOpened": "2025-08-08T21:38:05.718Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "InstitutionForm.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\InstitutionForm.js",
+              "RelativeDocumentMoniker": "src\\components\\institutions\\InstitutionForm.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\InstitutionForm.js",
+              "RelativeToolTip": "src\\components\\institutions\\InstitutionForm.js",
+              "ViewState": "AgIAAHgFAAAAMDMzM/MhwDAFAAASAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:19:29.697Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 39,
+              "Title": "ADMIN_FORM_SUBMISSION_FIX.md",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\ADMIN_FORM_SUBMISSION_FIX.md",
+              "RelativeDocumentMoniker": "ADMIN_FORM_SUBMISSION_FIX.md",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\ADMIN_FORM_SUBMISSION_FIX.md",
+              "RelativeToolTip": "ADMIN_FORM_SUBMISSION_FIX.md",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001818|",
+              "WhenOpened": "2025-08-08T21:53:08.635Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 38,
+              "Title": "contentApprovalService.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\contentApprovalService.js",
+              "RelativeDocumentMoniker": "src\\services\\contentApprovalService.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\contentApprovalService.js",
+              "RelativeToolTip": "src\\services\\contentApprovalService.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwMYAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T21:52:14.647Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 37,
+              "Title": "MOBILE_TABS_SCROLL_FIX.md",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\MOBILE_TABS_SCROLL_FIX.md",
+              "RelativeDocumentMoniker": "MOBILE_TABS_SCROLL_FIX.md",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\MOBILE_TABS_SCROLL_FIX.md",
+              "RelativeToolTip": "MOBILE_TABS_SCROLL_FIX.md",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001818|",
+              "WhenOpened": "2025-08-08T21:45:32.503Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "WorkGalleryTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkGalleryTab.js",
+              "RelativeDocumentMoniker": "src\\components\\works\\WorkGalleryTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkGalleryTab.js",
+              "RelativeToolTip": "src\\components\\works\\WorkGalleryTab.js",
+              "ViewState": "AgIAALMAAABgAAAAAEAjwL4AAABRAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:16:23.177Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "WorkForm.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkForm.js",
+              "RelativeDocumentMoniker": "src\\components\\works\\WorkForm.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkForm.js",
+              "RelativeToolTip": "src\\components\\works\\WorkForm.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAALcDAAAYAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:16:52.104Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "Header.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\layout\\Header.js",
+              "RelativeDocumentMoniker": "src\\components\\layout\\Header.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\layout\\Header.js",
+              "RelativeToolTip": "src\\components\\layout\\Header.js",
+              "ViewState": "AgIAAEoAAAAAAAAAAAAwwFoAAAAZAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T00:07:48.758Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 28,
+              "Title": "AdminDashboard.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\admin\\AdminDashboard.js",
+              "RelativeDocumentMoniker": "src\\pages\\admin\\AdminDashboard.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\admin\\AdminDashboard.js",
+              "RelativeToolTip": "src\\pages\\admin\\AdminDashboard.js",
+              "ViewState": "AgIAAPkAAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T00:39:49.315Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 29,
+              "Title": "EditorDashboard.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\EditorDashboard.js",
+              "RelativeDocumentMoniker": "src\\pages\\EditorDashboard.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\pages\\EditorDashboard.js",
+              "RelativeToolTip": "src\\pages\\EditorDashboard.js",
+              "ViewState": "AgIAADwCAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T00:41:53.123Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 30,
+              "Title": "AdminLayout.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\AdminLayout.js",
+              "RelativeDocumentMoniker": "src\\components\\common\\AdminLayout.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\AdminLayout.js",
+              "RelativeToolTip": "src\\components\\common\\AdminLayout.js",
+              "ViewState": "AgIAABwBAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-08T00:47:11.741Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "PersonDropdown.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\PersonDropdown.js",
+              "RelativeDocumentMoniker": "src\\components\\common\\PersonDropdown.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\common\\PersonDropdown.js",
+              "RelativeToolTip": "src\\components\\common\\PersonDropdown.js",
+              "ViewState": "AgIAAGIAAAAAAAAAAAAAAGIAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-07T21:05:19.917Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 23,
+              "Title": "WorkBasicInfoTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkBasicInfoTab.js",
+              "RelativeDocumentMoniker": "src\\components\\works\\WorkBasicInfoTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\works\\WorkBasicInfoTab.js",
+              "RelativeToolTip": "src\\components\\works\\WorkBasicInfoTab.js",
+              "ViewState": "AgIAADABAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:15:08.386Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "institutionsGalleryTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsGalleryTab.js",
+              "RelativeDocumentMoniker": "src\\components\\institutions\\institutionsGalleryTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsGalleryTab.js",
+              "RelativeToolTip": "src\\components\\institutions\\institutionsGalleryTab.js",
+              "ViewState": "AgIAAKIAAAAAAAAAAAAwwLAAAAA+AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:18:43.327Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "general.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\general.js",
+              "RelativeDocumentMoniker": "server\\routes\\general.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\routes\\general.js",
+              "RelativeToolTip": "server\\routes\\general.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAADYRAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:39:47.706Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 27,
+              "Title": "Modal.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\Modal.js",
+              "RelativeDocumentMoniker": "src\\components\\Modal.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\Modal.js",
+              "RelativeToolTip": "src\\components\\Modal.js",
+              "ViewState": "AgIAAE0AAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-07T22:15:32.16Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 24,
+              "Title": "institutionsBasicInfoTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.js",
+              "RelativeDocumentMoniker": "src\\components\\institutions\\institutionsBasicInfoTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.js",
+              "RelativeToolTip": "src\\components\\institutions\\institutionsBasicInfoTab.js",
+              "ViewState": "AgIAAJIAAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:17:37.853Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 26,
+              "Title": "ProductionTeamTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionTeamTab.js",
+              "RelativeDocumentMoniker": "src\\components\\productions\\ProductionTeamTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionTeamTab.js",
+              "RelativeToolTip": "src\\components\\productions\\ProductionTeamTab.js",
+              "ViewState": "AgIAAKMBAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-07T21:06:39.007Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "BasicInfoTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\BasicInfoTab.js",
+              "RelativeDocumentMoniker": "src\\components\\persons\\BasicInfoTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\BasicInfoTab.js",
+              "RelativeToolTip": "src\\components\\persons\\BasicInfoTab.js",
+              "ViewState": "AgIAAFYBAAAAAAAAAABRwAkAAAAaAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:40:28.119Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 25,
+              "Title": "institutionsBasicInfoTab.new.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.new.js",
+              "RelativeDocumentMoniker": "src\\components\\institutions\\institutionsBasicInfoTab.new.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\institutions\\institutionsBasicInfoTab.new.js",
+              "RelativeToolTip": "src\\components\\institutions\\institutionsBasicInfoTab.new.js",
+              "ViewState": "AgIAAJEAAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T23:20:34.612Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 19,
+              "Title": "GalleryTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\GalleryTab.js",
+              "RelativeDocumentMoniker": "src\\components\\persons\\GalleryTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\GalleryTab.js",
+              "RelativeToolTip": "src\\components\\persons\\GalleryTab.js",
+              "ViewState": "AgIAAG0BAAAAAAAAAABBwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T22:12:38.149Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 20,
+              "Title": "ProductionBasicInfoTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionBasicInfoTab.js",
+              "RelativeDocumentMoniker": "src\\components\\productions\\ProductionBasicInfoTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionBasicInfoTab.js",
+              "RelativeToolTip": "src\\components\\productions\\ProductionBasicInfoTab.js",
+              "ViewState": "AgIAAEEBAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T22:15:51.296Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 21,
+              "Title": "ProductionGalleryTab.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionGalleryTab.js",
+              "RelativeDocumentMoniker": "src\\components\\productions\\ProductionGalleryTab.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionGalleryTab.js",
+              "RelativeToolTip": "src\\components\\productions\\ProductionGalleryTab.js",
+              "ViewState": "AgIAAHkBAAAAAAAAAABBwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T22:17:21.637Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 22,
+              "Title": "ProductionForm.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionForm.js",
+              "RelativeDocumentMoniker": "src\\components\\productions\\ProductionForm.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\productions\\ProductionForm.js",
+              "RelativeToolTip": "src\\components\\productions\\ProductionForm.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwBkEAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T22:18:57.564Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 18,
+              "Title": "PersonForm.new.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\PersonForm.new.js",
+              "RelativeDocumentMoniker": "src\\components\\persons\\PersonForm.new.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\components\\persons\\PersonForm.new.js",
+              "RelativeToolTip": "src\\components\\persons\\PersonForm.new.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwFEFAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:56:47.319Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 15,
+              "Title": "start-dev.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\start-dev.js",
+              "RelativeDocumentMoniker": "start-dev.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\start-dev.js",
+              "RelativeToolTip": "start-dev.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAACsAAAADAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:34:19.351Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 14,
+              "Title": "apiClient.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\apiClient.js",
+              "RelativeDocumentMoniker": "src\\services\\apiClient.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\src\\services\\apiClient.js",
+              "RelativeToolTip": "src\\services\\apiClient.js",
+              "ViewState": "AgIAAC8BAAAAAAAAAIBJwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:33:59.799Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 13,
+              "Title": ".env.development",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.development",
+              "RelativeDocumentMoniker": ".env.development",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\.env.development",
+              "RelativeToolTip": ".env.development",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAAUAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001001|",
+              "WhenOpened": "2025-08-05T20:33:52.425Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 12,
+              "Title": "package.json",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\package.json",
+              "RelativeDocumentMoniker": "server\\package.json",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\package.json",
+              "RelativeToolTip": "server\\package.json",
+              "ViewState": "AgIAABYAAAAAAAAAAABRwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2025-08-05T20:33:26.624Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 16,
+              "Title": "DEVELOPMENT_GUIDE.md",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\DEVELOPMENT_GUIDE.md",
+              "RelativeDocumentMoniker": "DEVELOPMENT_GUIDE.md",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\DEVELOPMENT_GUIDE.md",
+              "RelativeToolTip": "DEVELOPMENT_GUIDE.md",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAFAAAAA3AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001818|",
+              "WhenOpened": "2025-08-05T20:34:42.987Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 11,
+              "Title": "package.json",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\package.json",
+              "RelativeDocumentMoniker": "package.json",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\package.json",
+              "RelativeToolTip": "package.json",
+              "ViewState": "AgIAAFUAAAAAAAAAAEBVwAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2025-08-05T20:33:14.392Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "index.js",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\index.js",
+              "RelativeDocumentMoniker": "server\\index.js",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\server\\index.js",
+              "RelativeToolTip": "server\\index.js",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAxwHUAAAADAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2025-08-05T20:32:55.183Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 17,
+              "Title": "PORT_FIX_SUMMARY.md",
+              "DocumentMoniker": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\PORT_FIX_SUMMARY.md",
+              "RelativeDocumentMoniker": "PORT_FIX_SUMMARY.md",
+              "ToolTip": "C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\frontend-in-dev\\frontend\\PORT_FIX_SUMMARY.md",
+              "RelativeToolTip": "PORT_FIX_SUMMARY.md",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAE4AAAAwAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001818|",
+              "WhenOpened": "2025-08-05T20:36:04.867Z"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{cce594b6-0c39-4442-ba28-10c64ac7e89f}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

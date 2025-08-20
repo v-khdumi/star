@@ -20,23 +20,26 @@ const SafeImage = ({
   const [imageState, setImageState] = useState('loading'); // 'loading', 'loaded', 'error'
   const [currentSrc, setCurrentSrc] = useState(null);
   const [hasTriedFallback, setHasTriedFallback] = useState(false);
-
   // Transform relative API URLs to absolute URLs pointing to backend
   const transformSrc = (srcUrl) => {
     if (!srcUrl) return srcUrl;
+    
+    console.log('🔧 SafeImage transformSrc input:', srcUrl);
     
     // If it's a relative URL that starts with /api/
     if (srcUrl.startsWith('/api/')) {
       // In development, point to backend on port 3001
       if (process.env.NODE_ENV === 'development') {
-        return `http://localhost:3001${srcUrl}`;
+        const transformedUrl = `http://localhost:3001${srcUrl}`;
+        console.log('🔧 SafeImage transformed URL:', transformedUrl);
+        return transformedUrl;
       }
       // In production, keep relative (assuming same origin)
       return srcUrl;
     }
     
     return srcUrl;
-  };  // Initialize and handle src changes
+  };// Initialize and handle src changes
   useEffect(() => {
     console.log('SafeImage: useEffect triggered', { src, fallbackSrc });
     
@@ -102,10 +105,12 @@ const SafeImage = ({
       onLoad(e);
     }
   };
-
   const handleImageError = (e) => {
+    console.log('🚨 SafeImage error:', { currentSrc, originalSrc: src, hasTriedFallback, error: e.target?.src });
+    
     // Try fallback image if we have one and haven't tried it yet
     if (fallbackSrc && !hasTriedFallback) {
+      console.log('🔄 SafeImage: Trying fallback src:', fallbackSrc);
       setHasTriedFallback(true);
       setCurrentSrc(fallbackSrc);
       setImageState('loading');
@@ -118,6 +123,7 @@ const SafeImage = ({
     }
     
     // No fallback or fallback also failed
+    console.log('❌ SafeImage: Final error - no fallback or fallback failed');
     setImageState('error');
     
     if (onError) {

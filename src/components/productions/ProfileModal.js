@@ -1,21 +1,51 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import apiClient from '../../services/apiClient';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
-import SafeImage from '../common/SafeImage';
 import externalImageService from '../../services/externalImageService';
+import { useNavigate } from 'react-router-dom';
+import SocialShareButtons from '../common/SocialShareButtons';
+import { cleanText, cleanDescription } from '../../utils/htmlUtils';
+import EditableTextSection from '../common/EditableTextSection';
+import EditableDropdownSection from '../common/EditableDropdownSection';
+import EditableDateSection from '../common/EditableDateSection';
 
 const ProfileModal = ({ production, open, onClose }) => {
-  // State pentru informații suplimentale
+  const navigate = useNavigate();
+  
+  // State pentru informații suplimentare
   const [loading, setLoading] = useState(false);
-  const [gallery, setGallery] = useState([]);
-  const [selectedImage, setSelectedImage] = useState(null);
+  const [gallery, setGallery] = useState([]);  const [selectedImage, setSelectedImage] = useState(null);const [relatedPersons, setRelatedPersons] = useState([]);
+  const [relatedWorks, setRelatedWorks] = useState([]);
+  const [relatedInstitutions, setRelatedInstitutions] = useState([]);
+  
+  // State for rich text content updates
+  const [currentData, setCurrentData] = useState(production || {});
+  
+  // Expansion states for showing all items
+  const [showAllPersons, setShowAllPersons] = useState(false);
+  const [showAllWorks, setShowAllWorks] = useState(false);
+  const [showAllInstitutions, setShowAllInstitutions] = useState(false);
   
   // Dynamic fields for production entity
   const { fields: dynamicFields } = useDynamicFields('production');
-    
-  // Încărcarea informațiilor suplimentale când se deschide modalul
+
+  // Handle content updates from EditableTextSection
+  const handleContentUpdate = (fieldName, newContent) => {
+    setCurrentData(prev => ({
+      ...prev,
+      [fieldName]: newContent
+    }));
+  };
+
+  // Update currentData when production changes
+  useEffect(() => {
+    if (production) {
+      setCurrentData(production);
+    }
+  }, [production]);
+        // Încărcarea informațiilor suplimentare când se deschide modalul
   useEffect(() => {
     const fetchRelatedData = async () => {
       if (production && open) {
@@ -24,13 +54,63 @@ const ProfileModal = ({ production, open, onClose }) => {
           // Load gallery images for this production
           if (production.id) {
             try {
-              const galleryResponse = await axios.get(`/api/images/gallery/production/${production.id}`);
-              if (galleryResponse.data.success) {
-                setGallery(galleryResponse.data.images || []);
+              const galleryResponse = await apiClient.get(`/api/images/gallery/production/${production.id}`);
+              // Tolerant parsing across payload shapes
+              const payload = galleryResponse?.data;
+              if (payload?.success && Array.isArray(payload.images)) {
+                setGallery(payload.images || []);
+              } else if (Array.isArray(payload)) {
+                setGallery(payload);
+              } else if (Array.isArray(payload?.data)) {
+                setGallery(payload.data);
               }
             } catch (galleryError) {
               console.warn('Could not load gallery for production in modal:', galleryError);
               // Gallery loading failure should not break the modal
+            }            // Load related persons
+            try {
+              const personsResponse = await apiClient.get(`/productions/${production.id}/persons`);
+              const payload = personsResponse?.data;
+              if (payload?.success && Array.isArray(payload.persons)) {
+                setRelatedPersons(payload.persons);
+              } else if (Array.isArray(payload)) {
+                setRelatedPersons(payload);
+              } else if (Array.isArray(payload?.data)) {
+                setRelatedPersons(payload.data);
+              }
+            } catch (personsError) {
+              console.warn('Could not load persons for production in modal:', personsError);
+              setRelatedPersons([]);
+            }            // Load related works
+            try {
+              const worksResponse = await apiClient.get(`/productions/${production.id}/works`);
+              const payload = worksResponse?.data;
+              if (payload?.success && Array.isArray(payload.works)) {
+                setRelatedWorks(payload.works);
+              } else if (Array.isArray(payload)) {
+                setRelatedWorks(payload);
+              } else if (Array.isArray(payload?.data)) {
+                setRelatedWorks(payload.data);
+              }
+            } catch (worksError) {
+              console.warn('Could not load works for production in modal:', worksError);
+              setRelatedWorks([]);
+            }
+
+            // Load related institutions
+            try {
+              const institutionsResponse = await apiClient.get(`/productions/${production.id}/institutions`);
+              const payload = institutionsResponse?.data;
+              if (payload?.success && Array.isArray(payload.institutions)) {
+                setRelatedInstitutions(payload.institutions);
+              } else if (Array.isArray(payload)) {
+                setRelatedInstitutions(payload);
+              } else if (Array.isArray(payload?.data)) {
+                setRelatedInstitutions(payload.data);
+              }
+            } catch (institutionsError) {
+              console.warn('Could not load institutions for production in modal:', institutionsError);
+              setRelatedInstitutions([]);
             }
           }
           setLoading(false);
@@ -43,23 +123,20 @@ const ProfileModal = ({ production, open, onClose }) => {
     
     fetchRelatedData();
   }, [production, open]);
-  
-  // Verificați dacă există o producție
+    // Verificați dacă există o producție
   if (!production) return null;
 
+  // DEBUG: Log production data to console
+  console.log('🎭 ProfileModal - Production data:', production);
+  console.log('🎭 ProfileModal - Production ID:', production?.id);
+  console.log('🎭 ProfileModal - Production keys:', Object.keys(production || {}));
   // Extrage valorile din producție, luând în considerare ambele formate posibile
   const title = production.title || '';
   const subtitle = production.subtitle || '';
   const imageUrl = production.image || production.image_url || production.imageUrl || '';
   const authors = production.authors || '';
   const director = production.director || '';
-  const genre = production.genre || '';
-  const productionType = production.type || '';
   const premiereDate = production.premiere_date || production.premiereDate || '';
-  const lastShowDate = production.last_show_date || production.lastShowDate || '';
-  const duration = production.duration_minutes || production.durationMinutes || '';
-  const ageRestriction = production.age_restriction || production.ageRestriction || '';
-  const language = production.language || '';
   const synopsis = production.synopsis || '';
   const description = production.description || '';
   const venueName = production.venue_name || production.venueName || '';
@@ -106,7 +183,11 @@ const ProfileModal = ({ production, open, onClose }) => {
     }
     
     // For other URLs (IMDb, Cinemagia, etc.)
-    return `${baseUrl}${path}${url}`;
+    if (baseUrl) {
+      return `${baseUrl}${path}${url}`;
+    }
+    // Generic case: ensure protocol
+    return `https://${url}`;
   };
   
   const formatDate = (dateString) => {
@@ -118,19 +199,8 @@ const ProfileModal = ({ production, open, onClose }) => {
         month: 'long', 
         year: 'numeric' 
       });
-    } catch (e) {
-      return dateString;
+    } catch (e) {    return dateString;
     }
-  };
-
-  const formatDuration = (minutes) => {
-    if (!minutes) return '';
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    if (hours > 0) {
-      return `${hours}h ${mins}min`;
-    }
-    return `${mins}min`;
   };
 
   // Format URLs
@@ -141,22 +211,63 @@ const ProfileModal = ({ production, open, onClose }) => {
   const formattedYoutubeUrl = formatExternalUrl(youtubeUrl, 'https://www.youtube.com/', '');
   const formattedTicketUrl = formatExternalUrl(ticketUrl, '', '');
 
+  // Dropdown options matching ProductionForm
+  const productionTypeOptions = [
+    { value: 'teatru', label: 'Teatru' },
+    { value: 'opera', label: 'Operă' },
+    { value: 'balet', label: 'Balet' },
+    { value: 'opereta', label: 'Operetă' },
+    { value: 'musical', label: 'Musical' },
+    { value: 'dans', label: 'Dans' },
+    { value: 'concert', label: 'Concert' },
+    { value: 'film', label: 'Film' },
+    { value: 'altele', label: 'Altele' }
+  ];
+  
+  const genreOptions = [
+    { value: 'drama', label: 'Dramă' },
+    { value: 'comedie', label: 'Comedie' },
+    { value: 'tragedie', label: 'Tragedie' },
+    { value: 'musical', label: 'Musical' },
+    { value: 'opereta', label: 'Operetă' },
+    { value: 'balet', label: 'Balet' },
+    { value: 'opera', label: 'Operă' },
+    { value: 'dans', label: 'Dans' },
+    { value: 'concert', label: 'Concert' },
+    { value: 'altele', label: 'Altele' }
+  ];
+  
+  const languageOptions = [
+    { value: 'romana', label: 'Română' },
+    { value: 'engleza', label: 'Engleză' },
+    { value: 'franceza', label: 'Franceză' },
+    { value: 'germana', label: 'Germană' },
+    { value: 'italiana', label: 'Italiană' },
+    { value: 'spaniola', label: 'Spaniolă' },
+    { value: 'rusa', label: 'Rusă' },
+    { value: 'maghiara', label: 'Maghiară' }
+  ];
+  
+  const ageRestrictionOptions = [
+    { value: '', label: 'Fără restricții' },
+    { value: 'AP', label: 'Aproape pentru toți (AP)' },
+    { value: '12+', label: '12+' },
+    { value: '15+', label: '15+' },
+    { value: '18+', label: '18+' }
+  ];
+
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
-      <div className="space-y-4">
-        {/* Header cu imaginea și numele */}
+    <Modal open={open} onClose={onClose} maxWidth="w-[90%] max-w-7xl">
+      <div className="space-y-4">        {/* Header cu imaginea și numele */}
         <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200">
-          {/* Imagine de profil */}          <div className="flex-shrink-0">
+          {/* Imagine de profil */}
+          <div className="flex-shrink-0">
             <div className="w-20 h-20 rounded-lg overflow-hidden border-2 border-gray-200 bg-gray-100">
-              <SafeImage
+              <img
                 src={imageUrl}
                 alt={title}
                 className="w-full h-full object-cover"
-                fallbackSrc={externalImageService.getFallbackImage('production')}
-                fallbackIcon="fas fa-theater-masks"
-                onError={(e) => {
-                  externalImageService.handleImageError(imageUrl, 'production', 'ProductionsProfileModal avatar');
-                }}
+                onError={(e) => { e.target.src = externalImageService.getFallbackImage('production'); }}
               />
             </div>
           </div>
@@ -173,6 +284,20 @@ const ProfileModal = ({ production, open, onClose }) => {
           </div>
         </div>
 
+        {/* Action Button - moved below header */}
+        {production?.id && (
+          <div className="flex justify-center sm:justify-end pb-2">
+            <button
+              onClick={() => navigate(`/spectacole/${production.id}`)}
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors duration-200"
+              title="Vezi pagina completă"
+            >
+              <i className="fas fa-eye mr-2"></i>
+              Vizualizează pagina
+            </button>
+          </div>
+        )}
+
         {/* Conținutul profilului - Grid cu două coloane */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Coloana stângă - Date de bază */}
@@ -183,65 +308,261 @@ const ProfileModal = ({ production, open, onClose }) => {
                   <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                   Date de spectacol
                 </h3>
-                
-                <div className="space-y-2 text-sm">
+                  <div className="space-y-2 text-sm">
+                  <EditableTextSection
+                    title="Titlu în engleză"
+                    icon="fas fa-language"
+                    content={currentData.title_en}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="title_en"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat titlul în engleză."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Titlu original"
+                    icon="fas fa-globe-americas"
+                    content={currentData.original_title}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="original_title"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat titlul original."
+                    compact={true}
+                  />
+
+                  <EditableDropdownSection
+                    title="Tip producție"
+                    icon="fas fa-theater-masks"
+                    content={currentData.production_type}
+                    options={productionTypeOptions}
+                    placeholder="Selectează tipul de producție..."
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="production_type"
+                    onContentUpdate={handleContentUpdate}
+                  />
+
+                  <EditableDropdownSection
+                    title="Gen"
+                    icon="fas fa-bookmark"
+                    content={currentData.genre}
+                    options={genreOptions}
+                    placeholder="Selectează genul..."
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="genre"
+                    onContentUpdate={handleContentUpdate}
+                  />
+
+                  <EditableDropdownSection
+                    title="Limbă"
+                    icon="fas fa-globe"
+                    content={currentData.language}
+                    options={languageOptions}
+                    placeholder="Selectează limba..."
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="language"
+                    onContentUpdate={handleContentUpdate}
+                  />                  <EditableDateSection
+                    title="Data premierei"
+                    icon="fas fa-calendar-alt"
+                    content={currentData.premiere_date}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="premiere_date"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată data premierei."
+                    compact={true}
+                  />
+
+                  <EditableDateSection
+                    title="Data închiderii"
+                    icon="fas fa-calendar-times"
+                    content={currentData.closing_date}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="closing_date"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată data închiderii."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Oraș"
+                    icon="fas fa-city"
+                    content={currentData.city}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="city"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat orașul."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Țară"
+                    icon="fas fa-flag"
+                    content={currentData.country}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="country"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată țara."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Teatru/Locație"
+                    icon="fas fa-building"
+                    content={currentData.venue}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="venue"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată locația."
+                    compact={true}
+                  />
+
+                  <EditableTextSection                    title="Teatru premieră"
+                    icon="fas fa-theater-masks"
+                    content={currentData.premiere_venue}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="premiere_venue"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat teatrul premierei."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Sala premieră"
+                    icon="fas fa-door-open"
+                    content={currentData.premiere_hall}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="premiere_hall"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată sala premierei."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Durată (minute)"
+                    icon="fas fa-clock"
+                    content={currentData.duration_minutes}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="duration_minutes"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificată durata."
+                    compact={true}
+                  />
+
+                  <EditableDropdownSection
+                    title="Restricție vârstă"
+                    icon="fas fa-user-shield"
+                    content={currentData.age_restriction}
+                    options={ageRestrictionOptions}
+                    placeholder="Selectează restricția de vârstă..."
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="age_restriction"
+                    onContentUpdate={handleContentUpdate}
+                  />
+
+                  <EditableTextSection
+                    title="Sezon"
+                    icon="fas fa-calendar-week"
+                    content={currentData.season}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="season"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat sezonul."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Număr reprezentații din sezon"
+                    icon="fas fa-hashtag"
+                    content={currentData.performances_count}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="performances_count"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat numărul de reprezentații."
+                    compact={true}
+                  />
+
+                  <EditableTextSection
+                    title="Total reprezentații"
+                    icon="fas fa-calculator"
+                    content={currentData.total_performances}
+                    type="production"
+                    entityId={currentData.id}
+                    fieldName="total_performances"
+                    onContentUpdate={handleContentUpdate}
+                    placeholder="Nu este specificat totalul reprezentațiilor."
+                    compact={true}
+                  />
+
                   {authors && (
                     <div className="flex flex-col">
                       <div className="text-gray-500 text-xs">Autori:</div>
                       <div className="text-gray-900 font-medium break-words text-xs">{authors}</div>
                     </div>
-                  )}
-                  
-                  {genre && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Gen:</div>
-                      <div className="text-gray-900 font-medium text-xs">{genre}</div>
-                    </div>
-                  )}
-                  
-                  {productionType && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Tip:</div>
-                      <div className="text-gray-900 font-medium text-xs">{productionType}</div>
-                    </div>
-                  )}
-                  
-                  {premiereDate && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Premiera:</div>
-                      <div className="text-gray-900 font-medium text-xs">{formatDate(premiereDate)}</div>
-                    </div>
-                  )}
-                  
-                  {lastShowDate && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Ultima reprezentație:</div>
-                      <div className="text-gray-900 font-medium text-xs">{formatDate(lastShowDate)}</div>
-                    </div>
-                  )}
-                  
-                  {duration && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Durata:</div>
-                      <div className="text-gray-900 font-medium text-xs">{formatDuration(duration)}</div>
-                    </div>
-                  )}
-                  
-                  {ageRestriction && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Restricție de vârstă:</div>
-                      <div className="text-gray-900 font-medium text-xs">{ageRestriction}</div>
-                    </div>
-                  )}
-                  
-                  {language && (
-                    <div className="flex flex-col">
-                      <div className="text-gray-500 text-xs">Limbă:</div>
-                      <div className="text-gray-900 font-medium text-xs">{language}</div>
-                    </div>
-                  )}
-                </div>
+                  )}</div>
               </div>
+
+              {/* Detalii premieră */}
+              {(premiereDate || production.premiere_year || production.year || production.salaPremierei || production.premiere_venue || production.season || production.performances_count || production.total_performances) && (
+                <div className="bg-gray-50 rounded-lg p-3">                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                    <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
+                    Detalii premieră
+                  </h3>
+                  
+                  <div className="space-y-2 text-sm">
+                    {premiereDate && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Data premierei:</div>
+                        <div className="text-gray-900 font-medium text-xs">{formatDate(premiereDate)}</div>
+                      </div>
+                    )}
+
+                    {(production.premiere_year || production.year) && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">An premieră:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.premiere_year || production.year}</div>
+                      </div>
+                    )}
+
+                    {(production.salaPremierei || production.premiere_venue) && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Sala premierei:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.salaPremierei || production.premiere_venue}</div>
+                      </div>
+                    )}
+
+                    {production.season && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Stagiune:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.season}</div>
+                      </div>
+                    )}
+
+                    {(production.performances_count || production.total_performances) && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Nr. reprezentații:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.performances_count || production.total_performances}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Locul spectacolului */}
               {(venueName || venueCity || venueCountry || hallName) && (
@@ -277,6 +598,80 @@ const ProfileModal = ({ production, open, onClose }) => {
                       <div className="flex flex-col">
                         <div className="text-gray-500 text-xs">Țară:</div>
                         <div className="text-gray-900 font-medium text-xs">{venueCountry}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>              )}
+
+              {/* Echipa artistică */}
+              {(director || production.author || production.composer || production.choreographer || production.conductor || production.scenographer || production.costume_designer || production.lighting_designer || production.sound_designer) && (
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                    <i className="fas fa-users-cog text-indigo-500 mr-2"></i>
+                    Echipa artistică
+                  </h3>
+                  
+                  <div className="space-y-2 text-sm">
+                    {director && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Regizor:</div>
+                        <div className="text-gray-900 font-medium text-xs">{director}</div>
+                      </div>
+                    )}
+
+                    {production.author && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Autor:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.author}</div>
+                      </div>
+                    )}
+
+                    {production.composer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Compozitor:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.composer}</div>
+                      </div>
+                    )}
+
+                    {production.choreographer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Coregraf:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.choreographer}</div>
+                      </div>
+                    )}
+
+                    {production.conductor && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Dirijor:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.conductor}</div>
+                      </div>
+                    )}
+
+                    {production.scenographer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Scenograf:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.scenographer}</div>
+                      </div>
+                    )}
+
+                    {production.costume_designer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Designer costume:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.costume_designer}</div>
+                      </div>
+                    )}
+
+                    {production.lighting_designer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Designer lumini:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.lighting_designer}</div>
+                      </div>
+                    )}
+
+                    {production.sound_designer && (
+                      <div className="flex flex-col">
+                        <div className="text-gray-500 text-xs">Designer sunet:</div>
+                        <div className="text-gray-900 font-medium text-xs">{production.sound_designer}</div>
                       </div>
                     )}
                   </div>
@@ -374,95 +769,777 @@ const ProfileModal = ({ production, open, onClose }) => {
               )}
             </div>
 
-          {/* Coloana dreaptă - Informații detaliate */}
-          <div className="md:col-span-2 space-y-4">
+          {/* Coloana dreaptă - Informații detaliate */}          <div className="md:col-span-2 space-y-4">
             {/* Sinopsis */}
-            {synopsis && (
+            {cleanDescription(synopsis) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Sinopsis
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {synopsis}
+                  {cleanDescription(synopsis)}
                 </div>
               </div>
-            )}
-            
+            )}            
             {/* Note de program */}
-            {programNotes && (
+            {cleanDescription(programNotes) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
                   Note de program
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {programNotes}
+                  {cleanDescription(programNotes)}
                 </div>
               </div>
-            )}
-
-            {/* Context istoric */}
-            {historicalContext && (
+            )}            {/* Context istoric */}
+            {cleanDescription(historicalContext) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-history text-indigo-500 mr-2"></i>
                   Context istoric
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {historicalContext}
+                  {cleanDescription(historicalContext)}
                 </div>
               </div>
-            )}
-
-            {/* Analiză critică */}
-            {criticalAnalysis && (
+            )}            {/* Analiză critică */}
+            {cleanDescription(criticalAnalysis) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-search text-indigo-500 mr-2"></i>
                   Analiză critică
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {criticalAnalysis}
+                  {cleanDescription(criticalAnalysis)}
                 </div>
               </div>
-            )}
-
-            {/* Recepție și impact */}
-            {receptionImpact && (
+            )}            {/* Recepție și impact */}
+            {cleanDescription(receptionImpact) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Recepție și impact
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {receptionImpact}
+                  {cleanDescription(receptionImpact)}
                 </div>
               </div>
-            )}
-
-            {/* Premii și distincții */}
-            {awards && (
+            )}            {/* Premii și distincții */}
+            {cleanDescription(awards) && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
                 <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {awards}
+                  {cleanDescription(awards)}
+                </div>
+              </div>
+            )}{/* Descriere */}
+            <EditableTextSection
+              title="Descriere"
+              icon="fas fa-align-left"
+              content={currentData.description}
+              type="production"
+              entityId={currentData.id}
+              fieldName="description"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrată o descriere pentru această producție."
+            />
+
+            {/* Synopsis */}
+            <EditableTextSection
+              title="Sinopsis"
+              icon="fas fa-file-alt"
+              content={currentData.synopsis}
+              type="production"
+              entityId={currentData.id}
+              fieldName="synopsis"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrat sinopsisul pentru această producție."
+            />            {/* English Synopsis */}
+            <EditableTextSection
+              title="Sinopsis în engleză"
+              icon="fas fa-language"
+              content={currentData.synopsis_en}
+              type="production"
+              entityId={currentData.id}
+              fieldName="synopsis_en"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrat sinopsisul în engleză pentru această producție."
+            />
+
+            {/* Program Notes */}
+            <EditableTextSection
+              title="Note de program"
+              icon="fas fa-file-text"
+              content={currentData.program_notes}
+              type="production"
+              entityId={currentData.id}
+              fieldName="program_notes"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate note de program pentru această producție."
+            />            {/* Production Notes */}
+            <EditableTextSection
+              title="Note de producție"
+              icon="fas fa-clipboard"
+              content={currentData.production_notes}
+              type="production"
+              entityId={currentData.id}
+              fieldName="production_notes"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate note de producție pentru această producție."
+            />
+
+            {/* Artistic Concept */}
+            <EditableTextSection
+              title="Concept artistic"
+              icon="fas fa-lightbulb"
+              content={currentData.artistic_concept}
+              type="production"
+              entityId={currentData.id}
+              fieldName="artistic_concept"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrat conceptul artistic pentru această producție."
+            />            {/* Awards */}
+            <EditableTextSection
+              title="Premii și distincții"
+              icon="fas fa-award"
+              content={currentData.awards}
+              type="production"
+              entityId={currentData.id}
+              fieldName="awards"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate premii și distincții pentru această producție."
+            />
+
+            {/* Internal Notes */}
+            <EditableTextSection
+              title="Note interne"
+              icon="fas fa-sticky-note"
+              content={currentData.internal_notes}
+              type="production"
+              entityId={currentData.id}
+              fieldName="internal_notes"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate note interne pentru această producție."
+            />
+
+            {/* Bibliography */}
+            <EditableTextSection
+              title="Bibliografie"
+              icon="fas fa-book"
+              content={currentData.bibliography}
+              type="production"
+              entityId={currentData.id}
+              fieldName="bibliography"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrată bibliografia pentru această producție."
+            />
+
+            {/* Audience Reception */}
+            <EditableTextSection
+              title="Recepția publicului"
+              icon="fas fa-heart"
+              content={currentData.audience_reception}
+              type="production"
+              entityId={currentData.id}
+              fieldName="audience_reception"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate informații despre recepția publicului pentru această producție."
+            />
+
+            {/* Technical Requirements */}
+            <EditableTextSection
+              title="Cerințe tehnice"
+              icon="fas fa-cogs"
+              content={currentData.technical_requirements}
+              type="production"
+              entityId={currentData.id}
+              fieldName="technical_requirements"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate cerințe tehnice pentru această producție."
+            />
+
+            {/* Tour History */}
+            <EditableTextSection
+              title="Istoric turnee"
+              icon="fas fa-route"
+              content={currentData.tour_history}
+              type="production"
+              entityId={currentData.id}
+              fieldName="tour_history"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrat istoricul turneelor pentru această producție."
+            />
+
+            {/* Critical Reception */}
+            <EditableTextSection              title="Recepția critică"
+              icon="fas fa-comments"
+              content={currentData.critical_reception}
+              type="production"
+              entityId={currentData.id}
+              fieldName="critical_reception"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate recenzii critice pentru această producție."
+            />
+
+            {/* Press Coverage */}
+            <EditableTextSection
+              title="Acoperire media"
+              icon="fas fa-newspaper"
+              content={currentData.press_coverage}
+              type="production"
+              entityId={currentData.id}
+              fieldName="press_coverage"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate articole în presă pentru această producție."
+            />
+
+            {/* Historical Context */}
+            <EditableTextSection
+              title="Context istoric"
+              icon="fas fa-history"
+              content={currentData.historical_context}
+              type="production"
+              entityId={currentData.id}
+              fieldName="historical_context"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrat contextul istoric pentru această producție."
+            />
+
+            {/* Critical Analysis */}
+            <EditableTextSection
+              title="Analiză critică"
+              icon="fas fa-search"
+              content={currentData.critical_analysis}
+              type="production"
+              entityId={currentData.id}
+              fieldName="critical_analysis"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu este înregistrată o analiză critică pentru această producție."
+            />
+
+            {/* Reception Impact */}
+            <EditableTextSection
+              title="Impact și moștenire"
+              icon="fas fa-chart-line"
+              content={currentData.reception_impact}
+              type="production"
+              entityId={currentData.id}
+              fieldName="reception_impact"
+              onContentUpdate={handleContentUpdate}
+              placeholder="Nu sunt înregistrate informații despre impact pentru această producție."
+            />
+
+            {/* Team Information */}
+            <div className="bg-gray-50 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <i className="fas fa-users text-indigo-500 mr-2"></i>
+                Echipa de producție
+              </h3>
+              <div className="space-y-3">
+                <EditableTextSection
+                  title="Regizor"
+                  icon="fas fa-user-tie"
+                  content={currentData.director}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="director"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat regizorul."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Dramaturg/Scenarist"
+                  icon="fas fa-pen-fancy"
+                  content={currentData.writer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="writer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat scenaristul."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Compozitor"
+                  icon="fas fa-music"
+                  content={currentData.composer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="composer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat compozitorul."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Coregraf"
+                  icon="fas fa-running"
+                  content={currentData.choreographer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="choreographer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat coregraful."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Scenograf"
+                  icon="fas fa-paint-brush"
+                  content={currentData.scenographer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="scenographer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat scenograful."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Designer costume"
+                  icon="fas fa-tshirt"
+                  content={currentData.costume_designer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="costume_designer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat designerul de costume."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Designer lumini"
+                  icon="fas fa-lightbulb"
+                  content={currentData.lighting_designer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="lighting_designer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat designerul de lumini."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Designer sunet"
+                  icon="fas fa-volume-up"
+                  content={currentData.sound_designer}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="sound_designer"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat designerul de sunet."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Distribuție"
+                  icon="fas fa-user-friends"
+                  content={currentData.cast}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="cast"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificată distribuția."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Echipa tehnică"
+                  icon="fas fa-tools"
+                  content={currentData.crew}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="crew"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificată echipa tehnică."
+                  compact={true}
+                />
+              </div>
+            </div>
+
+            {/* External Links Section */}
+            <div className="bg-gray-50 rounded-lg p-3">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <i className="fas fa-link text-indigo-500 mr-2"></i>
+                Linkuri externe (editabile)
+              </h3>
+              <div className="space-y-3">
+                <EditableTextSection
+                  title="Wikipedia"
+                  icon="fab fa-wikipedia-w"
+                  content={currentData.wikipedia_url}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="wikipedia_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul Wikipedia."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Website oficial"
+                  icon="fas fa-globe"
+                  content={currentData.website}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="website"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat website-ul oficial."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Facebook"
+                  icon="fab fa-facebook"
+                  content={currentData.facebook}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="facebook"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul Facebook."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Instagram"
+                  icon="fab fa-instagram"
+                  content={currentData.instagram}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="instagram"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul Instagram."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="YouTube"
+                  icon="fab fa-youtube"
+                  content={currentData.youtube}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="youtube"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul YouTube."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Link bilete"
+                  icon="fas fa-ticket-alt"
+                  content={currentData.ticket_url}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="ticket_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul pentru bilete."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="IMDb"
+                  icon="fab fa-imdb"
+                  content={currentData.imdb_url}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="imdb_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul IMDb."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Bibliotecă Digitală"
+                  icon="fas fa-book-open"
+                  content={currentData.digital_library_url}
+                  type="production"
+                  entityId={currentData.id}
+                  fieldName="digital_library_url"
+                  onContentUpdate={handleContentUpdate}
+                  placeholder="Nu este specificat linkul către biblioteca digitală."
+                  compact={true}
+                />
+              </div>
+            </div>
+
+            {/* Critical Reception */}
+            {production.critical_reception && (
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-comments text-indigo-500 mr-2"></i>
+                  Recepție critică
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.critical_reception)}
                 </div>
               </div>
             )}
-            
-            {/* Descriere */}
-            {description && (
+
+            {/* Press Coverage */}
+            {production.press_coverage && (
               <div className="bg-gray-50 rounded-lg p-3">
                 <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
-                  <i className="fas fa-align-left text-indigo-500 mr-2"></i>
-                  Descriere
+                  <i className="fas fa-newspaper text-indigo-500 mr-2"></i>
+                  Acoperire în presă
                 </h3>
-                <div className="text-gray-700 text-xs leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto break-words pr-2 custom-scrollbar">
-                  {description}
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.press_coverage)}
+                </div>
+              </div>
+            )}
+
+            {/* Audience Reception */}
+            {production.audience_reception && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-heart text-indigo-500 mr-2"></i>
+                  Recepția publicului
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.audience_reception)}
+                </div>
+              </div>
+            )}
+
+            {/* Technical Requirements */}
+            {production.technical_requirements && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-cogs text-indigo-500 mr-2"></i>
+                  Cerințe tehnice
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.technical_requirements)}
+                </div>
+              </div>
+            )}
+
+            {/* Tour History */}
+            {production.tour_history && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-route text-indigo-500 mr-2"></i>
+                  Istoric turnee
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.tour_history)}
+                </div>
+              </div>
+            )}            {/* English Description */}
+            {cleanDescription(production.description_en) && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-language text-indigo-500 mr-2"></i>
+                  Descriere în engleză
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanDescription(production.description_en)}
+                </div>
+              </div>
+            )}
+
+            {/* Team Members */}
+            {production.team_members && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-users text-indigo-500 mr-2"></i>
+                  Membri echipă
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.team_members)}
+                </div>
+              </div>
+            )}
+
+            {/* Writer */}
+            {production.writer && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-pen text-indigo-500 mr-2"></i>
+                  Dramaturg/Scriitor
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.writer)}
+                </div>
+              </div>
+            )}
+
+            {/* Crew */}
+            {production.crew && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-tools text-indigo-500 mr-2"></i>
+                  Echipă tehnică
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(production.crew)}
+                </div>
+              </div>            )}            {/* Persoane asociate */}
+            {relatedPersons && relatedPersons.length > 0 && (
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-users text-indigo-500 mr-2"></i>
+                  Persoane asociate ({relatedPersons.length})
+                </h3><div className="space-y-2">
+                  {(showAllPersons ? relatedPersons : relatedPersons.slice(0, 5)).map((person, index) => (
+                    <div
+                      key={person.id || index}
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      onClick={() => {
+                        onClose();
+                        window.location.href = `/persoane/${person.id}`;
+                      }}
+                    >
+                      <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-user text-indigo-600 text-xs"></i>
+                      </div>
+                      <div className="ml-2 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {person.first_name && person.last_name
+                            ? `${person.first_name} ${person.last_name}`
+                            : person.name || person.full_name || 'Persoană necunoscută'}
+                        </p>
+                        {person.role && (
+                          <p className="text-xs text-gray-500 truncate">{person.role}</p>
+                        )}
+                        {person.profession && (
+                          <p className="text-xs text-indigo-600 truncate">{person.profession}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </div>                  ))}
+                  {relatedPersons.length > 5 && (
+                    <div className="text-center pt-2">
+                      {!showAllPersons ? (
+                        <button
+                          onClick={() => setShowAllPersons(true)}
+                          className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                        >
+                          Vezi toate cele {relatedPersons.length} persoane
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setShowAllPersons(false)}
+                          className="text-sm text-gray-500 hover:text-gray-700"
+                        >
+                          Afișează mai puțin
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}            {/* Opere asociate */}
+            {relatedWorks && relatedWorks.length > 0 && (
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-book text-indigo-500 mr-2"></i>
+                  Opere asociate ({relatedWorks.length})
+                </h3><div className="space-y-2">
+                  {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (
+                    <div
+                      key={work.id || index}
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      onClick={() => {
+                        onClose();
+                        window.location.href = `/lucrari/${work.id}`;
+                      }}
+                    >
+                      <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-book text-indigo-600 text-xs"></i>
+                      </div>
+                      <div className="ml-2 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {work.name_ro || work.title || work.name || 'Operă necunoscută'}
+                        </p>
+                        {work.author && (
+                          <p className="text-xs text-gray-500 truncate">de {work.author}</p>
+                        )}
+                        {work.year && (
+                          <p className="text-xs text-indigo-600">{work.year}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </div>                  ))}
+                  {relatedWorks.length > 5 && (
+                    <div className="text-center pt-2">
+                      {!showAllWorks ? (
+                        <button
+                          onClick={() => setShowAllWorks(true)}
+                          className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                        >
+                          Vezi toate cele {relatedWorks.length} opere
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setShowAllWorks(false)}
+                          className="text-sm text-gray-500 hover:text-gray-700"
+                        >
+                          Afișează mai puțin
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Instituții asociate */}
+            {relatedInstitutions && relatedInstitutions.length > 0 && (
+              <div className="bg-gray-50 rounded-lg p-3">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <i className="fas fa-building text-indigo-500 mr-2"></i>
+                  Instituții asociate ({relatedInstitutions.length})
+                </h3>
+                <div className="space-y-2">
+                  {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 5)).map((institution, index) => (
+                    <div
+                      key={institution.id || index}
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      onClick={() => {
+                        onClose();
+                        window.location.href = `/institutii/${institution.id}`;
+                      }}
+                    >
+                      <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-building text-indigo-600 text-xs"></i>
+                      </div>
+                      <div className="ml-2 flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {institution.name || institution.full_name || 'Instituție necunoscută'}
+                        </p>
+                        {institution.type && (
+                          <p className="text-xs text-gray-500 truncate">{institution.type}</p>
+                        )}
+                        {institution.city && (
+                          <p className="text-xs text-indigo-600 truncate">{institution.city}</p>
+                        )}
+                      </div>
+                      <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </div>
+                  ))}
+                  {relatedInstitutions.length > 5 && (
+                    <div className="text-center pt-2">
+                      {!showAllInstitutions ? (
+                        <button
+                          onClick={() => setShowAllInstitutions(true)}
+                          className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                        >
+                          Vezi toate cele {relatedInstitutions.length} instituții
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setShowAllInstitutions(false)}
+                          className="text-sm text-gray-500 hover:text-gray-700"
+                        >
+                          Afișează mai puțin
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -493,14 +1570,12 @@ const ProfileModal = ({ production, open, onClose }) => {
                       key={image.id}
                       className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
                       onClick={() => setSelectedImage(image)}
-                    >                      <SafeImage
+                    >
+                      <img
                         src={image.url}
                         alt={image.title || `Gallery image ${index + 1}`}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        fallbackIcon="fas fa-image"
-                        onError={(e) => {
-                          externalImageService.handleImageError(image.url, 'production', `ProductionsProfileModal gallery image ${index + 1}`);
-                        }}
+                        onError={(e) => { e.target.src = externalImageService.getFallbackImage('production'); }}
                       />
                       <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
                         <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
@@ -523,6 +1598,16 @@ const ProfileModal = ({ production, open, onClose }) => {
                 <span className="ml-2 text-gray-600 text-xs">Se încarcă datele asociate...</span>
               </div>
             )}
+
+            {/* Social Share Buttons */}
+            <div className="pt-2 border-t border-gray-200">
+              <SocialShareButtons 
+                type="production"
+                id={production.id}
+                title={title}
+                description={synopsis || description || ''}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -557,8 +1642,7 @@ const ProfileModal = ({ production, open, onClose }) => {
           </div>
         </div>
       )}
-      
-      <style jsx>{`
+        <style>{`
         .custom-scrollbar {
           scrollbar-width: thin;
           scrollbar-color: #cbd5e0 #f7fafc;

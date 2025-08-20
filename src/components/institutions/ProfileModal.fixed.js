@@ -104,7 +104,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
       open={open} 
       onClose={onClose} 
       title={name}
-      maxWidth="max-w-4xl"
+      maxWidth="w-4/5 max-w-6xl"
     >
       <div className="space-y-4">
         {/* Header with image and name */}

@@ -43,15 +43,14 @@ const getAuthToken = () => {
 
 // Determine the correct API URL based on environment
 const getApiBaseUrl = () => {
-  // If running in development mode
-  if (process.env.NODE_ENV === 'development') {
-    // Use explicit API URL if set, otherwise default to localhost:3001
-    return process.env.REACT_APP_API_URL || 'http://localhost:3001/api';
-  }
-  
   // If REACT_APP_API_URL is explicitly set, use it
   if (process.env.REACT_APP_API_URL) {
     return process.env.REACT_APP_API_URL;
+  }
+  
+  // TEMPORARY FIX: In development mode, use direct backend URL to bypass proxy issues
+  if (process.env.NODE_ENV === 'development') {
+    return 'http://localhost:3001/api';
   }
   
   // In production, assume the API is served from the same origin
@@ -227,14 +226,31 @@ apiClient.interceptors.response.use(
           sessionStorage.clear();
         } catch (e) {
           console.error('Error clearing storage:', e);
-        }
-          // Redirect to login if not already there
+        }        // Redirect to login if not already there
         const currentPath = window.location.pathname;
         console.log('🔍 Current path for redirect check:', currentPath);
         
-        // Don't redirect if we're on public pages
-        const publicPages = ['/persoane', '/lucrari', '/spectacole', '/institutii', '/contact', '/'];
-        const isOnPublicPage = publicPages.includes(currentPath);
+        // Don't redirect if we're on public pages (including detail pages)
+        const publicPagePatterns = [
+          '/',
+          '/contact',
+          '/persoane',
+          '/lucrari', 
+          '/spectacole',
+          '/institutii',
+          '/blog',
+          '/search',
+          '/ai-chat'
+        ];
+        
+        // Check if current path matches any public page pattern
+        const isOnPublicPage = publicPagePatterns.some(pattern => {
+          if (pattern === '/') {
+            return currentPath === '/';
+          }
+          // For other patterns, check if path starts with the pattern
+          return currentPath.startsWith(pattern);
+        });
         
         if (currentPath !== '/login' && currentPath !== '/' && !isOnPublicPage) {
           console.log('🔄 Redirecting to login page...');
@@ -260,18 +276,41 @@ apiClient.interceptors.response.use(
       console.log('🚫 403 Forbidden - Access denied to the requested resource');
       
       const currentPath = window.location.pathname;
-      const isPublicPage = ['/persoane', '/lucrari', '/spectacole', '/institutii', '/contact', '/'].includes(currentPath);
-      const isPublicRequest = isPublicEndpoint(error.config?.url, error.config?.method);
       
-      console.log('🔍 403 Analysis:', {
+      // Check if current path is a public page using the same logic as above
+      const publicPagePatterns = [
+        '/',
+        '/contact',
+        '/persoane',
+        '/lucrari', 
+        '/spectacole',
+        '/institutii',
+        '/blog',
+        '/search',
+        '/ai-chat'
+      ];
+      
+      const isPublicPage = publicPagePatterns.some(pattern => {
+        if (pattern === '/') {
+          return currentPath === '/';
+        }
+        return currentPath.startsWith(pattern);
+      });
+      
+      const isPublicRequest = isPublicEndpoint(error.config?.url, error.config?.method);
+        console.log('🔍 403 Analysis:', {
         url: error.config?.url,
         currentPath,
         isPublicPage,
         isPublicRequest
       });
+        // Check if this is an admin operation error (like deleting users)
+      const isAdminOperation = error.config?.url?.includes('/admin/users/') || 
+                              (error.config?.url?.includes('/admin/') && 
+                              (error.config?.method === 'delete' || error.config?.method === 'DELETE'));
       
-      // Only redirect if this is not a public page or public request
-      if (!isPublicPage && !isPublicRequest) {
+      // Only redirect if this is not a public page/request and not an admin operation with permissions error
+      if (!isPublicPage && !isPublicRequest && !isAdminOperation) {
         console.log('🚨 403 on protected resource - clearing auth and redirecting');
         try {
           localStorage.removeItem('userData');
@@ -282,17 +321,38 @@ apiClient.interceptors.response.use(
         
         // Redirect to a "forbidden" page
         window.location.replace('/forbidden');
+      } else if (isAdminOperation) {
+        console.log('🚫 403 on admin operation - permission denied, but not logging out user');
+        // Don't clear auth data for admin operation permission errors
       } else {
         console.log('ℹ️ 403 on public page/request - not redirecting');
         // For public pages/requests, don't redirect - just log and continue
       }    } else if (error.response?.status === 404) {
       console.log('🔍 404 Not Found - The requested resource was not found');
       
-      // Don't redirect to 404 page for DELETE requests or admin API calls
+      // Don't redirect to 404 page for specific types of API calls
       const isDeleteRequest = error.config?.method === 'delete';
       const isAdminAPI = error.config?.url?.includes('/admin/');
+      const isFormRelatedAPI = error.config?.url && (
+        error.config.url.includes('/api/countries') ||
+        error.config.url.includes('/api/professions') ||
+        error.config.url.includes('/api/qualifications') ||
+        error.config.url.includes('/api/images/') ||
+        error.config.url.includes('/person/') ||
+        error.config.url.includes('/images/gallery') ||
+        error.config.url.includes('/filter-options') ||
+        error.config.url.includes('/ai/')
+      );
       
-      if (!isDeleteRequest && !isAdminAPI) {
+      console.log('🔍 404 Analysis:', {
+        url: error.config?.url,
+        isDeleteRequest,
+        isAdminAPI,
+        isFormRelatedAPI,
+        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI
+      });
+      
+      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI) {
         // Handle 404 Not Found - maybe show a custom 404 page
         window.location.replace('/404');
       }

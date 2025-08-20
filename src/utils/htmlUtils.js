@@ -132,3 +132,45 @@ export function sanitizeText(text) {
     .replace(/javascript:/gi, '')
     .replace(/on\w+\s*=/gi, '');
 }
+
+/**
+ * Check if text contains only empty HTML tags like <br>, &nbsp;, etc.
+ * @param {string} text - Text to check
+ * @returns {boolean} - True if text is essentially empty
+ */
+export function isEmptyHtml(text) {
+  if (!text || typeof text !== 'string') {
+    return true;
+  }
+  
+  // Remove whitespace and common empty HTML patterns
+  const cleaned = text
+    .replace(/\s+/g, '')
+    .replace(/<br\s*\/?>/gi, '')
+    .replace(/&nbsp;/gi, '')
+    .replace(/&lt;br&gt;/gi, '')
+    .replace(/\\u003cbr\\u003e/gi, '')
+    .replace(/<p\s*><\/p>/gi, '')
+    .replace(/<div\s*><\/div>/gi, '');
+  
+  return cleaned.length === 0;
+}
+
+/**
+ * Clean description text - remove empty HTML and return meaningful content or null
+ * @param {string} description - Description text that might contain empty HTML
+ * @returns {string|null} - Cleaned description or null if empty
+ */
+export function cleanDescription(description) {
+  if (!description || typeof description !== 'string') {
+    return null;
+  }
+  
+  // If it's essentially empty HTML, return null
+  if (isEmptyHtml(description)) {
+    return null;
+  }
+  
+  // Otherwise clean and return the text
+  return cleanText(description);
+}

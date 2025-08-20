@@ -90,9 +90,8 @@ const GalleryTab = ({
                   URL imagine de profil
                 </label>
                 <input
-                  type="url"
-                  name="imageUrl"
-                  value={formData.imageUrl}
+                  type="url"                  name="image_url"
+                  value={formData.image_url}
                   onChange={handleChange}
                   placeholder="https://example.com/image.jpg"
                   className={`w-full px-2 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ${textSizeOverride || 'text-xs'}`}
@@ -271,11 +270,11 @@ const GalleryTab = ({
                           if (window.confirm('Ștergeți această imagine din galerie?')) {
                             handleDeleteFromGallery(image.id);
                           }
-                        }}
-                        className="bg-red-500 text-white p-1.5 rounded-full hover:bg-red-600 transition-colors"
+                        }}                        className="bg-red-500 text-white px-2 py-1 rounded-full hover:bg-red-600 transition-colors flex items-center text-xs"
                         title="Șterge din galerie"
                       >
-                        <i className="fas fa-trash text-xs"></i>
+                        <i className="fas fa-trash text-xs mr-1"></i>
+                        Șterge
                       </button>
                     </div>
                     

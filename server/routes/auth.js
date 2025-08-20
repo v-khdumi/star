@@ -11,10 +11,8 @@ const router = express.Router();
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    console.log('🔐 Login attempt:', { email, hasPassword: !!password });
-
-    // Find user in database
-    const userQuery = 'SELECT * FROM directus_users WHERE email = $1';
+    console.log('🔐 Login attempt:', { email, hasPassword: !!password });    // Find user in database
+    const userQuery = 'SELECT * FROM __users WHERE email = $1';
     const userResult = await pool.query(userQuery, [email]);
 
     if (userResult.rows.length === 0) {
@@ -38,16 +36,14 @@ router.post('/login', async (req, res) => {
     if (!validPassword) {
       console.log('❌ Invalid password for user:', email);
       return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    // Get user role
-    const roleQuery = 'SELECT name FROM directus_roles WHERE id = $1';
+    }    // Get user role
+    const roleQuery = 'SELECT name FROM __roles WHERE id = $1';
     const roleResult = await pool.query(roleQuery, [user.role]);
     const roleName = roleResult.rows[0]?.name || 'User';
     console.log('👔 User role:', roleName);
 
     // Update last access
-    await pool.query('UPDATE directus_users SET last_access = NOW() WHERE id = $1', [user.id]);
+    await pool.query('UPDATE __users SET last_access = NOW() WHERE id = $1', [user.id]);
 
     // Generate JWT token
     const token = jwt.sign(
@@ -81,11 +77,10 @@ router.post('/login', async (req, res) => {
 
 // Token verification endpoint
 router.get('/me', authenticateToken, async (req, res) => {
-  try {
-    console.log('🔍 /auth/me endpoint called for user:', req.user.id);
+  try {    console.log('🔍 /auth/me endpoint called for user:', req.user.id);
     
     // Get fresh user data from database
-    const userQuery = 'SELECT * FROM directus_users WHERE id = $1';
+    const userQuery = 'SELECT * FROM __users WHERE id = $1';
     const userResult = await pool.query(userQuery, [req.user.id]);
 
     console.log('👤 User query result:', userResult.rows.length, 'rows');
@@ -102,13 +97,11 @@ router.get('/me', authenticateToken, async (req, res) => {
     if (user.status !== 'active') {
       console.log('⏳ User account not active:', user.status);
       return res.status(401).json({ error: 'User account is not active' });
-    }
-
-    // Get user role
-    const roleQuery = 'SELECT name FROM directus_roles WHERE id = $1';
+    }    // Get user role
+    const roleQuery = 'SELECT name FROM __roles WHERE id = $1';
     const roleResult = await pool.query(roleQuery, [user.role]);
     const roleName = roleResult.rows[0]?.name || 'User';
-      console.log('👔 User role:', roleName);    // Get institution name if user has institution_id
+      console.log('👔 User role:', roleName);// Get institution name if user has institution_id
     let institutionName = null;
     if (user.institution_id) {
       try {
@@ -249,11 +242,9 @@ router.post('/register-editor', async (req, res) => {
         success: false, 
         error: 'Email, password, and name are required' 
       });
-    }
-
-    // Check if user already exists
+    }    // Check if user already exists
     const existingUser = await pool.query(
-      'SELECT id FROM directus_users WHERE email = $1',
+      'SELECT id FROM __users WHERE email = $1',
       [email]
     );
 
@@ -311,11 +302,9 @@ router.post('/register-editor', async (req, res) => {
         success: false, 
         error: 'Institution is required for editor registration' 
       });
-    }
-
-    // Get editor role ID
+    }    // Get editor role ID
     const roleResult = await pool.query(
-      'SELECT id FROM directus_roles WHERE name = $1',
+      'SELECT id FROM __roles WHERE name = $1',
       ['editor']
     );
 
@@ -332,9 +321,8 @@ router.post('/register-editor', async (req, res) => {
     // Hash password
     const saltRounds = 12;
     const hashedPassword = await bcrypt.hash(password, saltRounds);    // Create user
-    const status = autoApprove ? 'active' : 'pending';
-      const userResult = await pool.query(`
-      INSERT INTO directus_users 
+    const status = autoApprove ? 'active' : 'pending';    const userResult = await pool.query(`
+      INSERT INTO __users 
       (id, email, password, first_name, last_name, role, institution_id, status)
       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7)
       RETURNING id, email, first_name, last_name, status
@@ -385,13 +373,13 @@ router.post('/register-with-token', async (req, res) => {
     }
 
     // Check if user already exists
-    const existingUser = await pool.query('SELECT id FROM directus_users WHERE email = $1', [email]);
+    const existingUser = await pool.query('SELECT id FROM __users WHERE email = $1', [email]);
     if (existingUser.rows.length > 0) {
       return res.status(400).json({ error: 'User already exists' });
     }
 
     // Get role ID
-    const roleQuery = await pool.query('SELECT id FROM directus_roles WHERE name = $1', [role_name]);
+    const roleQuery = await pool.query('SELECT id FROM __roles WHERE name = $1', [role_name]);
     if (roleQuery.rows.length === 0) {
       return res.status(400).json({ error: 'Invalid role name' });
     }
@@ -408,9 +396,8 @@ router.post('/register-with-token', async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, config.BCRYPT_SALT_ROUNDS);
 
     // Create user with active status
-    const userId = require('crypto').randomUUID();
-    await pool.query(
-      'INSERT INTO directus_users (id, email, password, first_name, last_name, role, institution_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+    const userId = require('crypto').randomUUID();    await pool.query(
+      'INSERT INTO __users (id, email, password, first_name, last_name, role, institution_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
       [userId, email, hashedPassword, first_name, last_name, roleQuery.rows[0].id, institution_id, 'active']
     );
 
@@ -430,11 +417,10 @@ router.get('/debug-user/:email', async (req, res) => {
   try {
     const { email } = req.params;
     console.log('🔍 Debug endpoint called for email:', email);
-    
-    // Get user data
+      // Get user data
     const userResult = await pool.query(`
       SELECT id, email, first_name, last_name, institution_id, status, role
-      FROM directus_users 
+      FROM __users 
       WHERE email = $1
     `, [email]);
     
@@ -460,11 +446,10 @@ router.get('/debug-user/:email', async (req, res) => {
         institutionData = { error: 'Institution not found', available: allInst.rows };
       }
     }
-    
-    // Get role name
+      // Get role name
     let roleName = null;
     if (user.role) {
-      const roleResult = await pool.query('SELECT name FROM directus_roles WHERE id = $1', [user.role]);
+      const roleResult = await pool.query('SELECT name FROM __roles WHERE id = $1', [user.role]);
       roleName = roleResult.rows[0]?.name;
     }
     
@@ -486,11 +471,10 @@ router.get('/debug-user/:email', async (req, res) => {
 router.get('/test-institution-lookup', async (req, res) => {
   try {
     console.log('🧪 Test endpoint called');
-    
-    // Get editor2@test.com user
+      // Get editor2@test.com user
     const userResult = await pool.query(`
       SELECT id, email, first_name, last_name, institution_id, status
-      FROM directus_users 
+      FROM __users 
       WHERE email = 'editor2@test.com'
     `);
     

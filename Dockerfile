@@ -1,7 +1,12 @@
-# Multi-stage build for Romanian Theater Application
-FROM node:18-alpine AS build
+# Multi-stage build for Romanian Theater Application - Azure Optimized
+FROM node:22-alpine AS build
 
 WORKDIR /app
+
+# Set Node.js memory limit for build
+ENV NODE_OPTIONS="--max-old-space-size=512"
+ENV CI=false
+ENV GENERATE_SOURCEMAP=false
 
 # Copy package files for frontend
 COPY package*.json ./
@@ -14,11 +19,11 @@ RUN cd server && npm install
 # Copy source code
 COPY . .
 
-# Build the React frontend
-RUN npm run build
+# Build the React frontend with memory optimization
+RUN npm run build:azure
 
 # Production stage
-FROM node:18-alpine AS production
+FROM node:22-alpine AS production
 
 WORKDIR /app
 
@@ -45,9 +50,16 @@ USER nodejs
 # Expose port (Azure Web App expects port 8080)
 EXPOSE 8080
 
+# Set environment variables for production
+ENV NODE_ENV=production
+ENV PORT=8080
+
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+
+# Start the application
+CMD ["node", "index.js"]
 
 # Start the server
 CMD ["node", "index.js"]

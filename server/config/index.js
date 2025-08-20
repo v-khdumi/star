@@ -19,13 +19,12 @@ const config = {
     password: process.env.DEFAULT_ADMIN_PASSWORD || 'admin123',
     first_name: process.env.DEFAULT_ADMIN_FIRST_NAME || 'Test',
     last_name: process.env.DEFAULT_ADMIN_LAST_NAME || 'Administrator'
-  },
-  // Azure OpenAI configuration
+  },  // Azure OpenAI configuration
   azure: {
     openai: {
-      apiKey: process.env.AZURE_OPENAI_KEY,
+      apiKey: process.env.AZURE_OPENAI_KEY || process.env.AZURE_OPENAI_API_KEY,
       endpoint: process.env.AZURE_OPENAI_ENDPOINT,
-      deploymentName: process.env.AZURE_OPENAI_DEPLOYMENT,
+      deploymentName: process.env.AZURE_OPENAI_DEPLOYMENT || process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
       apiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-02-15-preview'
     }
   }

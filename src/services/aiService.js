@@ -385,11 +385,12 @@ const aiService = {  // Search for person data using AI
     try {
       if (!title || !title.trim()) {
         throw new Error('Production title is required');
-      }
-      console.log('🎭 Searching for production data:', title);
+      }      console.log('🎭 Searching for production data:', title);
         const response = await retryWithExponentialBackoff(async () => {
         return await apiClient.post('/ai/autocomplete-production', { title: title.trim() });
       });
+      
+      console.log('🎭 Raw AI Production response from backend:', JSON.stringify(response.data, null, 2));
       
       if (response.data.success) {
         // Use the mapped data from response directly

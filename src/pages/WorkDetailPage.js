@@ -5,6 +5,13 @@ import { StandardCard } from '../components/common';
 import apiClient from '../services/apiClient';
 import { cleanText } from '../utils/htmlUtils';
 import SocialShareButtons from '../components/common/SocialShareButtons';
+import DynamicFieldsDisplay from '../components/common/DynamicFieldsDisplay';
+import { useDynamicFields } from '../hooks/useDynamicFields';
+import externalImageService from '../services/externalImageService';
+import PerformanceHistory from '../components/performances/PerformanceHistory';
+
+// Helper to normalize external URLs
+const normalizeUrl = (u) => (u ? (u.startsWith('http') ? u : `https://${u}`) : '');
 
 const WorkDetailPage = () => {
   const { id } = useParams();
@@ -12,34 +19,77 @@ const WorkDetailPage = () => {
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null);  const [gallery, setGallery] = useState([]);
+  const [selectedImage, setSelectedImage] = useState(null);
+
+  // Expansion states for showing all items
+  const [showAllPersons, setShowAllPersons] = useState(false);
+  const [showAllProductions, setShowAllProductions] = useState(false);
+
+  // Dynamic fields for works
+  const { fields: dynamicFields } = useDynamicFields('work');
+
   useEffect(() => {
     const fetchWorkDetails = async () => {
       try {
         setLoading(true);
-          // Fetch work details directly from API endpoint
-        const workResponse = await apiClient.get(`/works/${id}`);        if (workResponse.data && workResponse.data.data) {
-          setWork(workResponse.data.data);
+        // Fetch work details directly from API endpoint
+        const workResponse = await apiClient.get(`/works/${id}`);
+        const workObj = workResponse?.data?.data || workResponse?.data;
+        if (workObj && typeof workObj === 'object') {
+          setWork(workObj);
         } else {
           setError('Lucrarea nu a fost găsită.');
-        }        // Fetch related persons using same endpoint as ProfileModal
+        }
+
+        // Load gallery images for this work (if available)
+        try {
+          const gid = (workObj && workObj.id) ? workObj.id : id;
+          const galleryResponse = await apiClient.get(`/images/gallery/work/${gid}`);
+          const payload = galleryResponse?.data;
+          if (payload?.success && Array.isArray(payload.images)) {
+            setGallery(payload.images);
+          } else if (Array.isArray(payload)) {
+            setGallery(payload);
+          } else if (Array.isArray(payload?.data)) {
+            setGallery(payload.data);
+          } else {
+            setGallery([]);
+          }
+        } catch (galleryErr) {
+          console.warn('WorkDetailPage: Could not load gallery for work:', galleryErr);
+          setGallery([]);
+        }
+
+        // Fetch related persons using robust payload handling
         try {
           const personsResponse = await apiClient.get(`/works/${id}/persons`);
-          if (personsResponse.data && personsResponse.data.success) {
-            setRelatedPersons(personsResponse.data.persons || []);
+          const payload = personsResponse?.data;
+          if (payload?.success && Array.isArray(payload.persons)) {
+            setRelatedPersons(payload.persons);
+          } else if (Array.isArray(payload)) {
+            setRelatedPersons(payload);
+          } else if (Array.isArray(payload?.data)) {
+            setRelatedPersons(payload.data);
           }
         } catch (personsError) {
           console.warn('❌ WorkDetailPage: Could not load related persons:', personsError);
-        }        // Fetch related productions using same endpoint as ProfileModal
+        }
+
+        // Fetch related productions using robust payload handling
         try {
           const productionsResponse = await apiClient.get(`/works/${id}/productions`);
-          if (productionsResponse.data && productionsResponse.data.success) {
-            setRelatedProductions(productionsResponse.data.productions || []);
+          const payload = productionsResponse?.data;
+          if (payload?.success && Array.isArray(payload.productions)) {
+            setRelatedProductions(payload.productions);
+          } else if (Array.isArray(payload)) {
+            setRelatedProductions(payload);
+          } else if (Array.isArray(payload?.data)) {
+            setRelatedProductions(payload.data);
           }
         } catch (productionsError) {
           console.warn('❌ WorkDetailPage: Could not load related productions:', productionsError);
         }
-        
       } catch (err) {
         console.error('Error fetching work details:', err);
         setError('Eroare la încărcarea detaliilor lucrării.');
@@ -47,7 +97,7 @@ const WorkDetailPage = () => {
         setLoading(false);
       }
     };
-    
+
     fetchWorkDetails();
   }, [id]);
 
@@ -239,21 +289,21 @@ const WorkDetailPage = () => {
 
                 {(work.acts_count || work.number_of_acts) && (
                   <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. acte:</div>
+                    <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Nr. acte:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.acts_count || work.number_of_acts}</div>
                   </div>
                 )}
 
                 {(work.scenes_count || work.number_of_scenes) && (
                   <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. scene:</div>
+                    <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Nr. scene:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.scenes_count || work.number_of_scenes}</div>
                   </div>
                 )}
 
                 {(work.characters_count || work.number_of_characters) && (
                   <div className="flex items-start">
-                    <div className="text-gray-500 w-28 flex-shrink-0">Nr. personaje:</div>
+                    <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Nr. personaje:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.characters_count || work.number_of_characters}</div>
                   </div>
                 )}
@@ -285,21 +335,21 @@ const WorkDetailPage = () => {
                   
                   {work.city && (
                     <div className="flex items-start">
-                      <div className="text-gray-500 w-28 flex-shrink-0">Oraș:</div>
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Oraș:</div>
                       <div className="text-gray-900 font-medium flex-1">{work.city}</div>
                     </div>
                   )}
                   
                   {work.pages && (
                     <div className="flex items-start">
-                      <div className="text-gray-500 w-28 flex-shrink-0">Nr. pagini:</div>
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Nr. pagini:</div>
                       <div className="text-gray-900 font-medium flex-1">{work.pages}</div>
                     </div>
                   )}
                   
                   {work.isbn && (
                     <div className="flex items-start">
-                      <div className="text-gray-500 w-28 flex-shrink-0">ISBN:</div>
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">ISBN:</div>
                       <div className="text-gray-900 font-medium flex-1">{work.isbn}</div>
                     </div>
                   )}
@@ -317,7 +367,7 @@ const WorkDetailPage = () => {
                 <div className="space-y-2">
                   {work.wikipedia_url && (
                     <a 
-                      href={work.wikipedia_url}
+                      href={normalizeUrl(work.wikipedia_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -330,7 +380,7 @@ const WorkDetailPage = () => {
                   
                   {work.imdb_url && (
                     <a 
-                      href={work.imdb_url}
+                      href={normalizeUrl(work.imdb_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -343,7 +393,7 @@ const WorkDetailPage = () => {
 
                   {work.goodreads_url && (
                     <a 
-                      href={work.goodreads_url}
+                      href={normalizeUrl(work.goodreads_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -356,7 +406,7 @@ const WorkDetailPage = () => {
 
                   {work.official_website && (
                     <a 
-                      href={work.official_website}
+                      href={normalizeUrl(work.official_website)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -369,7 +419,7 @@ const WorkDetailPage = () => {
 
                   {work.digital_library_url && (
                     <a 
-                      href={work.digital_library_url}
+                      href={normalizeUrl(work.digital_library_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -382,7 +432,7 @@ const WorkDetailPage = () => {
 
                   {work.library_url && (
                     <a 
-                      href={work.library_url}
+                      href={normalizeUrl(work.library_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -395,7 +445,7 @@ const WorkDetailPage = () => {
 
                   {work.academia_url && (
                     <a 
-                      href={work.academia_url}
+                      href={normalizeUrl(work.academia_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -408,7 +458,7 @@ const WorkDetailPage = () => {
 
                   {work.jstor_url && (
                     <a 
-                      href={work.jstor_url}
+                      href={normalizeUrl(work.jstor_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -421,7 +471,7 @@ const WorkDetailPage = () => {
 
                   {work.youtube_url && (
                     <a 
-                      href={work.youtube_url}
+                      href={normalizeUrl(work.youtube_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -434,7 +484,7 @@ const WorkDetailPage = () => {
 
                   {work.podcast_url && (
                     <a 
-                      href={work.podcast_url}
+                      href={normalizeUrl(work.podcast_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -447,7 +497,7 @@ const WorkDetailPage = () => {
 
                   {work.amazon_url && (
                     <a 
-                      href={work.amazon_url}
+                      href={normalizeUrl(work.amazon_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -460,7 +510,7 @@ const WorkDetailPage = () => {
 
                   {work.cinemagia_url && (
                     <a 
-                      href={work.cinemagia_url}
+                      href={normalizeUrl(work.cinemagia_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors"
@@ -472,8 +522,20 @@ const WorkDetailPage = () => {
                   )}
                 </div>
               </StandardCard>
-            )}          </div>
-            
+            )}
+
+            {/* Dynamic fields */}
+            {dynamicFields && dynamicFields.length > 0 && (
+              <StandardCard>
+                <DynamicFieldsDisplay
+                  title="Informații suplimentare"
+                  fields={dynamicFields}
+                  data={work}
+                />
+              </StandardCard>
+            )}
+          </div>
+          
           {/* Right Column - Detailed Information */}
           <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Synopsis */}
@@ -622,21 +684,19 @@ const WorkDetailPage = () => {
 
             {/* Reviews */}
             {work.reviews && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-star-half-alt text-indigo-500 mr-2"></i>
+              <StandardCard>                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-comment-dots text-indigo-500 mr-2"></i>
                   Recenzii
-                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                </h3><div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
                   {cleanText(work.reviews)}
                 </div>
               </StandardCard>
             )}
 
             {/* Critical Reception */}
-            {work.critical_reception && (
-              <StandardCard>
+            {work.critical_reception && (              <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-                  <i className="fas fa-star text-indigo-500 mr-2"></i>
+                  <i className="fas fa-comments text-indigo-500 mr-2"></i>
                   Recepție critică
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
                   {cleanText(work.critical_reception)}
@@ -733,9 +793,8 @@ const WorkDetailPage = () => {
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
-                </h3>
-                <div className="grid grid-cols-1 gap-3">
-                  {relatedPersons.slice(0, 5).map((person, index) => (
+                </h3>                <div className="grid grid-cols-1 gap-3">
+                  {(showAllPersons ? relatedPersons : relatedPersons.slice(0, 5)).map((person, index) => (
                     <Link
                       key={person.id || index}
                       to={`/persoane/${person.id}`}
@@ -755,13 +814,24 @@ const WorkDetailPage = () => {
                         )}
                       </div>
                       <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
-                    </Link>
-                  ))}
+                    </Link>                  ))}
                   {relatedPersons.length > 5 && (
                     <div className="text-center pt-2">
-                      <p className="text-sm text-gray-500">
-                        și încă {relatedPersons.length - 5} persoane...
-                      </p>
+                      {!showAllPersons ? (
+                        <button
+                          onClick={() => setShowAllPersons(true)}
+                          className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                        >
+                          Vezi toate cele {relatedPersons.length} persoane
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setShowAllPersons(false)}
+                          className="text-sm text-gray-500 hover:text-gray-700"
+                        >
+                          Afișează mai puțin
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -774,9 +844,8 @@ const WorkDetailPage = () => {
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Spectacole asociate ({relatedProductions.length})
-                </h3>
-                <div className="grid grid-cols-1 gap-3">
-                  {relatedProductions.slice(0, 5).map((production, index) => (
+                </h3>                <div className="grid grid-cols-1 gap-3">
+                  {(showAllProductions ? relatedProductions : relatedProductions.slice(0, 5)).map((production, index) => (
                     <Link
                       key={production.id || index}
                       to={`/spectacole/${production.id}`}
@@ -797,21 +866,72 @@ const WorkDetailPage = () => {
                         )}
                       </div>
                       <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
-                    </Link>
-                  ))}
+                    </Link>                  ))}
                   {relatedProductions.length > 5 && (
                     <div className="text-center pt-2">
-                      <p className="text-sm text-gray-500">
-                        și încă {relatedProductions.length - 5} spectacole...
-                      </p>
+                      {!showAllProductions ? (
+                        <button
+                          onClick={() => setShowAllProductions(true)}
+                          className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                        >
+                          Vezi toate cele {relatedProductions.length} spectacole
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setShowAllProductions(false)}
+                          className="text-sm text-gray-500 hover:text-gray-700"
+                        >
+                          Afișează mai puțin                        </button>
+                      )}
                     </div>
                   )}
                 </div>
               </StandardCard>
             )}
 
+            {/* Gallery */}
+            {gallery && gallery.length > 0 && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-images text-indigo-500 mr-2"></i>
+                  Galerie imagini ({gallery.length})
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  {gallery.map((image, index) => (
+                    <div
+                      key={image.id || image.url || index}
+                      className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
+                      onClick={() => setSelectedImage(image)}
+                    >
+                      <img
+                        src={image.url}
+                        alt={image.title || `Gallery image ${index + 1}`}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        onError={(e) => {
+                          e.target.onerror = null;
+                          e.target.src = externalImageService.getFallbackImage('work');
+                        }}
+                      />
+                      <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
+                        <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
+                      </div>
+                      {image.title && (
+                        <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-2 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                          <p className="truncate">{image.title}</p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Performance History */}
+            <PerformanceHistory entityType="work" entityId={work.id} />
+
             {/* Actions */}
-            <StandardCard>              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+            <StandardCard>
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-tools text-indigo-500 mr-2"></i>
                 Acțiuni
               </h3>
@@ -823,9 +943,12 @@ const WorkDetailPage = () => {
                   <i className="fas fa-arrow-left mr-2"></i>
                   Înapoi la lucrări
                 </Link>
-              </div>
-              
-              {/* Social Share Buttons */}
+              </div>            </StandardCard>            {/* Share */}
+            <StandardCard>
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
+                Partajează
+              </h3>
               <SocialShareButtons 
                 type="work"
                 id={work.id}
@@ -836,6 +959,39 @@ const WorkDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Image Gallery Modal (moved inside component) */}
+      {selectedImage && (
+        <div className="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-50 p-4">
+          <div className="relative max-w-5xl max-h-full">
+            <button
+              onClick={() => setSelectedImage(null)}
+              className="absolute top-4 right-4 text-white bg-black bg-opacity-50 rounded-full w-10 h-10 flex items-center justify-center hover:bg-opacity-75 transition-colors z-10"
+            >
+              <i className="fas fa-times"></i>
+            </button>
+            <img
+              src={selectedImage.url}
+              alt={selectedImage.title || 'Gallery image'}
+              className="max-w-full max-h-full object-contain rounded-lg"
+              onError={(e) => {
+                e.target.onerror = null;
+                e.target.src = externalImageService.getFallbackImage('work');
+              }}
+            />
+            {(selectedImage.title || selectedImage.description) && (
+              <div className="absolute bottom-4 left-4 right-4 bg-black bg-opacity-75 text-white p-4 rounded-lg">
+                {selectedImage.title && (
+                  <h4 className="font-medium text-lg mb-1">{selectedImage.title}</h4>
+                )}
+                {selectedImage.description && (
+                  <p className="text-sm opacity-90">{selectedImage.description}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </StandardPageLayout>
   );
 };

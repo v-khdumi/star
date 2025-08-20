@@ -9,7 +9,7 @@ const ProfileModalTest = ({ institution, open, onClose }) => {
       open={open} 
       onClose={onClose} 
       title="Test Modal"
-      maxWidth="max-w-4xl"
+      maxWidth="w-4/5 max-w-6xl"
     >
       <div className="space-y-4">
         <h2 className="text-xl font-bold">Simplified Test Modal</h2>

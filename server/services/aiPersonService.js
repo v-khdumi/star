@@ -163,6 +163,28 @@ class AIPersonService extends AIBaseService {
       career_highlights: validatedData.career_highlights || validatedData.careerHighlights || validatedData.achievements || '',
       achievements: validatedData.achievements || validatedData.career_highlights || '',
       
+      // Bibliography and academic resources
+      bibliography: validatedData.bibliography || validatedData.references || validatedData.academic_sources || '',
+      digital_library_url: validatedData.digital_library_url || validatedData.digitalLibraryUrl || validatedData.library_digital_url || '',
+      
+      // Reception and impact fields - NEW
+      critical_reception: validatedData.critical_reception || validatedData.criticalReception || '',
+      press_coverage: validatedData.press_coverage || validatedData.pressCoverage || validatedData.media_coverage || '',
+      audience_reception: validatedData.audience_reception || validatedData.audienceReception || validatedData.public_reception || '',
+      legacy_impact: validatedData.legacy_impact || validatedData.legacyImpact || validatedData.impact || '',
+      
+      // Historical and cultural context - NEW
+      historical_context: validatedData.historical_context || validatedData.historicalContext || '',
+      cultural_impact: validatedData.cultural_impact || validatedData.culturalImpact || '',
+      influences: validatedData.influences || validatedData.artistic_influences || '',
+      collaborations: validatedData.collaborations || validatedData.partnerships || validatedData.artistic_collaborations || '',
+      
+      // Analysis and artistic style - NEW
+      critical_analysis: validatedData.critical_analysis || validatedData.criticalAnalysis || '',
+      artistic_style: validatedData.artistic_style || validatedData.artisticStyle || '',
+      notable_performances: validatedData.notable_performances || validatedData.notablePerformances || validatedData.memorable_roles || '',
+      teaching_mentoring: validatedData.teaching_mentoring || validatedData.teachingMentoring || validatedData.teaching_activity || '',
+      
       // Gender
       sex: validatedData.sex || validatedData.gender || '',
       gender: validatedData.gender || validatedData.sex || '',
@@ -269,6 +291,24 @@ Returnează un obiect JSON cu următoarea structură EXACTĂ:
   "career_highlights": "Realizări majore din carieră: (ex: 'Roluri memorabile la Teatrul Național, interpretări în filme clasice românești') în română",
   "achievements": "Lista principalelor realizări profesionale în română",
   
+  // === RECEPȚIE CRITICĂ ȘI IMPACT ===
+  "critical_reception": "Recepția critică a operei și activității: recenzii importante, opinii ale criticilor, evaluări profesionale în română",
+  "press_coverage": "Acoperirea în media: articole de presă, interviuri, reportaje, menționări în media română",
+  "audience_reception": "Recepția publicului: reacțiile publicului, rating-uri, feedback popular, popularitate în română",
+  "legacy_impact": "Moștenirea și impactul: influența asupra generațiilor următoare, contribuția la cultura română, impact durabil",
+  
+  // === CONTEXT ISTORIC ȘI CULTURAL ===
+  "historical_context": "Contextul istoric în care a activat: perioada istorică, contextul cultural și social din România",
+  "cultural_impact": "Impactul cultural: contribuția la dezvoltarea culturii românești, influența asupra artei naționale",
+  "influences": "Influențe artistice: mentori, inspirații, școli artistice care au format stilul personal",
+  "collaborations": "Colaborări importante: parteneri artistici, regizori cu care a lucrat, companii teatrale",
+  
+  // === ANALIZĂ ȘI MOȘTENIRE ===
+  "critical_analysis": "Analiză critică a activității: evaluarea contribuției artistice, analiza stilului și tehnicii",
+  "artistic_style": "Stilul artistic personal: caracteristici distincte, metode de lucru, abordare artistică",
+  "notable_performances": "Interpretări notabile: roluri memorabile, spectacole de referință, momente artistice importante",
+  "teaching_mentoring": "Activitate didactică: cursuri predate, studenți formați, contribuția la educația artistică",
+
   // === LEGĂTURI EXTERNE (PRIORITATE PENTRU SURSE ROMÂNEȘTI!) ===
   "wikipedia_url": "CĂUTAȚI pe https://ro.wikipedia.org - Link complet către pagina Wikipedia română (ex: https://ro.wikipedia.org/wiki/Marin_Moraru) sau gol",
   "wikipedia_link": "Același link Wikipedia română complet cu https://",
@@ -281,6 +321,10 @@ Returnează un obiect JSON cu următoarea structură EXACTĂ:
   "image_url": "CĂUTAȚI ACTIV URL către foto oficială, portret profesional sau imagine reprezentativă din surse culturale românești",
   "imageUrl": "Același URL imagine",
   "image": "Același URL imagine",
+  
+  // === BIBLIOGRAFIA ȘI RESURSE ACADEMICE ===
+  "bibliography": "Bibliografia completă despre persoană: cărți, articole, studii despre viața și opera acestei persoane în română",
+  "digital_library_url": "Link către resurse digitale din biblioteci naționale sau arhive culturale române",
   
   // === METADATA ===
   "tags": ["Listă", "etichete", "relevante", "în", "română"]

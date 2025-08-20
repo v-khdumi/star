@@ -3,8 +3,8 @@ import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
-import SafeImage from '../common/SafeImage';
 import externalImageService from '../../services/externalImageService';
+import { cleanDescription, cleanText } from '../../utils/htmlUtils';
 
 const ProfileModal = ({ production, open, onClose }) => {
   // State pentru informații suplimentare
@@ -139,20 +139,16 @@ const ProfileModal = ({ production, open, onClose }) => {
   const formattedTicketUrl = formatExternalUrl(ticketUrl, '', '');
 
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
+    <Modal open={open} onClose={onClose} maxWidth="w-4/5 max-w-6xl">
       <div className="bg-white rounded-lg max-h-[90vh] overflow-y-auto">
         {/* Header Section */}
         <div className="relative">          {imageUrl && (
             <div className="w-full h-64 bg-gray-100 rounded-t-lg overflow-hidden">
-              <SafeImage
+              <img
                 src={imageUrl}
                 alt={title}
                 className="w-full h-full object-cover"
-                fallbackSrc={externalImageService.getFallbackImage('production')}
-                fallbackIcon="fas fa-theater-masks"
-                onError={(e) => {
-                  externalImageService.handleImageError(imageUrl, 'production', 'ProductionProfileModal header');
-                }}
+                onError={(e) => { e.target.src = externalImageService.getFallbackImage('production'); }}
               />
             </div>
           )}

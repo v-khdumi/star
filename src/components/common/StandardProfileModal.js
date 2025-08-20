@@ -192,7 +192,7 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
   const icon = getEntityIcon(entityType);
 
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
+    <Modal open={open} onClose={onClose} maxWidth="w-4/5 max-w-6xl">
       <div className="space-y-4">
         {/* Standard Header */}
         <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200">
