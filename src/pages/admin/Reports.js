@@ -82,7 +82,6 @@ const Reports = () => {
       setLoading(false);
     }
   };
-
   const downloadCSV = async (reportType) => {
     try {
       setLoading(true);
@@ -99,25 +98,36 @@ const Reports = () => {
       
       const response = await reportType.api(options);
       
-      if (response.success) {
-        // Create blob and download
-        const blob = new Blob([response.data], { type: 'text/csv' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${reportType.id}-${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-        document.body.removeChild(a);
-        
-        setSuccess(`Raportul CSV "${reportType.title}" a fost descărcat`);
+      // Handle different response formats
+      let csvContent;
+      if (typeof response === 'string') {
+        // Direct CSV string response
+        csvContent = response;
+      } else if (response.success && response.data) {
+        // JSON wrapped response
+        csvContent = response.data;
+      } else if (response.data) {
+        // Direct data response
+        csvContent = response.data;
       } else {
-        setError(`Eroare la descărcarea raportului: ${response.error}`);
+        throw new Error(response.error || 'Răspuns invalid de la server');
       }
+      
+      // Create blob and download
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${reportType.id}-${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      
+      setSuccess(`Raportul CSV "${reportType.title}" a fost descărcat`);
     } catch (err) {
       console.error('Error downloading CSV:', err);
-      setError(`Eroare la descărcarea raportului: ${err.message}`);
+      setError(`Eroare la descărcarea raportului: ${err.message || 'undefined'}`);
     } finally {
       setLoading(false);
     }
@@ -278,22 +288,22 @@ const Reports = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Data de început
-                </label>
-                <input
-                  type="date"
+                </label>                <input
+                  type="text"
                   value={dateRange.startDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+                  placeholder="ex: 2023, Ianuarie 2023, 1 ianuarie 2023"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Data de sfârșit
-                </label>
-                <input
-                  type="date"
+                </label>                <input
+                  type="text"
                   value={dateRange.endDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                  placeholder="ex: 2024, Decembrie 2024, 31 decembrie 2024"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
               </div>

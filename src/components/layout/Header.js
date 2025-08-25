@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import aiSettingsService from '../../services/aiSettingsService';
 import homepageService from '../../services/homepageService';
 import Logo from '../common/Logo';
+import ChangePasswordModal from '../auth/ChangePasswordModal';
 
 function Header() {
   const { user, logout, isAdmin, isEditor } = useAuth();
@@ -12,24 +13,25 @@ function Header() {
     title: 'Repertoriul Digital',
     subtitle: 'Spectacole teatrale și muzicale'
   });
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Check if AI page is enabled
   useEffect(() => {
-    const checkPageStatus = async () => {
-      try {
+    const checkPageStatus = async () => {      try {
         const enabled = await aiSettingsService.isPageEnabled();
         setPageEnabled(enabled);
       } catch (error) {
-        console.error('Error checking AI page status:', error);
+        // Suppress error logging for 401 errors to avoid console spam
+        if (!error.message?.includes('401')) {
+          console.error('Error checking AI page status:', error);
+        }
         setPageEnabled(false);
       }
-    };
+    };    checkPageStatus();
     
-    checkPageStatus();
-    
-    // Poll for updates every 5 seconds to catch admin changes
+    // Poll for updates every 5 seconds for immediate response to admin changes
     const interval = setInterval(checkPageStatus, 5000);
     return () => clearInterval(interval);
   }, []);
@@ -154,42 +156,57 @@ function Header() {
           {/* User Menu & Mobile Menu Button */}
           <div className="flex items-center space-x-3">            {/* User Section - doar Admin/Editor și Deconectare cu dimensiuni uniforme */}
             {user ? (
-              <div className="flex flex-col items-end space-y-1">
-                {/* Admin/Editor links */}
-                {isAdmin() && (
-                  <Link 
-                    to="/admin" 
-                    className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+              <div className="flex flex-col items-end space-y-1">                
+                {/* Admin/Editor Buttons */}                
+                <div className="flex items-center space-x-2">
+                  {/* Show Admin Panel button */}
+                  {(user?.role === 'Administrator' || user?.role === 'admin' || isAdmin()) && (
+                    <Link 
+                      to="/admin" 
+                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+                    >
+                      <span className="bg-purple-100 text-purple-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
+                        <i className="fas fa-crown text-xs"></i>
+                      </span>
+                      Admin Panel
+                    </Link>
+                  )}                
+                  {/* Show Editor Panel button */}
+                  {(user?.role === 'editor' || user?.role === 'Editor' || user?.role === 'moderator' || user?.role === 'Moderator' || isEditor()) && (
+                    <Link 
+                      to="/editor" 
+                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+                    >
+                      <span className="bg-blue-100 text-blue-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
+                        <i className="fas fa-user-cog text-xs"></i>
+                      </span>
+                      Editor Panel
+                    </Link>
+                  )}
+                    {/* Change Password button */}                  <button 
+                    onClick={() => setShowPasswordModal(true)}
+                    className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 p-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm w-[30px] h-[30px]"
+                    title="Schimbă parola"
                   >
-                    <span className="bg-purple-100 text-purple-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                      <i className="fas fa-crown text-xs"></i>
+                    <span className="bg-yellow-100 text-yellow-600 p-0.5 rounded flex items-center justify-center">
+                      <i className="fas fa-key text-xs"></i>
                     </span>
-                    Admin Panel
-                  </Link>
-                )}
-                {isEditor() && (
-                  <Link 
-                    to="/editor" 
-                    className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
-                  >
-                    <span className="bg-blue-100 text-blue-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                      <i className="fas fa-user-cog text-xs"></i>
-                    </span>
-                    Editor Panel
-                  </Link>
-                )}
-                
-                {/* Logout button */}
-                <button 
-                  onClick={handleLogout}
-                  className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
-                >
-                  <span className="bg-red-100 text-red-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                    <i className="fas fa-sign-out-alt text-xs"></i>
-                  </span>
-                  Deconectare
-                </button>
-              </div>            ) : (
+                  </button>
+                  
+                  {/* Logout button */}
+                  {user && (
+                    <button 
+                      onClick={handleLogout}
+                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+                    >
+                      <span className="bg-red-100 text-red-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
+                        <i className="fas fa-sign-out-alt text-xs"></i>
+                      </span>
+                      Deconectare
+                    </button>
+                  )}
+                </div>
+              </div>) : (
               <div className="flex flex-col items-end space-y-1">
               </div>
             )}
@@ -208,7 +225,7 @@ function Header() {
             </button>
           </div>
         </div>        {/* Mobile Navigation */}
-        <div className={`lg:hidden transition-all duration-300 ease-in-out ${isMenuOpen ? 'max-h-screen opacity-100 pb-4' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+        <div className={`lg:hidden transition-all duration-300 ease-in-out z-30 ${isMenuOpen ? 'max-h-screen opacity-100 pb-4' : 'max-h-0 opacity-0 overflow-hidden'}`}>
           <nav className="bg-white rounded-lg p-2 border border-gray-200 shadow-sm space-y-0.5 mt-1">
             {navigationItems.map((item) => (
               <Link
@@ -242,9 +259,14 @@ function Header() {
                 </div>
               </div>
             )}
-          </nav>
-        </div>
+          </nav>        </div>
       </div>
+      
+      {/* Password Change Modal */}
+      <ChangePasswordModal
+        isOpen={showPasswordModal}
+        onClose={() => setShowPasswordModal(false)}
+      />
     </header>
   );
 }

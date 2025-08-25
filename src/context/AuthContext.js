@@ -92,9 +92,8 @@ export function AuthProvider({ children }) {
     
     initializeAuth();
   }, []);
-
   // Login function - authenticate with Azure PostgreSQL
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     try {
       console.log('🔐 Attempting login for:', email);
       
@@ -102,28 +101,50 @@ export function AuthProvider({ children }) {
         email,
         password
       });
-      
-      if (response.data.success) {
-        const { user: userData, token } = response.data;
-        
-        console.log('✅ Login successful, user authenticated from Azure PostgreSQL:', {
+        if (response.data.success) {
+        const { user: userData, token, passwordChangeRequired } = response.data;
+          console.log('✅ Login successful, user authenticated from Azure PostgreSQL:', {
           id: userData.id,
           email: userData.email,
           role: userData.role,
           status: userData.status,
-          institution_id: userData.institution_id
+          institution_id: userData.institution_id,
+          passwordChangeRequired
         });
+          // Store only the token in localStorage
+        const tokenToStore = { token };
+        console.log('💾 Storing token data in localStorage:', { 
+          tokenExists: !!token, 
+          tokenType: typeof token, 
+          tokenPreview: token ? `${token.substring(0, 20)}...` : 'null',
+          dataToStore: tokenToStore 
+        });
+        localStorage.setItem('userData', JSON.stringify(tokenToStore));
         
-        // Store only the token in localStorage
-        localStorage.setItem('userData', JSON.stringify({ token }));
+        // Verify what was actually stored
+        const storedData = localStorage.getItem('userData');
+        console.log('✅ Verification - Data stored in localStorage:', storedData);
+        try {
+          const parsedStored = JSON.parse(storedData);
+          console.log('✅ Verification - Parsed stored data:', { 
+            hasToken: !!parsedStored.token, 
+            tokenType: typeof parsedStored.token,
+            tokenPreview: parsedStored.token ? `${parsedStored.token.substring(0, 20)}...` : 'null'
+          });
+        } catch (e) {
+          console.error('❌ Verification - Error parsing stored data:', e);
+        }
         
         // Set user data in state (this comes from the database)
         setUser(userData);
         
+        console.log('🔄 User set in state after login:', userData);
+        
         return { 
-          success: true, 
+          success: true,
           message: 'Autentificare reușită!',
-          user: userData
+          user: userData,
+          passwordChangeRequired
         };
       }
       
@@ -147,10 +168,9 @@ export function AuthProvider({ children }) {
         message: error.response?.data?.message || 'Eroare la autentificare' 
       };
     }
-  };
-
+  }, []);
   // Register function - create user in Azure PostgreSQL
-  const register = async (userData) => {
+  const register = useCallback(async (userData) => {
     try {
       console.log('📝 Attempting registration for:', userData.email);
       
@@ -176,10 +196,9 @@ export function AuthProvider({ children }) {
       
       throw new Error(errorMessage);
     }
-  };
-
+  }, []);
   // Logout function
-  const logout = () => {
+  const logout = useCallback(() => {
     console.log('👋 Logging out user...');
     
     // Clear user state
@@ -195,7 +214,7 @@ export function AuthProvider({ children }) {
     }
     
     console.log('✅ User logged out successfully');
-  };
+  }, []);
 
   // Refresh user data from database
   const refreshUser = useCallback(async () => {
@@ -206,8 +225,7 @@ export function AuthProvider({ children }) {
       console.error('❌ Error refreshing user data:', error);
       throw error;
     }
-  }, []);
-  // Enhanced role checking functions
+  }, []);  // Enhanced role checking functions
   const userRole = useMemo(() => {
     if (!user) return { 
       userRole: undefined,
@@ -218,9 +236,18 @@ export function AuthProvider({ children }) {
       isApproved: false 
     };
     
+    console.log('🔍 AuthContext - Checking user role:', { 
+      userRole: user.role, 
+      userStatus: user.status,
+      userObject: user 
+    });
+    
     const isAdmin = user.role === 'admin' || 
                    user.role === 'administrator' ||
-                   user.role === 'Administrator';                     const isEditor = user.role === 'editor' || 
+                   user.role === 'Administrator' ||
+                   user.role === 'Admin';
+                   
+    const isEditor = user.role === 'editor' || 
                     user.role === 'Editor' ||
                     user.role === 'EDITOR' ||
                     user.role === 'moderator' ||
@@ -228,8 +255,8 @@ export function AuthProvider({ children }) {
                     user.role === 'MODERATOR';
                        
     const isPending = user.status === 'pending';
-    const isApproved = user.status === 'approved' || user.status === 'active';
-      console.log('🔍 User role calculated from database:', { 
+    const isApproved = user.status === 'approved' || user.status === 'active';    
+    console.log('🔍 User role calculated from database:', { 
       userRole: user.role, 
       userStatus: user.status,
       isAdmin, 
@@ -246,8 +273,17 @@ export function AuthProvider({ children }) {
       isPending, 
       isApproved 
     };
-  }, [user]);  const isAdmin = useCallback(() => userRole.isAdmin, [userRole.isAdmin]);
-  const isEditor = useCallback(() => userRole.isEditor, [userRole.isEditor]);
+  }, [user]);  const isAdmin = useCallback(() => {
+    const result = userRole.isAdmin;
+    console.log('🔍 isAdmin() called:', { user: user?.email, role: user?.role, result });
+    return result;
+  }, [userRole.isAdmin, user]);
+  
+  const isEditor = useCallback(() => {
+    const result = userRole.isEditor;
+    console.log('🔍 isEditor() called:', { user: user?.email, role: user?.role, result });
+    return result;
+  }, [userRole.isEditor, user]);
   const isPendingUser = useCallback(() => userRole.isPending, [userRole.isPending]);
   const isApprovedUser = useCallback(() => userRole.isApproved, [userRole.isApproved]);
   
@@ -292,9 +328,10 @@ export function AuthProvider({ children }) {
           { created_by: userId }
         ]
       };
-    }
-    return { id: null };
-  }, [user, userRole.isAdmin, userRole.isEditor]);const value = useMemo(() => ({
+    }    return { id: null };
+  }, [user, userRole.isAdmin, userRole.isEditor]);
+
+  const value = useMemo(() => ({
     user,
     login,
     logout,
@@ -312,9 +349,12 @@ export function AuthProvider({ children }) {
     getUserInstitutionName,
     canEditContent,
     canViewContent,
-    getDataFilter
-  }), [
+    getDataFilter  }), [
     user, 
+    login,
+    logout,
+    register,
+    refreshUser,
     loading, 
     isAdmin, 
     isEditor, 

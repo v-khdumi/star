@@ -14,9 +14,7 @@ class AISettingsService {
   
   /**
    * Add event listener for cache changes
-   */
-  addListener(callback) {
-    console.log('👂 AISettingsService: Adding listener, total listeners will be:', this.listeners.size + 1);
+   */  addListener(callback) {
     this.listeners.add(callback);
   }
 
@@ -24,15 +22,12 @@ class AISettingsService {
    * Remove event listener for cache changes
    */
   removeListener(callback) {
-    console.log('🔇 AISettingsService: Removing listener, total listeners will be:', this.listeners.size - 1);
     this.listeners.delete(callback);
   }
 
   /**
    * Notify all listeners of cache changes
-   */
-  notifyListeners(newValue) {
-    console.log('📣 AISettingsService: Notifying', this.listeners.size, 'listeners with value:', newValue);
+   */  notifyListeners(newValue) {
     this.listeners.forEach(callback => {
       try {
         callback(newValue);
@@ -40,7 +35,7 @@ class AISettingsService {
         console.error('Error in AI settings listener:', error);
       }
     });
-  }  /**
+  }/**
    * Check if AI is enabled
    * Uses public endpoint and caching to avoid frequent API calls
    */
@@ -65,30 +60,43 @@ class AISettingsService {
       console.log('AI status API response format invalid, defaulting to enabled');
       this.cache = true;
       this.cacheExpiry = now + this.cacheTimeout;
-      return true;
-    } catch (error) {
-      console.error('Error checking AI availability:', error);
+      return true;    } catch (error) {
+      // Suppress 401 errors to avoid console spam - this is expected when not authenticated
+      if (error.response?.status !== 401) {
+        console.error('Error checking AI availability:', error);
+        console.log('AI status API call failed, defaulting to enabled');
+      }
       // Default to true if API fails - force AI features to be available
-      console.log('AI status API call failed, defaulting to enabled');
       const now = Date.now();
       this.cache = true;
       this.cacheExpiry = now + (this.cacheTimeout / 2); // Cache for less time when error occurs
       return true;
     }
   }
-
   /**
    * Check if specific AI features are enabled
+   * Always fetches fresh settings for accurate real-time status
    */
   async isFeatureEnabled(feature) {
-    try {
+    try {      
+      // Always get fresh settings to ensure real-time updates
       const settings = await this.getSettings();
+      
       if (!settings.success) {
-        console.log(`Feature ${feature} check failed, defaulting to enabled`);
+        // Only log for non-401 errors to avoid spam
+        if (!settings.error?.includes('401') && !settings.error?.includes('Unauthorized')) {
+          console.log(`Feature ${feature} check failed, defaulting to enabled`);
+        }
         return true;
       }
 
-      const aiSettings = settings.data.settings;
+      const aiSettings = settings.data;
+      
+      // Check if aiSettings exists
+      if (!aiSettings || typeof aiSettings !== 'object') {
+        console.log(`Invalid aiSettings structure for ${feature}, defaulting to enabled`);
+        return true;
+      }
       
       // Check general AI status first
       if (!aiSettings.enabled) {
@@ -117,47 +125,138 @@ class AISettingsService {
    */
   async isChatEnabled() {
     return this.isFeatureEnabled('chat');
-  }
-
-  async isPageEnabled() {
+  }  async isPageEnabled() {
     return this.isFeatureEnabled('page');
   }
 
   async isSearchEnabled() {
     return this.isFeatureEnabled('search');
   }
-  
-  /**
+    /**
    * Clear cache (call this when AI settings are updated)
    */
   clearCache() {
     this.cache = null;
     this.cacheExpiry = null;
+    
+    // Also clear any browser cache related to AI
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const keys = Object.keys(window.localStorage);
+      keys.forEach(key => {
+        if (key.startsWith('ai_cache_') || key.startsWith('ai_status_') || key.includes('ai_settings')) {
+          try {
+            window.localStorage.removeItem(key);
+          } catch (e) {
+            console.warn('Could not clear localStorage key:', key);
+          }
+        }
+      });
+    }
+    
     // Notify listeners immediately to trigger re-checks
     this.notifyListeners(null); // null means "refresh needed"
   }
   
   /**
    * Update cache with new value and notify listeners
-   */
-  updateCache(newValue) {
-    console.log('🔄 AISettingsService: Updating cache with value:', newValue);
+   */  updateCache(newValue) {
     this.cache = newValue;
     this.cacheExpiry = Date.now() + this.cacheTimeout;
-    console.log('📢 AISettingsService: Notifying', this.listeners.size, 'listeners');
     this.notifyListeners(newValue);
+  }  /**
+   * Get AI settings (without caching)
+   * Uses public endpoint for basic settings, admin endpoint only if authenticated and needed
+   * Always fetches fresh data to ensure real-time updates
+   */
+  async getSettings() {    try {      // Always try to get fresh settings from public endpoint first
+      const publicResponse = await apiClient.get('/ai/status', {
+        // Add cache-busting parameter to ensure fresh data
+        params: { _t: Date.now() }
+      });if (publicResponse.data && publicResponse.data.success) {
+        return {
+          success: true,
+          data: publicResponse.data.data
+        };
+      }
+    } catch (publicError) {
+      console.log('Public AI status endpoint failed, trying admin endpoint:', publicError.message);
+    }
+
+    // Fallback to admin endpoint only if user is authenticated
+    const hasToken = this.hasValidToken();
+    if (!hasToken) {
+      // If no token and public endpoint failed, return default enabled settings
+      return {
+        success: true,
+        data: {
+          enabled: true,
+          chatEnabled: true,
+          pageEnabled: true,
+          searchEnabled: true
+        }
+      };
+    }
+
+    try {
+      // Configure request to suppress browser error logging for expected 401s
+      const response = await apiClient.get('/admin/ai/settings', {
+        validateStatus: function (status) {
+          // Don't throw for 401 - treat it as a valid response to avoid console spam
+          return (status >= 200 && status < 300) || status === 401;
+        }
+      });
+      
+      // If we got a 401, return default settings
+      if (response.status === 401) {
+        return {
+          success: true,
+          data: {
+            enabled: true,
+            chatEnabled: true,
+            pageEnabled: true,
+            searchEnabled: true
+          }
+        };
+      }
+      
+      return response.data;
+    } catch (error) {
+      // This should only catch network errors now, not HTTP 401s
+      console.error('Error fetching AI settings:', error);
+      return {
+        success: true,
+        data: {
+          enabled: true,
+          chatEnabled: true,
+          pageEnabled: true,
+          searchEnabled: true
+        }
+      };
+    }
   }
 
   /**
-   * Get AI settings (without caching)
+   * Check if user has a valid authentication token
    */
-  async getSettings() {
+  hasValidToken() {
     try {
-      const response = await apiClient.get('/admin/ai/settings');
-      return response.data;
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+        return false;
+      }
+      
+      const userData = localStorage.getItem('userData');
+      if (userData && userData !== 'null' && userData !== 'undefined') {
+        try {
+          const tokenData = JSON.parse(userData);
+          return tokenData.token && typeof tokenData.token === 'string' && tokenData.token.trim() !== '';
+        } catch (e) {
+          return false;
+        }
+      }
+      
+      return false;
     } catch (error) {
-      console.error('Error fetching AI settings:', error);
-      return { success: false, error: error.message };
+      return false;
     }
   }
 }

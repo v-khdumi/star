@@ -143,12 +143,11 @@ class ExternalImageService {
   }
   /**
    * Generate SVG placeholder for person
-   */
-  generatePersonPlaceholder() {
+   */  generatePersonPlaceholder() {
     const svg = `<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-      <rect width="120" height="120" fill="#e5e7eb"/>
-      <circle cx="60" cy="45" r="20" fill="#9ca3af"/>
-      <path d="M60 70 C40 70, 25 80, 25 95 L95 95 C95 80, 80 70, 60 70 Z" fill="#9ca3af"/>
+      <rect width="120" height="120" fill="#f9fafb"/>
+      <circle cx="60" cy="45" r="20" fill="#e5e7eb"/>
+      <path d="M60 70 C40 70, 25 80, 25 95 L95 95 C95 80, 80 70, 60 70 Z" fill="#e5e7eb"/>
     </svg>`;
     return `data:image/svg+xml;base64,${btoa(svg)}`;
   }

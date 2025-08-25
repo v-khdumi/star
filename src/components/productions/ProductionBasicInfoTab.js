@@ -1,9 +1,8 @@
 // Productions Basic Info Tab Component
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import FormInput from '../form/FormInput';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 import WorksDropdown from '../common/WorksDropdown';
-import externalImageService from '../../services/externalImageService';
 
 const BasicInfoTab = ({
   formData,
@@ -22,32 +21,9 @@ const BasicInfoTab = ({
   handleSwitchToUrl = () => {},
   textSizeOverride,
   labelSizeOverride
-}) => {
-  // Add local state to force re-render when AI data is received
-  const [renderKey, setRenderKey] = useState(0);
-
-  // Debug effect to track formData changes
-  useEffect(() => {
-    console.log('🎭 ProductionBasicInfoTab - Form data received:', {
-      title: formData.title,
-      director: formData.director,
-      production_type: formData.production_type,
-      synopsis: formData.synopsis,
-      hasData: !!formData.title,
-      timestamp: new Date().toLocaleTimeString(),
-      fullFormData: formData
-    });
-    
-    // Force a re-render by triggering a small state change if needed
-    if (formData.title && formData.title !== '') {
-      console.log('🎭 ProductionBasicInfoTab - Detected AI data, ensuring component re-render');
-      setRenderKey(prev => prev + 1);
-    }
-  }, [formData]);
-
+}) => {  // No forced re-renders needed - React will handle updates naturally
   // Handle form field changes
   const onChange = (e) => {
-    console.log('🎭 ProductionBasicInfoTab - Field change:', e.target.name, '=', e.target.value);
     if (handleChange) {
       handleChange(e);
     } else {
@@ -55,9 +31,8 @@ const BasicInfoTab = ({
       setFormData(prev => ({ ...prev, [name]: value }));
     }
   };
-  
-  return (
-    <div key={renderKey} className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+    return (
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
         <h3 className="text-base font-medium text-gray-700 flex items-center gap-2">
         </h3>
@@ -65,7 +40,6 @@ const BasicInfoTab = ({
         {/* Two-column layout for basic info fields */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-4">            {/* Title section - Main titles */}            <FormInput
-              key={`title-${renderKey}`}
               label="Titlu principal"
               name="title"
               value={formData.title || ''}
@@ -76,9 +50,7 @@ const BasicInfoTab = ({
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
-            />
-              <FormInput
-              key={`title_en-${renderKey}`}
+            />              <FormInput
               label="Titlu în engleză"
               name="title_en"
               value={formData.title_en || ''}
@@ -88,9 +60,7 @@ const BasicInfoTab = ({
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
-            />
-              <FormInput
-              key={`original_title-${renderKey}`}
+            />              <FormInput
               label="Titlu original"
               name="original_title"
               value={formData.original_title || ''}
@@ -252,20 +222,22 @@ const BasicInfoTab = ({
           <FormInput
             label="Data premierei"
             name="premiere_date"
-            type="date"
+            type="text"
             value={formData.premiere_date || ''}
             onChange={onChange}
             error={errors.premiere_date}
+            placeholder="ex: 2023, Septembrie 2023, 15 septembrie 2023"
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}
           /><FormInput
             label="Data închiderii"
             name="closing_date"
-            type="date"
+            type="text"
             value={formData.closing_date || ''}
             onChange={onChange}
             error={errors.closing_date}
+            placeholder="ex: 2024, Iunie 2024, 30 iunie 2024"
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}

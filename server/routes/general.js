@@ -1178,13 +1178,27 @@ router.put('/productions/:id', authenticateToken, async (req, res) => {
 // Note: Persons API moved to comprehensive version below (around line 500)
 
 // Institutions API
-router.get('/institutions', async (req, res) => {
-  try {    const { 
+router.get('/institutions', optionalAuth, async (req, res) => {
+  try {
+    // Apply editor filtering if user is authenticated as editor
+    const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
+    const userInstitutionId = req.user?.institution_id;
+    
+    console.log('🏛️ Institutions endpoint accessed:', {
+      hasUser: !!req.user,
+      userRole: req.user?.role,
+      isEditor,
+      userInstitutionId,
+      willApplyRestriction: isEditor && userInstitutionId
+    });
+    
+    const { 
       page = 1, 
-      limit = 100, 
+      limit = 1000, 
       search, 
       sort = 'id',
-      order = 'desc' 
+      order = 'desc',
+      institution_id // Support for filtering by institution_id 
     } = req.query;
 
     // Convert limit to number to ensure proper handling of large values
@@ -1224,10 +1238,25 @@ router.get('/institutions', async (req, res) => {
         `;
         params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
         paramIndex++;
-      }
-      
+      }      
       query += `)`;
-    }const validSorts = ['name', 'city', 'id'];
+    }
+
+    // Apply editor filtering - only show their institution
+    if (isEditor && userInstitutionId) {
+      console.log('🔒 Applying editor restriction for institution:', userInstitutionId);
+      query += ` AND i.id = $${paramIndex}`;
+      params.push(userInstitutionId);
+      paramIndex++;
+    }
+      // Apply institution_id filter if provided
+    if (institution_id && (!isEditor || institution_id === userInstitutionId)) {
+      query += ` AND i.id = $${paramIndex}`;
+      params.push(institution_id);
+      paramIndex++;
+    }
+
+    const validSorts = ['name', 'city', 'id'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
@@ -1239,9 +1268,8 @@ router.get('/institutions', async (req, res) => {
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     // Use limitNum instead of raw limit
     params.push(limitNum, offset);
-    
-    // Log query details for debugging
-    // console.log(`📊 Institutions query with limit=${limitNum}, offset=${offset}, total params=${params.length}`);
+      // Log query details for debugging    // Log query details for debugging
+    console.log(`📊 Institutions query with params:`, params);
 
     const result = await pool.query(query, params);
 
@@ -1267,9 +1295,23 @@ router.get('/institutions', async (req, res) => {
           OR normalize_text(i.city) ILIKE $2
         `;
         countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-      }
-      
+      }      
       countQuery += `)`;
+    }
+
+    // Apply editor filtering to count query as well
+    let countParamIndex = countParams.length + 1;
+    if (isEditor && userInstitutionId) {
+      countQuery += ` AND i.id = $${countParamIndex}`;
+      countParams.push(userInstitutionId);
+      countParamIndex++;
+    }
+    
+    // Apply institution_id filter to count query if provided
+    if (institution_id && (!isEditor || institution_id === userInstitutionId)) {
+      countQuery += ` AND i.id = $${countParamIndex}`;
+      countParams.push(institution_id);
+      countParamIndex++;
     }
 
     const countResult = await pool.query(countQuery, countParams);
@@ -1377,20 +1419,46 @@ router.get('/filter-options/institutions', async (req, res) => {
     if (types.length === 0) {
       types = ['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală', 'Conservator', 'Centru Cultural', 'Muzeu', 'Altele'];
       console.log('⚠️ Using fallback types:', types.length);
-    }
-      // Get countries from institutions (using county field since country doesn't exist)
-    const countriesQuery = `
-      SELECT DISTINCT county 
-      FROM __institution 
-      WHERE county IS NOT NULL AND county != '' 
-      ORDER BY county
-    `;
-    const countriesResult = await pool.query(countriesQuery);
-    let countries = countriesResult.rows.map(row => row.county);
+    }    // Get ALL countries from database without any restrictions
+    let countries = [];
     
-    // Add common countries if list is empty
-    if (countries.length === 0) {
-      countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Marea Britanie', 'SUA'];
+    // First try to get countries actually used by institutions
+    try {
+      const countriesFromInstitutionsQuery = `
+        SELECT DISTINCT c.name 
+        FROM __institution i
+        LEFT JOIN __country c ON i.country_id = c.id
+        WHERE c.name IS NOT NULL AND c.name != ''
+        UNION
+        SELECT DISTINCT county as name
+        FROM __institution 
+        WHERE county IS NOT NULL AND county != ''
+        UNION
+        SELECT DISTINCT city as name
+        FROM __institution 
+        WHERE city IS NOT NULL AND city != '' AND city LIKE '%ia' OR city LIKE '%land' OR city LIKE '%stan'
+        ORDER BY name
+      `;
+      const countriesFromInstitutionsResult = await pool.query(countriesFromInstitutionsQuery);
+      const institutionCountries = countriesFromInstitutionsResult.rows.map(row => row.name);
+      
+      // Get ALL countries from __country table
+      const allCountriesQuery = `
+        SELECT DISTINCT name 
+        FROM __country 
+        WHERE name IS NOT NULL AND name != ''
+        ORDER BY name
+      `;
+      const allCountriesResult = await pool.query(allCountriesQuery);
+      const allDbCountries = allCountriesResult.rows.map(row => row.name);
+      
+      // Combine both sources
+      countries = [...new Set([...institutionCountries, ...allDbCountries])].sort();
+      console.log('✅ Got ALL countries from database (institutions + countries table):', countries.length);
+    } catch (error) {
+      console.log('⚠️ Countries query failed, using fallback:', error.message);
+      // Fallback with comprehensive list
+      countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Bulgaria', 'Serbia', 'Marea Britanie', 'SUA', 'Spania', 'Rusia', 'Polonia', 'Cehia', 'Slovacia', 'Croația', 'Slovenia', 'Grecia', 'Turcia', 'Portugalia', 'Olanda', 'Belgia', 'Danemarca', 'Suedia', 'Norvegia', 'Finlanda', 'Elveția', 'Canada', 'Australia', 'Japonia', 'China', 'India', 'Brazilia', 'Argentina', 'Mexic', 'Chile', 'Peru', 'Columbia', 'Venezuela', 'Ecuador', 'Uruguay', 'Bolivia', 'Paraguay', 'Guyana', 'Suriname', 'Republica Moldova', 'Ucraina', 'Belarus', 'Lituania', 'Letonia', 'Estonia'];
     }
     
     console.log('✅ Institution filter options:', {
@@ -2263,13 +2331,13 @@ router.get('/persons', optionalAuth, async (req, res) => {
   try {
     const { 
       page = 1, 
-      limit = 20, 
+      limit = 1000, 
       search, 
       profession,
       nationality,
       sort = 'last_name',
       order = 'asc' 
-    } = req.query;    const offset = (page - 1) * limit;
+    } = req.query;const offset = (page - 1) * limit;
     
     // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
@@ -3077,7 +3145,7 @@ router.delete('/persons/:id', async (req, res) => {
 // GET /works - Listare lucrări cu filtrare și paginare
 router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       page = 1,
-      limit = 20,
+      limit = 10000,  // Increased to show all 6,762 works without limits
       search = '',
       category = '',
       genre = '',
@@ -3093,19 +3161,12 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
     
     // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
-    const userInstitutionId = req.user?.institution_id;    // Build dynamic query with filters
+    const userInstitutionId = req.user?.institution_id;    // Build dynamic query with filters - simplified to avoid GROUP BY issues
     let query = `
-      SELECT DISTINCT
-        w.*,
-        wc.name as category_name,
-        STRING_AGG(
-          CONCAT(p.first_name, ' ', p.last_name), 
-          ', ' ORDER BY wa.id ASC
-        ) as authors_names
+      SELECT w.*,
+             wc.name as category_name
       FROM __work w
-      LEFT JOIN __work_category wc ON w.category_id = wc.id
-      LEFT JOIN __work_author wa ON w.id = wa.work_id
-      LEFT JOIN __person p ON wa.author_id = p.id`;
+      LEFT JOIN __work_category wc ON w.category_id = wc.id`;
     
     // For editors, add JOIN with productions to filter by institution
     if (isEditor && userInstitutionId) {
@@ -3182,17 +3243,12 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       query += ` AND w.publication_place ILIKE $${paramIndex}`;
       params.push(`%${publicationPlace}%`);
       paramIndex++;
-    }
-
-    // Add author filter
+    }    // Add author filter
     if (authorId) {
-      query += ` AND wa.author_id = $${paramIndex}`;
+      query += ` AND EXISTS (SELECT 1 FROM __work_author wa WHERE wa.work_id = w.id AND wa.author_id = $${paramIndex})`;
       params.push(authorId);
       paramIndex++;
     }
-
-    // Group by work fields
-    query += ` GROUP BY w.id, wc.name`;
 
     // Add sorting
     const validSorts = ['id', 'name_ro', 'name_original', 'year_written', 'publication_year'];
@@ -3281,28 +3337,43 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
     }
 
     const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);
+    const total = parseInt(countResult.rows[0].count);    // Transform data to match frontend expectations and get authors for each work
+    const transformedData = await Promise.all(result.rows.map(async (work) => {
+      // Get authors for this work
+      let authors_names = '';
+      try {
+        const authorsQuery = `
+          SELECT CONCAT(p.first_name, ' ', p.last_name) as author_name
+          FROM __work_author wa
+          LEFT JOIN __person p ON wa.author_id = p.id
+          WHERE wa.work_id = $1
+          ORDER BY wa.id ASC
+        `;
+        const authorsResult = await pool.query(authorsQuery, [work.id]);
+        authors_names = authorsResult.rows.map(row => row.author_name).join(', ');
+      } catch (err) {
+        console.warn('Could not load authors for work', work.id, ':', err.message);
+      }
 
-    // Transform data to match frontend expectations
-    const transformedData = result.rows.map(work => ({
-      ...work,
-      title: work.name_ro,
-      originalTitle: work.name_original,
-      category: work.category_name,
-      authors: work.authors_names ? work.authors_names.split(', ') : [],
-      yearWritten: work.year_written,
-      publicationYear: work.publication_year,
-      publicationPlace: work.publication_place,
-      imageUrl: work.image_url,
-      wikipediaUrl: work.wikipedia_url,
-      websiteUrl: work.website_url
-    }));
-
-    console.log(`✅ Found ${result.rows.length} works (total: ${total})`);
+      return {
+        ...work,
+        title: work.name_ro,
+        originalTitle: work.name_original,
+        category: work.category_name,
+        authors_names,
+        authors: authors_names ? authors_names.split(', ') : [],
+        yearWritten: work.year_written,
+        publicationYear: work.publication_year,
+        publicationPlace: work.publication_place,
+        imageUrl: work.image_url,
+        wikipediaUrl: work.wikipedia_url,
+        websiteUrl: work.website_url
+      };
+    }));console.log(`✅ Found ${result.rows.length} works (total: ${total})`);
 
     res.json({
       success: true,
-      works: transformedData,
+      data: transformedData,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -4074,12 +4145,11 @@ router.get('/filter-options/productions', async (req, res) => {
 router.get('/filter-options/works', async (req, res) => {
   try {
     console.log('🔍 Getting works filter options...');
-    
-    // Get categories from __work_category table
+      // Get ALL categories from __work_category table - no limits
     const categoriesQuery = `
       SELECT DISTINCT wc.name 
       FROM __work_category wc
-      INNER JOIN __work w ON w.category_id = wc.id
+      LEFT JOIN __work w ON w.category_id = wc.id
       WHERE wc.name IS NOT NULL AND wc.name != ''
       ORDER BY wc.name
     `;
@@ -4106,20 +4176,14 @@ router.get('/filter-options/works', async (req, res) => {
     
     // Combine all sources: existing DB + approved vocabulary + hardcoded options
     let allCategories = [...new Set([...existingCategories, ...approvedCategories, ...hardcodedCategories])];
-    const categories = allCategories.sort();
-    
-    // Get genres from works table - check multiple columns
+    const categories = allCategories.sort();    // Get ALL genres from works table - no limits
     const genresQuery = `
       SELECT DISTINCT genre 
       FROM __work 
-      WHERE genre IS NOT NULL AND genre != '' 
-      UNION
-      SELECT DISTINCT name_original as genre
-      FROM __work 
-      WHERE name_original IS NOT NULL AND name_original != ''
-      AND (genre IS NULL OR genre = '')
+      WHERE genre IS NOT NULL 
+        AND genre != '' 
+        AND LENGTH(TRIM(genre)) > 1
       ORDER BY genre
-      LIMIT 50
     `;
     const genresResult = await pool.query(genresQuery);
     const existingGenres = genresResult.rows.map(row => row.genre);
@@ -4136,27 +4200,27 @@ router.get('/filter-options/works', async (req, res) => {
       ORDER BY requested_value
     `;
     const approvedGenresResult = await pool.query(approvedGenresQuery);
-    const approvedGenres = approvedGenresResult.rows.map(row => row.requested_value);
-      // Add hardcoded genres from work forms
+    const approvedGenres = approvedGenresResult.rows.map(row => row.requested_value);      // Add hardcoded genres from work forms
     const hardcodedGenres = [
-      'drama', 'comedie', 'tragedie', 'roman', 'nuvela', 'poezie'
+      'Dramă', 'Comedie', 'Tragedie', 'Roman', 'Nuvelă', 'Poezie', 'Eseu', 'Proză scurtă', 'Epic', 'Liric'
     ];
     
     // Combine all sources: existing DB + approved vocabulary + hardcoded options
     let allGenres = [...new Set([...existingGenres, ...approvedGenres, ...hardcodedGenres])];
-    const genres = allGenres.sort();
-    
-    // Get languages from works table - check multiple columns
+    const genres = allGenres.sort();    // Get ALL languages from works table - no limits
     const languagesQuery = `
       SELECT DISTINCT language 
       FROM __work 
-      WHERE language IS NOT NULL AND language != '' 
+      WHERE language IS NOT NULL 
+        AND language != '' 
+        AND LENGTH(TRIM(language)) > 1
       UNION
       SELECT DISTINCT original_language as language
       FROM __work 
-      WHERE original_language IS NOT NULL AND original_language != ''
+      WHERE original_language IS NOT NULL 
+        AND original_language != ''
+        AND LENGTH(TRIM(original_language)) > 1
       ORDER BY language
-      LIMIT 50
     `;
     const languagesResult = await pool.query(languagesQuery);
     const existingLanguages = languagesResult.rows.map(row => row.language);
@@ -4173,17 +4237,15 @@ router.get('/filter-options/works', async (req, res) => {
       ORDER BY requested_value
     `;
     const approvedLanguagesResult = await pool.query(approvedLanguagesQuery);
-    const approvedLanguages = approvedLanguagesResult.rows.map(row => row.requested_value);
-      // Add hardcoded languages from work forms
+    const approvedLanguages = approvedLanguagesResult.rows.map(row => row.requested_value);      // Add hardcoded languages from work forms
     const hardcodedLanguages = [
-      'romana', 'engleza', 'franceza', 'germana', 'italiana', 'spaniola', 'rusa'
+      'Română', 'Engleză', 'Franceză', 'Germană', 'Italiană', 'Spaniolă', 'Rusă', 'Maghiară'
     ];
     
     // Combine all sources: existing DB + approved vocabulary + hardcoded options
     let allLanguages = [...new Set([...existingLanguages, ...approvedLanguages, ...hardcodedLanguages])];
     const languages = allLanguages.sort();
-    
-    // Get publication places from works table - enhance with more data
+      // Get publication places from works table - enhance with more data
     const publicationPlacesQuery = `
       SELECT DISTINCT publication_place 
       FROM __work 
@@ -4194,7 +4256,6 @@ router.get('/filter-options/works', async (req, res) => {
       INNER JOIN __country c ON w.country_id = c.id
       WHERE c.name IS NOT NULL AND c.name != ''
       ORDER BY publication_place
-      LIMIT 50
     `;
     const publicationPlacesResult = await pool.query(publicationPlacesQuery);
     const existingPublicationPlaces = publicationPlacesResult.rows.map(row => row.publication_place);
@@ -4314,23 +4375,53 @@ router.get('/filter-options/persons', async (req, res) => {
     
     // Combine all sources: existing DB + approved vocabulary + hardcoded options
     let allProfessions = [...new Set([...existingProfessions, ...approvedProfessions, ...hardcodedProfessions])];
-    const professions = allProfessions.sort();
-      // Get countries from both __country table and nationality field
-    const countriesQuery = `
-      SELECT DISTINCT c.name 
-      FROM __country c
-      INNER JOIN __person p ON p.country_id = c.id
-      WHERE c.name IS NOT NULL AND c.name != ''
-      UNION
-      SELECT DISTINCT nationality as name
-      FROM __person 
-      WHERE nationality IS NOT NULL 
-        AND nationality != '' 
-        AND nationality != 'Unknown'
-        AND LENGTH(TRIM(nationality)) > 1
-      ORDER BY name
-    `;const countriesResult = await pool.query(countriesQuery);
-    const countries = countriesResult.rows.map(row => row.name);
+    const professions = allProfessions.sort();    // Get ALL countries from database - no restrictions
+    let countries = [];
+    
+    try {
+      // Get countries from persons table (nationality field)
+      const nationalityQuery = `
+        SELECT DISTINCT nationality as name
+        FROM __person 
+        WHERE nationality IS NOT NULL 
+          AND nationality != '' 
+          AND nationality != 'Unknown'
+          AND LENGTH(TRIM(nationality)) > 1
+        ORDER BY nationality
+      `;
+      const nationalityResult = await pool.query(nationalityQuery);
+      const nationalityCountries = nationalityResult.rows.map(row => row.name);
+      
+      // Get countries from __country table
+      const allCountriesQuery = `
+        SELECT DISTINCT name 
+        FROM __country 
+        WHERE name IS NOT NULL AND name != ''
+        ORDER BY name
+      `;
+      const allCountriesResult = await pool.query(allCountriesQuery);
+      const allDbCountries = allCountriesResult.rows.map(row => row.name);
+      
+      // Get countries linked to persons via country_id
+      const personCountriesQuery = `
+        SELECT DISTINCT c.name 
+        FROM __person p
+        LEFT JOIN __country c ON p.country_id = c.id
+        WHERE c.name IS NOT NULL AND c.name != ''
+        ORDER BY c.name
+      `;
+      const personCountriesResult = await pool.query(personCountriesQuery);
+      const personCountries = personCountriesResult.rows.map(row => row.name);
+      
+      // Combine all sources and remove duplicates
+      countries = [...new Set([...nationalityCountries, ...allDbCountries, ...personCountries])].sort();
+      
+      console.log('✅ Got ALL countries from database (persons nationality + countries table + person links):', countries.length);
+    } catch (error) {
+      console.log('⚠️ Countries query failed, using fallback:', error.message);
+      // Comprehensive fallback list
+      countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Bulgaria', 'Serbia', 'Marea Britanie', 'SUA', 'Spania', 'Rusia', 'Polonia', 'Cehia', 'Slovacia', 'Croația', 'Slovenia', 'Grecia', 'Turcia', 'Portugalia', 'Olanda', 'Belgia', 'Danemarca', 'Suedia', 'Norvegia', 'Finlanda', 'Elveția', 'Canada', 'Australia', 'Japonia', 'China', 'India', 'Brazilia', 'Argentina', 'Mexic', 'Chile', 'Peru', 'Columbia', 'Venezuela', 'Ecuador', 'Uruguay', 'Bolivia', 'Paraguay', 'Guyana', 'Suriname', 'Republica Moldova', 'Ucraina', 'Belarus', 'Lituania', 'Letonia', 'Estonia'];
+    }
     
     console.log('✅ Person filter options:', {
       professions: professions.length,

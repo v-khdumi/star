@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import apiClient from '../../services/apiClient';
 
 const AdminLayout = ({ title, subtitle, children, headerActions }) => {
   const location = useLocation();
@@ -39,14 +38,16 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
     // const interval = setInterval(fetchNotificationCounts, 30000);
     // return () => clearInterval(interval);
   }, []);
-
   const navigationItems = [
+    // Dashboard și prezentare generală
     {
       path: '/admin',
       label: 'Dashboard',
       icon: 'fas fa-tachometer-alt',
       description: 'Prezentare generală'
     },
+    
+    // Gestionare utilizatori
     {
       path: '/admin/users',
       label: 'Utilizatori',
@@ -54,28 +55,39 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
       description: 'Gestionare utilizatori și editori'
     },
     {
-      path: '/admin/notifications',
-      label: 'Notificări',
-      icon: 'fas fa-bell',
-      description: 'Cereri de aprobat doar și notificări',
-      badge: true // This will show notification count
-    },
-    {
       path: '/admin/registration-links',
       label: 'Link-uri înregistrare',
       icon: 'fas fa-link',
       description: 'Link-uri unice pentru editori'
     },
+    
+    // Gestionare conținut
     {
-      path: '/admin/reports',
-      label: 'Rapoarte',
-      icon: 'fas fa-chart-bar',
-      description: 'Analize și statistici'
-    },    {
-      path: '/admin/ai',
-      label: 'AI',
-      icon: 'fas fa-robot',
-      description: 'Gestionare Azure OpenAI'
+      path: '/admin/notifications',
+      label: 'Notificări',
+      icon: 'fas fa-bell',
+      description: 'Cereri de aprobat și notificări',
+      badge: true // This will show notification count
+    },
+    {
+      path: '/admin/vocabulary',
+      label: 'Gestionare vocabular',
+      icon: 'fas fa-tags',
+      description: 'Administrează termenii din vocabular'
+    },
+    {
+      path: '/admin/duplicates',
+      label: 'Detecția duplicatelor',
+      icon: 'fas fa-clone',
+      description: 'Identificare și gestionare duplicate'
+    },
+    
+    // Configurare aplicație  
+    {
+      path: '/admin/form-fields',
+      label: 'Câmpuri formulare',
+      icon: 'fas fa-edit',
+      description: 'Configurare câmpuri dinamice'
     },
     {
       path: '/admin/homepage',
@@ -84,33 +96,30 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
       description: 'Configurare pagină principală'
     },
     {
+      path: '/admin/about-content',
+      label: 'Despre noi',
+      icon: 'fas fa-info-circle',
+      description: 'Gestionare pagină despre noi'
+    },
+    {
       path: '/admin/blog',
       label: 'Blog',
       icon: 'fas fa-blog',
       description: 'Gestionare articole blog'
     },
+    
+    // Instrumente și analize
     {
-      path: '/admin/form-fields',
-      label: 'Câmpuri formulare',
-      icon: 'fas fa-edit',
-      description: 'Configurare câmpuri dinamice'
+      path: '/admin/reports',
+      label: 'Rapoarte',
+      icon: 'fas fa-chart-bar',
+      description: 'Analize și statistici'
     },
     {
-      path: '/admin/about-content',
-      label: 'Despre noi',
-      icon: 'fas fa-info-circle',
-      description: 'Gestionare pagină despre noi'
-    },    {
-      path: '/admin/duplicates',
-      label: 'Detecția duplicatelor',
-      icon: 'fas fa-clone',
-      description: 'Identificare și gestionare duplicate'
-    },
-    {
-      path: '/admin/vocabulary',
-      label: 'Gestionare Vocabular',
-      icon: 'fas fa-tags',
-      description: 'Administrează termenii din vocabular'
+      path: '/admin/ai',
+      label: 'AI',
+      icon: 'fas fa-robot',
+      description: 'Gestionare Azure OpenAI'
     }
   ];
 
@@ -120,9 +129,8 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Admin Header - Like normal Header */}
-      <div className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-40">
+    <div className="min-h-screen bg-gray-50 flex flex-col">      {/* Admin Header - Like normal Header */}
+      <div className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-30">
         <div className="max-w-none mx-auto px-4 xl:px-8 2xl:px-12">
           <div className="flex items-center justify-between px-4 sm:px-6 py-3">
             <div className="flex items-center space-x-4">
@@ -168,9 +176,8 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
               </Link>
             </div>
           </div>
-          
-          {/* Mobile Navigation Dropdown - like Header.js */}
-          <div className={`md:hidden transition-all duration-300 ease-in-out ${mobileMenuOpen ? 'max-h-screen opacity-100 pb-4' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+            {/* Mobile Navigation Dropdown - like Header.js */}
+          <div className={`md:hidden transition-all duration-300 ease-in-out z-20 ${mobileMenuOpen ? 'max-h-screen opacity-100 pb-4' : 'max-h-0 opacity-0 overflow-hidden'}`}>
             <nav className="bg-white rounded-lg p-2 border border-gray-200 shadow-sm space-y-0.5 mt-1">
               {navigationItems.map((item) => (
                 <Link

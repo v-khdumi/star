@@ -20,14 +20,14 @@ const AiChatPage = () => {  // AI page availability state
   useEffect(() => {
     const checkPageEnabled = async () => {
       try {
-        setCheckingAI(true);
-        const enabled = await aiSettingsService.isPageEnabled();
-        setPageEnabled(enabled);
-        console.log('🤖 AI Page status checked:', enabled);
-      } catch (error) {
-        console.error('❌ Error checking AI Page status:', error);
+        setCheckingAI(true);        const enabled = await aiSettingsService.isPageEnabled();
+        setPageEnabled(enabled);      } catch (error) {
+        // Suppress error logging for expected 401 errors
+        if (!error.message?.includes('401') && !error.message?.includes('Unauthorized')) {
+          console.error('❌ Error checking AI Page status:', error);
+        }
         setPageEnabled(false);
-      } finally {
+      }finally {
         setCheckingAI(false);
       }
     };
@@ -340,7 +340,7 @@ const AiChatPage = () => {  // AI page availability state
                   selectedContext === option.value ? '' : 'text-gray-400'
                 }`} 
                    style={selectedContext === option.value ? { color: 'rgb(44, 82, 130)' } : {}}></i>
-                <span className="font-medium text-xs block truncate mt-0.5 hidden sm:block">{option.label}</span>
+                <span className="font-medium text-xs truncate mt-0.5 hidden sm:block">{option.label}</span>
               </button>
             ))}
           </div>

@@ -165,8 +165,7 @@ const FormInput = ({
 
           </div>
         );
-        
-      case 'date':
+          case 'date':
         return (
           <div className="relative">
             {iconLeft && (
@@ -174,7 +173,7 @@ const FormInput = ({
                 <i className={`${iconLeft} text-gray-400`}></i>
               </div>
             )}            <input
-              type="date"
+              type="text"
               id={name}
               name={name}
               value={value || ''}
@@ -187,7 +186,7 @@ const FormInput = ({
               } ${
                 error ? 'input-error' : ''
               }`}
-              placeholder={placeholder}
+              placeholder={placeholder || "ex: 2023, Martie 2023, 15 martie 2023"}
               required={required}
               disabled={disabled}
             />

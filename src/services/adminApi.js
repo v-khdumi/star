@@ -1,4 +1,4 @@
-// Admin API Service for STAR-CEMEC Platform
+// Admin API Service for STAR-CIMEC Platform
 import apiClient from './apiClient';
 
 class AdminApiService {
@@ -473,15 +473,32 @@ class AdminApiService {
   }
 
   // ============= AI MANAGEMENT =============
-
   /**
    * Get AI settings
-   */  async getAISettings() {
+   */
+  async getAISettings() {
     try {
-      const response = await apiClient.get('/admin/ai/settings');
+      // Configure request to suppress browser error logging for expected 401s
+      const response = await apiClient.get('/admin/ai/settings', {
+        validateStatus: function (status) {
+          // Don't throw for 401 - treat it as a valid response to avoid console spam
+          return (status >= 200 && status < 300) || status === 401;
+        }
+      });
+      
+      // If we got a 401, handle it gracefully
+      if (response.status === 401) {
+        const error = new Error('Unauthorized access to AI settings');
+        error.status = 401;
+        throw error;
+      }
+      
       return response.data;
     } catch (error) {
-      console.error('Error fetching AI settings:', error);
+      // Only log non-401 errors to avoid console spam
+      if (error.status !== 401) {
+        console.error('Error fetching AI settings:', error);
+      }
       throw this.handleError(error);
     }
   }
@@ -656,6 +673,60 @@ class AdminApiService {
     }
   }
 
+  // ============= ORPHAN ITEMS DETECTION =============
+
+  /**
+   * Get productions without institutions
+   */
+  async getOrphanProductionsWithoutInstitutions() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/orphans/productions-without-institutions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching orphan productions without institutions:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get completely isolated productions
+   */
+  async getOrphanProductionsIsolated() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/orphans/productions-isolated');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching isolated productions:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get works without productions
+   */
+  async getOrphanWorksWithoutProductions() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/orphans/works-without-productions');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching orphan works without productions:', error);
+      throw this.handleError(error);
+    }
+  }
+
+  /**
+   * Get orphan items summary
+   */
+  async getOrphanItemsSummary() {
+    try {
+      const response = await apiClient.get('/admin/duplicates/orphans/summary');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching orphan items summary:', error);
+      throw this.handleError(error);
+    }
+  }
+
   // ============= UTILITY METHODS =============
 
   /**
@@ -684,10 +755,10 @@ class AdminApiService {
     } catch (error) {
       console.error('Error verifying admin access:', error);
       throw this.handleError(error);
-    }
-  }
+    }  }
 
   // ============= REPORTS =============
+
   /**
    * Get user activity report
    */
@@ -698,14 +769,28 @@ class AdminApiService {
       if (options.end_date) params.append('end_date', options.end_date);
       if (options.format) params.append('format', options.format);
       
-      const response = await apiClient.get(`/admin/reports/user-activity?${params}`);
+      const requestConfig = {
+        params: Object.fromEntries(params)
+      };
+      
+      // For CSV format, expect text response
+      if (options.format === 'csv') {
+        requestConfig.responseType = 'text';
+      }
+      
+      const response = await apiClient.get('/admin/reports/user-activity', requestConfig);
+      
+      // For CSV, return the raw text data
+      if (options.format === 'csv') {
+        return response.data;
+      }
+      
       return response.data;
     } catch (error) {
       console.error('Error fetching user activity report:', error);
       throw this.handleError(error);
     }
   }
-
   /**
    * Get content statistics report
    */
@@ -716,13 +801,28 @@ class AdminApiService {
       if (options.end_date) params.append('end_date', options.end_date);
       if (options.format) params.append('format', options.format);
       
-      const response = await apiClient.get(`/admin/reports/content?${params}`);
+      const requestConfig = {
+        params: Object.fromEntries(params)
+      };
+      
+      // For CSV format, expect text response
+      if (options.format === 'csv') {
+        requestConfig.responseType = 'text';
+      }
+      
+      const response = await apiClient.get('/admin/reports/content', requestConfig);
+      
+      // For CSV, return the raw text data
+      if (options.format === 'csv') {
+        return response.data;
+      }
+      
       return response.data;
     } catch (error) {
-      console.error('Error fetching content stats report:', error);
-      throw this.handleError(error);
+      console.error('Error fetching content stats report:', error);      throw this.handleError(error);
     }
   }
+
   /**
    * Get institution statistics report
    */
@@ -730,7 +830,23 @@ class AdminApiService {
     try {
       const params = new URLSearchParams();
       if (options.format) params.append('format', options.format);
-        const response = await apiClient.get(`/admin/reports/institutions?${params}`);
+      
+      const requestConfig = {
+        params: Object.fromEntries(params)
+      };
+      
+      // For CSV format, expect text response
+      if (options.format === 'csv') {
+        requestConfig.responseType = 'text';
+      }
+        
+      const response = await apiClient.get('/admin/reports/institutions', requestConfig);
+      
+      // For CSV, return the raw text data
+      if (options.format === 'csv') {
+        return response.data;
+      }
+      
       return response.data;
     } catch (error) {
       console.error('Error fetching institution stats report:', error);
@@ -904,3 +1020,9 @@ export const deleteDuplicatePerson = (id) => adminApiService.deleteDuplicatePers
 export const deleteDuplicateProduction = (id) => adminApiService.deleteDuplicateProduction(id);
 export const deleteDuplicateWork = (id) => adminApiService.deleteDuplicateWork(id);
 export const deleteDuplicateInstitution = (id) => adminApiService.deleteDuplicateInstitution(id);
+
+// Orphan items detection exports
+export const getOrphanProductionsWithoutInstitutions = () => adminApiService.getOrphanProductionsWithoutInstitutions();
+export const getOrphanProductionsIsolated = () => adminApiService.getOrphanProductionsIsolated();
+export const getOrphanWorksWithoutProductions = () => adminApiService.getOrphanWorksWithoutProductions();
+export const getOrphanItemsSummary = () => adminApiService.getOrphanItemsSummary();

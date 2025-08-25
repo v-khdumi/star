@@ -37,10 +37,9 @@ const ProductionsPage = () => {
   const [productions, setProductions] = useState([]);
   const [genres, setGenres] = useState([]);
   const [types, setTypes] = useState([]);
-  const [cities, setCities] = useState([]);
-  const [institutions, setInstitutions] = useState([]);
-  const [sort, setSort] = useState('idDesc');
-  const [total, setTotal] = useState(0);  const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
+  const [cities, setCities] = useState([]);  const [institutions, setInstitutions] = useState([]);
+  const [sort, setSort] = useState('titleAsc');
+  const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
   const [showFilters, setShowFilters] = useState(false); // Filters hidden by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
@@ -566,20 +565,17 @@ const ProductionsPage = () => {
               {/* Compact Status Bar */}
               <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                  <div className="flex items-center gap-3">
-                    {/* Filter toggle button */}
+                  <div className="flex items-center gap-3">                    {/* Filter toggle button */}
                     <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                      <button
+                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                          showFilters
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-white text-gray-700 hover:bg-primary-50'
-                        }`}
+                        size="sm"
+                        variant={showFilters ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
                       >
                         <i className="fas fa-filter mr-1"></i>
                         Filtre
-                      </button>
+                      </StandardButton>
                     </div>
                     
                     {/* Results count */}
@@ -594,71 +590,58 @@ const ProductionsPage = () => {
                       </div>
                     )}
                   </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
-                    {/* View Mode Toggle */}
+                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                        <StandardButton
                           onClick={() => setViewMode('cards')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'cards'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-th mr-1"></i>
                           Cards
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setViewMode('list')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'list'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-list mr-1"></i>
                           Listă
-                        </button>
+                        </StandardButton>
                       </div>
-                    </div>
-
-                    {/* Sorting - styled like view toggle with Recently added option */}
+                    </div>{/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                        <StandardButton
                           onClick={() => setSort('titleAsc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'titleAsc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-down mr-1"></i>
                           A-Z
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('titleDesc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'titleDesc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('recentlyAdded')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'recentlyAdded'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-clock mr-1"></i>
                           Recent
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
                   </div>
@@ -697,9 +680,8 @@ const ProductionsPage = () => {
                     Nu există spectacole disponibile.
                   </div>
                 ) : (
-                  <>                    {/* Productions Display */}
-                    {viewMode === 'cards' ? (
-                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
+                  <>                    {/* Productions Display */}                    {viewMode === 'cards' ? (
+                      <div className={`grid gap-2 sm:gap-3 p-2 sm:p-3 ${showFilters 
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
@@ -709,8 +691,9 @@ const ProductionsPage = () => {
                             className="overflow-hidden h-full cursor-pointer"
                             hoverable
                             noPadding
-                            onClick={(e) => handleViewProduction(production, e)}                          >
-                            <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                            onClick={(e) => handleViewProduction(production, e)}
+                          >
+                            <div className="relative h-20 sm:h-24 bg-gradient-to-br from-gray-50 to-sky-50">
                               <SafeImage
                                 src={production.image_url}
                                 alt={production.title}
@@ -726,11 +709,12 @@ const ProductionsPage = () => {
                                 }}
                               />
                               {canEditContent() && (
-                                <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
+                                <div className="absolute top-1 right-1 flex space-x-1">
+                                  <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
                                     variant="ghost"
                                     size="sm"
-                                    className="bg-white bg-opacity-90 rounded-full"
+                                    className="bg-white bg-opacity-90 rounded-full min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
                                     icon="fas fa-edit"
                                   >
                                     Editează
@@ -739,7 +723,7 @@ const ProductionsPage = () => {
                                     onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
                                     variant="ghost"
                                     size="sm"
-                                    className="bg-white bg-opacity-90 rounded-full hover:text-red-600"
+                                    className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
                                     icon="fas fa-trash-alt"
                                   >
                                     Șterge
@@ -747,25 +731,25 @@ const ProductionsPage = () => {
                                 </div>
                               )}
                             </div>
-                            <div className="p-3 sm:p-4">
-                              <h3 className="text-sm sm:text-base font-semibold text-gray-900 leading-tight hover:text-primary-600 line-clamp-2">
+                            <div className="p-2">
+                              <h3 className="text-sm font-semibold text-gray-900 leading-tight hover:text-primary-600 line-clamp-2">
                                 {production.title}
                               </h3>
                               
-                              <div className="mt-2 flex flex-wrap gap-1">
+                              <div className="mt-1 flex flex-wrap gap-1">
                                 {production.genre && (
-                                  <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                  <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                     {production.genre}
                                   </span>
                                 )}
                                 {production.type && (
-                                  <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                  <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                     {production.type}
                                   </span>
                                 )}
                               </div>
                               
-                              <div className="text-xs text-gray-600 mt-2 space-y-1">
+                              <div className="text-xs text-gray-600 mt-1 space-y-0.5">
                                 {production.year && (
                                   <p><i className="fas fa-calendar mr-1"></i>An: {production.year}</p>
                                 )}
@@ -779,19 +763,19 @@ const ProductionsPage = () => {
                             </div>
                           </StandardCard>
                         ))}
-                      </div>                    ) : (
+                      </div>) : (
                       // List View - Mobile optimized
-                      <div className="p-3 sm:p-4 space-y-2">
+                      <div className="p-2 sm:p-3 space-y-1">
                         {productions.map((production) => (
                           <div 
                             key={production.id} 
-                            className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                            className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
                             onClick={(e) => handleViewProduction(production, e)}
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-3 flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2 sm:gap-3">
+                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">
                                 {/* Image/Logo - Responsive sizing */}
-                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
                                   {production.image_url ? (
                                     <SafeImage 
                                       src={production.image_url} 
@@ -805,52 +789,49 @@ const ProductionsPage = () => {
                                           'production', 
                                           `ProductionsPage list for ${production.title}`
                                         );                                      }}
-                                    />
-                                  ) : (
+                                    />                                  ) : (
                                     <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-theater-masks text-xl sm:text-2xl"></i>
+                                      <i className="fas fa-theater-masks text-lg sm:text-xl"></i>
                                     </div>
                                   )}
                                 </div>
                                 
                                 {/* Content - Responsive text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-1">
-                                  <h3 className="text-sm sm:text-base font-semibold text-gray-900 hover:text-primary-600 truncate">
+                                <div className="flex-1 min-w-0 space-y-0.5">                                  <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600 truncate">
                                     {production.title}
                                   </h3>
-                                  <div className="space-y-1">
+                                  <div className="space-y-0.5">
                                     {production.genre && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Gen:</span> {production.genre}
                                       </p>
                                     )}
                                     {production.type && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Tip:</span> {production.type}
                                       </p>
                                     )}
                                     {production.year && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">An:</span> {production.year}
                                       </p>
                                     )}
                                     {production.institution_name && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Instituție:</span> {production.institution_name}
                                       </p>
                                     )}
                                     {production.city && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Oraș:</span> {production.city}
                                       </p>
                                     )}
                                   </div>
                                 </div>
                               </div>
-                              
-                              {/* Action Buttons - Compact vertical stack for mobile */}
+                                {/* Action Buttons - Compact vertical stack for mobile */}
                               {canEditContent() && (
-                                <div className="flex flex-col gap-1 flex-shrink-0">                                  <button
+                                <div className="flex flex-col gap-0.5 flex-shrink-0"><button
                                     onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
                                     className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-blue-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Editează"

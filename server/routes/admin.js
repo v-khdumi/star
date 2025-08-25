@@ -4,9 +4,8 @@ const pool = require('../config/database');
 const config = require('../config');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const multer = require('multer');
-const fs = require('fs');
-const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+require('fs');
+require('path');
 
 const router = express.Router();
 
@@ -36,181 +35,6 @@ const upload = multer({
   }
 });
 
-// ============= HELPER FUNCTIONS FOR HARDCODED VALUES MODIFICATION =============
-
-/**
- * Helper function to identify which React component file contains specific hardcoded values
- */
-const getComponentFileForCategory = (category) => {
-  const basePath = path.join(__dirname, '..', '..', 'src', 'components');
-  
-  const categoryMappings = {
-    'production_genre': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
-    'production_type': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
-    'production_language': path.join(basePath, 'productions', 'ProductionBasicInfoTab.js'),
-    'work_category': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
-    'work_genre': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
-    'work_language': path.join(basePath, 'works', 'WorkBasicInfoTab.js'),
-    'person_profession': path.join(basePath, 'persons', 'BasicInfoTab.js'),
-    'person_qualification': path.join(basePath, 'persons', 'BasicInfoTab.js'),
-  };
-  
-  return categoryMappings[category] || null;
-};
-
-/**
- * Helper function to get the variable name for a specific category
- */
-const getVariableNameForCategory = (category) => {
-  const variableMappings = {
-    'production_genre': 'productionGenres',
-    'production_type': 'productionTypes', 
-    'production_language': 'productionLanguages',
-    'work_category': 'workCategories',
-    'work_genre': 'workGenres',
-    'work_language': 'workLanguages',
-    'person_profession': 'professionOptions',
-    'person_qualification': 'qualificationOptions'
-  };
-  
-  return variableMappings[category] || null;
-};
-
-/**
- * Function to update hardcoded values in React component files
- */
-const updateHardcodedValue = async (category, oldValue, newValue) => {
-  try {
-    const filePath = getComponentFileForCategory(category);
-    const variableName = getVariableNameForCategory(category);
-    
-    if (!filePath || !variableName) {
-      console.log(`⚠️  No mapping found for category: ${category}`);
-      return false;
-    }
-
-    if (!fs.existsSync(filePath)) {
-      console.log(`⚠️  File not found: ${filePath}`);
-      return false;
-    }
-
-    // Read the file content
-    let fileContent = fs.readFileSync(filePath, 'utf8');
-    
-    // Create a regex to find and replace the specific value in the array
-    const regex = new RegExp(`(['"\`])${oldValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['"\`])`, 'g');
-    const replacement = `$1${newValue}$2`;
-    
-    // Check if the old value exists in the file
-    if (!regex.test(fileContent)) {
-      console.log(`⚠️  Value "${oldValue}" not found in ${filePath}`);
-      return false;
-    }
-
-    // Reset regex for actual replacement
-    const replaceRegex = new RegExp(`(['"\`])${oldValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(['"\`])`, 'g');
-    fileContent = fileContent.replace(replaceRegex, replacement);
-    
-    // Write the updated content back to the file
-    fs.writeFileSync(filePath, fileContent, 'utf8');
-    
-    console.log(`✅ Successfully updated "${oldValue}" to "${newValue}" in ${filePath}`);
-    return true;
-    
-  } catch (error) {
-    console.error(`❌ Error updating hardcoded value:`, error);
-    return false;
-  }
-};
-
-/**
- * Function to add a new hardcoded value to a React component file
- */
-const addHardcodedValue = async (category, newValue) => {
-  try {
-    const filePath = getComponentFileForCategory(category);
-    const variableName = getVariableNameForCategory(category);
-    
-    if (!filePath || !variableName) {
-      console.log(`⚠️  No mapping found for category: ${category}`);
-      return false;
-    }
-
-    if (!fs.existsSync(filePath)) {
-      console.log(`⚠️  File not found: ${filePath}`);
-      return false;
-    }
-
-    // Read the file content
-    let fileContent = fs.readFileSync(filePath, 'utf8');
-    
-    // Find the array definition and add the new value
-    const arrayRegex = new RegExp(`(const\\s+${variableName}\\s*=\\s*\\[)([^\\]]*)(\\])`, 's');
-    const match = fileContent.match(arrayRegex);
-    
-    if (!match) {
-      console.log(`⚠️  Array ${variableName} not found in ${filePath}`);
-      return false;
-    }
-
-    const arrayContent = match[2];
-    const lastItem = arrayContent.trim().endsWith(',') ? '' : ',';
-    
-    // Add the new value to the array
-    const newArrayContent = `${arrayContent}${lastItem}\n    '${newValue}'`;
-    fileContent = fileContent.replace(arrayRegex, `$1${newArrayContent}$3`);
-    
-    // Write the updated content back to the file
-    fs.writeFileSync(filePath, fileContent, 'utf8');
-    
-    console.log(`✅ Successfully added "${newValue}" to ${variableName} in ${filePath}`);
-    return true;
-    
-  } catch (error) {
-    console.error(`❌ Error adding hardcoded value:`, error);
-    return false;
-  }
-};
-
-/**
- * Function to remove a hardcoded value from a React component file
- */
-const removeHardcodedValue = async (category, valueToRemove) => {
-  try {
-    const filePath = getComponentFileForCategory(category);
-    const variableName = getVariableNameForCategory(category);
-    
-    if (!filePath || !variableName) {
-      console.log(`⚠️  No mapping found for category: ${category}`);
-      return false;
-    }
-
-    if (!fs.existsSync(filePath)) {
-      console.log(`⚠️  File not found: ${filePath}`);
-      return false;
-    }
-
-    // Read the file content
-    let fileContent = fs.readFileSync(filePath, 'utf8');
-    
-    // Remove the value from the array (with possible trailing comma)
-    const valueRegex = new RegExp(`\\s*['"\`]${valueToRemove.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]\\s*,?`, 'g');
-    fileContent = fileContent.replace(valueRegex, '');
-    
-    // Clean up any double commas or trailing commas before closing bracket
-    fileContent = fileContent.replace(/,\s*,/g, ',').replace(/,\s*\]/g, ']');
-    
-    // Write the updated content back to the file
-    fs.writeFileSync(filePath, fileContent, 'utf8');
-    
-    console.log(`✅ Successfully removed "${valueToRemove}" from ${variableName} in ${filePath}`);
-    return true;
-    
-  } catch (error) {
-    console.error(`❌ Error removing hardcoded value:`, error);
-    return false;
-  }
-};
 
 // ============= DASHBOARD STATISTICS =============
 
@@ -341,6 +165,199 @@ router.get('/dashboard/completeness', async (req, res) => {
   } catch (error) {
     console.error('Error fetching data completeness:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch data completeness' });
+  }
+});
+
+// ============= AI SETTINGS MANAGEMENT =============
+
+// Get AI settings
+router.get('/ai/settings', async (req, res) => {
+  try {
+    console.log('🤖 Getting AI settings for admin user:', req.user?.email);
+    
+    // Create AI settings table if it doesn't exist
+    const createTableQuery = `
+      CREATE TABLE IF NOT EXISTS ai_settings (
+        id SERIAL PRIMARY KEY,
+        enabled BOOLEAN DEFAULT true,
+        max_tokens INTEGER DEFAULT 1500,
+        temperature DECIMAL(3,2) DEFAULT 0.7,
+        chat_enabled BOOLEAN DEFAULT true,
+        page_enabled BOOLEAN DEFAULT true,
+        search_enabled BOOLEAN DEFAULT true,
+        model VARCHAR(255) DEFAULT 'gpt-4o-mini',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_by UUID REFERENCES __users(id)
+      )
+    `;
+    
+    await pool.query(createTableQuery);
+    
+    // Get current AI settings
+    let settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
+    
+    if (settingsResult.rows.length === 0) {
+      // Create default settings
+      await pool.query(`
+        INSERT INTO ai_settings (enabled, max_tokens, temperature, chat_enabled, page_enabled, search_enabled, model, updated_by)
+        VALUES (true, 1500, 0.7, true, true, true, 'gpt-4o-mini', $1)
+      `, [req.user.id]);
+      settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
+    }
+    
+    const settings = settingsResult.rows[0];
+    
+    // Get model from environment variables if available
+    const environmentModel = process.env.AZURE_OPENAI_MODEL || process.env.OPENAI_MODEL || '';
+    
+    console.log('🤖 AI settings response:', {
+      enabled: settings.enabled,
+      maxTokens: settings.max_tokens,
+      temperature: parseFloat(settings.temperature),
+      chatEnabled: settings.chat_enabled,
+      pageEnabled: settings.page_enabled,
+      searchEnabled: settings.search_enabled,
+      environmentModel
+    });
+    
+    res.json({
+      success: true,
+      data: {
+        enabled: settings.enabled,
+        maxTokens: settings.max_tokens,
+        temperature: parseFloat(settings.temperature),
+        chatEnabled: settings.chat_enabled,
+        pageEnabled: settings.page_enabled,
+        searchEnabled: settings.search_enabled,
+        model: settings.model,
+        environmentModel: environmentModel
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error getting AI settings:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get AI settings'
+    });
+  }
+});
+
+// Update AI settings
+router.put('/ai/settings', async (req, res) => {
+  try {
+    console.log('🤖 Updating AI settings for user:', req.user?.email);
+    console.log('🔍 Received settings:', req.body);
+    
+    const { 
+      enabled, 
+      maxTokens, 
+      temperature, 
+      chatEnabled, 
+      pageEnabled, 
+      searchEnabled,
+      model 
+    } = req.body;
+    
+    // Validate inputs
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        error: 'enabled must be a boolean'
+      });
+    }
+    
+    const validMaxTokens = parseInt(maxTokens) || 1500;
+    const validTemperature = parseFloat(temperature) || 0.7;
+    
+    if (validMaxTokens < 1 || validMaxTokens > 4000) {
+      return res.status(400).json({
+        success: false,
+        error: 'maxTokens must be between 1 and 4000'
+      });
+    }
+    
+    if (validTemperature < 0 || validTemperature > 2) {
+      return res.status(400).json({
+        success: false,
+        error: 'temperature must be between 0 and 2'
+      });    }
+    
+    // Update settings in database using a more robust approach
+    console.log('🔧 DEBUG: Attempting to update AI settings with values:', {
+      enabled,
+      maxTokens: validMaxTokens,
+      temperature: validTemperature,
+      chatEnabled: chatEnabled !== undefined ? chatEnabled : true,
+      pageEnabled: pageEnabled !== undefined ? pageEnabled : true,
+      searchEnabled: searchEnabled !== undefined ? searchEnabled : true,
+      model: model || 'gpt-4o-mini',
+      userId: req.user.id
+    });
+    
+    // First, check if a settings record exists
+    const existingSettings = await pool.query('SELECT id FROM ai_settings ORDER BY id DESC LIMIT 1');;
+    
+    let result;
+    if (existingSettings.rows.length > 0) {
+      // Update existing record
+      const settingsId = existingSettings.rows[0].id;      result = await pool.query(`
+        UPDATE ai_settings 
+        SET enabled = $1, 
+            max_tokens = $2, 
+            temperature = $3, 
+            chat_enabled = $4, 
+            page_enabled = $5, 
+            search_enabled = $6, 
+            model = $7
+        WHERE id = $8
+        RETURNING *
+      `, [
+        enabled,
+        validMaxTokens,
+        validTemperature,
+        chatEnabled !== undefined ? chatEnabled : true,
+        pageEnabled !== undefined ? pageEnabled : true,
+        searchEnabled !== undefined ? searchEnabled : true,
+        model || 'gpt-4o-mini',
+        settingsId
+      ]);
+    } else {      // Insert new record
+      result = await pool.query(`
+        INSERT INTO ai_settings (enabled, max_tokens, temperature, chat_enabled, page_enabled, search_enabled, model)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING *
+      `, [
+        enabled,
+        validMaxTokens,
+        validTemperature,
+        chatEnabled !== undefined ? chatEnabled : true,
+        pageEnabled !== undefined ? pageEnabled : true,
+        searchEnabled !== undefined ? searchEnabled : true,
+        model || 'gpt-4o-mini'
+      ]);
+    }
+    
+    console.log('✅ AI settings updated:', result.rows[0]);
+    
+    res.json({
+      success: true,
+      data: {
+        enabled: result.rows[0].enabled,
+        maxTokens: result.rows[0].max_tokens,
+        temperature: parseFloat(result.rows[0].temperature),
+        chatEnabled: result.rows[0].chat_enabled,
+        pageEnabled: result.rows[0].page_enabled,
+        searchEnabled: result.rows[0].search_enabled,
+        model: result.rows[0].model
+      },
+      message: 'AI settings updated successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error updating AI settings:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update AI settings'
+    });
   }
 });
 
@@ -906,6 +923,7 @@ router.get('/registration-links', async (req, res) => {
           id SERIAL PRIMARY KEY,
           token VARCHAR(64) UNIQUE NOT NULL,
           description TEXT NOT NULL,
+          role VARCHAR(20) DEFAULT 'editor' NOT NULL,
           institution_id INTEGER,
           expires_at TIMESTAMP NULL,
           max_uses INTEGER DEFAULT NULL,
@@ -917,8 +935,7 @@ router.get('/registration-links', async (req, res) => {
       );
     `;
     
-    await pool.query(createTableSQL);
-    
+    await pool.query(createTableSQL);    
     // Update existing table if needed - change created_by type to UUID
     try {
       await pool.query('ALTER TABLE registration_links ALTER COLUMN created_by TYPE INTEGER USING created_by::text::integer');
@@ -931,6 +948,13 @@ router.get('/registration-links', async (req, res) => {
       }
     }
     
+    // Add role column if it doesn't exist
+    try {
+      await pool.query('ALTER TABLE registration_links ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT \'editor\' NOT NULL');
+    } catch (roleError) {
+      console.log('Role column handling completed');
+    }
+    
     // Create indexes if they don't exist
     await pool.query('CREATE INDEX IF NOT EXISTS idx_registration_links_token ON registration_links(token)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_registration_links_institution ON registration_links(institution_id)');
@@ -940,9 +964,11 @@ router.get('/registration-links', async (req, res) => {
     await pool.query('ALTER TABLE __users ADD COLUMN IF NOT EXISTS institution_id INTEGER');
     
     console.log('✅ Registration links table setup completed');
-    
-    const query = `
-      SELECT rl.*, i.name as institution_name, u.first_name || ' ' || u.last_name as created_by_name
+      const query = `
+      SELECT rl.*, 
+             CASE WHEN rl.is_active = true THEN 'active' ELSE 'inactive' END as status,
+             i.name as institution_name, 
+             u.first_name || ' ' || u.last_name as created_by_name
       FROM registration_links rl
       LEFT JOIN __institution i ON rl.institution_id = i.id
       LEFT JOIN __users u ON rl.created_by = u.id
@@ -968,31 +994,35 @@ router.post('/registration-links', async (req, res) => {
     console.log('👤 Created by user:', req.user?.id);
     
     const { description, institution_id, expires_at, max_uses, role } = req.body;
-    const created_by = req.user.id;
-
-    if (!institution_id) {
+    const created_by = req.user.id;    if (!institution_id || !role) {
       console.log('❌ Validation failed - missing required fields:', {
-        institution_id: !!institution_id
+        institution_id: !!institution_id,
+        role: !!role
       });
       return res.status(400).json({ 
         success: false, 
-        error: 'Institution is required' 
+        error: 'Institution and role are required' 
       });
-    }    console.log('✅ Validation passed, generating token...');
+    }
+    
+    // Validate role
+    if (!['editor', 'admin'].includes(role)) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Invalid role. Must be either "editor" or "admin"' 
+      });
+    }console.log('✅ Validation passed, generating token...');
 
     // Generate unique token
     const crypto = require('crypto');
     const token = crypto.randomBytes(32).toString('hex');
-    
-    console.log('🔑 Generated token:', token);
-    console.log('💾 Inserting into database with params:', [token, description || `Link for ${role}`, institution_id, expires_at, max_uses, created_by]);
-
-    const result = await pool.query(`
+      console.log('🔑 Generated token:', token);
+    console.log('💾 Inserting into database with params:', [token, description || `Link for ${role}`, role || 'editor', institution_id, expires_at, max_uses, created_by]);const result = await pool.query(`
       INSERT INTO registration_links 
-      (token, description, institution_id, expires_at, max_uses, created_by, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, NOW())
+      (token, description, role, institution_id, expires_at, max_uses, created_by, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
       RETURNING *
-    `, [token, description || `Link for ${role}`, institution_id, expires_at, max_uses, created_by]);
+    `, [token, description || `Link for ${role}`, role || 'editor', institution_id, expires_at, max_uses, created_by]);
 
     console.log('✅ Registration link created successfully:', result.rows[0]);
 
@@ -1031,6 +1061,44 @@ router.post('/registration-links/:linkId/deactivate', async (req, res) => {
   } catch (error) {
     console.error('Error deactivating registration link:', error);
     res.status(500).json({ success: false, error: 'Failed to deactivate registration link' });
+  }
+});
+
+// Delete registration link
+router.delete('/registration-links/:linkId', async (req, res) => {
+  try {
+    const { linkId } = req.params;
+    
+    console.log(`🗑️ Deleting registration link ${linkId}`);
+
+    // First check if link exists
+    const checkResult = await pool.query(`
+      SELECT * FROM registration_links WHERE id = $1
+    `, [linkId]);
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Registration link not found' });
+    }
+
+    const link = checkResult.rows[0];
+
+    // Delete the registration link
+    const deleteResult = await pool.query(`
+      DELETE FROM registration_links 
+      WHERE id = $1 
+      RETURNING *
+    `, [linkId]);
+
+    console.log('✅ Registration link deleted successfully:', link.description);
+
+    res.json({
+      success: true,
+      data: deleteResult.rows[0],
+      message: 'Registration link deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error deleting registration link:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete registration link' });
   }
 });
 
@@ -2942,12 +3010,11 @@ router.delete('/vocabulary-items/:id', async (req, res) => {
 // ============= NOTIFICATIONS MANAGEMENT =============
 
 // Get admin notifications
-router.get('/notifications', async (req, res) => {
-  try {
+router.get('/notifications', async (req, res) => {  try {
     const { status = 'all', type = 'all', page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
-    let whereClause = 'WHERE (recipient_id IS NULL OR recipient_id = $1)';
-    let params = [req.user.id];
+    let whereClause = 'WHERE 1=1';
+    let params = [];
     
     console.log('🔍 Notifications debug:', {
       userId: req.user.id,
@@ -2985,18 +3052,15 @@ router.get('/notifications', async (req, res) => {
     `;
 
     params.push(limit, offset);
-    const result = await pool.query(query, params);
-
-    // Get counts by status
+    const result = await pool.query(query, params);    // Get counts by status
     const countsQuery = `
       SELECT 
         status,
         COUNT(*) as count
       FROM admin_notifications 
-      WHERE (recipient_id IS NULL OR recipient_id = $1)
       GROUP BY status
     `;
-    const countsResult = await pool.query(countsQuery, [req.user.id]);
+    const countsResult = await pool.query(countsQuery);
 
     const statusCounts = countsResult.rows.reduce((acc, row) => {
       acc[row.status] = parseInt(row.count);
@@ -3026,8 +3090,8 @@ router.post('/notifications/:id/read', async (req, res) => {
     await pool.query(`
       UPDATE admin_notifications 
       SET status = 'read', read_at = NOW()
-      WHERE id = $1 AND (recipient_id IS NULL OR recipient_id = $2)
-    `, [id, req.user.id]);
+      WHERE id = $1
+    `, [id]);
 
     res.json({ success: true, message: 'Notification marked as read' });
   } catch (error) {
@@ -3042,8 +3106,8 @@ router.post('/notifications/mark-all-read', async (req, res) => {
     await pool.query(`
       UPDATE admin_notifications 
       SET status = 'read', read_at = NOW()
-      WHERE status = 'unread' AND (recipient_id IS NULL OR recipient_id = $1)
-    `, [req.user.id]);
+      WHERE status = 'unread'
+    `);
 
     res.json({ success: true, message: 'All notifications marked as read' });
   } catch (error) {

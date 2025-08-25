@@ -65,19 +65,22 @@ const RegistrationLinks = () => {
       setError('Eroare la crearea link-ului');
     }
   };
-
-  const handleDeactivateLink = async (linkId) => {
+  const handleDeleteLink = async (linkId) => {
+    if (!window.confirm('Sigur vrei să ștergi acest link de înregistrare? Această acțiune nu poate fi anulată.')) {
+      return;
+    }
+    
     try {
-      const response = await apiAdapter.deactivateRegistrationLink(linkId);
+      const response = await apiAdapter.deleteRegistrationLink(linkId);
       if (response.success) {
-        setSuccess('Link-ul a fost dezactivat');
+        setSuccess('Link-ul a fost șters cu succes');
         fetchLinks();
       } else {
-        setError(response.error || 'Eroare la dezactivarea link-ului');
+        setError(response.error || 'Eroare la ștergerea link-ului');
       }
     } catch (err) {
-      console.error('Error deactivating link:', err);
-      setError('Eroare la dezactivarea link-ului');
+      console.error('Error deleting link:', err);
+      setError('Eroare la ștergerea link-ului');
     }
   };
 
@@ -168,30 +171,24 @@ const RegistrationLinks = () => {
       render: (value) => new Date(value).toLocaleDateString('ro-RO')
     },
     {      key: 'actions',
-      header: 'Acțiuni',
-      render: (value, link) => (
+      header: 'Acțiuni',      render: (value, link) => (
         <div className="flex flex-col sm:flex-row gap-2">
-          <StandardButton
-            size="small"
-            variant="primary"
+          <button
             onClick={() => handleCopyLink(link.token)}
-            className="w-full sm:w-auto"
+            className="h-6 px-2 bg-blue-600 text-white rounded text-xs hover:bg-blue-700 transition-colors flex items-center justify-center"
+            title="Copiază link de înregistrare"
           >
-            <i className="fas fa-copy mr-1"></i>
-            <span className="hidden sm:inline">Copiază link</span>
-            <span className="sm:hidden">Copiază</span>
-          </StandardButton>
+            <i className="fas fa-copy mr-1 text-xs"></i>
+            <span className="text-xs">Copiază</span>
+          </button>
           {link.status === 'active' && new Date(link.expires_at) > new Date() && (
-            <StandardButton
-              size="small"
-              variant="warning"
-              onClick={() => handleDeactivateLink(link.id)}
-              className="w-full sm:w-auto"
+            <button
+              onClick={() => handleDeleteLink(link.id)}
+              className="h-6 px-2 bg-red-600 text-white rounded text-xs hover:bg-red-700 transition-colors flex items-center justify-center"
+              title="Șterge link"
             >
-              <i className="fas fa-ban mr-1"></i>
-              <span className="hidden sm:inline">Dezactivează</span>
-              <span className="sm:hidden">Stop</span>
-            </StandardButton>
+              <i className="fas fa-trash text-xs"></i>
+            </button>
           )}
         </div>
       )
@@ -345,22 +342,21 @@ const RegistrationLinks = () => {
                         </div>
                       </div>
 
-                      {/* Actions */}
-                      <div className="flex flex-wrap gap-2">
+                      {/* Actions */}                      <div className="flex flex-wrap gap-2">
                         <button
                           onClick={() => handleCopyLink(link.token)}
-                          className="flex-1 bg-blue-600 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+                          className="flex-1 h-8 bg-blue-600 text-white px-2 rounded-md text-xs font-medium hover:bg-blue-700 transition-colors flex items-center justify-center"
                         >
-                          <i className="fas fa-copy mr-1"></i>
-                          Copiază
+                          <i className="fas fa-copy mr-1 text-xs"></i>
+                          <span className="text-xs">Copiază</span>
                         </button>
                         {link.status === 'active' && new Date(link.expires_at) > new Date() && (
                           <button
-                            onClick={() => handleDeactivateLink(link.id)}
-                            className="flex-1 bg-yellow-600 text-white px-3 py-2 rounded-md text-sm font-medium hover:bg-yellow-700 transition-colors"
+                            onClick={() => handleDeleteLink(link.id)}
+                            className="w-8 h-8 bg-red-600 text-white rounded-md text-xs hover:bg-red-700 transition-colors flex items-center justify-center"
+                            title="Șterge link"
                           >
-                            <i className="fas fa-ban mr-1"></i>
-                            Dezactivează
+                            <i className="fas fa-trash text-xs"></i>
                           </button>
                         )}
                       </div>
@@ -502,13 +498,11 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Data expirării
-              </label>
-              <input
+              </label>              <input
                 type="date"
                 value={formData.expires_at}
                 onChange={(e) => setFormData(prev => ({ ...prev, expires_at: e.target.value }))}
                 className="w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
-                min={new Date().toISOString().split('T')[0]}
               />
             </div>
             

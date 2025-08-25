@@ -309,17 +309,35 @@ class AIBaseService {
       source: 'azure_openai'
     };
   }
-
   // Log AI usage to database for tracking
   async logAIUsage(userId, model, usage, requestType) {
     try {
+      // First check if ai_usage table exists, if not create it
+      const checkTableQuery = `
+        CREATE TABLE IF NOT EXISTS ai_usage (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER REFERENCES users(id),
+          model VARCHAR(255),
+          prompt_tokens INTEGER DEFAULT 0,
+          completion_tokens INTEGER DEFAULT 0,
+          total_tokens INTEGER DEFAULT 0,
+          request_type VARCHAR(100),
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+      
+      await pool.query(checkTableQuery);
+      
       const query = `
         INSERT INTO ai_usage (user_id, model, prompt_tokens, completion_tokens, total_tokens, request_type)
         VALUES ($1, $2, $3, $4, $5, $6)
       `;
       
+      // Ensure userId is treated as integer
+      const userIdInt = parseInt(userId);
+      
       await pool.query(query, [
-        userId,
+        userIdInt,
         model,
         usage.prompt_tokens || 0,
         usage.completion_tokens || 0,
@@ -327,7 +345,7 @@ class AIBaseService {
         requestType
       ]);
       
-      console.log(`📊 AI usage logged: ${usage.total_tokens} tokens for ${requestType}`);
+      console.log(`📊 AI usage logged: ${usage.total_tokens} tokens for ${requestType} (user: ${userIdInt})`);
     } catch (error) {
       console.error('❌ Error logging AI usage:', error);
       // Don't throw error to avoid breaking the main functionality

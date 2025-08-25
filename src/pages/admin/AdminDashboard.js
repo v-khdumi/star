@@ -70,21 +70,20 @@ const AdminDashboard = () => {
     <StandardCard 
       className={`cursor-pointer transition-all hover:shadow-lg ${onClick ? 'hover:scale-105' : ''}`}
       onClick={onClick}
-    >
-      <div className="p-4 sm:p-5 md:p-6">
+    >      <div className="p-3 sm:p-4">
         <div className="flex items-center justify-between">
           <div className="min-w-0 flex-1">
-            <p className="text-sm sm:text-base font-medium text-gray-500 mb-1">{title}</p>
-            <p className={`text-2xl sm:text-3xl md:text-4xl font-bold ${color || 'text-gray-900'} mb-1`}>{value}</p>
+            <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+            <p className={`text-xl sm:text-2xl font-bold ${color || 'text-gray-900'} mb-1`}>{value}</p>
             {subtitle && (
-              <p className="text-sm text-gray-400 mt-1">{subtitle}</p>
+              <p className="text-xs text-gray-400 mt-1">{subtitle}</p>
             )}
           </div>
-          <div className={`p-3 sm:p-4 rounded-full flex-shrink-0 ml-4 ${color?.includes('blue') ? 'bg-blue-50' : 
+          <div className={`p-2 sm:p-3 rounded-full flex-shrink-0 ml-4 ${color?.includes('blue') ? 'bg-blue-50' : 
                                               color?.includes('green') ? 'bg-green-50' :
                                               color?.includes('yellow') ? 'bg-yellow-50' :
                                               color?.includes('red') ? 'bg-red-50' : 'bg-gray-50'}`}>
-            <i className={`${icon} text-2xl sm:text-3xl ${color || 'text-gray-600'}`}></i>
+            <i className={`${icon} text-lg sm:text-xl ${color || 'text-gray-600'}`}></i>
           </div>
         </div>
       </div>
@@ -116,25 +115,19 @@ const AdminDashboard = () => {
       </AdminLayout>
     );
   }
-
   return (
     <AdminLayout title="Dashboard" subtitle="Prezentare generală a platformei">
-      <div className="space-y-6 sm:space-y-8">
-
-        {/* Welcome Section */}
-        <div className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-lg p-6 text-white">
-          <h2 className="text-xl sm:text-2xl md:text-3xl font-bold mb-3">
+      <div className="space-y-4 sm:space-y-6">{/* Welcome Section */}
+        <div className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-lg p-4 text-white">
+          <h2 className="text-lg sm:text-xl font-bold mb-2">
             Bună, {user?.name ? user.name.split(' ')[0] : user?.email}!
           </h2>
-          <p className="text-primary-100 text-base sm:text-lg">
-            Administrezi platforma STAR-CEMEC cu {stats.content.persons + stats.content.institutions + stats.content.productions + stats.content.works} înregistrări totale.
+          <p className="text-primary-100 text-sm sm:text-base">
+            Administrezi platforma STAR-CIMEC cu {stats.content.persons + stats.content.institutions + stats.content.productions + stats.content.works} înregistrări totale.
           </p>
-        </div>
-
-        {/* User Statistics */}
-        <div>
-          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Utilizatori</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        </div>        {/* User Statistics */}
+        <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Utilizatori</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Total utilizatori"
               value={stats.users.total}
@@ -162,12 +155,9 @@ const AdminDashboard = () => {
               onClick={() => window.location.href = '/admin/users?filter=pending'}
             />
           </div>
-        </div>
-
-        {/* Content Statistics */}
-        <div>
-          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Conținut</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        </div>        {/* Content Statistics */}
+        <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Conținut</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <StatCard
               title="Persoane"
               value={stats.content.persons}
@@ -197,59 +187,112 @@ const AdminDashboard = () => {
               onClick={() => window.location.href = '/lucrari'}
             />
           </div>
-        </div>        {/* Quick Actions */}
-        <div>
-          <h3 className="text-lg sm:text-xl font-semibold text-gray-900 mb-4">Acțiuni rapide</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        </div>
 
-            <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
+        {/* Incomplete Content List */}
+        <div>
+          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Conținut incomplet</h3>
+          <div className="bg-white rounded-lg border p-4">
+            <div className="space-y-3">
+              {stats.completeness.personsWithMissingInfo > 0 && (
+                <div className="flex items-center justify-between py-2 border-b border-gray-100">
+                  <div className="flex items-center">
+                    <i className="fas fa-user text-amber-500 w-4 text-sm mr-3"></i>
+                    <span className="text-sm text-gray-700">Persoane cu informații lipsă</span>
+                  </div>
+                  <span className="text-sm font-medium text-amber-600">{stats.completeness.personsWithMissingInfo}</span>
+                </div>
+              )}
+              {stats.completeness.institutionsWithMissingInfo > 0 && (
+                <div className="flex items-center justify-between py-2 border-b border-gray-100">
+                  <div className="flex items-center">
+                    <i className="fas fa-building text-amber-500 w-4 text-sm mr-3"></i>
+                    <span className="text-sm text-gray-700">Instituții cu informații lipsă</span>
+                  </div>
+                  <span className="text-sm font-medium text-amber-600">{stats.completeness.institutionsWithMissingInfo}</span>
+                </div>
+              )}
+              {stats.completeness.productionsWithMissingInfo > 0 && (
+                <div className="flex items-center justify-between py-2 border-b border-gray-100">
+                  <div className="flex items-center">
+                    <i className="fas fa-theater-masks text-amber-500 w-4 text-sm mr-3"></i>
+                    <span className="text-sm text-gray-700">Spectacole cu informații lipsă</span>
+                  </div>
+                  <span className="text-sm font-medium text-amber-600">{stats.completeness.productionsWithMissingInfo}</span>
+                </div>
+              )}
+              {stats.completeness.worksWithMissingInfo > 0 && (
+                <div className="flex items-center justify-between py-2">
+                  <div className="flex items-center">
+                    <i className="fas fa-book text-amber-500 w-4 text-sm mr-3"></i>
+                    <span className="text-sm text-gray-700">Lucrări cu informații lipsă</span>
+                  </div>
+                  <span className="text-sm font-medium text-amber-600">{stats.completeness.worksWithMissingInfo}</span>
+                </div>
+              )}
+              {stats.completeness.personsWithMissingInfo === 0 && 
+               stats.completeness.institutionsWithMissingInfo === 0 && 
+               stats.completeness.productionsWithMissingInfo === 0 && 
+               stats.completeness.worksWithMissingInfo === 0 && (
+                <div className="text-center py-4">
+                  <i className="fas fa-check-circle text-green-500 text-2xl mb-2"></i>
+                  <p className="text-sm text-gray-600">Toate înregistrările sunt complete!</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Acțiuni rapide</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">            <StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/users'}>
               <div className="flex items-center">
-                <div className="p-3 bg-blue-50 rounded-full flex-shrink-0">
-                  <i className="fas fa-users-cog text-blue-600 text-xl"></i>
+                <div className="p-2 bg-blue-50 rounded-full flex-shrink-0">
+                  <i className="fas fa-users-cog text-blue-600 text-lg"></i>
                 </div>
-                <div className="ml-4 min-w-0 flex-1">
-                  <h4 className="font-semibold text-gray-900 text-base mb-1">Gestionare utilizatori</h4>
-                  <p className="text-sm text-gray-500">Administrează utilizatori și permisiuni</p>
+                <div className="ml-3 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-sm mb-1">Gestionare utilizatori</h4>
+                  <p className="text-xs text-gray-500">Administrează utilizatori și permisiuni</p>
                 </div>
               </div>
             </StandardCard>
 
-            <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
+            <StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/homepage'}>
               <div className="flex items-center">
-                <div className="p-3 bg-orange-50 rounded-full flex-shrink-0">
-                  <i className="fas fa-home text-orange-600 text-xl"></i>
+                <div className="p-2 bg-orange-50 rounded-full flex-shrink-0">
+                  <i className="fas fa-home text-orange-600 text-lg"></i>
                 </div>
-                <div className="ml-4 min-w-0 flex-1">
-                  <h4 className="font-semibold text-gray-900 text-base mb-1">Gestionare Homepage</h4>
-                  <p className="text-sm text-gray-500">Configurează homepage și imagini</p>
+                <div className="ml-3 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-sm mb-1">Gestionare Homepage</h4>
+                  <p className="text-xs text-gray-500">Configurează homepage și imagini</p>
                 </div>
               </div>
             </StandardCard>
 
-            <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
+            <StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/registration-links'}>
               <div className="flex items-center">
-                <div className="p-3 bg-green-50 rounded-full flex-shrink-0">
-                  <i className="fas fa-link text-green-600 text-xl"></i>
+                <div className="p-2 bg-green-50 rounded-full flex-shrink-0">
+                  <i className="fas fa-link text-green-600 text-lg"></i>
                 </div>
-                <div className="ml-4 min-w-0 flex-1">
-                  <h4 className="font-semibold text-gray-900 text-base mb-1">Link-uri de înregistrare</h4>
-                  <p className="text-sm text-gray-500">Creează link-uri unice pentru editori</p>
+                <div className="ml-3 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-sm mb-1">Link-uri de înregistrare</h4>
+                  <p className="text-xs text-gray-500">Creează link-uri unice pentru editori</p>
                 </div>
               </div>
             </StandardCard>
 
-            <StandardCard className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
+            <StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
                          onClick={() => window.location.href = '/admin/reports'}>
               <div className="flex items-center">
-                <div className="p-3 bg-purple-50 rounded-full flex-shrink-0">
-                  <i className="fas fa-chart-bar text-purple-600 text-xl"></i>
+                <div className="p-2 bg-purple-50 rounded-full flex-shrink-0">
+                  <i className="fas fa-chart-bar text-purple-600 text-lg"></i>
                 </div>
-                <div className="ml-4 min-w-0 flex-1">
-                  <h4 className="font-semibold text-gray-900 text-base mb-1">Rapoarte</h4>
-                  <p className="text-sm text-gray-500">Vezi rapoarte detaliate și analize</p>
+                <div className="ml-3 min-w-0 flex-1">
+                  <h4 className="font-semibold text-gray-900 text-sm mb-1">Rapoarte</h4>
+                  <p className="text-xs text-gray-500">Vezi rapoarte detaliate și analize</p>
                 </div>
               </div>
             </StandardCard>

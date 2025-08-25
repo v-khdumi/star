@@ -154,9 +154,10 @@ class ProductionService {
 
   /**
    * Get recent productions
-   */  async getRecent() {
+   */
+  async getRecent() {
     try {
-      const response = await apiClient.get('/productions/recent');
+      const response = await apiClient.get('/api/productions/recent');
       return response.data;
     } catch (error) {
       console.error('Error fetching recent productions:', error);
@@ -194,4 +195,5 @@ class ProductionService {
   }
 }
 
-export default new ProductionService();
+const productionService = new ProductionService();
+export default productionService;

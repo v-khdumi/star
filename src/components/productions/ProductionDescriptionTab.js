@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import FormInput from '../form/FormInput';
 
 const ProductionDescriptionTab = ({ 
@@ -7,35 +7,12 @@ const ProductionDescriptionTab = ({
   errors = {},
   textSizeOverride,
   labelSizeOverride
-}) => {
-  // Add local state to force re-render when AI data is received
-  const [renderKey, setRenderKey] = useState(0);
-  // Debug effect to track formData changes and force re-render when AI data is present
-  useEffect(() => {
-    console.log('📝 ProductionDescriptionTab - Form data received:', {
-      synopsis: formData.synopsis ? `YES (${formData.synopsis.length} chars)` : 'NO',
-      synopsis_value: formData.synopsis ? formData.synopsis.substring(0, 100) + '...' : 'EMPTY',
-      synopsis_en: formData.synopsis_en ? `YES (${formData.synopsis_en.length} chars)` : 'NO',
-      program_notes: formData.program_notes ? `YES (${formData.program_notes.length} chars)` : 'NO',
-      internal_notes: formData.internal_notes ? `YES (${formData.internal_notes.length} chars)` : 'NO',
-      awards: formData.awards ? `YES (${formData.awards.length} chars)` : 'NO',
-      bibliography: formData.bibliography ? `YES (${formData.bibliography.length} chars)` : 'NO',
-      timestamp: new Date().toLocaleTimeString(),
-      allKeys: Object.keys(formData).filter(k => formData[k])
-    });
-    
-    // Force re-render if we have AI data
-    if (formData.synopsis || formData.program_notes || formData.awards) {
-      console.log('📝 ProductionDescriptionTab - Detected AI data, forcing re-render');
-      setRenderKey(prev => prev + 1);
-    }
-  }, [formData]);
+}) => {  // No forced re-renders needed - React will handle updates naturally
 
   return (
-    <div key={renderKey} className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-4 bg-gray-50 rounded-lg p-4">
           <div className="space-y-6">          <FormInput
-            key={`synopsis-${renderKey}`}
             label="Sinopsis"
             name="synopsis"
             type="textarea"
@@ -50,7 +27,6 @@ const ProductionDescriptionTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />            <FormInput
-            key={`synopsis_en-${renderKey}`}
             label="Sinopsis în engleză"
             name="synopsis_en"
             type="textarea"
@@ -65,9 +41,7 @@ const ProductionDescriptionTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-          
-          <FormInput
-            key={`program_notes-${renderKey}`}
+            <FormInput
             label="Note de program"
             name="program_notes"
             type="textarea"
@@ -82,9 +56,7 @@ const ProductionDescriptionTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-          
-          <FormInput
-            key={`internal_notes-${renderKey}`}
+            <FormInput
             label="Note interne"
             name="internal_notes"
             type="textarea"
@@ -97,9 +69,7 @@ const ProductionDescriptionTab = ({
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}
-          />
-            <FormInput
-            key={`awards-${renderKey}`}
+          />            <FormInput
             label="Premii și distincții"
             name="awards"
             type="textarea"
@@ -114,9 +84,7 @@ const ProductionDescriptionTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-          
-          <FormInput
-            key={`bibliography-${renderKey}`}
+            <FormInput
             label="Bibliografie"
             name="bibliography"
             type="textarea"

@@ -123,14 +123,14 @@ const EditableDateSection = ({
           {icon && <i className={`${icon} mr-2`}></i>}
           {title}:
         </div>
-        <div className="text-gray-900 font-medium text-sm">
-          {isEditing ? (
+        <div className="text-gray-900 font-medium text-sm">          {isEditing ? (
             <div className="flex items-center gap-2">
               <input
-                type="date"
+                type="text"
                 value={tempValue}
                 onChange={(e) => setTempValue(e.target.value)}
                 disabled={saving}
+                placeholder="ex: 2023, Martie 2023, 15 martie 2023"
                 className="px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               <button
@@ -198,13 +198,13 @@ const EditableDateSection = ({
                 Se salvează...
               </span>
             )}
-          </h3>
-          <div className="space-y-3">
+          </h3>          <div className="space-y-3">
             <input
-              type="date"
+              type="text"
               value={tempValue}
               onChange={(e) => setTempValue(e.target.value)}
               disabled={saving}
+              placeholder="ex: 2023, Martie 2023, 15 martie 2023"
               className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <div className="flex items-center gap-2">

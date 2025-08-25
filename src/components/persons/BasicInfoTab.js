@@ -248,14 +248,14 @@ const BasicInfoTab = ({
         </div>
 
         {/* Birth and death information - without header like in ProductionBasicInfoTab */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
-          <div className="space-y-4">              <FormInput
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">            <div className="space-y-4">              <FormInput
                 label="Data nașterii"
                 name="birth_date"
-                type="date"
+                type="text"
                 value={formData.birth_date}
                 onChange={handleChange}
                 error={errors.birth_date}
+                placeholder="ex: 1975, Martie 1975, 15 martie 1975"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
@@ -285,14 +285,14 @@ const BasicInfoTab = ({
                 compact={true}
               />
             </div>
-            
-            <div className="space-y-4">              <FormInput
+              <div className="space-y-4">              <FormInput
                 label="Data decesului"
                 name="death_date"
-                type="date"
+                type="text"
                 value={formData.death_date}
                 onChange={handleChange}
                 error={errors.death_date}
+                placeholder="ex: 2020, Ianuarie 2020, 10 ianuarie 2020"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}

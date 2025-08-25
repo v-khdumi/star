@@ -50,15 +50,7 @@ const ProfileModal = ({ work, open, onClose }) => {
     { value: 12, label: 'Balet' }
   ];
   
-  const genreOptions = [
-    { value: 'drama', label: 'Dramă' },
-    { value: 'comedie', label: 'Comedie' },
-    { value: 'tragedie', label: 'Tragedie' },
-    { value: 'roman', label: 'Roman' },
-    { value: 'nuvela', label: 'Nuvelă' },
-    { value: 'poezie', label: 'Poezie' }
-  ];
-  
+ 
   const languageOptions = [
     { value: 'romana', label: 'Română' },
     { value: 'engleza', label: 'Engleză' },
@@ -145,27 +137,13 @@ const ProfileModal = ({ work, open, onClose }) => {
     fetchRelatedData();
   }, [work, open]);
   
-  if (!work) return null;
-
-  // Extract values from work object
+  if (!work) return null;  // Extract values from work object
   const title = cleanText(work.name_ro || work.title || work.name || '');
   const originalTitle = cleanText(work.name_original || work.original_title || '');
   const imageUrl = work.image || work.imageUrl || work.image_url || externalImageService.getFallbackImage('work');
-  const publisher = cleanText(work.publisher || '');
-  const pages = work.pages || '';
-  const isbn = work.isbn || '';
   const wikipediaUrl = work.wikipedia_url || work.wikipediaUrl || '';
   const imdbUrl = work.imdb_url || work.imdbUrl || '';
   const cinemagiaProfil = work.cinemagia_url || work.cinemagiaProfil || '';
-
-  // Additional fields from DetailPage
-  const shortDesc = cleanText(work.short_desc || '');
-  const originalLanguage = cleanText(work.original_language || '');
-  const type = cleanText(work.type || '');
-  const subgenre = cleanText(work.subgenre || work.sub_genre || '');
-  const city = cleanText(work.city || '');
-  const country = cleanText(work.country || '');
-
   // Enhanced URL formatting
   const formatExternalUrl = (url, baseUrl, path = '') => {
     if (!url) return null;
@@ -177,9 +155,6 @@ const ProfileModal = ({ work, open, onClose }) => {
   const formattedWikipediaUrl = formatExternalUrl(wikipediaUrl, 'https://ro.wikipedia.org/wiki/', '');
   const formattedImdbUrl = formatExternalUrl(imdbUrl, 'https://www.imdb.com/title/', '');
   const formattedCinemagiaUrl = formatExternalUrl(cinemagiaProfil, 'https://www.cinemagia.ro/filme/', '');
-  
-  // Process ISBN (format with dashes)
-  const formattedISBN = isbn ? isbn.replace(/[^\dX]/g, '').replace(/(.{3})(.{1})(.{4})(.{4})(.{1})/g, '$1-$2-$3-$4-$5') : null;
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="w-[90%] max-w-7xl">
