@@ -162,8 +162,12 @@ function App() {
                     </a>
                   </div>
                 </div>
-              </div>
-            } />
+              </div>            } />
+            
+            {/* Explicit 404 route for redirects from apiClient */}
+            <Route path="/404" element={<NotFoundPage />} />
+            
+            {/* Catch-all route for any unmatched paths */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>        </main>        <Footer />
         {/* Back to top button */}

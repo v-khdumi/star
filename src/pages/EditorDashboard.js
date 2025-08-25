@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import editorApi from '../services/editorApi';
+import apiClient from '../services/apiClient';
+
 
 // Import form components and modal
 import Modal from '../components/Modal';
@@ -14,9 +15,17 @@ const EditorDashboard = () => {
   const { user, isEditor, getUserInstitutionName } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [institutionStats, setInstitutionStats] = useState(null);
-  const [recentContent, setRecentContent] = useState([]);
+  const [institutionStats, setInstitutionStats] = useState(null);  const [recentContent, setRecentContent] = useState([]);
   const [incompleteContent, setIncompleteContent] = useState([]);
+  // Search and filter states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchType, setSearchType] = useState('all');
+  const [filteredContent, setFilteredContent] = useState([]);
+  
+  // Sort states
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortOrder, setSortOrder] = useState('desc');
+  
   // Modal states for forms
   const [showPersonForm, setShowPersonForm] = useState(false);
   const [showProductionForm, setShowProductionForm] = useState(false);
@@ -77,11 +86,66 @@ const EditorDashboard = () => {
       setLoading(false);
     }
   }, [loadIncompleteContent]);
-
   // Check if user is editor and user data is loaded
   const isEditorUser = useMemo(() => {
     return user && isEditor();
   }, [user, isEditor]);
+  
+  // Filter and sort content based on search query, type, and sorting preferences
+  useEffect(() => {
+    let filtered = recentContent;
+    
+    // Apply filtering
+    if (searchQuery.trim()) {
+      filtered = recentContent.filter(item => {
+        const matchesType = searchType === 'all' || item.type === searchType;
+        const matchesQuery = (item.title || item.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           (item.description || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           (item.director || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           (item.author || '').toLowerCase().includes(searchQuery.toLowerCase());
+        return matchesType && matchesQuery;
+      });
+    } else if (searchType !== 'all') {
+      filtered = recentContent.filter(item => item.type === searchType);
+    }
+      // Apply sorting
+    filtered.sort((a, b) => {
+      let aValue, bValue;
+      
+      // Handle different sort fields with null checking
+      switch(sortBy) {
+        case 'created_at':
+        case 'premiere_date':
+          aValue = a[sortBy] ? new Date(a[sortBy]) : new Date(0);
+          bValue = b[sortBy] ? new Date(b[sortBy]) : new Date(0);
+          break;
+        case 'title':
+          aValue = (a.title || a.name || '').toString().toLowerCase();
+          bValue = (b.title || b.name || '').toString().toLowerCase();
+          break;
+        case 'director':
+        case 'author':
+          aValue = (a[sortBy] || '').toString().toLowerCase();
+          bValue = (b[sortBy] || '').toString().toLowerCase();
+          break;
+        default:
+          aValue = (a[sortBy] || '').toString().toLowerCase();
+          bValue = (b[sortBy] || '').toString().toLowerCase();
+      }
+      
+      // Handle null/empty values - push them to the end
+      if (!aValue && !bValue) return 0;
+      if (!aValue) return 1;
+      if (!bValue) return -1;
+      
+      // Sort based on order
+      if (sortOrder === 'asc') {
+        return aValue > bValue ? 1 : aValue < bValue ? -1 : 0;
+      } else {
+        return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
+      }
+    });    setFilteredContent(filtered);
+  }, [recentContent, searchQuery, searchType, sortBy, sortOrder]);
   
   useEffect(() => {
     if (!isEditorUser) {
@@ -103,16 +167,15 @@ const EditorDashboard = () => {
       const normalizedType = item.type === 'persons' ? 'person' : 
                            item.type === 'productions' ? 'production' : 
                            item.type === 'works' ? 'work' : item.type;
-      
-      // Fetch the complete data based on item type
+        // Fetch the complete data based on item type
       if (normalizedType === 'person') {
-        const response = await axios.get(`/api/persons/${item.id}`);
+        const response = await apiClient.get(`/persons/${item.id}`);
         fullItemData = response.data;
       } else if (normalizedType === 'production') {
-        const response = await axios.get(`/api/productions/${item.id}`);
+        const response = await apiClient.get(`/productions/${item.id}`);
         fullItemData = response.data;
       } else if (normalizedType === 'work') {
-        const response = await axios.get(`/api/works/${item.id}`);
+        const response = await apiClient.get(`/works/${item.id}`);
         fullItemData = response.data;
       }
       
@@ -281,13 +344,9 @@ const EditorDashboard = () => {
             <small className="text-gray-500 text-sm block">Necesită atenție</small>
           </div>
         </div>
-      )}
-
-      {/* Content Areas - Mobile Responsive */}
-      <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6">
-
-        {/* Quick Actions */}
-        <div className="bg-white rounded-lg shadow-sm border">
+      )}      {/* Content Areas - Mobile Responsive */}
+      <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-6 lg:gap-6">        {/* Quick Actions */}
+        <div className="lg:col-span-1 bg-white rounded-lg shadow-sm border">
           <div className="px-6 py-4 border-b">
             <h5 className="text-lg font-semibold text-gray-900">Acțiuni rapide</h5>
           </div>
@@ -363,22 +422,92 @@ const EditorDashboard = () => {
               Vezi toate lucrările
             </Link>
           </div>
-        </div>
-
-        {/* Recent Activity */}
-        <div className="bg-white rounded-lg shadow-sm border">
+        </div>        {/* Recent Activity */}
+        <div className="lg:col-span-3 bg-white rounded-lg shadow-sm border">
           <div className="px-6 py-4 border-b">
             <div className="flex justify-between items-center">
               <h5 className="text-lg font-semibold text-gray-900">Conținut instituție</h5>
               <span className="text-sm text-gray-500">
-                {recentContent.length} {recentContent.length === 1 ? 'element' : 'elemente'}
+                {filteredContent.length} {filteredContent.length === 1 ? 'element' : 'elemente'}
               </span>
             </div>
           </div>
+          
+          {/* Search and Filter Controls */}
+          <div className="px-6 py-3 bg-gray-50 border-b">
+            <div className="space-y-3">
+              {/* Search Input */}
+              <div className="relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Caută în conținut..."
+                  className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+                <svg className="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </div>
+              
+              {/* Filter and Sort Controls */}
+              <div className="flex flex-wrap gap-2">
+                {/* Content Type Filter */}
+                <select
+                  value={searchType}
+                  onChange={(e) => setSearchType(e.target.value)}
+                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="all">Toate tipurile</option>
+                  <option value="person">Persoane</option>
+                  <option value="production">Producții</option>
+                  <option value="work">Lucrări</option>
+                </select>
+                
+                {/* Sort By */}
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="created_at">Data creării</option>
+                  <option value="title">Titlu</option>
+                  <option value="director">Regizor</option>
+                  <option value="author">Autor</option>
+                  <option value="premiere_date">Data premierei</option>
+                </select>
+                
+                {/* Sort Order */}
+                <button
+                  onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
+                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  title={sortOrder === 'desc' ? 'Sortat descrescător' : 'Sortat crescător'}
+                >
+                  {sortOrder === 'desc' ? '↓' : '↑'}
+                </button>
+                
+                {/* Reset Filters */}
+                {(searchQuery || searchType !== 'all' || sortBy !== 'created_at') && (
+                  <button
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchType('all');
+                      setSortBy('created_at');
+                      setSortOrder('desc');
+                    }}
+                    className="px-3 py-1.5 text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md transition-colors"
+                  >
+                    ✕ Reset
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          
           <div className="p-6">
-            {recentContent.length > 0 ? (
+            {filteredContent.length > 0 ? (
               <div className="max-h-96 overflow-y-auto space-y-3">
-                {recentContent.map((activity, index) => (
+                {filteredContent.map((activity, index) => (
                   <div key={index} className="border-b border-gray-100 pb-3 last:border-b-0">
                     <div className="flex justify-between items-start">
                       <div className="flex-1 min-w-0">
@@ -425,10 +554,8 @@ const EditorDashboard = () => {
               </div>
             )}
           </div>
-        </div>
-
-        {/* Incomplete Content */}
-        <div className="bg-white rounded-lg shadow-sm border">
+        </div>        {/* Incomplete Content */}
+        <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border">
           <div className="px-6 py-4 border-b">
             <div className="flex justify-between items-center">
               <div>
@@ -439,46 +566,68 @@ const EditorDashboard = () => {
                 {incompleteContent.length} {incompleteContent.length === 1 ? 'element' : 'elemente'}
               </span>
             </div>
-          </div>
-          <div className="p-6">
+          </div>          <div className="p-4 h-[600px]">
             {incompleteContent.length > 0 ? (
-              <div className="max-h-96 overflow-y-auto space-y-3">
-                {incompleteContent.map((item, index) => (
-                  <div key={index} className="border-b border-gray-100 pb-3 last:border-b-0">
+              <div className="space-y-2 h-full overflow-y-auto">                {incompleteContent.map((item, index) => (
+                  <div key={index} className="bg-gradient-to-r from-yellow-50 to-orange-50 border border-yellow-200 rounded-lg p-3 hover:from-yellow-100 hover:to-orange-100 transition-all duration-200">
                     <div className="flex justify-between items-start">
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 mb-1">{item.title || item.name || 'Fără titlu'}</p>
-                        <span className={`inline-flex px-2 py-1 text-xs rounded-full ${
-                          item.type === 'persons' ? 'bg-blue-100 text-blue-800' : 
-                          item.type === 'productions' ? 'bg-green-100 text-green-800' : 
-                          'bg-purple-100 text-purple-800'
-                        }`}>
-                          {item.type === 'persons' ? 'person' : 
-                           item.type === 'productions' ? 'production' : 
-                           item.type === 'works' ? 'work' : item.type}
-                        </span>
-                        <small className="block text-gray-500 mt-1">
-                          Completare: {item.completion_percentage || 0}%
-                        </small>
+                        <div className="flex items-center space-x-2 mb-1">
+                          <p className="text-sm font-semibold text-gray-900 truncate">
+                            {item.title || item.name || 'Fără titlu'}
+                          </p>
+                          {item.completion_percentage < 25 && (
+                            <span className="inline-flex px-1.5 py-0.5 text-xs bg-red-100 text-red-700 rounded-full font-medium">
+                              URGENT
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-2">
+                            <span className={`inline-flex px-2 py-1 text-xs rounded-full font-medium ${
+                              item.type === 'persons' ? 'bg-blue-100 text-blue-700' : 
+                              item.type === 'productions' ? 'bg-green-100 text-green-700' : 
+                              'bg-purple-100 text-purple-700'
+                            }`}>
+                              {item.type === 'persons' ? 'Persoană' : 
+                               item.type === 'productions' ? 'Producție' : 
+                               'Lucrare'}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <div className="flex items-center space-x-1">
+                              <div className="w-12 bg-gray-200 rounded-full h-1.5">
+                                <div 
+                                  className={`h-1.5 rounded-full ${
+                                    item.completion_percentage < 25 ? 'bg-red-500' :
+                                    item.completion_percentage < 50 ? 'bg-yellow-500' :
+                                    item.completion_percentage < 75 ? 'bg-blue-500' : 'bg-green-500'
+                                  }`}
+                                  style={{width: `${item.completion_percentage || 0}%`}}
+                                ></div>
+                              </div>
+                              <span className="text-xs font-bold text-gray-600">
+                                {item.completion_percentage || 0}%
+                              </span>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      
-                      <div className="flex space-x-1 ml-2 flex-shrink-0">
-                        <Link 
+                      <div className="flex space-x-1 ml-3 flex-shrink-0">                        <Link 
                           to={`/${item.type === 'persons' ? 'persoane' : item.type === 'productions' ? 'spectacole' : 'lucrari'}/${item.id}`}
-                          className="p-1 text-gray-400 hover:text-gray-600 border border-gray-300 rounded"
+                          className="p-1.5 text-gray-500 hover:text-blue-600 border border-gray-300 hover:border-blue-400 rounded transition-colors"
                           title="Vizualizează"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                           </svg>
-                        </Link>
-                        <button 
+                        </Link>                        <button 
                           onClick={() => handleEditItem(item)}
-                          className="p-1 text-yellow-600 hover:text-yellow-800 border border-yellow-300 rounded"
-                          title="Editează"
+                          className="p-1.5 text-yellow-600 hover:text-yellow-800 border border-yellow-300 hover:border-yellow-500 rounded transition-colors"
+                          title="Editează și completează"
                         >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                           </svg>
                         </button>
@@ -486,10 +635,13 @@ const EditorDashboard = () => {
                     </div>
                   </div>
                 ))}
-              </div>
-            ) : (
-              <div className="text-center py-8">
-                <p className="text-gray-500">Tot conținutul este complet!</p>
+              </div>            ) : (
+              <div className="text-center py-6 bg-green-50 rounded border border-green-200">
+                <svg className="w-8 h-8 mx-auto text-green-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                <p className="text-green-800 font-medium text-sm mb-1">Excelent!</p>
+                <p className="text-green-700 text-xs">Tot conținutul este complet</p>
               </div>
             )}
           </div>

@@ -106,107 +106,115 @@ const WorksPage = () => {
       }
     };
     fetchOptions();
-  }, []);  // Define fetchWorks function
+  }, []);  // Load works
   const fetchWorks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
-      console.log('🔍 Loading works from API...', { filters, sort });
+      setLoading(true);
+      setError(null);
       
-      // Build API parameters with proper mapping
+      console.log('🔍 Loading works...', { filters, sort, currentPage, itemsPerPage });
+      
+      // Check if user is editor and get their institution
+      const userInstitution = getUserInstitution();
+      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      
+      if (iseditor) {
+        console.log('🔒 User is editor for institution:', userInstitution);
+      }
+      
+      // Prepare API parameters
       const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
+        ...filters
       };
       
-      // Add filter parameters only if they have values
-      if (filters.title && filters.title.trim()) {
-        apiParams.search = filters.title.trim();
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
       }
       
-      if (filters.category && filters.category.trim()) {
-        apiParams.category = filters.category.trim();
-      }
+      console.log('📡 API call parameters:', apiParams);
       
-      if (filters.genre && filters.genre.trim()) {
-        apiParams.genre = filters.genre.trim();
-      }
+      const response = await apiAdapter.getWorks(apiParams);
       
-      if (filters.publicationPlace && filters.publicationPlace.trim()) {
-        apiParams.publicationPlace = filters.publicationPlace.trim();
-      }
-        if (filters.authorId && filters.authorId.toString().trim()) {
-        apiParams.authorId = filters.authorId.toString().trim();
-      }
-
-      // Add institution filter for editors (only if user is authenticated)
-      if (user && user.role === 'editor') {
-        const userInstitution = getUserInstitution();
-        if (userInstitution) {
-          apiParams.institutionId = userInstitution;
-          console.log('🔒 Filtering for editor institution:', userInstitution);
-        }
-      }
-
-      console.log('📡 Final API parameters:', apiParams);
-
-      // Try to load from API (Express backend)
-      const apiData = await apiAdapter.getWorks(apiParams);
-      
-      if (apiData && apiData.success && apiData.data) {
-        console.log('✅ Successfully loaded from API:', apiData.data.length, 'works');
-        console.log('✅ Total count from pagination:', apiData.pagination?.total || apiData.data.length);
-          let filteredWorks = [...apiData.data];
+      if (response.success) {
+        let filteredWorks = [...response.data];
         
-        // Apply client-side filtering for all filters (for search with diacritics and other filters)
+        console.log(`📊 Received ${filteredWorks.length} works from API`);
+        
+        // Apply client-side filtering for search with diacritics (if search term exists)
         if (filters.title && filters.title.trim()) {
           const searchTerm = normalizeText(filters.title.trim());
+          console.log('🔍 Applying client-side search filter:', searchTerm);
+          
           filteredWorks = filteredWorks.filter(work => {
-            const workTitle = normalizeText(work.title || '');
-            return workTitle.includes(searchTerm);
+            const title = normalizeText(work.title || work.name_ro || '');
+            const description = normalizeText(work.description || '');
+            const author = normalizeText(work.authors_names || '');
+            
+            return title.includes(searchTerm) || 
+                   description.includes(searchTerm) || 
+                   author.includes(searchTerm);
           });
-          console.log(`🔍 After title filtering: ${filteredWorks.length} works`);
+          
+          console.log(`🔍 After search filtering: ${filteredWorks.length} works`);
         }
-
-        // Apply genre filter
+        
+        // Apply additional client-side filters
+        if (filters.category && filters.category.trim()) {
+          filteredWorks = filteredWorks.filter(work => 
+            (work.category || work.category_name)?.toLowerCase().includes(filters.category.toLowerCase())
+          );
+          console.log(`📚 After category filtering: ${filteredWorks.length} works`);
+        }
+        
         if (filters.genre && filters.genre.trim()) {
           filteredWorks = filteredWorks.filter(work => 
-            (work.genre || work.work_genre || '')?.toLowerCase().includes(filters.genre.toLowerCase())
+            (work.genre || work.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
           );
           console.log(`🎭 After genre filtering: ${filteredWorks.length} works`);
         }
-
-        // Apply language filter
+        
         if (filters.language && filters.language.trim()) {
           filteredWorks = filteredWorks.filter(work => 
-            (work.language || work.original_language || work.work_language || '')?.toLowerCase().includes(filters.language.toLowerCase())
+            (work.language || work.original_language)?.toLowerCase().includes(filters.language.toLowerCase())
           );
           console.log(`🌍 After language filtering: ${filteredWorks.length} works`);
-        }        // Apply publication place filter
+        }
+        
         if (filters.publicationPlace && filters.publicationPlace.trim()) {
           filteredWorks = filteredWorks.filter(work => 
-            (work.publication_place || work.published_location || work.place_of_publication || '')?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
+            (work.publication_place)?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
           );
           console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
         }
         
+        if (filters.authorId && filters.authorId.toString().trim()) {
+          filteredWorks = filteredWorks.filter(work => 
+            work.authors_names?.toLowerCase().includes(filters.authorId.toLowerCase())
+          );
+          console.log(`👤 After author filtering: ${filteredWorks.length} works`);
+        }
+        
         setWorks(filteredWorks);
-        setTotal(apiData.pagination?.total || filteredWorks.length);
-        console.log(`✅ Set ${filteredWorks.length} works`);
+        setTotal(response.pagination?.total || response.total || filteredWorks.length);
+        console.log(`✅ Final result: ${filteredWorks.length} works, total: ${response.pagination?.total || response.total || filteredWorks.length}`);
       } else {
-        console.warn('⚠️ No data received from API');
+        console.error('❌ API response not successful:', response);
         setWorks([]);
         setTotal(0);
       }
     } catch (err) {
-      console.error('❌ Error fetching works:', err);
-      setError('Eroare la încărcarea lucrărilor.');
+      console.error('❌ Error loading works:', err);
+      setError(err.message || 'Eroare la încărcarea lucrărilor');
       setWorks([]);
-      setTotal(0);    }
-    setLoading(false);
-  }, [filters, sort, currentPage, itemsPerPage, user, getUserInstitution]);
-  // Fetch works when filters/sort change
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchWorks();
   }, [fetchWorks]);
@@ -506,18 +514,15 @@ const WorksPage = () => {
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                   <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                      <button
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                          showFilters
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-white text-gray-700 hover:bg-primary-50'
-                        }`}
+                        size="sm"
+                        variant={showFilters ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
                       >
                         <i className="fas fa-filter mr-1"></i>
                         Filtre
-                      </button>
+                      </StandardButton>
                     </div>
                     
                     {/* Results count */}
@@ -535,68 +540,56 @@ const WorksPage = () => {
                     <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
                     {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
                           onClick={() => setViewMode('cards')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'cards'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-th mr-1"></i>
                           Cards
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setViewMode('list')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'list'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-list mr-1"></i>
                           Listă
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
 
                     {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
                           onClick={() => setSort('titleAsc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'titleAsc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-down mr-1"></i>
                           A-Z
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('titleDesc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'titleDesc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('recentlyAdded')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'recentlyAdded'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-clock mr-1"></i>
                           Recent
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
                   </div>
@@ -636,23 +629,19 @@ const WorksPage = () => {
                     Nu există lucrări disponibile.
                   </div>
                 ) : (
-                  <>                    {/* Paginated Works Display */}
-                    {viewMode === 'cards' ? (
-                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
+                  <>                    {/* Paginated Works Display */}                    {viewMode === 'cards' ? (
+                      <div className={`grid gap-2 sm:gap-3 p-2 sm:p-3 ${showFilters 
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage;
-                          const endIndex = startIndex + itemsPerPage;
-                          return works.slice(startIndex, endIndex).map((work) => (
+                        {works.map((work) => (
                             <StandardCard
                               key={work.id}
                               className="overflow-hidden h-full cursor-pointer"
                               hoverable
                               noPadding
                               onClick={(e) => handleViewWork(work, e)}
-                            >                              <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                            >                              <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
                                 {(work.image || work.image_url) ? (
                                   <SafeImage 
                                     src={work.image || work.image_url} 
@@ -669,17 +658,17 @@ const WorksPage = () => {
                                     }}                                  />
                                 ) : (
                                   <div className="flex justify-center items-center h-full text-gray-300">
-                                    <i className="fas fa-book text-4xl"></i>
+                                    <i className="fas fa-book text-2xl sm:text-3xl"></i>
                                   </div>
                                 )}                                {canEditContent(work.institution_id) && (
-                                  <div className="absolute top-2 right-2 flex space-x-1">                                    <StandardButton
+                                  <div className="absolute top-1 right-1 flex space-x-1">                                    <StandardButton
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
                                       }}
                                       variant="ghost"
                                       size="sm"
-                                      className="bg-white bg-opacity-90 rounded-full min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
+                                      className="bg-white bg-opacity-90 rounded-full min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
                                       icon="fas fa-edit"
                                     >
                                       Editează
@@ -691,32 +680,32 @@ const WorksPage = () => {
                                       }}
                                       variant="ghost"
                                       size="sm"
-                                      className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
+                                      className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
                                       icon="fas fa-trash-alt"
                                     >
                                       Șterge
                                     </StandardButton>
                                   </div>
                                 )}</div>
-                              <div className="p-3 sm:p-4">
-                                <h3 className="text-sm sm:text-base font-semibold text-gray-900 leading-tight line-clamp-2">
+                              <div className="p-2">
+                                <h3 className="text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
                                   {work.title}
                                 </h3>
                                 
-                                <div className="mt-2 flex flex-wrap gap-1">
+                                <div className="mt-1 flex flex-wrap gap-1">
                                   {work.category && (
-                                    <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                       {work.category}
                                     </span>
                                   )}
                                   {work.genre && (
-                                    <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                       {work.genre}
                                     </span>
                                   )}
                                 </div>
                                 
-                                <div className="text-xs text-gray-600 mt-2 space-y-1">
+                                <div className="text-xs text-gray-600 mt-1 space-y-0.5">
                                   {work.author && (
                                     <p className="line-clamp-1">Autor: {work.author.name}</p>
                                   )}
@@ -724,20 +713,14 @@ const WorksPage = () => {
                                     <p>Publicat: {work.publicationDate}</p>
                                   )}
                                 </div>
-                              </div>
-                            </StandardCard>
-                          ));
-                        })()}
-                      </div>                    ) : (
-                      <div className="p-4 space-y-2">
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage;
-                          const endIndex = startIndex + itemsPerPage;
-                          return works.slice(startIndex, endIndex).map((work) => (                            <div key={work.id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors cursor-pointer"
+                              </div>                            </StandardCard>
+                          ))}
+                      </div>) : (                      <div className="p-2 sm:p-3 space-y-1">
+                        {works.map((work) => (<div key={work.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer"
                                onClick={(e) => handleViewWork(work, e)}>
-                              <div className="flex items-start gap-3">
+                              <div className="flex items-start gap-2 sm:gap-3">
                                 {/* Image/Logo - Smaller on mobile */}
-                                <div className="w-12 h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
                                   {(work.image || work.image_url) ? (
                                     <SafeImage 
                                       src={work.image || work.image_url} 
@@ -755,7 +738,7 @@ const WorksPage = () => {
                                     />
                                   ) : (
                                     <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-book text-lg"></i>
+                                      <i className="fas fa-book text-lg sm:text-xl"></i>
                                     </div>
                                   )}
                                 </div>
@@ -781,7 +764,7 @@ const WorksPage = () => {
                                 
                                 {/* Action Buttons - Compact vertical stack */}
                                 {canEditContent(work.institution_id) && (
-                                  <div className="flex flex-col gap-1 flex-shrink-0">                                    <button
+                                  <div className="flex flex-col gap-0.5 flex-shrink-0">                                    <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
@@ -805,10 +788,8 @@ const WorksPage = () => {
                                     </button>
                                   </div>
                                 )}
-                              </div>
-                            </div>
-                          ));
-                        })()}
+                              </div>                            </div>
+                          ))}
                       </div>
                     )}
 

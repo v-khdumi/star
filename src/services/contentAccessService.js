@@ -1,4 +1,4 @@
-// Content Access Control Service for STAR-CEMEC Platform
+// Content Access Control Service for STAR-CIMEC Platform
 import { useAuth } from '../context/AuthContext';
 import { useCallback, useMemo } from 'react';
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard } from '../components/common';
+import { StandardCard, StandardButton } from '../components/common';
 import apiAdapter from '../services/apiAdapter';
 import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
@@ -164,14 +164,15 @@ const HomePage = () => {
                       <option value="works">📚 Lucrări</option>
                       <option value="persons">👥 Persoane</option>
                       <option value="institutions">🏛️ Instituții</option>
-                    </select>
-                      <button 
-                      type="submit"
-                      className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 btn-primary-shadow focus:outline-none focus:ring-2 focus:ring-primary-300 focus:ring-offset-2"
-                    >
-                      <i className="fas fa-search mr-2"></i>
-                      Caută
-                    </button>
+                    </select>                      <StandardButton 
+                        type="submit"
+                        size="sm"
+                        variant="primary"
+                        className="w-full justify-center"
+                      >
+                        <i className="fas fa-search mr-2"></i>
+                        Caută
+                      </StandardButton>
                   </div>
                 </form>                  {/* Quick stats */}
                 <div className="mt-4 sm:mt-6">
@@ -250,22 +251,25 @@ const HomePage = () => {
               din domeniul teatrului și artelor interpretative din România. Explorează secole 
               de tradiție artistică într-o experiență digitală modernă.
             </p>
-            
-            <div className="flex gap-4">
-              <Link 
+              <div className="flex gap-4">
+              <StandardButton 
+                as={Link}
                 to="/spectacole" 
-                className="px-6 py-3 bg-primary-600 text-white rounded-lg font-medium hover:bg-primary-700 transition-all duration-200 btn-primary-shadow"
+                size="sm"
+                variant="primary"
               >
                 <i className="fas fa-theater-masks mr-2"></i>
                 Vezi spectacole
-              </Link>
-              <Link 
+              </StandardButton>
+              <StandardButton 
+                as={Link}
                 to="/lucrari" 
-                className="px-6 py-3 bg-white text-primary-600 border border-primary-200 rounded-lg font-medium hover:bg-primary-50 transition-all duration-200 shadow-modern-sm hover:shadow-modern-md"
+                size="sm"
+                variant="secondary"
               >
                 <i className="fas fa-book mr-2"></i>
                 Explorează lucrări
-              </Link>
+              </StandardButton>
             </div>
           </div>
           
@@ -304,14 +308,25 @@ const HomePage = () => {
           Sprijiniți documentarea artelor spectacolului din România prin contribuții la repertoriul STAR.
           Deveniți parte din comunitatea care păstrează și promovează patrimoniul cultural românesc.
         </p>        <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Link to="/contact" className="px-6 py-3 bg-primary-600 text-white rounded-lg font-medium hover:bg-primary-700 transition-all duration-200 shadow-primary-lg hover:shadow-primary btn-primary-shadow">
+          <StandardButton 
+            as={Link}
+            to="/contact"
+            size="sm"
+            variant="primary"
+          >
             <i className="fas fa-paper-plane mr-2"></i>
             Contactați-ne
-          </Link>
-          <Link to="/register" className="px-6 py-3 bg-white text-gray-800 rounded-lg font-medium hover:bg-gray-100 transition-all duration-200 shadow-modern-md hover:shadow-modern-lg btn-shadow-hover">
+          </StandardButton>
+          <StandardButton 
+            as={Link}
+            to="/register"
+            size="sm"
+            variant="secondary"
+            className="bg-white text-gray-800 hover:bg-gray-100"
+          >
             <i className="fas fa-user-plus mr-2"></i>
             Creați un cont
-          </Link>
+          </StandardButton>
         </div>
       </StandardCard>
     </StandardPageLayout>

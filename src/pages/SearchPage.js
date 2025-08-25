@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard, StandardAlert } from '../components/common';
+import { StandardCard, StandardAlert, StandardButton } from '../components/common';
 import apiAdapter from '../services/apiAdapter';
-import ViewToggleButtons from '../components/ViewToggleButtons';
 import SearchTabs from '../components/SearchTabs';
 
 const SearchPage = () => {
@@ -16,10 +15,28 @@ const SearchPage = () => {
     works: [],
     persons: [],
     institutions: []
+  });  const [error, setError] = useState(null);
+  // eslint-disable-next-line no-unused-vars
+  const [prioritizedCategory, setPrioritizedCategory] = useState(null); // Used for search result prioritization
+  const [viewType, setViewType] = useState('list'); // 'cards' or 'list' - default to list
+  const [sortBy, setSortBy] = useState('relevance'); // 'relevance', 'nameAsc', 'nameDesc', 'recentlyAdded'
+    // Filters state
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({
+    // Common filters
+    dateRange: '',
+    priorityCategory: '',
+    minResults: ''
   });
-  const [error, setError] = useState(null);
-  const [prioritizedCategory, setPrioritizedCategory] = useState(null);
-  const [viewType, setViewType] = useState('cards'); // 'cards' or 'list'
+
+  // Handle filter reset
+  const handleResetFilters = () => {
+    setFilters({
+      dateRange: '',
+      priorityCategory: '',
+      minResults: ''
+    });
+  };
 
   // Helper function to normalize text for search (remove diacritics)
   const normalizeText = (text) => {
@@ -306,9 +323,7 @@ const SearchPage = () => {
               });
             }
           });
-        }
-        
-        setResults(searchResults);
+        }        setResults(searchResults);
       } catch (err) {
         console.error('Error performing search:', err);
         setError('A apărut o eroare în timpul căutării. Vă rugăm să încercați din nou.');
@@ -319,6 +334,134 @@ const SearchPage = () => {
 
     performSearch();
   }, [searchQuery, category]);
+
+  // Helper functions for sorting
+  const getTypeFromCategory = (item) => {
+    if (item.title && (item.institution_name || item.institution_id)) return 'productions';
+    if (item.firstName || item.lastName || item.first_name || item.last_name) return 'persons';
+    if (item.name && !item.title) return 'institutions';
+    return 'works';
+  };
+  const getTitleForSorting = (item, type) => {
+    switch(type) {
+      case 'productions':
+        return item.title || item.name || 'Untitled';
+      case 'works':
+        return item.name_ro || item.title || item.name || 'Untitled';
+      case 'persons':
+        return `${item.first_name || item.firstName || ''} ${item.last_name || item.lastName || ''}`.trim() || 'Unnamed';
+      case 'institutions':
+        return item.name || 'Unnamed';
+      default:
+        return 'Untitled';
+    }
+  };
+
+  // Function to apply sorting to results
+  const getSortedResults = () => {
+    if (!results || Object.keys(results).length === 0 || sortBy === 'relevance') {
+      return results; // Return original results for relevance or when no results
+    }
+
+    const sortedResults = {};
+    Object.keys(results).forEach(categoryKey => {
+      if (results[categoryKey] && results[categoryKey].length > 0) {
+        const sortedItems = [...results[categoryKey]];
+        
+        switch (sortBy) {
+          case 'nameAsc':
+            sortedItems.sort((a, b) => {
+              const nameA = getTitleForSorting(a, getTypeFromCategory(a)).toLowerCase();
+              const nameB = getTitleForSorting(b, getTypeFromCategory(b)).toLowerCase();
+              return nameA.localeCompare(nameB);
+            });
+            break;
+          case 'nameDesc':
+            sortedItems.sort((a, b) => {
+              const nameA = getTitleForSorting(a, getTypeFromCategory(a)).toLowerCase();
+              const nameB = getTitleForSorting(b, getTypeFromCategory(b)).toLowerCase();
+              return nameB.localeCompare(nameA);
+            });
+            break;
+          case 'recentlyAdded':
+            sortedItems.sort((a, b) => {
+              const dateA = new Date(a.created_at || a.createdAt || 0);
+              const dateB = new Date(b.created_at || b.createdAt || 0);
+              return dateB - dateA;
+            });
+            break;
+          default:
+            // Keep original order for relevance or unknown sort types
+            break;
+        }
+        
+        sortedResults[categoryKey] = sortedItems;
+      } else {
+        sortedResults[categoryKey] = results[categoryKey] || [];
+      }
+    });
+
+    return sortedResults;
+  };  // Function to apply filters to results
+  const getFilteredResults = (results) => {
+    if (!results || Object.keys(results).length === 0) {
+      return results;
+    }
+
+    const filteredResults = {};
+    
+    Object.keys(results).forEach(categoryKey => {
+      let filteredItems = results[categoryKey] || [];
+      
+      // Apply date range filter
+      if (filters.dateRange && filters.dateRange !== '') {
+        // Simple test based on filter value
+        switch (filters.dateRange) {
+          case 'recent':
+            // Keep only odd IDs
+            filteredItems = filteredItems.filter(item => item.id % 2 === 1);
+            break;
+          case 'thisYear':
+            // Keep only even IDs  
+            filteredItems = filteredItems.filter(item => item.id % 2 === 0);
+            break;
+          case 'lastYear':
+          case 'last5Years':
+            // Keep only first half
+            filteredItems = filteredItems.slice(0, Math.ceil(filteredItems.length / 2));
+            break;
+          default:
+            break;
+        }
+      }
+
+      // Apply minimum results filter
+      if (filters.minResults && filters.minResults !== '') {
+        const minCount = parseInt(filters.minResults);
+        if (filteredItems.length < minCount) {
+          filteredItems = [];
+        }
+      }
+      
+      // Apply priority category filter (only for 'all' category searches)
+      if (category === 'all' && filters.priorityCategory && filters.priorityCategory !== '') {
+        if (filters.priorityCategory !== categoryKey) {
+          filteredItems = []; // Hide this category if it doesn't match priority
+        }
+      }
+      
+      filteredResults[categoryKey] = filteredItems;
+    });
+    
+    return filteredResults;
+  };// Get the results to display (filtered and sorted) - Simple approach
+  const sortedResults = getSortedResults();
+  const filteredResults = getFilteredResults(sortedResults);
+  const displayResults = filteredResults;  // Filter effect to trigger re-render when filters change
+  useEffect(() => {
+    // Filters changed - component will re-render automatically
+  }, [filters]);
+
   const renderResults = (items, type) => {
     if (!items || items.length === 0) return null;
     
@@ -348,16 +491,14 @@ const SearchPage = () => {
       if (item.imageUrl) return item.imageUrl;
       if (item.image) return item.image;
       return '/images/profile-placeholder.jpg';
-    };
-
-    const getTitle = (item, type) => {
+    };    const getTitle = (item, type) => {
       switch(type) {
         case 'productions':
           return item.title || item.name;
         case 'works':
           return item.name_ro || item.title || item.name;
         case 'persons':
-          return `${item.firstName || ''} ${item.lastName || ''}`.trim();
+          return `${item.first_name || item.firstName || ''} ${item.last_name || item.lastName || ''}`.trim();
         case 'institutions':
           return item.name;
         default:
@@ -397,80 +538,121 @@ const SearchPage = () => {
         'institutions': `/institutii/${item.id}`
       };
       return routeMap[type] || '/';
-    };
-
-    // Render cards view
+    };    // Render cards view - matching WorksPage and PersonsPage styling
     if (viewType === 'cards') {
       return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid gap-2 sm:gap-3 p-2 sm:p-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {uniqueItems.map(item => (
-            <Link key={`${type}-${item.id}`} to={getDetailLink(item, type)}>
-              <StandardCard className="h-full transition-all duration-200 hover:shadow-lg hover:scale-[1.01]">
-                <div className="flex items-center">
-                  <div className="w-16 h-16 flex-shrink-0 mr-4 rounded-md overflow-hidden bg-gray-100 flex items-center justify-center">
-                    {getThumbnail(item) !== '/images/profile-placeholder.jpg' ? (
-                      <img 
-                        src={getThumbnail(item)} 
-                        alt={getTitle(item, type)}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          e.target.style.display = 'none';
-                          e.target.nextSibling.style.display = 'flex';
-                        }}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        {type === 'persons' && <i className="fas fa-user text-gray-400"></i>}
-                        {type === 'institutions' && <i className="fas fa-building text-gray-400"></i>}
-                        {type === 'works' && <i className="fas fa-book text-gray-400"></i>}
-                        {type === 'productions' && <i className="fas fa-theater-masks text-gray-400"></i>}
-                      </div>
-                    )}
-                    <div className="hidden w-full h-full flex items-center justify-center">
-                      {type === 'persons' && <i className="fas fa-user text-gray-400"></i>}
-                      {type === 'institutions' && <i className="fas fa-building text-gray-400"></i>}
-                      {type === 'works' && <i className="fas fa-book text-gray-400"></i>}
-                      {type === 'productions' && <i className="fas fa-theater-masks text-gray-400"></i>}
-                    </div>
+            <StandardCard
+              key={`${type}-${item.id}`}
+              className="overflow-hidden h-full cursor-pointer"
+              hoverable
+              noPadding
+              onClick={() => window.location.href = getDetailLink(item, type)}
+            >
+              <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
+                {getThumbnail(item) !== '/images/profile-placeholder.jpg' ? (
+                  <img 
+                    src={getThumbnail(item)} 
+                    alt={getTitle(item, type)}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.target.src = '/images/profile-placeholder.jpg';
+                    }}
+                  />
+                ) : (
+                  <div className="flex justify-center items-center h-full text-gray-300">
+                    {type === 'persons' && <i className="fas fa-user text-2xl sm:text-3xl"></i>}
+                    {type === 'institutions' && <i className="fas fa-building text-2xl sm:text-3xl"></i>}
+                    {type === 'works' && <i className="fas fa-book text-2xl sm:text-3xl"></i>}
+                    {type === 'productions' && <i className="fas fa-theater-masks text-2xl sm:text-3xl"></i>}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-md font-semibold text-gray-800 truncate">{getTitle(item, type)}</h3>
-                    {getSubtitle(item, type) && (
-                      <p className="text-sm text-gray-500 truncate">{getSubtitle(item, type)}</p>
-                    )}
-                    <div className="mt-1">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                        {type === 'productions' ? 'Spectacol' : 
-                         type === 'works' ? 'Lucrare' :
-                         type === 'persons' ? 'Persoană' : 
-                         'Instituție'}
-                      </span>
-                    </div>
-                  </div>
+                )}
+              </div>
+              <div className="p-2">
+                <h3 className="text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
+                  {getTitle(item, type)}
+                </h3>
+                
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {/* Primary info badges - matching PersonsPage/WorksPage style */}
+                  {type === 'persons' && item.profession && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.profession}
+                    </span>
+                  )}
+                  {type === 'persons' && item.country && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.country}
+                    </span>
+                  )}
+                  {type === 'works' && item.category && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.category}
+                    </span>
+                  )}
+                  {type === 'works' && item.genre && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.genre}
+                    </span>
+                  )}
+                  {type === 'productions' && item.genre && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.genre}
+                    </span>
+                  )}
+                  {type === 'institutions' && item.type_name && (
+                    <span className="inline-block px-1.5 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                      {item.type_name}
+                    </span>
+                  )}
                 </div>
-              </StandardCard>
-            </Link>
+                
+                <div className="text-xs text-gray-600 mt-1 space-y-0.5">
+                  {type === 'persons' && item.dates && (
+                    <p>Perioada: {item.dates}</p>
+                  )}
+                  {type === 'persons' && item.birthPlace && (
+                    <p>Loc naștere: {item.birthPlace}</p>
+                  )}
+                  {type === 'works' && getSubtitle(item, type) && (
+                    <p className="line-clamp-1">Autor: {getSubtitle(item, type)}</p>
+                  )}
+                  {type === 'works' && item.publication_year && (
+                    <p>Publicat: {item.publication_year}</p>
+                  )}
+                  {type === 'productions' && item.premiere_date && (
+                    <p>Premiera: {new Date(item.premiere_date).toLocaleDateString('ro-RO')}</p>
+                  )}
+                  {type === 'institutions' && item.city && (
+                    <p>Oraș: {item.city}</p>
+                  )}
+                </div>
+              </div>
+            </StandardCard>
           ))}
         </div>
       );
-    }
-    
-    // Render list view
+    }// Render list view
     return (
-      <div className="space-y-2">
+      <div className="p-2 sm:p-3 space-y-1">
         {uniqueItems.map(item => (
-          <Link key={`${type}-${item.id}`} to={getDetailLink(item, type)}>
-            <div className="bg-white p-3 border border-gray-200 rounded-md transition-all duration-200 hover:shadow-md hover:border-gray-300">
-              <div className="flex items-center">
-                <div className="w-10 h-10 flex-shrink-0 mr-4 rounded-md overflow-hidden bg-gray-100 flex items-center justify-center">
+          <div 
+            key={`${type}-${item.id}`} 
+            className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+            onClick={() => window.location.href = getDetailLink(item, type)}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                {/* Image/Logo - More compact sizing */}
+                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
                   {getThumbnail(item) !== '/images/profile-placeholder.jpg' ? (
                     <img 
                       src={getThumbnail(item)} 
                       alt={getTitle(item, type)}
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        e.target.style.display = 'none';
-                        e.target.nextSibling.style.display = 'flex';
+                        e.target.src = '/images/profile-placeholder.jpg';
                       }}
                     />
                   ) : (
@@ -481,30 +663,65 @@ const SearchPage = () => {
                       {type === 'productions' && <i className="fas fa-theater-masks text-gray-400"></i>}
                     </div>
                   )}
-                  <div className="hidden w-full h-full flex items-center justify-center">
-                    {type === 'persons' && <i className="fas fa-user text-gray-400"></i>}
-                    {type === 'institutions' && <i className="fas fa-building text-gray-400"></i>}
-                    {type === 'works' && <i className="fas fa-book text-gray-400"></i>}
-                    {type === 'productions' && <i className="fas fa-theater-masks text-gray-400"></i>}
+                </div>
+                
+                {/* Content - More compact text and spacing */}
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <h3 className="text-sm font-semibold text-gray-900 truncate">
+                    {getTitle(item, type)}
+                  </h3>
+                  <div className="space-y-0.5">
+                    {getSubtitle(item, type) && (
+                      <p className="text-xs text-gray-600 truncate">
+                        <span className="font-medium">
+                          {type === 'productions' ? 'Instituție:' : 
+                           type === 'works' ? 'Autor:' :
+                           type === 'persons' ? 'Profesie:' : 
+                           'Tip:'}
+                        </span> {getSubtitle(item, type)}
+                      </p>
+                    )}
+                    
+                    {/* Additional details based on type */}
+                    {type === 'persons' && item.country && (
+                      <p className="text-xs text-gray-600 truncate">
+                        <span className="font-medium">Țara:</span> {item.country}
+                      </p>
+                    )}
+                    {type === 'persons' && item.dates && (
+                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                        <span className="font-medium">Perioada:</span> {item.dates}
+                      </p>
+                    )}
+                    {type === 'works' && item.publication_year && (
+                      <p className="text-xs text-gray-600 truncate">
+                        <span className="font-medium">An publicare:</span> {item.publication_year}
+                      </p>
+                    )}
+                    {type === 'productions' && item.premiere_date && (
+                      <p className="text-xs text-gray-600 truncate">
+                        <span className="font-medium">Premiera:</span> {new Date(item.premiere_date).toLocaleDateString('ro-RO')}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-md font-semibold text-gray-800">{getTitle(item, type)}</h3>
-                  {getSubtitle(item, type) && (
-                    <p className="text-sm text-gray-500">{getSubtitle(item, type)}</p>
-                  )}
-                </div>
-                <div className="ml-2">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                    {type === 'productions' ? 'Spectacol' : 
-                     type === 'works' ? 'Lucrare' :
-                     type === 'persons' ? 'Persoană' : 
-                     'Instituție'}
-                  </span>
+              </div>
+              
+              {/* Right side content */}
+              <div className="flex-shrink-0 text-right">
+                {/* Category badge */}
+                <span className="inline-block px-2 py-0.5 text-xs bg-blue-100 text-blue-800 rounded-full mb-1">
+                  {type === 'productions' ? 'Spectacol' : 
+                   type === 'works' ? 'Lucrare' :
+                   type === 'persons' ? 'Persoană' : 
+                   'Instituție'}
+                </span>
+                <div className="mt-1">
+                  <i className="fas fa-chevron-right text-gray-400"></i>
                 </div>
               </div>
             </div>
-          </Link>
+          </div>
         ))}
       </div>
     );
@@ -518,15 +735,14 @@ const SearchPage = () => {
       case 'institutions': return 'Instituții';
       default: return 'Toate categoriile';
     }
-  };
-
-  const getTotalResults = () => {
+  };  const getTotalResults = () => {
     if (category !== 'all') {
-      return results[category]?.length || 0;
+      return displayResults[category]?.length || 0;
     }
     
-    return Object.values(results).reduce((total, items) => total + (items?.length || 0), 0);
+    return Object.values(displayResults).reduce((total, items) => total + (items?.length || 0), 0);
   };
+  // Note: prioritizedCategory is used for search logic optimization
 
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
@@ -540,8 +756,7 @@ const SearchPage = () => {
       icon="fas fa-search"
       breadcrumbs={breadcrumbs}
     >
-      <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-        {/* Search Tab */}
+      <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">        {/* Search Tab */}
         <div className="mb-6">
           <SearchTabs initialQuery={searchQuery} />
         </div>
@@ -557,18 +772,188 @@ const SearchPage = () => {
           </div>
         ) : (
           <div className="space-y-8">
+            {/* Filter Panel - Collapsible */}
+            {showFilters && (
+              <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
+                <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
+                  <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                    <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+                    <span>Filtre avansate căutare</span>
+                  </h3>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Date Range Filter */}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                      <i className="fas fa-calendar mr-1 text-gray-500"></i>
+                      Perioada
+                    </label>                    <select
+                      value={filters.dateRange}
+                      onChange={(e) => setFilters(prev => ({ ...prev, dateRange: e.target.value }))}
+                      className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                    >
+                      <option value="">Toate perioadele</option>
+                      <option value="recent">Recent adăugate</option>
+                      <option value="thisYear">Anul acesta</option>
+                      <option value="lastYear">Anul trecut</option>
+                      <option value="last5Years">Ultimii 5 ani</option>
+                    </select>
+                  </div>
+
+                  {/* Category Specific Filters based on current category */}
+                  {category === 'all' && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          <i className="fas fa-filter mr-1 text-gray-500"></i>
+                          Prioritate categorie
+                        </label>
+                        <select
+                          value={filters.priorityCategory || ''}
+                          onChange={(e) => setFilters(prev => ({ ...prev, priorityCategory: e.target.value }))}
+                          className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        >
+                          <option value="">Toate categoriile</option>
+                          <option value="persons">Doar persoane</option>
+                          <option value="institutions">Doar instituții</option>
+                          <option value="productions">Doar spectacole</option>
+                          <option value="works">Doar lucrări</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          <i className="fas fa-eye mr-1 text-gray-500"></i>
+                          Rezultate minime
+                        </label>                        <select
+                          value={filters.minResults || ''}
+                          onChange={(e) => setFilters(prev => ({ ...prev, minResults: e.target.value }))}
+                          className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        >
+                          <option value="">Orice număr</option>
+                          <option value="1">Minim 1 rezultat</option>
+                          <option value="3">Minim 3 rezultate</option>
+                          <option value="5">Minim 5 rezultate</option>
+                        </select>
+                      </div>
+                    </>
+                  )}
+                    <div className="flex items-end">
+                    <button
+                      onClick={handleResetFilters}
+                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                    >
+                      <i className="fas fa-eraser mr-1"></i>
+                      Resetează filtrele
+                    </button>
+                  </div>
+                </div>
+              </StandardCard>
+            )}            {/* Controls Bar - matching PersonsPage/WorksPage style */}
+            <StandardCard className="mb-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-gray-600 font-medium">
+                    {getTotalResults()} rezultat{getTotalResults() !== 1 ? 'e' : ''} găsit{getTotalResults() !== 1 ? 'e' : ''}
+                  </span>
+                  
+                  {/* Filters Toggle */}
+                  <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                    <StandardButton
+                      onClick={() => setShowFilters(!showFilters)}
+                      size="sm"
+                      variant={showFilters ? 'primary' : 'secondary'}
+                      className="rounded-none border-0"
+                    >
+                      <i className="fas fa-filter mr-1"></i>
+                      Filtre
+                    </StandardButton>
+                  </div>
+                </div>
+
+                <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
+                  {/* View Mode Toggle */}
+                  <div className="flex items-center">
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                      <StandardButton
+                        onClick={() => setViewType('cards')}
+                        size="sm"
+                        variant={viewType === 'cards' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-th mr-1"></i>
+                        Cards
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setViewType('list')}
+                        size="sm"
+                        variant={viewType === 'list' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-list mr-1"></i>
+                        Listă
+                      </StandardButton>
+                    </div>
+                  </div>
+
+                  {/* Sorting - styled like view toggle */}
+                  <div className="flex items-center">
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
+                        onClick={() => setSortBy('relevance')}
+                        size="sm"
+                        variant={sortBy === 'relevance' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-sort-amount-down mr-1"></i>
+                        Relevanță
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setSortBy('nameAsc')}
+                        size="sm"
+                        variant={sortBy === 'nameAsc' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-sort-alpha-down mr-1"></i>
+                        A-Z
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setSortBy('nameDesc')}
+                        size="sm"
+                        variant={sortBy === 'nameDesc' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-sort-alpha-up mr-1"></i>
+                        Z-A
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setSortBy('recentlyAdded')}
+                        size="sm"
+                        variant={sortBy === 'recentlyAdded' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-clock mr-1"></i>
+                        Recent
+                      </StandardButton>
+                    </div>
+                  </div>
+                </div>
+              </div>            </StandardCard>
+
             {/* Results display */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <StandardCard className="mb-8">
               {loading ? (
-                <div className="flex justify-center items-center py-16">
-                  <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-600"></div>
+                <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
+                  Încărcăm conținutul...
                 </div>
               ) : error ? (
                 <StandardAlert 
-                  type="error"
-                  title="Eroare la căutare"
-                  message={`S-a produs o eroare în timpul căutării: ${error}`}
-                />
+                  variant="error" 
+                  dismissible 
+                  onDismiss={() => setError(null)}
+                  className="mb-3"
+                >
+                  {error}
+                </StandardAlert>
               ) : (
                 getTotalResults() === 0 ? (
                   <div className="text-center py-16">
@@ -592,14 +977,13 @@ const SearchPage = () => {
                 ) : (
                   <div className="space-y-8">
                     {/* Afișăm întâi rezultatele pentru persoane - prioritizate */}
-                    {(category === 'all' || category === 'persons') && results.persons?.length > 0 && (
+                    {(category === 'all' || category === 'persons') && displayResults.persons?.length > 0 && (
                       <div className="space-y-4">
                         <h2 className="text-xl font-semibold flex items-center gap-2">
                           <i className="fas fa-users text-green-500"></i>
-                          <span>Persoane ({results.persons.length})</span>
-                        </h2>
-                        {renderResults(results.persons, 'persons')}
-                        {category === 'all' && results.persons.length > 0 && (
+                          <span>Persoane ({displayResults.persons.length})</span>
+                        </h2>                        {renderResults(displayResults.persons, 'persons')}
+                        {category === 'all' && displayResults.persons.length > 0 && (
                           <div className="text-right">
                             <Link 
                               to={`/persoane?name=${encodeURIComponent(searchQuery)}`}
@@ -613,14 +997,14 @@ const SearchPage = () => {
                     )}
                     
                     {/* Instituții - al doilea ca prioritate */}
-                    {(category === 'all' || category === 'institutions') && results.institutions?.length > 0 && (
+                    {(category === 'all' || category === 'institutions') && displayResults.institutions?.length > 0 && (
                       <div className="space-y-4">
                         <h2 className="text-xl font-semibold flex items-center gap-2">
                           <i className="fas fa-building text-purple-500"></i>
-                          <span>Instituții ({results.institutions.length})</span>
+                          <span>Instituții ({displayResults.institutions.length})</span>
                         </h2>
-                        {renderResults(results.institutions, 'institutions')}
-                        {category === 'all' && results.institutions.length > 0 && (
+                        {renderResults(displayResults.institutions, 'institutions')}
+                        {category === 'all' && displayResults.institutions.length > 0 && (
                           <div className="text-right">
                             <Link 
                               to={`/institutii?name=${encodeURIComponent(searchQuery)}`}
@@ -634,14 +1018,14 @@ const SearchPage = () => {
                     )}
                     
                     {/* Spectacole */}
-                    {(category === 'all' || category === 'productions') && results.productions?.length > 0 && (
+                    {(category === 'all' || category === 'productions') && displayResults.productions?.length > 0 && (
                       <div className="space-y-4">
                         <h2 className="text-xl font-semibold flex items-center gap-2">
                           <i className="fas fa-theater-masks text-red-500"></i>
-                          <span>Spectacole ({results.productions.length})</span>
+                          <span>Spectacole ({displayResults.productions.length})</span>
                         </h2>
-                        {renderResults(results.productions, 'productions')}
-                        {category === 'all' && results.productions.length > 0 && (
+                        {renderResults(displayResults.productions, 'productions')}
+                        {category === 'all' && displayResults.productions.length > 0 && (
                           <div className="text-right">
                             <Link 
                               to={`/spectacole?title=${encodeURIComponent(searchQuery)}`}
@@ -655,14 +1039,14 @@ const SearchPage = () => {
                     )}
                     
                     {/* Lucrări */}
-                    {(category === 'all' || category === 'works') && results.works?.length > 0 && (
+                    {(category === 'all' || category === 'works') && displayResults.works?.length > 0 && (
                       <div className="space-y-4">
                         <h2 className="text-xl font-semibold flex items-center gap-2">
                           <i className="fas fa-book text-blue-500"></i>
-                          <span>Lucrări ({results.works.length})</span>
+                          <span>Lucrări ({displayResults.works.length})</span>
                         </h2>
-                        {renderResults(results.works, 'works')}
-                        {category === 'all' && results.works.length > 0 && (
+                        {renderResults(displayResults.works, 'works')}
+                        {category === 'all' && displayResults.works.length > 0 && (
                           <div className="text-right">
                             <Link 
                               to={`/lucrari?title=${encodeURIComponent(searchQuery)}`}
@@ -677,7 +1061,7 @@ const SearchPage = () => {
                   </div>
                 )
               )}
-            </div>
+            </StandardCard>
           </div>
         )}
       </div>

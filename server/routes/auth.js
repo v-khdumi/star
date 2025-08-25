@@ -11,8 +11,8 @@ const router = express.Router();
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    console.log('🔐 Login attempt:', { email, hasPassword: !!password });    // Find user in database
-    const userQuery = 'SELECT * FROM __users WHERE email = $1';
+    console.log('🔐 Login attempt:', { email, hasPassword: !!password });    // Find user in database (case-insensitive email lookup)
+    const userQuery = 'SELECT * FROM __users WHERE LOWER(email) = LOWER($1)';
     const userResult = await pool.query(userQuery, [email]);
 
     if (userResult.rows.length === 0) {
@@ -27,16 +27,36 @@ router.post('/login', async (req, res) => {
     if (user.status !== 'active') {
       console.log('⏳ User account pending approval:', email);
       return res.status(401).json({ error: 'Account pending approval or inactive' });
+    }    // Check password - support both regular password and temporary password
+    let validPassword = false;
+    let isTemporaryPassword = false;
+    
+    // First try regular password
+    validPassword = await bcrypt.compare(password, user.password);
+    console.log('🔑 Regular password check:', { valid: validPassword });
+    
+    // If regular password fails, check temporary password (if exists and not expired)
+    if (!validPassword && user.temp_password && user.temp_password_expires_at) {
+      const now = new Date();
+      const expiresAt = new Date(user.temp_password_expires_at);
+      
+      if (now <= expiresAt) {
+        validPassword = await bcrypt.compare(password, user.temp_password);
+        isTemporaryPassword = validPassword;
+        console.log('🔑 Temporary password check:', { valid: validPassword, expired: false });
+      } else {
+        console.log('🔑 Temporary password expired at:', expiresAt.toISOString());
+      }
     }
-
-    // Check password
-    const validPassword = await bcrypt.compare(password, user.password);
-    console.log('🔑 Password check:', { valid: validPassword });
     
     if (!validPassword) {
       console.log('❌ Invalid password for user:', email);
       return res.status(401).json({ error: 'Invalid credentials' });
-    }    // Get user role
+    }
+    
+    if (isTemporaryPassword) {
+      console.log('✅ Login with temporary password - user will need to change password');
+    }// Get user role
     const roleQuery = 'SELECT name FROM __roles WHERE id = $1';
     const roleResult = await pool.query(roleQuery, [user.role]);
     const roleName = roleResult.rows[0]?.name || 'User';
@@ -67,7 +87,8 @@ router.post('/login', async (req, res) => {
         role: roleName,
         status: user.status,
         institution_id: user.institution_id
-      }
+      },
+      passwordChangeRequired: isTemporaryPassword
     });
   } catch (error) {
     console.error('❌ Login error:', error);
@@ -537,6 +558,91 @@ router.get('/test-institution-lookup', async (req, res) => {
   } catch (error) {
     console.error('Test endpoint error:', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Change password endpoint - allows users to change their own password
+router.post('/change-password', authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const userId = req.user.id;
+    
+    console.log(`🔐 Password change requested by user: ${req.user.email}`);
+    
+    // Validate input
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Parola curentă și parola nouă sunt obligatorii' 
+      });
+    }
+    
+    if (newPassword.length < 6) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Parola nouă trebuie să aibă minimum 6 caractere' 
+      });
+    }
+    
+    // Get current user data
+    const userResult = await pool.query('SELECT password FROM __users WHERE id = $1', [userId]);
+    
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Utilizatorul nu a fost găsit' 
+      });
+    }
+    
+    const user = userResult.rows[0];
+    
+    // Verify current password
+    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
+    if (!isCurrentPasswordValid) {
+      console.log(`❌ Invalid current password for user: ${req.user.email}`);
+      return res.status(401).json({ 
+        success: false, 
+        error: 'Parola curentă este incorectă' 
+      });
+    }
+    
+    // Hash new password
+    const hashedNewPassword = await bcrypt.hash(newPassword, 12);
+      // Update password in database
+    const updateResult = await pool.query(`
+      UPDATE __users 
+      SET password = $1, 
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $2 
+      RETURNING id, email, first_name, last_name
+    `, [hashedNewPassword, userId]);
+    
+    if (updateResult.rows.length === 0) {
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Eroare la actualizarea parolei' 
+      });
+    }
+    
+    console.log(`✅ Password changed successfully for user: ${req.user.email}`);
+    
+    res.json({
+      success: true,
+      message: 'Parola a fost schimbată cu succes',
+      data: {
+        id: updateResult.rows[0].id,
+        email: updateResult.rows[0].email,
+        first_name: updateResult.rows[0].first_name,
+        last_name: updateResult.rows[0].last_name
+      }
+    });
+    
+  } catch (error) {
+    console.error('❌ Change password error:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Eroare internă de server' 
+    });
   }
 });
 

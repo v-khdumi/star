@@ -242,8 +242,8 @@ router.post('/autocomplete-institution', authenticateToken, rateLimit, async (re
   }
 });
 
-// AI Chatbot endpoint
-router.post('/chat', authenticateToken, rateLimit, async (req, res) => {
+// AI Chatbot endpoint - PUBLIC for all users
+router.post('/chat', rateLimit, async (req, res) => {
   try {
     // Check configuration first
     const configStatus = getConfigStatus();
@@ -256,7 +256,7 @@ router.post('/chat', authenticateToken, rateLimit, async (req, res) => {
     }
 
     const { message } = req.body;
-    const userId = req.user?.id; // Get user ID from auth middleware
+    const userId = req.user?.id || null; // Get user ID from auth middleware if available, otherwise null
     
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       return res.status(400).json({ 

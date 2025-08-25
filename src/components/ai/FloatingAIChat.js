@@ -19,10 +19,8 @@ const FloatingAIChat = () => {  const [chatEnabled, setChatEnabled] = useState(f
   useEffect(() => {
     const checkChatEnabled = async () => {
       try {
-        setLoading(true);
-        const enabled = await aiSettingsService.isChatEnabled();
+        setLoading(true);        const enabled = await aiSettingsService.isChatEnabled();
         setChatEnabled(enabled);
-        console.log('🤖 Chat AI status checked:', enabled);
       } catch (error) {
         console.error('❌ Error checking Chat AI status:', error);
         setChatEnabled(false);

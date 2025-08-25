@@ -499,7 +499,7 @@ const PersonForm = ({
         } catch (err) {
           console.log('Using default qualifications list');
         }
-          if (person) {
+          if (person && person.id) {
           const data = {
             firstName: person.firstName || person.first_name || '',
             lastName: person.lastName || person.last_name || '',
@@ -636,6 +636,72 @@ const PersonForm = ({
     }
   }, [formData.image_url]);
   
+  // Initialize form data from person (only for EDIT mode) - similar to ProductionForm
+  useEffect(() => {
+    // Only populate form if we're in EDIT mode (person exists and has an id)
+    if (person && person.id) {
+      console.log('🔄 PersonForm - Initializing edit data for person:', person);
+      setFormData({
+        firstName: person.firstName || person.first_name || '',
+        lastName: person.lastName || person.last_name || '',
+        otherNames: person.otherNames || person.other_names || '',
+        qualification: person.qualification || person.qualifier || '',
+        profession: person.profession || person.qualifier || '',
+        birth_date: person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).toISOString().split('T')[0] : '',
+        death_date: person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).toISOString().split('T')[0] : '',
+        birth_place: person.birthPlace || person.birth_place || person.birth?.place || '',
+        death_place: person.deathPlace || person.death_place || person.death?.place || '',
+        birth_year: person.birthYear || person.birth_year || (person.birthDate || person.birth_date ? new Date(person.birthDate || person.birth_date).getFullYear() : ''),
+        death_year: person.deathYear || person.death_year || (person.deathDate || person.death_date ? new Date(person.deathDate || person.death_date).getFullYear() : ''),
+        nationality: person.nationality || person.country || '',
+        countries_of_activity: person.countriesOfActivity || person.countries_of_activity || person.countries || [],
+        description: person.description || person.biography || '',
+        biography: person.biography || person.description || '',
+        wikipedia_url: person.wikipediaUrl || person.wikipedia_url || '',
+        imdb_url: person.imdbUrl || person.imdb_url || '',
+        cinemagia_url: person.cinemagiaProfil || person.cinemagia_url || '',
+        image_url: person.imageUrl || person.image_url || person.image || '',
+        // Additional database fields
+        qualifier: person.qualifier || '',
+        dates: person.dates || '',
+        code: person.code || '',
+        actor: person.actor || false,
+        achievements: person.achievements || '',
+        bibliography: person.bibliography || '',
+        digital_library_url: person.digital_library_url || '',
+        // Enhanced fields
+        awards: person.awards || '',
+        education: person.education || '',
+        career_highlights: person.careerHighlights || person.career_highlights || '',
+        sex: person.sex || person.gender || '',
+        is_active: person.isActive !== undefined ? person.isActive : true,
+        showAiSearch: false,
+        // Gallery fields
+        imageSourceType: person.imageSourceType || 'url',
+        selectedGalleryImageId: person.selectedGalleryImageId || null,
+        profileImageFromGallery: person.profileImageFromGallery || null,
+        // Institution
+        institution_id: person.institution_id || ''
+      });
+
+      // Set variants if available
+      if (person.variants && Array.isArray(person.variants)) {
+        setPersonVariants(person.variants);
+      }
+
+      // Load gallery images for existing person
+      if (person.id) {
+        loadGalleryImages(person.id);
+      }
+
+      // Set image preview
+      if (person.imageUrl || person.image_url || person.image) {
+        const imageUrl = person.imageUrl || person.image_url || person.image;
+        setPreviewImage(imageUrl);
+      }
+    }
+  }, [person, loadGalleryImages]);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));

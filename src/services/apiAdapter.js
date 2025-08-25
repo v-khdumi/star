@@ -175,11 +175,10 @@ class ApiAdapter {
           transformedParams.order = 'desc';
         }
       }
-      
-      const response = await apiClient.get('/works', { params: transformedParams });
+        const response = await apiClient.get('/works', { params: transformedParams });
       return {
         success: true,
-        data: response.data.works, // Use 'works' instead of 'data'
+        data: response.data.data, // Use 'data' from backend response
         pagination: response.data.pagination
       };
     } catch (error) {
@@ -213,9 +212,10 @@ class ApiAdapter {
       });
       
       if (transformedParams.sort) {
-        const sortValue = transformedParams.sort;
-          // Map frontend sort values to backend sort + order
+        const sortValue = transformedParams.sort;        // Map frontend sort values to backend sort + order
         const sortMappings = {
+          'nameAsc': { sort: 'first_name', order: 'asc' },
+          'nameDesc': { sort: 'first_name', order: 'desc' },
           'lastNameAsc': { sort: 'last_name', order: 'asc' },
           'lastNameDesc': { sort: 'last_name', order: 'desc' },
           'firstNameAsc': { sort: 'first_name', order: 'asc' },
@@ -236,10 +236,11 @@ class ApiAdapter {
           transformedParams.order = 'asc';
         }
       }
-      
-      console.log('🔄 Transformed params:', transformedParams);
+        console.log('🔄 Transformed params for persons API:', transformedParams);
+      console.log('📨 Sending request to /persons with params:', transformedParams);
       
       const response = await apiClient.get('/persons', { params: transformedParams });
+      console.log('📨 Response from /persons API:', response.data);
       return {
         success: true,
         data: response.data.data,
@@ -870,12 +871,36 @@ class ApiAdapter {
       throw error;
     }
   }
+
   async toggleUserStatus(userId, active) {
     try {
       const response = await apiClient.post(`/admin/users/${userId}/toggle-status`, { active });
       return response.data;
     } catch (error) {
       console.error('Error toggling user status:', error);
+      throw error;
+    }
+  }
+
+  async resetUserPassword(userId) {
+    try {
+      const response = await apiClient.post(`/admin/users/${userId}/reset-password`);
+      return response.data;
+    } catch (error) {
+      console.error('Error resetting user password:', error);
+      throw error;    }
+  }
+
+  // Change user's own password
+  async changePassword(currentPassword, newPassword) {
+    try {
+      const response = await apiClient.post('/auth/change-password', {
+        currentPassword,
+        newPassword
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error changing password:', error);
       throw error;
     }
   }

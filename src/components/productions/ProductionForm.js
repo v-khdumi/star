@@ -76,7 +76,7 @@ const ProductionForm = ({
   const [aiSearchQuery, setAiSearchQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchResults, setAiSearchResults] = useState(null);
-  const [renderKey, setRenderKey] = useState(Date.now()); // Force re-render key
+  // No forced re-render needed
     const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
@@ -168,16 +168,7 @@ const ProductionForm = ({
     works: [],
     isActive: true
   });
-  
-  // Debug effect to track formData changes in main form
-  useEffect(() => {
-    console.log('🔧 ProductionForm - FormData state changed:', {
-      title: formData.title,
-      hasTitle: !!formData.title,
-      titleLength: formData.title?.length || 0,
-      timestamp: new Date().toLocaleTimeString()
-    });
-  }, [formData.title]);
+
 
   // Production type options
   const productionTypeOptions = [
@@ -207,12 +198,10 @@ const ProductionForm = ({
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
   ];
-
   // Initialize form data from production (only for EDIT mode)
   useEffect(() => {
     // Only populate form if we're in EDIT mode (production exists and has an id)
     if (production && production.id) {
-      console.log('🔄 Populating form data from existing production:', production.title || production.name_ro);
       setFormData({
         // Basic Information
         title: production.title || production.name_ro || '',
@@ -292,22 +281,10 @@ const ProductionForm = ({
         setDynamicValues(production.dynamicFields);
       }
     }
-  }, [production, setDynamicValues]);
-  // Handle form field changes
+  }, [production, setDynamicValues]);  // Handle form field changes
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     const newValue = type === 'checkbox' ? checked : value;
-    
-    console.log(`🔄 Form field changed: ${name} = ${newValue} (type: ${typeof newValue})`);
-    
-    // Special logging for institution_id changes
-    if (name === 'institution_id') {
-      console.log('🏛️ Institution selection changed:', {
-        oldValue: formData.institution_id,
-        newValue: newValue,
-        availableInstitutions: availableInstitutions.map(i => ({ id: i.id, name: i.name }))
-      });
-    }
     
     setFormData(prev => ({ 
       ...prev, 
@@ -416,7 +393,6 @@ const ProductionForm = ({
       console.error('Error deleting gallery image:', error);
     }
   };
-
   // Load existing gallery images
   const loadGalleryImages = useCallback(async (productionId) => {
     try {
@@ -439,22 +415,13 @@ const ProductionForm = ({
     if (production?.id) {
       loadGalleryImages(production.id);
     }
-  }, [production, loadGalleryImages]);
-  // AI Search functionality for auto-completion with form pre-population
+  }, [production, loadGalleryImages]);  // AI Search functionality for auto-completion with form pre-population
   const handleAiSearch = async () => {
-    console.log('🚀 AI SEARCH BUTTON CLICKED - Function started!', {
-      query: aiSearchQuery,
-      isSearching: isAiSearching,
-      trimmed: aiSearchQuery.trim()
-    });
-    
     if (!aiSearchQuery.trim()) {
-      console.log('❌ AI Search stopped - empty query');
       setErrors(prev => ({ ...prev, aiSearch: 'Introduceți un titlu pentru căutare' }));
       return;
     }
     if (isAiSearching) {
-      console.log('❌ AI Search stopped - already searching');
       return;
     }
     
@@ -462,100 +429,24 @@ const ProductionForm = ({
     setErrors(prev => ({ ...prev, aiSearch: '' }));
     
     try {
-      console.log('🔍 Starting AI search for production:', aiSearchQuery);
-        const result = await aiService.searchProductionData(aiSearchQuery);
-        console.log('🔍 AI Service result structure:', {
-        success: result.success,
-        hasData: !!result.data,
-        dataKeys: result.data ? Object.keys(result.data) : 'NO DATA',
-        titleInData: result.data ? result.data.title : 'NO TITLE',
-        fullResult: JSON.stringify(result, null, 2)
-      });        if (result.success && result.data) {
-        console.log('✅ AI Search successful! Raw data received:', {
-          title: result.data.title,
-          production_type: result.data.production_type,
-          director: result.data.director,
-          synopsis: result.data.synopsis,
-          allDataKeys: Object.keys(result.data),
-          fullData: result.data
-        });
-          // Map the AI response fields to form fields using dedicated mapper
-        console.log('🔄 About to map data using productionMapper...');
+      const result = await aiService.searchProductionData(aiSearchQuery);
+      
+      if (result.success && result.data) {
+        // Map the AI response fields to form fields using dedicated mapper
         const mappedData = mapProductionDataToFormFields(result.data);
-        console.log('🔄 Data mapped successfully:', {
-          title: mappedData.title,
-          synopsis: mappedData.synopsis,
-          director: mappedData.director,
-          allMappedKeys: Object.keys(mappedData)
-        });
         
         // Preserve existing form selections that shouldn't be overridden by AI
         mappedData.institution_id = formData.institution_id || '';
         mappedData.works = formData.works || [];
         mappedData.isActive = true;
-          // Set form data with mapped values
-        setAiSearchResults(result.data);        console.log('🔄 Setting form data with mappedData:', {
-          title: mappedData.title,
-          production_type: mappedData.production_type,
-          director: mappedData.director,
-          allKeys: Object.keys(mappedData)
-        });
-        console.log('🔄 Current formData before setting:', {
-          title: formData.title,
-          production_type: formData.production_type,
-          director: formData.director,
-          allKeys: Object.keys(formData)
-        });        // Force a complete state replacement to trigger React re-render
-        setFormData(prevData => {
-          console.log('🔄 setFormData callback - Previous:', {
-            title: prevData.title,
-            synopsis: prevData.synopsis,
-            production_type: prevData.production_type
-          });
-          console.log('🔄 setFormData callback - New:', {
-            title: mappedData.title,
-            synopsis: mappedData.synopsis,
-            production_type: mappedData.production_type
-          });
-          const newData = { ...mappedData };
-          console.log('🔄 setFormData callback - Returning new data with keys:', Object.keys(newData).filter(k => newData[k]));
-          
-          // Force an immediate verification
-          setTimeout(() => {
-            console.log('🔍 Immediate verification after setState:', {
-              titleSet: newData.title,
-              synopsisSet: newData.synopsis,
-              hasTitle: !!newData.title,
-              hasSynopsis: !!newData.synopsis
-            });
-          }, 10);
-          
-          return newData;
-        });
-          // Use setTimeout to ensure state update is processed before logging
-        setTimeout(() => {
-          console.log('🔄 Form data should be set now. Checking current formData in state...');
-          console.log('🔄 Post-update state check:', {
-            titleInState: formData.title,
-            allFormDataKeys: Object.keys(formData),
-            fullFormData: formData
-          });
-        }, 100);
-          // Additional timeout to force component re-render
-        setTimeout(() => {
-          console.log('🔄 Additional force re-render check');
-          // Force a small state update to trigger re-render
-          setActiveTab('basic');
-          // Update render key to force component re-render
-          setRenderKey(Date.now());
-        }, 200);
+        
+        // Set form data with mapped values
+        setAiSearchResults(result.data);
+        setFormData(mappedData);
         
         // Switch to basic tab to show the user the results
         setActiveTab('basic');
-        
-        console.log('✅ Form data updated with AI results:', mappedData);
       } else {
-        console.log('❌ AI Search failed:', result.error || 'No data found');
         setErrors(prev => ({ 
           ...prev, 
           aiSearch: result.error || 'Nu s-au găsit date pentru această producție' 
@@ -684,26 +575,12 @@ const ProductionForm = ({
         
         setAvailableInstitutions(institutions);        // Auto-select institution for new productions if user is editor
         if (!production && isEditor() && institutions.length > 0) {
-          const selectedInstitutionId = String(institutions[0].id); // Ensure string consistency
-          console.log('🏛️ Auto-selecting institution for editor:', {
-            institution: institutions[0],
-            id: institutions[0].id,
-            idAsString: selectedInstitutionId,
-            idType: typeof institutions[0].id
-          });
-          
+          const selectedInstitutionId = String(institutions[0].id);
           setFormData(prev => ({
             ...prev,
             institution_id: selectedInstitutionId
           }));
-          console.log('🏛️ Auto-selected institution for editor:', institutions[0].name, selectedInstitutionId);
         }
-        
-        console.log('🏛️ Available institutions loaded:', institutions.map(i => ({ 
-          id: i.id, 
-          name: i.name,
-          idType: typeof i.id 
-        })));
       }
     } catch (error) {
       console.error('Error loading institutions:', error);
@@ -715,47 +592,14 @@ const ProductionForm = ({
   // Load institutions on component mount
   useEffect(() => {
     loadInstitutions();
-  }, [loadInstitutions]);
-  // Debug effect to track formData changes, especially institution_id
-  useEffect(() => {
-    console.log('📊 Form data changed:', {
-      institution_id: formData.institution_id,
-      title: formData.title,
-      production_type: formData.production_type,
-      allKeys: Object.keys(formData),
-      hasTitle: !!formData.title
-    });
-  }, [formData.institution_id, formData.title, formData.production_type, formData]);// Handle form submission
+  }, [loadInstitutions]);// Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log('🚀 Form submission started');
-    console.log('📝 Current form data at submission:', {
-      title: formData.title,
-      production_type: formData.production_type,
-      institution_id: formData.institution_id,
-      allFormData: formData
-    });
-    
-    // Debug token information
-    try {
-      const userData = localStorage.getItem('userData');
-      if (userData) {
-        const tokenData = JSON.parse(userData);
-        console.log('🔐 Token info:', {
-          hasToken: !!tokenData.token,
-          tokenLength: tokenData.token?.length || 0,
-          tokenStart: tokenData.token ? tokenData.token.substring(0, 20) + '...' : 'none'
-        });
-      } else {
-        console.log('❌ No userData found in localStorage');
-      }
-    } catch (e) {
-      console.error('❌ Error reading token from localStorage:', e);
-    }
     
     setIsLoading(true);
     setErrors({});
-      // Validation
+    
+    // Validation
     const validationErrors = {};
     if (!formData.title.trim()) {
       validationErrors.title = 'Titlul este obligatoriu';
@@ -765,10 +609,7 @@ const ProductionForm = ({
     }
     if (!formData.premiere_date) {
       validationErrors.premiere_date = 'Data premierei este obligatorie';
-    }
-    if (!formData.institution_id) {
-      console.log('❌ Institution validation failed - current institution_id:', formData.institution_id);
-      console.log('🏛️ Available institutions at validation:', availableInstitutions.map(i => ({ id: i.id, name: i.name })));
+    }    if (!formData.institution_id) {
       validationErrors.institution_id = 'Instituția este obligatorie';
     }
       // Validate dynamic fields
@@ -844,14 +685,6 @@ const ProductionForm = ({
   };
 
   // Debug log to see what's happening with dynamic fields
-  useEffect(() => {
-    console.log('🔍 Production Form - Dynamic fields:', {
-      fields: dynamicFields,
-      fieldsLength: dynamicFields?.length,
-      loading: dynamicFieldsLoading,
-      entityType: 'production'
-    });
-  }, [dynamicFields, dynamicFieldsLoading]);
   return (
     <div className="flex flex-col h-[85vh] max-h-[800px]">
       {errors.form && (
@@ -889,10 +722,7 @@ const ProductionForm = ({
                 autoComplete="off"
               />              <button 
                 type="button"
-                onClick={() => {
-                  console.log('🔴 BUTTON CLICKED TEST!');
-                  handleAiSearch();
-                }}
+                onClick={handleAiSearch}
                 disabled={isAiSearching || !aiSearchQuery.trim()}
                 className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1.5"
                 title="Căutare cu inteligență artificială"
@@ -945,25 +775,26 @@ const ProductionForm = ({
             )}
           </div>
         )}        {/* Tabs Navigation with Size Toggle */}
-        <div className="flex items-center justify-between mb-4">
-          <TabsNavigation 
-            tabs={tabs} 
-            activeTab={activeTab} 
-            setActiveTab={setActiveTab} 
-          />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div className="flex-1 min-w-0">
+            <TabsNavigation 
+              tabs={tabs} 
+              activeTab={activeTab} 
+              setActiveTab={setActiveTab} 
+            />
+          </div>
           
           {/* Size Toggle Button */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             <SizeToggleButton 
               isLargeSize={isLargeSize}
               onToggle={toggleTextSize}
               className="flex-shrink-0"
             />
           </div>
-        </div>        {/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (
-            <ProductionBasicInfoTab 
-              key={`basic-${formData.title || 'empty'}-${aiSearchResults ? 'ai' : 'manual'}-${renderKey}`}
+        </div>{/* Tab Content */}
+        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (            <ProductionBasicInfoTab 
+              key={`basic-${formData.title || 'empty'}-${aiSearchResults ? 'ai' : 'manual'}`}
               formData={formData}
               setFormData={setFormData}
               handleChange={handleChange}
@@ -1486,8 +1317,7 @@ const ProductionForm = ({
           </div>
         </div>
       )}
-      
-      <style>{`
+        <style>{`
         .custom-scrollbar {
           scrollbar-width: thin;
           scrollbar-color: #cbd5e0 #f7fafc;
@@ -1512,8 +1342,29 @@ const ProductionForm = ({
           background: #a0aec0;
         }
         
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+        
+        .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+        }
+        
         textarea.resize-y {
           min-height: 2.5rem;
+        }
+        
+        /* Responsive tabs improvements */
+        @media (max-width: 640px) {
+          .tabs-container {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+          }
+          
+          .tabs-container::-webkit-scrollbar {
+            display: none;
+          }
         }
       `}</style>
     </div>

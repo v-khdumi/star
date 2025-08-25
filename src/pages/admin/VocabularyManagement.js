@@ -77,11 +77,10 @@ const VocabularyManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedCategory, searchTerm, itemsPerPage]);
-  useEffect(() => {
+  }, [selectedCategory, searchTerm, itemsPerPage]);  useEffect(() => {
     setCurrentPage(1); // Reset to first page when filters change
     fetchVocabularyItems(1);
-  }, [selectedCategory, searchTerm]);
+  }, [selectedCategory, searchTerm, fetchVocabularyItems]);
 
   // Handle page change
   const handlePageChange = (page) => {
@@ -196,7 +195,7 @@ const VocabularyManagement = () => {
 
   if (loading) {
     return (
-      <AdminLayout title="Gestionare Vocabular">
+      <AdminLayout title="Gestionare vocabular">
         <div className="flex items-center justify-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
         </div>
@@ -206,7 +205,7 @@ const VocabularyManagement = () => {
 
   return (
     <AdminLayout
-      title="Gestionare Vocabular"
+      title="Gestionare vocabular"
       subtitle="Administrează termenii din vocabularul aplicației"
       headerActions={
         <StandardButton

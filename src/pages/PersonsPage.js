@@ -36,7 +36,7 @@ const PersonsPage = () => {
   const [countries, setCountries] = useState([]);
   // Add a normalized countries list for the form (objects with id/name)
   const [countriesForForm, setCountriesForForm] = useState([]);  const [filters, setFilters] = useState({ name: '', profession: '', country: '' });
-  const [sort, setSort] = useState('lastNameAsc');
+  const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -166,14 +166,14 @@ const PersonsPage = () => {
         setCountriesForForm(fallbackCountries.map(name => ({ id: name, name })));
       }};
     fetchOptions();
-  }, []);
-  // Define fetchPersons function
+  }, []);  // Define fetchPersons function
   const fetchPersons = useCallback(async () => {
     setLoading(true);
     setError(null);
     
     try {
       console.log('🔍 Loading persons from API...', { filters, sort });
+      console.log('🔍 SORT VALUE DEBUG:', { sort, currentSort: sort, sortType: typeof sort });
       
       // Add institution filter for editors
       const userInstitution = getUserInstitution();
@@ -185,44 +185,28 @@ const PersonsPage = () => {
         console.log('🔒 Filtering for editor institution:', userInstitution);
       }
       
-      // Try to load from apiAdapter (which connects to Express backend)
+      // Prepare API parameters - no server-side pagination, get all data
       const searchParams = {
+        page: currentPage,
+        limit: itemsPerPage,
         sort,
         ...editorFilters
       };
       
-      // Only add pagination when not searching by name
-      if (!filters.name || !filters.name.trim()) {
-        searchParams.page = currentPage;
-        searchParams.limit = itemsPerPage;
-      }
+      console.log('📡 API call parameters:', searchParams);
       
-      // Add timeout to prevent hanging
-      const timeout = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Request timeout')), 10000)
-      );
+      const apiData = await apiAdapter.getPersons(searchParams);
       
-      const apiCall = apiAdapter.getPersons(searchParams);
-      const apiData = await Promise.race([apiCall, timeout]);
-        if (apiData && apiData.success && apiData.data) {
-        console.log('✅ Successfully loaded from API:', apiData.data.length, 'persons');
-        console.log('✅ Total count from pagination:', apiData.pagination?.total || apiData.data.length);
+      if (apiData && apiData.success && apiData.data) {
+        let filteredPersons = [...apiData.data];
         
-        // Debug: Log image data for first few persons
-        console.log('🖼️ Image data for first 3 persons:');
-        apiData.data.slice(0, 3).forEach((person, index) => {
-          console.log(`Person ${index + 1}:`, {
-            name: `${person.first_name} ${person.last_name}`,
-            image: person.image,
-            image_url: person.image_url,
-            combined: person.image || person.image_url
-          });
-        });
-          let filteredPersons = [...apiData.data];
+        console.log(`📊 Received ${filteredPersons.length} persons from API`);
         
-        // Apply client-side filtering for all filters (for search with diacritics and other filters)
+        // Apply client-side filtering for search with diacritics
         if (filters.name && filters.name.trim()) {
           const searchTerm = normalizeText(filters.name.trim());
+          console.log('🔍 Applying client-side search filter:', searchTerm);
+          
           filteredPersons = filteredPersons.filter(person => {
             const fullName = normalizeText(`${person.first_name || ''} ${person.last_name || ''}`.trim());
             const firstName = normalizeText(person.first_name || '');
@@ -232,7 +216,7 @@ const PersonsPage = () => {
           console.log(`🔍 After name filtering: ${filteredPersons.length} persons`);
         }
 
-        // Apply profession filter
+        // Apply additional client-side filters
         if (filters.profession && filters.profession.trim()) {
           filteredPersons = filteredPersons.filter(person => 
             (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
@@ -240,35 +224,30 @@ const PersonsPage = () => {
           console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
         }
 
-        // Apply country filter
         if (filters.country && filters.country.trim()) {
           filteredPersons = filteredPersons.filter(person => 
             (person.country || person.birth_country || person.nationality || '')?.toLowerCase().includes(filters.country.toLowerCase())
           );
           console.log(`🌍 After country filtering: ${filteredPersons.length} persons`);
         }
-
-        // Apply pagination to filtered results
-        const startIndex = (currentPage - 1) * itemsPerPage;
-        const endIndex = startIndex + itemsPerPage;
-        const paginatedResults = filteredPersons.slice(startIndex, endIndex);
         
-        setPersons(paginatedResults);
-        setTotal(filteredPersons.length);
-        console.log(`✅ Final results: ${filteredPersons.length} total, showing ${paginatedResults.length} on page ${currentPage}`);
+        setPersons(filteredPersons);
+        setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
+        console.log(`✅ Final result: ${filteredPersons.length} persons, total: ${apiData.pagination?.total || apiData.total || filteredPersons.length}`);
       } else {
-        console.warn('⚠️ No data received from API');
+        console.error('❌ API response not successful:', apiData);
         setPersons([]);
         setTotal(0);
       }
     } catch (err) {
-      console.error('❌ Error fetching persons:', err);
-      setError(`Eroare la încărcarea persoanelor: ${err.message}`);
+      console.error('❌ Error loading persons:', err);
+      setError(err.message || 'Eroare la încărcarea persoanelor');
       setPersons([]);
-      setTotal(0);    } finally {
+      setTotal(0);
+    } finally {
       setLoading(false);
     }
-  }, [filters, sort, currentPage, itemsPerPage, user, getUserInstitution]);  // Fetch persons when filters/sort/pagination change
+  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchPersons();
   }, [fetchPersons]);
@@ -549,18 +528,15 @@ const handleViewPerson = (person, e) => {
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                   <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                      <button
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                          showFilters
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-white text-gray-700 hover:bg-primary-50'
-                        }`}
+                        size="sm"
+                        variant={showFilters ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
                       >
                         <i className="fas fa-filter mr-1"></i>
                         Filtre
-                      </button>
+                      </StandardButton>
                     </div>
                     
                     {/* Results count */}
@@ -578,68 +554,56 @@ const handleViewPerson = (person, e) => {
                     <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
                     {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
                           onClick={() => setViewMode('cards')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'cards'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-th mr-1"></i>
                           Cards
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setViewMode('list')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'list'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-list mr-1"></i>
                           Listă
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
 
                     {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
-                          onClick={() => setSort('lastNameAsc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'lastNameAsc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                          onClick={() => setSort('nameAsc')}
+                          size="sm"
+                          variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-down mr-1"></i>
                           A-Z
-                        </button>
-                        <button
-                          onClick={() => setSort('lastNameDesc')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'lastNameDesc'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                        </StandardButton>
+                        <StandardButton
+                          onClick={() => setSort('nameDesc')}
+                          size="sm"
+                          variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('recentlyAdded')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'recentlyAdded'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-clock mr-1"></i>
                           Recent
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
                   </div>
@@ -687,7 +651,7 @@ const handleViewPerson = (person, e) => {
                             className="overflow-hidden h-full cursor-pointer"
                             hoverable                            noPadding
                             onClick={(e) => handleViewPerson(person, e)}
-                          >                            <div className="relative h-32 sm:h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                          >                            <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
                               <img
                                 src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
                                 alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
@@ -723,12 +687,12 @@ const handleViewPerson = (person, e) => {
                                   </StandardButton>
                                 </div>
                               )}
-                            </div>                            <div className="p-3 sm:p-4">
-                              <h3 className="text-sm sm:text-base font-semibold text-gray-900 leading-tight line-clamp-2">
+                            </div>                            <div className="p-2">
+                              <h3 className="text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
                                 {person.first_name || person.firstName} {person.last_name || person.lastName}
                               </h3>
                               
-                              <div className="mt-2 flex flex-wrap gap-1">
+                              <div className="mt-1 flex flex-wrap gap-1">
                                 {person.profession && (
                                   <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                     {person.profession}
@@ -741,7 +705,7 @@ const handleViewPerson = (person, e) => {
                                 )}
                               </div>
                               
-                              <div className="text-xs text-gray-600 mt-2 space-y-1">
+                              <div className="text-xs text-gray-600 mt-1 space-y-0.5">
                                 {person.dates && (
                                   <p>Perioada: {person.dates}</p>
                                 )}
@@ -752,14 +716,13 @@ const handleViewPerson = (person, e) => {
                             </div>
                           </StandardCard>
                         ))}
-                      </div>                    ) : (
-                      <div className="p-3 sm:p-4 space-y-2">
+                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
                         {persons.map(person => (
-                          <div key={person.id} className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                          <div key={person.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
                                onClick={(e) => handleViewPerson(person, e)}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-start gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - Responsive sizing */}                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                {/* Image/Logo - More compact sizing */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
                                   <img
                                     src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
                                     alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
@@ -770,19 +733,19 @@ const handleViewPerson = (person, e) => {
                                   />
                                 </div>
                                 
-                                {/* Content - Responsive text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-1">
-                                  <h3 className="text-sm sm:text-base font-semibold text-gray-900 truncate">
+                                {/* Content - More compact text and spacing */}
+                                <div className="flex-1 min-w-0 space-y-0.5">
+                                  <h3 className="text-sm font-semibold text-gray-900 truncate">
                                     {person.first_name || person.firstName} {person.last_name || person.lastName}
                                   </h3>
-                                  <div className="space-y-1">
+                                  <div className="space-y-0.5">
                                     {person.profession && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Profesie:</span> {person.profession}
                                       </p>
                                     )}
                                     {person.country && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Țara:</span> {person.country}
                                       </p>
                                     )}
@@ -930,10 +893,10 @@ const handleViewPerson = (person, e) => {
                 </div>
               </div>              
               {/* Content area */}
-              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
-                <PersonForm 
-                  person={editPerson} 
-                  onSave={handleFormSubmit}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">                <PersonForm 
+                  person={editPerson}
+                  editMode={!!editPerson}
+                  onSubmit={handleFormSubmit}
                   onCancel={() => setShowForm(false)}
                   countries={countriesForForm}
                   buttonText={editPerson ? 'Salvează modificările' : 'Adaugă'} 

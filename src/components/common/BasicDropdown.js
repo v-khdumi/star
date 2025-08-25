@@ -30,7 +30,7 @@ const BasicDropdown = ({
         top: '100%',
         left: 0,
         width: '100%',
-        zIndex: 9999,
+        zIndex: 10,
         backgroundColor: '#ffffff',
         border: '1px solid #000000',
         borderRadius: '4px',

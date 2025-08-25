@@ -49,9 +49,8 @@ const AIManagement = () => {
         getAITokenUsage(),
         getAICostEstimate()
       ]);
-      
-      if (settingsResponse.success) {
-        const settings = settingsResponse.data.settings || {
+        if (settingsResponse.success) {
+        const settings = settingsResponse.data || {
           enabled: true,
           maxTokens: 1500,
           temperature: 0.7
@@ -614,136 +613,6 @@ const AIManagement = () => {
               <i className="fas fa-cog mr-2 text-gray-500"></i>
               Configurări AI
             </h3>
-
-            {/* Controale Granulare AI */}
-            <div className="mb-8">
-              <h4 className="text-md font-semibold text-gray-800 mb-4">
-                <i className="fas fa-toggle-on mr-2 text-blue-500"></i>
-                Controale Granulare
-              </h4>
-              <p className="text-sm text-gray-600 mb-4">
-                Controlează individual fiecare funcționalitate AI din aplicație.
-              </p>
-              
-              <div className="space-y-4">
-                {/* Chat AI Control */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
-                  <div className="flex-1">
-                    <div className="flex items-center mb-1">
-                      <i className="fas fa-comments mr-2 text-green-500"></i>
-                      <span className="font-medium text-gray-900">Chat AI (Colțul Paginii)</span>
-                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
-                        aiSettings.chatEnabled 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-red-100 text-red-800'
-                      }`}>
-                        {aiSettings.chatEnabled ? 'Activ' : 'Dezactivat'}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600">
-                      Controlează chat-ul AI din colțul din dreapta jos al paginii. Utilizatorii pot pune întrebări și primi răspunsuri AI.
-                    </p>
-                  </div>
-                  <StandardButton
-                    onClick={handleToggleChatAI}
-                    disabled={loading}
-                    variant={aiSettings.chatEnabled ? "danger" : "success"}
-                    size="sm"
-                    className="ml-4"
-                  >
-                    {aiSettings.chatEnabled ? (
-                      <>
-                        <i className="fas fa-ban mr-1"></i>
-                        Dezactivează
-                      </>
-                    ) : (
-                      <>
-                        <i className="fas fa-check mr-1"></i>
-                        Activează
-                      </>
-                    )}
-                  </StandardButton>
-                </div>
-
-                {/* Page AI Control */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
-                  <div className="flex-1">
-                    <div className="flex items-center mb-1">
-                      <i className="fas fa-robot mr-2 text-blue-500"></i>
-                      <span className="font-medium text-gray-900">Pagina AI</span>
-                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
-                        aiSettings.pageEnabled 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-red-100 text-red-800'
-                      }`}>
-                        {aiSettings.pageEnabled ? 'Activă' : 'Dezactivată'}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600">
-                      Controlează accesul la pagina dedicată AI din meniul principal. Utilizatorii pot avea conversații extinse cu AI-ul.
-                    </p>
-                  </div>
-                  <StandardButton
-                    onClick={handleTogglePageAI}
-                    disabled={loading}
-                    variant={aiSettings.pageEnabled ? "danger" : "success"}
-                    size="sm"
-                    className="ml-4"
-                  >
-                    {aiSettings.pageEnabled ? (
-                      <>
-                        <i className="fas fa-ban mr-1"></i>
-                        Dezactivează
-                      </>
-                    ) : (
-                      <>
-                        <i className="fas fa-check mr-1"></i>
-                        Activează
-                      </>
-                    )}
-                  </StandardButton>
-                </div>
-
-                {/* Smart Search Control */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 border border-gray-200 rounded-lg">
-                  <div className="flex-1">
-                    <div className="flex items-center mb-1">
-                      <i className="fas fa-search mr-2 text-purple-500"></i>
-                      <span className="font-medium text-gray-900">Căutarea Inteligentă</span>
-                      <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${
-                        aiSettings.searchEnabled 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-red-100 text-red-800'
-                      }`}>
-                        {aiSettings.searchEnabled ? 'Activă' : 'Dezactivată'}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600">
-                      Controlează butoanele de "Căutare AI" din toate formularele aplicației (persoane, instituții, producții, opere).
-                    </p>
-                  </div>
-                  <StandardButton
-                    onClick={handleToggleSearchAI}
-                    disabled={loading}
-                    variant={aiSettings.searchEnabled ? "danger" : "success"}
-                    size="sm"
-                    className="ml-4"
-                  >
-                    {aiSettings.searchEnabled ? (
-                      <>
-                        <i className="fas fa-ban mr-1"></i>
-                        Dezactivează
-                      </>
-                    ) : (
-                      <>
-                        <i className="fas fa-check mr-1"></i>
-                        Activează
-                      </>
-                    )}
-                  </StandardButton>
-                </div>
-              </div>
-            </div>
             
             <div className="space-y-6">
               {/* Current AI Model */}

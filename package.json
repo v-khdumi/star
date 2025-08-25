@@ -68,6 +68,11 @@
       "react-app/jest"
     ]
   },
+  "jest": {
+    "transformIgnorePatterns": [
+      "node_modules/(?!(axios)/)"
+    ]
+  },
   "browserslist": {
     "production": [
       ">0.2%",
@@ -79,8 +84,10 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
-  },  "devDependencies": {
+  },
+  "devDependencies": {
     "autoprefixer": "^10.4.14",
+    "cross-env": "^10.0.0",
     "http-proxy-middleware": "^3.0.5",
     "imagemin-cli": "^7.0.0",
     "postcss": "^8.4.23",

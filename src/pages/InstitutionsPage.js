@@ -105,92 +105,110 @@ const InstitutionsPage = () => {
     };
     fetchOptions();
   }, []);
-
-  // Fetch institutions function
+  // Load institutions
   const fetchInstitutions = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
-      console.log(' Loading institutions from Directus...', { filters, sort });
-        
+      setLoading(true);
+      setError(null);
+      
+      console.log('🔍 Loading institutions...', { filters, sort, currentPage, itemsPerPage });
+      
       // Check if user is editor and get their institution
       const userInstitution = getUserInstitution();
       const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
       
       if (iseditor) {
-        console.log(' User is editor for institution:', userInstitution);
+        console.log('🔒 User is editor for institution:', userInstitution);
       }
       
-      // Try to load from Directus
-      const apiData = await apiAdapter.getInstitutions({
+      // Prepare API parameters
+      const apiParams = {
+        page: currentPage,
+        limit: itemsPerPage,
         sort,
         ...filters
-      });
-      if (apiData && apiData.data) {
-        console.log(' Successfully loaded from API:', apiData.data.length, 'institutions');
-        console.log(' Total count from pagination:', apiData.pagination?.total || apiData.data.length);
+      };
+      
+      // Add editor institution filtering at API level
+      if (iseditor) {
+        apiParams.institution_id = userInstitution;
+      }
+      
+      console.log('📡 API call parameters:', apiParams);
+      
+      const response = await apiAdapter.getInstitutions(apiParams);
+      
+      if (response.success) {
+        let filteredInstitutions = [...response.data];
         
-        let filteredInstitutions = [...apiData.data];
+        console.log(`📊 Received ${filteredInstitutions.length} institutions from API`);
         
         // Apply editor filtering - editors can only see their own institution
         if (iseditor) {
           filteredInstitutions = filteredInstitutions.filter(institution => 
             institution.id === userInstitution
           );
-          console.log(` editor filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
+          console.log(`🔒 Editor filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
         }
-          // Apply client-side filtering if needed (for search with diacritics)
+        
+        // Apply client-side filtering for search with diacritics (if search term exists)
         if (filters.name && filters.name.trim()) {
           const searchTerm = normalizeText(filters.name.trim());
+          console.log('🔍 Applying client-side search filter:', searchTerm);
+          
           filteredInstitutions = filteredInstitutions.filter(institution => {
-            const institutionName = normalizeText(institution.name || '');
-            return institutionName.includes(searchTerm);
+            const name = normalizeText(institution.name || '');
+            const description = normalizeText(institution.description || '');
+            const city = normalizeText(institution.city || '');
+            
+            return name.includes(searchTerm) || 
+                   description.includes(searchTerm) || 
+                   city.includes(searchTerm);
           });
-          console.log(`🔍 After name filtering: ${filteredInstitutions.length} institutions`);
+          
+          console.log(`🔍 After search filtering: ${filteredInstitutions.length} institutions`);
         }
-
-        // Apply type filter
+        
+        // Apply additional client-side filters
         if (filters.type && filters.type.trim()) {
           filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.type || institution.institution_type || '')?.toLowerCase().includes(filters.type.toLowerCase())
+            (institution.type || institution.type_name)?.toLowerCase().includes(filters.type.toLowerCase())
           );
           console.log(`🎭 After type filtering: ${filteredInstitutions.length} institutions`);
         }
-
-        // Apply city filter
+        
         if (filters.city && filters.city.trim()) {
           filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.city || institution.location_city || '')?.toLowerCase().includes(filters.city.toLowerCase())
+            (institution.city)?.toLowerCase().includes(filters.city.toLowerCase())
           );
           console.log(`🏙️ After city filtering: ${filteredInstitutions.length} institutions`);
         }
-
-        // Apply country filter
+        
         if (filters.country && filters.country.trim()) {
           filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.country || institution.location_country || '')?.toLowerCase().includes(filters.country.toLowerCase())
+            (institution.country)?.toLowerCase().includes(filters.country.toLowerCase())
           );
           console.log(`🌍 After country filtering: ${filteredInstitutions.length} institutions`);
         }
         
         setInstitutions(filteredInstitutions);
-        setTotal(apiData.pagination?.total || filteredInstitutions.length);
-        console.log(` Set ${filteredInstitutions.length} institutions`);
+        setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
+        console.log(`✅ Final result: ${filteredInstitutions.length} institutions, total: ${response.pagination?.total || response.total || filteredInstitutions.length}`);
       } else {
-        console.warn(' No data received from Directus');
+        console.error('❌ API response not successful:', response);
         setInstitutions([]);
         setTotal(0);
       }
     } catch (err) {
-      console.error(' Error fetching institutions:', err);
-      setError('Eroare la încărcarea instituțiilor.');
+      console.error('❌ Error loading institutions:', err);
+      setError(err.message || 'Eroare la încărcarea instituțiilor');
       setInstitutions([]);
       setTotal(0);
+    } finally {
+      setLoading(false);
     }
-  setLoading(false);
-  }, [filters, sort, user, getUserInstitution]);
-
-  // Fetch institutions when filters/sort/page change
+  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);
+  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchInstitutions();
   }, [fetchInstitutions]);
@@ -434,18 +452,15 @@ const InstitutionsPage = () => {
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                   <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                      <button
+                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
-                        className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                          showFilters
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-white text-gray-700 hover:bg-primary-50'
-                        }`}
+                        size="sm"
+                        variant={showFilters ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
                       >
                         <i className="fas fa-filter mr-1"></i>
                         Filtre
-                      </button>
+                      </StandardButton>
                     </div>
                     
                     {/* Results count */}
@@ -463,68 +478,56 @@ const InstitutionsPage = () => {
                   <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
                     {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
                           onClick={() => setViewMode('cards')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'cards'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-th mr-1"></i>
                           Cards
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setViewMode('list')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            viewMode === 'list'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-list mr-1"></i>
                           Lista
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
 
                     {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
-                        <button
-                          onClick={() => setSort('name')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'name'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                          onClick={() => setSort('nameAsc')}
+                          size="sm"
+                          variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-down mr-1"></i>
                           A-Z
-                        </button>
-                        <button
-                          onClick={() => setSort('-name')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === '-name'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                        </StandardButton>
+                        <StandardButton
+                          onClick={() => setSort('nameDesc')}
+                          size="sm"
+                          variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-sort-alpha-up mr-1"></i>
                           Z-A
-                        </button>
-                        <button
+                        </StandardButton>
+                        <StandardButton
                           onClick={() => setSort('recentlyAdded')}
-                          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'recentlyAdded'
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-white text-gray-700 hover:bg-primary-50'
-                          }`}
+                          size="sm"
+                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+                          className="rounded-none border-0"
                         >
                           <i className="fas fa-clock mr-1"></i>
                           Recent
-                        </button>
+                        </StandardButton>
                       </div>
                     </div>
                   </div>
@@ -646,54 +649,52 @@ const InstitutionsPage = () => {
                             </div>
                           </StandardCard>
                         ))}
-                      </div>                    ) : (
-                      <div className="p-3 sm:p-4 space-y-2">
+                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
                         {institutions.map(institution => (
                           <div 
                             key={institution.id} 
-                            className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                            className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
                             onClick={(e) => handleViewInstitution(institution, e)}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex items-start gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - Responsive sizing */}
-                                <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">                                  {(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
+                                {/* Image/Logo - More compact sizing */}
+                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">{(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
                                     <img 
                                       src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
                                       alt={institution.name}
                                       className="w-full h-full object-cover"
                                       onError={(e) => { e.target.src = externalImageService.getFallbackImage('institution'); }}
-                                    />
-                                  ) : (
+                                    />                                  ) : (
                                     <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-building text-xl sm:text-2xl"></i>
+                                      <i className="fas fa-building text-lg sm:text-xl"></i>
                                     </div>
                                   )}
                                 </div>
                                 
-                                {/* Content - Responsive text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-1">
-                                  <h3 className="text-sm sm:text-base font-semibold text-gray-900 hover:text-primary-600 truncate">
+                                {/* Content - More compact text and spacing */}
+                                <div className="flex-1 min-w-0 space-y-0.5">
+                                  <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600 truncate">
                                     {institution.name}
                                   </h3>
-                                  <div className="space-y-1">
+                                  <div className="space-y-0.5">
                                     {institution.type && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Tip:</span> {institution.type}
                                       </p>
                                     )}
                                     {institution.city && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Oraș:</span> {institution.city}
                                       </p>
                                     )}
                                     {institution.country && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Țara:</span> {institution.country}
                                       </p>
                                     )}
                                     {institution.founded_year && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                      <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Înființată:</span> {institution.founded_year}
                                       </p>
                                     )}

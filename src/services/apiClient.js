@@ -5,28 +5,42 @@ import axios from 'axios';
 const getAuthToken = () => {
   try {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+      console.log('🚫 getAuthToken: No window or localStorage available');
       return null;
     }
     
     // Try to get token from userData first (new format)
     const userData = localStorage.getItem('userData');
+    console.log('🔍 getAuthToken: Raw userData from localStorage:', userData);
+    
     if (userData && userData !== 'null' && userData !== 'undefined') {
       try {
         const tokenData = JSON.parse(userData);
+        console.log('🔍 getAuthToken: Parsed tokenData:', { hasToken: !!tokenData.token, tokenType: typeof tokenData.token });
+        
         if (tokenData.token && typeof tokenData.token === 'string') {
+          console.log('✅ getAuthToken: Valid token found:', `${tokenData.token.substring(0, 20)}...`);
           return tokenData.token;
+        } else {
+          console.log('❌ getAuthToken: Token is invalid or not a string');
         }
       } catch (e) {
         console.warn('❌ Error parsing userData, trying fallback:', e);
       }
+    } else {
+      console.log('❌ getAuthToken: No userData in localStorage or it\'s null/undefined');
     }
     
     // Fallback to old format (for backward compatibility)
     const directToken = localStorage.getItem('token');
+    console.log('🔍 getAuthToken: Direct token fallback:', directToken ? `${directToken.substring(0, 20)}...` : 'null');
+    
     if (directToken && directToken !== 'null' && directToken !== 'undefined') {
+      console.log('✅ getAuthToken: Using direct token fallback');
       return directToken;
     }
     
+    console.log('❌ getAuthToken: No valid token found anywhere');
     return null;
   } catch (error) {
     console.error('❌ Error getting auth token:', error);
@@ -47,10 +61,9 @@ const getApiBaseUrl = () => {
   if (process.env.REACT_APP_API_URL) {
     return process.env.REACT_APP_API_URL;
   }
-  
-  // TEMPORARY FIX: In development mode, use direct backend URL to bypass proxy issues
+    // TEMPORARY FIX: In development mode, use direct backend URL to bypass proxy issues
   if (process.env.NODE_ENV === 'development') {
-    return 'http://localhost:3001/api';
+    return 'http://localhost:3002/api';
   }
   
   // In production, assume the API is served from the same origin
@@ -82,17 +95,19 @@ const AUTH_ENDPOINTS = [
 ];
 
 // Helper function to check if endpoint is public based on URL and HTTP method
-const isPublicEndpoint = (url, method = 'GET') => {
-  // Always public endpoints (regardless of method)
+const isPublicEndpoint = (url, method = 'GET') => {  // Always public endpoints (regardless of method)
   const alwaysPublicEndpoints = [
     '/statistics',
     '/images/gallery',
     '/files',
     '/fix-db-columns',
     '/ai/status',
-    '/about'
+    '/ai/chat',
+    '/about',
+    '/auth/login',
+    '/auth/register',
+    '/auth/register-editor'
   ];
-  
   // Read-only public endpoints (only GET method is public, POST/PUT/DELETE require auth)
   const readOnlyPublicEndpoints = [
     '/institutions',
@@ -143,27 +158,35 @@ apiClient.interceptors.request.use(
   (config) => {
     const token = getAuthToken();
     const isPublic = isPublicEndpoint(config.url, config.method);
-    
-    console.log('🔍 API Request:', {
-      url: config.url,
-      method: config.method,
-      isPublic,
-      hasToken: !!token,
-      willSendToken: !isPublic && !!token,
-      fullUrl: `${config.baseURL}${config.url}`,
-      tokenPreview: token ? `${token.substring(0, 20)}...` : 'none'
-    });
-    
-    // Only add token for non-public endpoints
+      // Only log API requests for debugging purposes in development (excluding AI settings to reduce spam)
+    const isAISettings = config.url?.includes('/admin/ai/settings');
+    if (!isAISettings && process.env.NODE_ENV === 'development') {
+      console.log('🔍 API Request:', {
+        url: config.url,
+        method: config.method,
+        isPublic,
+        hasToken: !!token,
+        willSendToken: !isPublic && !!token,
+        fullUrl: `${config.baseURL}${config.url}`,
+        tokenPreview: token ? `${token.substring(0, 20)}...` : 'none'
+      });
+    }
+      // Only add token for non-public endpoints
     if (!isPublic && token) {
       config.headers['Authorization'] = `Bearer ${token}`;
-      console.log('✅ Added token to protected request');
     } else if (isPublic) {
-      console.log('ℹ️ Public endpoint - no token needed for:', config.method, config.url);
-      // Explicitly remove authorization header if it exists
-      delete config.headers['Authorization'];
-    } else {
-      console.log('⚠️ No token available for protected request to:', config.method, config.url);
+      // Public endpoint - no logging needed
+      delete config.headers['Authorization'];    } else {
+      // Only warn for non-AI settings endpoints to avoid spam
+      const isAISettings = config.url?.includes('/admin/ai/settings');
+      if (!isAISettings) {
+        console.log('⚠️ No token available for protected request to:', config.method, config.url);
+        console.log('🔍 Debug info:', {
+          hasLocalStorage: typeof localStorage !== 'undefined',
+          userDataInStorage: localStorage.getItem('userData'),
+          tokenInStorage: localStorage.getItem('token')
+        });
+      }
     }
     
     return config;
@@ -175,21 +198,27 @@ apiClient.interceptors.request.use(
 );
 
 // Response interceptor
-apiClient.interceptors.response.use(
-  (response) => {
-    console.log('✅ API Response success:', {
-      url: response.config.url,
-      status: response.status,
-      hasData: !!response.data
-    });
+apiClient.interceptors.response.use(  (response) => {
+    // Only log successful responses for debugging purposes (excluding routine API calls)
+    const isHomepage = response.config.url?.includes('/homepage/settings');
+    const isAISettings = response.config.url?.includes('/admin/ai/settings');
+    
+    if (!isHomepage && !isAISettings && process.env.NODE_ENV === 'development') {
+      console.log('✅ API Response success:', {
+        url: response.config.url,
+        status: response.status,
+        hasData: !!response.data
+      });
+    }
     return response;
-  },
-  async (error) => {
-    console.log('🚨 API Response error:', {
-      url: error.config?.url,
-      status: error.response?.status,
-      message: error.message
-    });
+  },async (error) => {    // Only log non-401 errors to reduce console spam for expected auth failures
+    if (error.response?.status !== 401) {
+      console.log('🚨 API Response error:', {
+        url: error.config?.url,
+        status: error.response?.status,
+        message: error.message
+      });
+    }
     
     // Handle network errors
     if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
@@ -207,17 +236,20 @@ apiClient.interceptors.response.use(
       const isPublic = isPublicEndpoint(error.config?.url, error.config?.method);
       const isAuth = isAuthEndpoint(error.config?.url);
       
-      console.log('🚨 401 Unauthorized - Endpoint analysis:', {
-        url: error.config?.url,
-        isLoginEndpoint,
-        isRegisterEndpoint,
-        isPublic,
-        isAuth,
-        willRedirect: !isLoginEndpoint && !isRegisterEndpoint && !isPublic && !isAuth
-      });
-      
-      // Only clear auth data and redirect for protected endpoints (not public, not auth endpoints)
-      if (!isLoginEndpoint && !isRegisterEndpoint && !isPublic && !isAuth) {
+      // Only log detailed analysis for non-AI settings endpoints to reduce spam
+      const isAISettings = error.config?.url?.includes('/admin/ai/settings');
+      if (!isAISettings) {
+        console.log('🚨 401 Unauthorized - Endpoint analysis:', {
+          url: error.config?.url,
+          isLoginEndpoint,
+          isRegisterEndpoint,
+          isPublic,
+          isAuth,
+          willRedirect: !isLoginEndpoint && !isRegisterEndpoint && !isPublic && !isAuth
+        });
+      }
+        // Only clear auth data and redirect for protected endpoints (not public, not auth endpoints)
+      if (!isLoginEndpoint && !isRegisterEndpoint && !isPublic && !isAuth && !isAISettings) {
         console.log('🚨 Unauthorized on protected endpoint - token expired, clearing localStorage');
         
         // Clear token
@@ -332,8 +364,7 @@ apiClient.interceptors.response.use(
       
       // Don't redirect to 404 page for specific types of API calls
       const isDeleteRequest = error.config?.method === 'delete';
-      const isAdminAPI = error.config?.url?.includes('/admin/');
-      const isFormRelatedAPI = error.config?.url && (
+      const isAdminAPI = error.config?.url?.includes('/admin/');      const isFormRelatedAPI = error.config?.url && (
         error.config.url.includes('/api/countries') ||
         error.config.url.includes('/api/professions') ||
         error.config.url.includes('/api/qualifications') ||
@@ -343,16 +374,28 @@ apiClient.interceptors.response.use(
         error.config.url.includes('/filter-options') ||
         error.config.url.includes('/ai/')
       );
-      
-      console.log('🔍 404 Analysis:', {
+
+      // Check if this is a detail page API call (persons, works, productions, institutions)
+      const isDetailPageAPI = error.config?.url && (
+        error.config.url.match(/\/persons\/\d+/) ||
+        error.config.url.match(/\/works\/\d+/) ||
+        error.config.url.match(/\/productions\/\d+/) ||
+        error.config.url.match(/\/institutions\/\d+/) ||
+        error.config.url.includes('/persons/') ||
+        error.config.url.includes('/works/') ||
+        error.config.url.includes('/productions/') ||
+        error.config.url.includes('/institutions/')
+      );
+        console.log('🔍 404 Analysis:', {
         url: error.config?.url,
         isDeleteRequest,
         isAdminAPI,
         isFormRelatedAPI,
-        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI
+        isDetailPageAPI,
+        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI
       });
       
-      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI) {
+      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI) {
         // Handle 404 Not Found - maybe show a custom 404 page
         window.location.replace('/404');
       }
