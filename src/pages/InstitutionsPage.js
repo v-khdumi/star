@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import InstitutionForm from '../components/institutions/InstitutionForm'
 import ProfileModal from '../components/institutions/ProfileModal'; 
 import apiAdapter from '../services/apiAdapter';
@@ -19,7 +20,10 @@ const normalizeText = (text) => {
 };
 
 const InstitutionsPage = () => {
-  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  console.log('InstitutionsPage component loaded successfully');
+  
+  const navigate = useNavigate();
+  const { user, canManageContent, canEditContent } = useAuth();
 
   // State for institutions and filters
   const [institutions, setInstitutions] = useState([]);
@@ -37,14 +41,16 @@ const InstitutionsPage = () => {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(20);
-
   // Admin functionality states
   const [showForm, setShowForm] = useState(false);
-  const [editInstitution, setEditInstitution] = useState(null);
-
-  // Profile modal state
+  const [editInstitution, setEditInstitution] = useState(null);  // Profile modal state
   const [selectedInstitution, setSelectedInstitution] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  
+  // Pre-load functionality no longer needed - using direct API calls
+  // useEffect for settings pre-load removed
+
+  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
@@ -74,13 +80,11 @@ const InstitutionsPage = () => {
             countries: countries?.length || 0
           });
           
-          // Debug: Log actual array contents
-          console.log('🔍 ACTUAL ARRAYS SET:');
+          // Debug: Log actual array contents          console.log('🔍 ACTUAL ARRAYS SET:');
           console.log('  - Types:', types);
           console.log('  - Cities:', cities);
           console.log('  - Countries:', countries);
-          
-        } else {
+            } else {
           console.warn('⚠️ FALLBACK: API response was not successful, using fallback options');
           console.log('🔍 FAILED RESPONSE:', filterOptionsResponse);
           
@@ -95,8 +99,7 @@ const InstitutionsPage = () => {
         console.error('❌ ERROR: Error loading institution filter options:', error);
         console.error('❌ ERROR DETAILS:', error.message, error.stack);
         
-        // Fallback options
-        setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
+        // Fallback options        setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
         setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
         setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
         
@@ -104,7 +107,7 @@ const InstitutionsPage = () => {
       }
     };
     fetchOptions();
-  }, []);
+  }, []); // Run once on mount
   // Load institutions
   const fetchInstitutions = useCallback(async () => {
     try {
@@ -112,9 +115,8 @@ const InstitutionsPage = () => {
       setError(null);
       
       console.log('🔍 Loading institutions...', { filters, sort, currentPage, itemsPerPage });
-      
-      // Check if user is editor and get their institution
-      const userInstitution = getUserInstitution();
+        // Check if user is editor and get their institution
+      const userInstitution = user?.institution_id;
       const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
       
       if (iseditor) {
@@ -207,7 +209,7 @@ const InstitutionsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);
+  }, [currentPage, itemsPerPage, sort, filters, user]);
   // Initial load and reload when dependencies change
   useEffect(() => {
     fetchInstitutions();
@@ -218,25 +220,76 @@ const InstitutionsPage = () => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
   };
-  
-  const handleResetFilters = () => {
+    const handleResetFilters = () => {
     setFilters({ name: '', type: '', city: '', country: '' });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
   
   // Admin functionality handlers
-  const handleAdd = () => {
+  const handleAdd = async () => {
+    try {
+      // Check if separate pages are enabled
+      const response = await fetch('/api/homepage/settings');
+      const data = await response.json();
+      const useSeparatePages = data.data.use_separate_pages === true;
+      
+      if (useSeparatePages) {
+        // Navigate to add page instead of modal
+        navigate('/institutii/nou');
+        return;
+      }
+    } catch (error) {
+      console.error('Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
     setEditInstitution(null);
     setShowForm(true);
   };
   
   const handleEdit = (institution) => {
-    setEditInstitution(institution);
-    setShowForm(true);
+    console.log('🔍 handleEdit called - navigating to inline edit page for institution:', institution.id);
+    // Navigate to inline edit page instead of showing modal
+    navigate(`/institutii/${institution.id}/edit`);
   };
-
-  const handleViewInstitution = (institution, e) => {
+    const handleViewInstitution = async (institution, e) => {
     e.preventDefault();
+    
+    console.log('🏛️ [InstitutionsPage] handleViewInstitution called for:', institution.id);
+    
+    try {
+      // Try direct backend call first
+      const backendUrl = 'http://localhost:3002/api/homepage/settings';
+      console.log('🔍 [InstitutionsPage] Trying direct backend call:', backendUrl);
+      
+      let response = await fetch(backendUrl);
+      let data = await response.json();
+      
+      console.log('📊 [InstitutionsPage] Direct backend response:', data);
+      
+      // Fallback to proxy if direct call fails
+      if (!response.ok) {
+        console.log('🔄 [InstitutionsPage] Direct call failed, trying proxy...');
+        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
+        data = await response.json();
+        console.log('📊 [InstitutionsPage] Proxy response:', data);
+      }
+      
+      console.log('📊 [InstitutionsPage] use_separate_pages value:', data.data?.use_separate_pages);
+      const useSeparatePages = data.data?.use_separate_pages === true;
+      console.log('📊 [InstitutionsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
+      
+      if (useSeparatePages) {
+        console.log('✅ [InstitutionsPage] Navigating to detail page...');
+        navigate(`/institutii/${institution.id}`);
+        return;
+      }
+    } catch (error) {
+      console.error('❌ [InstitutionsPage] Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 [InstitutionsPage] Showing modal...');
     setSelectedInstitution(institution);
     setShowProfileModal(true);
   };

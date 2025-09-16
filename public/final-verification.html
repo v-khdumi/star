@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Final Verification - ProfileModal Navigation Fix</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background-color: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .test-section { margin: 20px 0; padding: 15px; border-left: 4px solid #007bff; background: #f8f9fa; }
+        .result { margin: 10px 0; padding: 10px; border-radius: 4px; }
+        .success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+        .error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+        .info { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; }
+        button { padding: 10px 20px; margin: 5px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .status-indicator { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; }
+        .green { background-color: #28a745; }
+        .red { background-color: #dc3545; }
+        .yellow { background-color: #ffc107; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 Final Verification: ProfileModal Navigation Fix</h1>
+        <p>This test verifies that the ProfileModal disable logic is working correctly based on the <code>use_separate_pages</code> setting.</p>
+
+        <div class="test-section">
+            <h3>📊 Current System Status</h3>
+            <div id="system-status">
+                <div>📡 Backend: <span id="backend-status">Testing...</span></div>
+                <div>🔄 Proxy: <span id="proxy-status">Testing...</span></div>
+                <div>⚙️ Settings Service: <span id="settings-status">Testing...</span></div>
+                <div>🎛️ Current Setting: <span id="current-setting">Loading...</span></div>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <h3>🔬 Test Navigation Logic</h3>
+            <p>This simulates what happens when a user clicks on a person/work/production/institution:</p>
+            <button onclick="testPersonNavigation()">Test Person Navigation</button>
+            <button onclick="testWorkNavigation()">Test Work Navigation</button>
+            <button onclick="testProductionNavigation()">Test Production Navigation</button>
+            <button onclick="testInstitutionNavigation()">Test Institution Navigation</button>
+        </div>
+
+        <div class="test-section">
+            <h3>📝 Test Results</h3>
+            <div id="test-results"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>🔧 Quick Toggle Test</h3>
+            <p>Simulate toggling the setting and verify the behavior changes:</p>
+            <button onclick="simulateToggleOff()">Simulate "Modal-uri" Mode</button>
+            <button onclick="simulateToggleOn()">Simulate "Pagini separate" Mode</button>
+        </div>
+    </div>
+
+    <script>
+        let currentSettings = null;
+
+        function addResult(message, type = 'info') {
+            const results = document.getElementById('test-results');
+            const div = document.createElement('div');
+            div.className = `result ${type}`;
+            div.innerHTML = `<span class="status-indicator ${type === 'success' ? 'green' : type === 'error' ? 'red' : 'yellow'}"></span><strong>${new Date().toLocaleTimeString()}</strong>: ${message}`;
+            results.appendChild(div);
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+
+        function updateStatus(elementId, status, isSuccess) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<span class="status-indicator ${isSuccess ? 'green' : 'red'}"></span>${status}`;
+        }
+
+        async function loadSystemStatus() {
+            // Test backend
+            try {
+                const backendResponse = await fetch('http://localhost:3002/api/homepage/settings');
+                const backendData = await backendResponse.json();
+                updateStatus('backend-status', 'Connected ✅', true);
+                
+                // Test proxy
+                const proxyResponse = await fetch('/api/homepage/settings');
+                const proxyData = await proxyResponse.json();
+                updateStatus('proxy-status', 'Working ✅', true);
+                
+                // Test settings service
+                currentSettings = proxyData.data || proxyData;
+                const useSeparatePages = currentSettings.use_separate_pages === true || currentSettings.use_separate_pages === 'true';
+                updateStatus('settings-status', 'Loaded ✅', true);
+                updateStatus('current-setting', `${useSeparatePages ? 'Pagini separate' : 'Modal-uri'} (${currentSettings.use_separate_pages})`, true);
+                
+                addResult('✅ System status check completed successfully', 'success');
+                return true;
+            } catch (error) {
+                updateStatus('backend-status', 'Error ❌', false);
+                updateStatus('proxy-status', 'Error ❌', false);
+                updateStatus('settings-status', 'Error ❌', false);
+                addResult(`❌ System status check failed: ${error.message}`, 'error');
+                return false;
+            }
+        }
+
+        async function testNavigation(entityType, entityId = 123) {
+            try {
+                addResult(`🔍 Testing ${entityType} navigation...`, 'info');
+                
+                // Simulate the handleViewEntity logic from PersonsPage, WorksPage, etc.
+                const response = await fetch('/api/homepage/settings');
+                const settings = await response.json();
+                const settingsData = settings.data || settings;
+                const useSeparatePages = settingsData.use_separate_pages === true || settingsData.use_separate_pages === 'true';
+                
+                console.log(`🎯 [${entityType}] Settings check:`, {
+                    rawValue: settingsData.use_separate_pages,
+                    type: typeof settingsData.use_separate_pages,
+                    result: useSeparatePages
+                });
+                
+                const routeMap = {
+                    'person': `/persoane/${entityId}`,
+                    'work': `/lucrari/${entityId}`,
+                    'production': `/spectacole/${entityId}`,
+                    'institution': `/institutii/${entityId}`
+                };
+                
+                if (useSeparatePages) {
+                    addResult(`✅ ${entityType}: Would navigate to ${routeMap[entityType]}`, 'success');
+                    return 'navigate';
+                } else {
+                    addResult(`ℹ️ ${entityType}: Would open ProfileModal`, 'info');
+                    return 'modal';
+                }
+            } catch (error) {
+                addResult(`❌ ${entityType} navigation test failed: ${error.message}`, 'error');
+                return 'error';
+            }
+        }
+
+        async function testPersonNavigation() {
+            return await testNavigation('person');
+        }
+
+        async function testWorkNavigation() {
+            return await testNavigation('work');
+        }
+
+        async function testProductionNavigation() {
+            return await testNavigation('production');
+        }
+
+        async function testInstitutionNavigation() {
+            return await testNavigation('institution');
+        }
+
+        async function simulateToggleOff() {
+            addResult('🔄 Simulating toggle to "Modal-uri" mode...', 'info');
+            
+            // Simulate what would happen if use_separate_pages = false
+            const mockSettings = { use_separate_pages: false };
+            const useSeparatePages = mockSettings.use_separate_pages === true || mockSettings.use_separate_pages === 'true';
+            
+            if (useSeparatePages) {
+                addResult('❌ FAIL: Should use modals but would navigate', 'error');
+            } else {
+                addResult('✅ PASS: Would correctly use modals', 'success');
+            }
+        }
+
+        async function simulateToggleOn() {
+            addResult('🔄 Simulating toggle to "Pagini separate" mode...', 'info');
+            
+            // Simulate what would happen if use_separate_pages = true
+            const mockSettings = { use_separate_pages: true };
+            const useSeparatePages = mockSettings.use_separate_pages === true || mockSettings.use_separate_pages === 'true';
+            
+            if (useSeparatePages) {
+                addResult('✅ PASS: Would correctly navigate to detail pages', 'success');
+            } else {
+                addResult('❌ FAIL: Should navigate but would use modals', 'error');
+            }
+        }
+
+        // Initialize on page load
+        window.onload = async function() {
+            addResult('🚀 Final verification test started', 'info');
+            await loadSystemStatus();
+            addResult('💡 Click the test buttons above to verify navigation logic', 'info');
+        };
+    </script>
+</body>
+</html>

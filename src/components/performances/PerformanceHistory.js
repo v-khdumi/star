@@ -20,11 +20,9 @@ const PerformanceHistory = ({
   const loadPerformanceHistory = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
-
-      const endpoint = entityType === 'person' 
-        ? `/api/integrated/persons/${entityId}/performance-history`
-        : `/api/integrated/works/${entityId}/performance-history`;
+      setError(null);      const endpoint = entityType === 'person' 
+        ? `/integrated/persons/${entityId}/performance-history`
+        : `/integrated/works/${entityId}/performance-history`;
 
       const response = await apiClient.get(endpoint, {
         params: { 

@@ -11,7 +11,7 @@ const HallInformation = ({ institutionId, productionId, showTitle = true, compac
       setLoading(true);
       setError(null);
 
-      const response = await apiClient.get(`/api/integrated/institutions/${institutionId}/halls`);
+      const response = await apiClient.get(`/integrated/institutions/${institutionId}/halls`);
 
       if (response.data.success) {
         setHalls(response.data.data || []);

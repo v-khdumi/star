@@ -3881,9 +3881,7 @@ router.post('/upload', upload.single('image'), async (req, res) => {
 // Get homepage settings
 router.get('/homepage/settings', async (req, res) => {
   try {
-    console.log('🏠 Getting homepage settings for admin');
-
-    // Create table if it doesn't exist (ensure header title columns exist)
+    console.log('🏠 Getting homepage settings for admin');    // Create table if it doesn't exist (ensure header title columns exist)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS homepage_settings (
         id SERIAL PRIMARY KEY,
@@ -3891,16 +3889,17 @@ router.get('/homepage/settings', async (req, res) => {
         logo_url VARCHAR(500),
         header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
         header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+        use_separate_pages BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
+      )    `);
 
     // Ensure header title columns exist for existing table
     await pool.query(`
       ALTER TABLE homepage_settings 
       ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
+      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+      ADD COLUMN IF NOT EXISTS use_separate_pages BOOLEAN DEFAULT false
     `);
 
     // Get or create settings
@@ -3908,19 +3907,18 @@ router.get('/homepage/settings', async (req, res) => {
     console.log('🏠 Current settings from DB:', result.rows);
       if (result.rows.length === 0) {
       // Create default settings with actual image paths and header titles
-      console.log('🏠 Creating default settings');
-      result = await pool.query(`
-        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle) 
-        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale') 
+      console.log('🏠 Creating default settings');      result = await pool.query(`
+        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages) 
+        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale', false) 
         RETURNING *
       `);
       console.log('🏠 Created settings:', result.rows[0]);
     } else {
       // Update existing settings if they have old values or missing header titles
-      const currentSettings = result.rows[0];
-      if (currentSettings.hero_background_image === '/assets/images/bg-hero.jpg' || 
+      const currentSettings = result.rows[0];      if (currentSettings.hero_background_image === '/assets/images/bg-hero.jpg' || 
           currentSettings.logo_url === '/assets/images/logo.png' ||
-          !currentSettings.header_title || !currentSettings.header_subtitle) {
+          !currentSettings.header_title || !currentSettings.header_subtitle ||
+          currentSettings.use_separate_pages === null || currentSettings.use_separate_pages === undefined) {
         console.log('🏠 Updating old settings to correct defaults');
         result = await pool.query(`
           UPDATE homepage_settings 
@@ -3928,6 +3926,7 @@ router.get('/homepage/settings', async (req, res) => {
               logo_url = COALESCE(NULLIF(logo_url, '/assets/images/logo.png'), '/assets/images/logo_inp_directia_patrimoniului_digital.jpg'),
               header_title = COALESCE(header_title, 'Repertoriul Digital'),
               header_subtitle = COALESCE(header_subtitle, 'Spectacole teatrale și muzicale'),
+              use_separate_pages = COALESCE(use_separate_pages, false),
               updated_at = CURRENT_TIMESTAMP
           WHERE id = 1 
           RETURNING *
@@ -3953,11 +3952,8 @@ router.get('/homepage/settings', async (req, res) => {
 
 // Update homepage settings
 router.put('/homepage/settings', async (req, res) => {
-  try {
-    const { hero_background_image, logo_url, header_title, header_subtitle } = req.body;
-    console.log('🏠 Updating homepage settings:', { hero_background_image, logo_url, header_title, header_subtitle });
-
-    // Create table if it doesn't exist with header title columns
+  try {    const { hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages } = req.body;
+    console.log('🏠 Updating homepage settings:', { hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages });    // Create table if it doesn't exist with header title columns
     await pool.query(`
       CREATE TABLE IF NOT EXISTS homepage_settings (
         id SERIAL PRIMARY KEY,
@@ -3965,6 +3961,7 @@ router.put('/homepage/settings', async (req, res) => {
         logo_url VARCHAR(500),
         header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
         header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+        use_separate_pages BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
@@ -3974,20 +3971,21 @@ router.put('/homepage/settings', async (req, res) => {
     await pool.query(`
       ALTER TABLE homepage_settings 
       ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
+      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
+      ADD COLUMN IF NOT EXISTS use_separate_pages BOOLEAN DEFAULT false
     `);
 
     const result = await pool.query(`
-      INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, updated_at)
-      VALUES (1, $1, $2, $3, $4, CURRENT_TIMESTAMP)
-      ON CONFLICT (id) DO UPDATE SET
-        hero_background_image = EXCLUDED.hero_background_image,
+      INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages, updated_at)
+      VALUES (1, $1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+      ON CONFLICT (id) DO UPDATE SET        hero_background_image = EXCLUDED.hero_background_image,
         logo_url = EXCLUDED.logo_url,
         header_title = EXCLUDED.header_title,
         header_subtitle = EXCLUDED.header_subtitle,
+        use_separate_pages = EXCLUDED.use_separate_pages,
         updated_at = CURRENT_TIMESTAMP
       RETURNING *
-    `, [hero_background_image, logo_url, header_title, header_subtitle]);
+    `, [hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages]);
 
     res.json({
       success: true,

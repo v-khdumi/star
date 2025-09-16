@@ -319,13 +319,15 @@ router.get('/productions', optionalAuth, async (req, res) => {
     }    // Add search filter with diacritics normalization
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
+        const normalizedSearchTerm = req.query.normalizedSearch || '';      // First handle the regular search
       query += ` AND (
         p.title ILIKE $${paramIndex} 
+        OR p.title_ro ILIKE $${paramIndex}
+        OR p.title_en ILIKE $${paramIndex}
         OR w.name_ro ILIKE $${paramIndex}
-        OR w.name_original ILIKE $${paramIndex}`;
+        OR w.name_original ILIKE $${paramIndex}
+        OR i.name ILIKE $${paramIndex}
+        OR CAST(p.id AS TEXT) ILIKE $${paramIndex}`;
       
       params.push(`%${searchTerm}%`);
       paramIndex++;
@@ -334,8 +336,11 @@ router.get('/productions', optionalAuth, async (req, res) => {
       if (normalizedSearchTerm) {
         query += ` OR 
           normalize_text(p.title) ILIKE $${paramIndex}
+          OR normalize_text(p.title_ro) ILIKE $${paramIndex}
+          OR normalize_text(p.title_en) ILIKE $${paramIndex}
           OR normalize_text(w.name_ro) ILIKE $${paramIndex}
           OR normalize_text(w.name_original) ILIKE $${paramIndex}
+          OR normalize_text(i.name) ILIKE $${paramIndex}
         `;
         params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
         paramIndex++;
@@ -381,13 +386,21 @@ router.get('/productions', optionalAuth, async (req, res) => {
     if (institution_id && !(isEditor && userInstitutionId)) {
       query += ` AND p.institution_id = $${paramIndex}`;
       params.push(institution_id);
-      paramIndex++;
-    }// Add sorting
+      paramIndex++;    }// Add sorting
     const validSorts = ['premiere_date', 'title', 'premiere_year', 'id'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
       query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;
+    } else if (sort === 'premiereAsc') {
+      // Chronological sorting by premiere date (ascending)
+      query += ` ORDER BY p.premiere_date ASC NULLS LAST, p.premiere_year ASC NULLS LAST, p.year ASC NULLS LAST`;
+    } else if (sort === 'titleAsc') {
+      query += ` ORDER BY p.title ASC`;
+    } else if (sort === 'titleDesc') {
+      query += ` ORDER BY p.title DESC`;    } else if (sort === 'recentlyAdded') {
+      // Sort by ID DESC for recently added - higher IDs are more recent
+      query += ` ORDER BY p.id DESC`;
     } else {
       query += ` ORDER BY p.id DESC`;
     }
@@ -501,10 +514,8 @@ router.get('/productions', optionalAuth, async (req, res) => {
 });
 
 // Get individual production by ID
-router.get('/productions/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('🎭 Getting production by ID:', id);    const result = await pool.query(`
+router.get('/productions/:id', async (req, res) => {  try {
+    const { id } = req.params;const result = await pool.query(`
       SELECT 
         p.*,
         i.name as institution_name,
@@ -512,19 +523,22 @@ router.get('/productions/:id', async (req, res) => {
         i.county as institution_county,
         h.name as hall_name,
         h.name_en as hall_name_en,
+        l.name as language_name,
+        g.name as genre_name,
+        pt.name as production_type_name,
         (SELECT COUNT(*) FROM __performance perf WHERE perf.production_id = p.id) as performance_count
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
       LEFT JOIN __hall h ON (h.institution_id = p.institution_id AND h.name = p.premiere_hall)
+      LEFT JOIN __language l ON p.language_id = l.id
+      LEFT JOIN __production_genre g ON p.genre_id = g.id
+      LEFT JOIN __production_type pt ON p.type_id = pt.id
       WHERE p.id = $1
     `, [id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Production not found' });
-    }
-
-    const production = result.rows[0];
-    console.log('✅ Production found:', production.title);
+    }    const production = result.rows[0];
 
     res.json(production);
   } catch (error) {
@@ -1092,42 +1106,42 @@ router.put('/productions/:id', authenticateToken, async (req, res) => {
       });
     }    // Transform the data like in createProduction
     const formData = req.body;
+    const existingProduction = checkResult.rows[0]; // Get existing production data
+    
     const transformedData = {
-      title: formData.title || formData.title_ro,
-      title_ro: formData.title_ro || formData.title,
-      title_en: formData.title_en || '',
-      name_original: formData.original_title || formData.originalTitle || formData.name_original || '',
-      premiere_date: formData.premiere_date || formData.premiereDate,
-      end_date: formData.closing_date || formData.endDate || formData.end_date,
-      hours: formData.hours || formData.durationHours,
-      minutes: formData.minutes || formData.durationMinutes,
-      duration: formData.duration,
-      acts: formData.acts,
-      institution_id: formData.institution_id,
-      type_id: formData.type_id,
-      genre_id: formData.genre_id,
-      category_id: formData.category_id || 1,
-      description: formData.synopsis || formData.description || '',
-      description_en: formData.synopsis_en || formData.description_en || '',
-      notes: formData.program_notes || formData.notes || '',
-      notes_en: formData.notes_en || '',
-      venue: formData.venue || formData.premiere_venue || '',
-      country: formData.country || 'România',
-      language_id: formData.language_id || 4,
-      director: formData.director || '',
+      title: formData.title || formData.title_ro || existingProduction.title,
+      title_ro: formData.title_ro || formData.title || existingProduction.title_ro,
+      title_en: formData.title_en || existingProduction.title_en || '',
+      name_original: formData.original_title || formData.originalTitle || formData.name_original || existingProduction.name_original || '',      premiere_date: formData.premiere_date || formData.premiereDate || existingProduction.premiere_date,
+      end_date: formData.closing_date || formData.endDate || formData.end_date || existingProduction.end_date,
+      hours: formData.hours || formData.durationHours || existingProduction.hours,
+      minutes: formData.minutes || formData.durationMinutes || existingProduction.minutes,
+      duration: formData.duration || existingProduction.duration,
+      acts: formData.acts || existingProduction.acts,
+      institution_id: formData.institution_id || existingProduction.institution_id,
+      type_id: formData.type_id || existingProduction.type_id,
+      genre_id: formData.genre_id || existingProduction.genre_id,
+      category_id: formData.category_id || existingProduction.category_id || 1,
+      description: formData.synopsis || formData.description || existingProduction.description || '',
+      description_en: formData.synopsis_en || formData.description_en || existingProduction.description_en || '',
+      notes: formData.program_notes || formData.notes || existingProduction.notes || '',
+      notes_en: formData.notes_en || existingProduction.notes_en || '',
+      venue: formData.venue || formData.premiere_venue || existingProduction.venue || '',
+      country: formData.country || existingProduction.country || 'România',
+      language_id: formData.language_id || existingProduction.language_id || 4,      director: formData.director || existingProduction.director || '',
       production_cast: JSON.stringify({
         cast: formData.cast || '',
         crew: formData.crew || '',
         team_members: formData.team_members || ''
       }),
-      image_url: formData.poster_url || formData.image_url || '',
-      wikipedia_url: formData.wikipedia_url || '',
-      imdb_url: formData.imdb_url || '',
-      trailer_url: formData.trailer_url || '',
-      official_site: formData.website || formData.official_site || '',
-      awards: formData.awards || '',
-      budget: formData.budget,
-      box_office: formData.box_office
+      image_url: formData.poster_url || formData.image_url || existingProduction.image_url || '',
+      wikipedia_url: formData.wikipedia_url || existingProduction.wikipedia_url || '',
+      imdb_url: formData.imdb_url || existingProduction.imdb_url || '',
+      trailer_url: formData.trailer_url || existingProduction.trailer_url || '',
+      official_site: formData.website || formData.official_site || existingProduction.official_site || '',
+      awards: formData.awards || existingProduction.awards || '',
+      budget: formData.budget || existingProduction.budget,
+      box_office: formData.box_office || existingProduction.box_office
     };    const query = `
       UPDATE __production SET
         title = $1, title_ro = $2, title_en = $3, name_original = $4, 
@@ -1708,8 +1722,8 @@ router.put('/institutions/:id', authenticateToken, async (req, res) => {
         description = $15, director = $16, capacity = $17, wikipedia_url = $18, 
         image_url = $19, facebook_url = $20, instagram_url = $21, youtube_url = $22, 
         awards = $23, history = $24, notable_productions = $25, activities = $26, 
-        achievements = $27, is_public = $28, last_edit_date = NOW()
-      WHERE id = $29
+        achievements = $27, last_edit_date = NOW()
+      WHERE id = $28
       RETURNING *
     `;    const values = [
       req.body.name, req.body.name_en, req.body.type_id, req.body.county, req.body.city, 
@@ -1718,7 +1732,7 @@ router.put('/institutions/:id', authenticateToken, async (req, res) => {
       req.body.description, req.body.director, req.body.capacity, req.body.wikipedia_url, 
       req.body.image_url, req.body.facebook_url, req.body.instagram_url, req.body.youtube_url, 
       req.body.awards, req.body.history, req.body.notable_productions, req.body.activities, 
-      req.body.achievements, req.body.is_public, id
+      req.body.achievements, id
     ];
 
     const result = await pool.query(query, values);
@@ -1823,7 +1837,6 @@ router.get('/statistics', async (req, res) => {
 // Public AI Status API - Check if AI features are enabled (no authentication required)
 router.get('/ai/status', async (req, res) => {
   try {
-    console.log('🤖 Public AI status check requested');
       // Create AI settings table if it doesn't exist
     const createTableQuery = `
       CREATE TABLE IF NOT EXISTS ai_settings (
@@ -1991,6 +2004,105 @@ router.post('/person/:personId/images', async (req, res) => {
   }
 });
 
+// Associate image with production
+router.post('/production/:productionId/images', async (req, res) => {
+  try {
+    const { productionId } = req.params;
+    const { image_id, title = '', description = '' } = req.body;
+    
+    console.log('🔗 Associating image', image_id, 'with production', productionId);
+    
+    // Insert into __production_image table
+    const insertQuery = `
+      INSERT INTO __production_image (production_id, image_id, title, description, position, rank)
+      VALUES ($1, $2, $3, $4, 0, 0)
+      RETURNING id
+    `;
+    
+    const result = await pool.query(insertQuery, [productionId, image_id, title, description]);
+    
+    res.json({
+      success: true,
+      association_id: result.rows[0].id,
+      message: 'Image associated with production successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Production image association error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to associate image with production',
+      details: error.message
+    });
+  }
+});
+
+// Associate image with institution
+router.post('/institution/:institutionId/images', async (req, res) => {
+  try {
+    const { institutionId } = req.params;
+    const { image_id, title = '', description = '' } = req.body;
+    
+    console.log('🔗 Associating image', image_id, 'with institution', institutionId);
+    
+    // Insert into __institution_image table
+    const insertQuery = `
+      INSERT INTO __institution_image (institution_id, image_id, title, description, position, rank)
+      VALUES ($1, $2, $3, $4, 0, 0)
+      RETURNING id
+    `;
+    
+    const result = await pool.query(insertQuery, [institutionId, image_id, title, description]);
+    
+    res.json({
+      success: true,
+      association_id: result.rows[0].id,
+      message: 'Image associated with institution successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Institution image association error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to associate image with institution',
+      details: error.message
+    });
+  }
+});
+
+// Associate image with work
+router.post('/work/:workId/images', async (req, res) => {
+  try {
+    const { workId } = req.params;
+    const { image_id, title = '', description = '' } = req.body;
+    
+    console.log('🔗 Associating image', image_id, 'with work', workId);
+    
+    // Insert into __work_image table
+    const insertQuery = `
+      INSERT INTO __work_image (work_id, image_id, title, description)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id
+    `;
+    
+    const result = await pool.query(insertQuery, [workId, image_id, title, description]);
+    
+    res.json({
+      success: true,
+      association_id: result.rows[0].id,
+      message: 'Image associated with work successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Work image association error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to associate image with work',
+      details: error.message
+    });
+  }
+});
+
 // Gallery endpoints
 router.get('/images/gallery/person/:personId', async (req, res) => {
   try {
@@ -2046,7 +2158,6 @@ router.get('/images/gallery/person/:personId', async (req, res) => {
 router.get('/images/gallery/production/:productionId', async (req, res) => {
   try {
     const { productionId } = req.params;
-    console.log('📷 Getting gallery for production:', productionId);    // Get images associated with production (without directus_files JOIN)
     const galleryQuery = `
       SELECT 
         pi.id as association_id,
@@ -2062,7 +2173,7 @@ router.get('/images/gallery/production/:productionId', async (req, res) => {
     
     const result = await pool.query(galleryQuery, [productionId]);    const images = result.rows.map(row => ({
       id: row.image_id,
-      url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+      url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
       filename: row.title || `production_${productionId}_image_${row.position || row.association_id}`,
       title: row.title,
       description: row.description,
@@ -2107,7 +2218,7 @@ router.get('/images/gallery/institution/:institutionId', async (req, res) => {
     
     const result = await pool.query(galleryQuery, [institutionId]);      const images = result.rows.map(row => ({
         id: row.image_id,
-        url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+        url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
         filename: row.title || `institution_${institutionId}_image_${row.position || row.association_id}`,
         title: row.title,
         description: row.description,
@@ -2150,7 +2261,7 @@ router.get('/images/gallery/work/:workId', async (req, res) => {
     
     const result = await pool.query(galleryQuery, [workId]);    const images = result.rows.map(row => ({
         id: row.image_id,
-        url: `/api/images/${row.image_id}`, // Changed from /api/files/ to /api/images/ for MD5 hash-based serving
+        url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
         filename: row.title || `work_${workId}_image_${row.association_id}`,
         title: row.title,
         description: row.description,
@@ -2205,34 +2316,66 @@ router.get('/files/:fileId', async (req, res) => {
     const { fileId } = req.params;
     console.log('📁 Serving file from database:', fileId);
     
-    // Check if fileId is MD5 hash format (32 hex chars)
-    if (/^[a-f0-9]{32}$/.test(fileId)) {
-      console.log('🔍 MD5 hash detected, serving placeholder for:', fileId);
+    // First try to get the image from directus_files table
+    const fileQuery = `
+      SELECT id, filename_download, title, type, filesize, data
+      FROM directus_files
+      WHERE id = $1
+    `;
+    
+    const fileResult = await pool.query(fileQuery, [fileId]);
+    
+    if (fileResult.rows.length === 0) {
+      console.log('❌ File not found in database:', fileId);
+        // Check if fileId is MD5 hash format (32 hex chars) - redirect to images endpoint
+      if (/^[a-f0-9]{32}$/.test(fileId)) {
+        console.log('🔄 MD5 hash detected, redirecting to images endpoint:', fileId);
+        return res.redirect(`/api/images/${fileId}`);
+      }
       
-      // For now, serve a simple placeholder response
-      // In production, you would implement proper image storage/retrieval
-      const placeholderSvg = `
-        <svg width="400" height="300" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">
-          <rect width="400" height="300" fill="#f3f4f6"/>
-          <path d="M100 120 Q200 100 300 120 Q300 180 200 200 Q100 180 100 120 Z" fill="#d1d5db"/>
-          <path d="M100 180 Q200 160 300 180 Q300 240 200 260 Q100 240 100 180 Z" fill="#9ca3af"/>
-          <circle cx="150" cy="140" r="12" fill="#6b7280"/>
-          <circle cx="250" cy="140" r="12" fill="#6b7280"/>
-          <path d="M170 170 Q200 180 230 170" stroke="#6b7280" stroke-width="3" fill="none"/>
-          <text x="200" y="280" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#6b7280">Image ${fileId.substring(0, 8)}</text>
-        </svg>`;
-      
-      res.setHeader('Content-Type', 'image/svg+xml');
-      res.setHeader('Cache-Control', 'public, max-age=31536000');
-      return res.send(placeholderSvg);
+      return res.status(404).json({ 
+        success: false, 
+        error: 'File not found' 
+      });
     }
     
-    // For non-MD5 IDs, return 404
-    console.log('❌ Invalid or unsupported file ID format:', fileId);
-    return res.status(404).json({ 
-      success: false, 
-      error: 'File not found' 
+    const file = fileResult.rows[0];
+    console.log('✅ Found file in database:', {
+      id: file.id,
+      filename: file.filename_download,
+      type: file.type,
+      size: file.filesize,
+      hasData: !!file.data
     });
+    
+    // Check if file has binary data
+    if (!file.data) {
+      console.log('❌ File has no binary data:', fileId);
+      return res.status(404).json({ 
+        success: false, 
+        error: 'File data not found' 
+      });
+    }
+    
+    // Set appropriate headers
+    res.setHeader('Content-Type', file.type || 'image/jpeg');
+    res.setHeader('Content-Length', file.filesize || file.data.length);
+    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+    res.setHeader('ETag', file.id);
+    
+    // Optional: Set content disposition for download
+    if (file.filename_download) {
+      res.setHeader('Content-Disposition', `inline; filename="${file.filename_download}"`);
+    }
+    
+    console.log('✅ Serving file data:', {
+      id: file.id,
+      type: file.type,
+      size: file.data.length
+    });
+    
+    // Send the binary data
+    res.send(file.data);
     
   } catch (error) {
     console.error('❌ File serving error:', error);
@@ -2498,7 +2641,6 @@ router.get('/persons', optionalAuth, async (req, res) => {
           if (imageResult.rows.length > 0) {
             const imageFile = imageResult.rows[0];
             profileImage = `/api/files/${imageFile.id}`;
-            console.log(`✅ Found image for person ${person.id}: ${profileImage}`);
           }
           // Removed the noise log for "no image found"
           
@@ -2724,17 +2866,12 @@ router.post('/persons', authenticateToken, requireeditor, async (req, res) => {
           new: `${finalFirstName} ${finalLastName}`,
           existing: duplicateResult.rows.map(p => `${p.first_name} ${p.last_name} (${p.dates})`).join(', ')        });      }    } else {
       console.log('🔄 Forcing duplicate creation as requested by user');
-    }
-    } // End of !forceDuplicateCreation check
+    }    } // End of !forceDuplicateCreation check
     // End of duplicate check
 
     // Build dates string from available data
     let datesString = '';
-    if (birth_year && death_year) {
-      datesString = `${birth_year} - ${death_year}`;
-    } else if (birth_year) {
-      datesString = `${birth_year} - `;
-    } else if (birth_date && death_date) {
+    if (birth_date && death_date) {
       const birthYear = new Date(birth_date).getFullYear();
       const deathYear = new Date(death_date).getFullYear();
       datesString = `${birthYear} - ${deathYear}`;
@@ -2771,13 +2908,13 @@ router.post('/persons', authenticateToken, requireeditor, async (req, res) => {
       INSERT INTO __person (
         first_name, last_name, dates, qualifier, country_id, biography, actor, 
         education, awards, achievements, career_highlights, birth_place, death_place,
-        wikipedia_url, imdb_url, cinemagia_url, birth_year, death_year, 
-        other_names, sex, nationality, image_url, bibliography, institution_id, created_by, last_edit_date
+        wikipedia_url, imdb_url, cinemagia_url, 
+        other_names, sex, nationality, image_url, bibliography, created_by, last_edit_date
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 
-        $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW()
+        $15, $16, $17, $18, $19, $20, $21, $22, NOW()
       ) RETURNING *
-    `;const values = [
+    `;    const values = [
       finalFirstName,
       finalLastName, 
       datesString,
@@ -2793,14 +2930,11 @@ router.post('/persons', authenticateToken, requireeditor, async (req, res) => {
       req.body.wikipedia_url,
       req.body.imdb_url,
       req.body.cinemagia_url,
-      req.body.birth_year,
-      req.body.death_year,
       req.body.other_names,
       req.body.sex,
       req.body.nationality,
       finalImageUrl,
       req.body.bibliography,
-      req.body.institution_id || req.user?.institution_id || null, // Use provided institution or user's institution
       req.user?.id || null // Set created_by to current user
     ];
 
@@ -2902,16 +3036,13 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
       id: req.user.id,
       email: req.user.email,
       role: req.user.role,
-      institution_id: req.user.institution_id
-    });const {
+      institution_id: req.user.institution_id    });const {
       first_name,
       last_name,
       qualification,
       profession,
       birth_date,
       death_date,
-      birth_year,
-      death_year,
       biography,
       description,
       nationality,
@@ -2945,11 +3076,7 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
       if (duplicateResult.rows.length > 0) {
         // Build dates string for comparison
         let datesStringForCheck = '';
-        if (birth_year && death_year) {
-          datesStringForCheck = `${birth_year} - ${death_year}`;
-        } else if (birth_year) {
-          datesStringForCheck = `${birth_year} - `;
-        } else if (birth_date && death_date) {
+        if (birth_date && death_date) {
           const birthYear = new Date(birth_date).getFullYear();
           const deathYear = new Date(death_date).getFullYear();
           datesStringForCheck = `${birthYear} - ${deathYear}`;
@@ -2962,7 +3089,6 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
         const potentialDuplicates = duplicateResult.rows.filter(existingPerson => {
           const sameOrSimilarDates = existingPerson.dates && datesStringForCheck && 
             (existingPerson.dates === datesStringForCheck || 
-             existingPerson.dates.includes(birth_year) || 
              datesStringForCheck.includes(existingPerson.dates.split(' - ')[0]));
           
           const sameProfession = existingPerson.qualifier && (profession || qualification) &&
@@ -2990,15 +3116,9 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
             suggestion: 'Verificați dacă această persoană există deja în sistem sau modificați datele pentru a le diferenția.'
           });
         }      }
-    }
-
-    // Build dates string from available data
+    }    // Build dates string from available data
     let datesString = '';
-    if (birth_year && death_year) {
-      datesString = `${birth_year} - ${death_year}`;
-    } else if (birth_year) {
-      datesString = `${birth_year} - `;
-    } else if (birth_date && death_date) {
+    if (birth_date && death_date) {
       const birthYear = new Date(birth_date).getFullYear();
       const deathYear = new Date(death_date).getFullYear();
       datesString = `${birthYear} - ${deathYear}`;
@@ -3026,12 +3146,16 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
         'Franța': 75,
         'Italiană': 108,
         'Italia': 108
-      };
-      countryIdValue = countryMapping[nationality] || null;
-    }
-
-    // Set actor flag based on profession
-    const actorFlag = profession && profession.toLowerCase().includes('actor');
+      };      countryIdValue = countryMapping[nationality] || null;
+    }    // Set actor flag based on profession
+    const actorFlag = Boolean(profession && profession.toLowerCase().includes('actor'));
+    console.log('🎭 Actor flag calculation:', {
+      profession: profession,
+      professionType: typeof profession,
+      professionLength: profession ? profession.length : 'null/undefined',
+      actorFlag: actorFlag,
+      actorFlagType: typeof actorFlag
+    });
 
     // Update work
     const updateQuery = `
@@ -3052,19 +3176,15 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
         wikipedia_url = $14,
         imdb_url = $15,
         cinemagia_url = $16,
-        birth_year = $17,
-        death_year = $18,
-        other_names = $19,
-        sex = $20,
-        nationality = $21,
-        image_url = $22,
-        bibliography = $23,
+        other_names = $17,
+        sex = $18,
+        nationality = $19,
+        image_url = $20,
+        bibliography = $21,
         last_edit_date = NOW()
-      WHERE id = $24
+      WHERE id = $22
       RETURNING *
-    `;
-
-    const values = [
+    `;    const values = [
       first_name,
       last_name,
       datesString,
@@ -3081,8 +3201,6 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
       wikipedia_url,
       imdb_url,
       cinemagia_url,
-      birth_year,
-      death_year,
       other_names,
       sex,
       nationality,
@@ -3391,10 +3509,109 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
   }
 });
 
+// GET /works/search-by-title - Căutare lucrări după titlu pentru maparea din spectacole
+router.get('/works/search-by-title', async (req, res) => {
+
+  try {
+    const { title } = req.query;
+    
+    if (!title || !title.trim()) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Title parameter is required' 
+      });
+    }
+
+    const searchTerm = title.trim();
+    // Use fuzzy matching with ILIKE and remove diacritics for better matching
+    const query = `
+      SELECT DISTINCT 
+        w.id,
+        w.name_ro,
+        w.name_original,
+        w.title,
+        w.original_title,
+        w.description,
+        w.description_en,
+        w.short_desc,
+        w.short_desc_en,
+        w.genre,
+        w.language,
+        w.year_written,
+        w.publication_year,
+        wc.name as category_name,
+        -- Calculate relevance score
+        CASE 
+          WHEN LOWER(w.name_ro) = LOWER($1) THEN 100
+          WHEN LOWER(w.name_original) = LOWER($1) THEN 95
+          WHEN LOWER(w.title) = LOWER($1) THEN 90
+          WHEN LOWER(w.original_title) = LOWER($1) THEN 85
+          WHEN w.name_ro ILIKE $2 THEN 75
+          WHEN w.name_original ILIKE $2 THEN 70
+          WHEN w.title ILIKE $2 THEN 65
+          WHEN w.original_title ILIKE $2 THEN 60
+          WHEN w.description ILIKE $2 THEN 50
+          WHEN w.short_desc ILIKE $2 THEN 45
+          ELSE 0
+        END as relevance_score,
+        -- Also get author information
+        string_agg(
+          CONCAT(p.first_name, ' ', p.last_name), 
+          ', ' ORDER BY wa.id
+        ) as authors_names
+      FROM __work w
+      LEFT JOIN __work_category wc ON w.category_id = wc.id
+      LEFT JOIN __work_author wa ON w.id = wa.work_id
+      LEFT JOIN __person p ON wa.author_id = p.id
+      WHERE (
+        w.name_ro ILIKE $2
+        OR w.name_original ILIKE $2
+        OR w.title ILIKE $2
+        OR w.original_title ILIKE $2
+        -- Also search in description for broader matches
+        OR w.description ILIKE $2
+        OR w.short_desc ILIKE $2
+        OR w.description_en ILIKE $2
+        OR w.short_desc_en ILIKE $2
+      )
+      GROUP BY w.id, wc.name
+      ORDER BY relevance_score DESC, w.name_ro ASC
+      LIMIT 20
+    `;
+
+    const result = await pool.query(query, [searchTerm, `%${searchTerm}%`]);
+    
+      // Transform results to include best title match
+    const works = result.rows.map(work => ({
+      ...work,
+      best_matching_title: 
+        work.name_ro?.toLowerCase() === searchTerm.toLowerCase() ? work.name_ro :
+        work.name_original?.toLowerCase() === searchTerm.toLowerCase() ? work.name_original :
+        work.title?.toLowerCase() === searchTerm.toLowerCase() ? work.title :
+        work.original_title?.toLowerCase() === searchTerm.toLowerCase() ? work.original_title :
+        work.name_ro || work.name_original || work.title
+    }));
+
+    res.json({
+      success: true,
+      data: works,
+      query: searchTerm,
+      found: result.rows.length
+    });
+
+  } catch (error) {
+    console.error('❌ Error searching works by title:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to search works by title' 
+    });
+  }
+});
+
 // GET /works/:id - Obținere lucrare specifică
 router.get('/works/:id', async (req, res) => {
   try {
-    const { id } = req.params;    const query = `
+    const { id } = req.params;const query = `
       SELECT 
         w.*,
         wc.name as category_name,
@@ -4014,10 +4231,9 @@ router.get('/filter-options/productions', async (req, res) => {
       ORDER BY requested_value
     `;
     const approvedTypesResult = await pool.query(approvedTypesQuery);
-    const approvedTypes = approvedTypesResult.rows.map(row => row.requested_value);
-      // Add hardcoded production types from production forms
+    const approvedTypes = approvedTypesResult.rows.map(row => row.requested_value);    // Add hardcoded production types from production forms
     const hardcodedTypes = [
-      'teatru', 'opera', 'balet', 'opereta', 'musical', 'dans', 'concert', 'film', 'altele'
+      'teatru', 'opera', 'balet', 'opereta', 'musical', 'dans', 'concert', 'spectacol_coupe', 'film', 'altele'
     ];
     
     // Combine all sources: existing DB + approved vocabulary + hardcoded options
@@ -4629,25 +4845,71 @@ router.get('/professions', async (req, res) => {
 // ============= ASSOCIATION ENDPOINTS =============
 
 // GET /productions/:id/persons - Get persons associated with a production
-router.get('/productions/:id/persons', async (req, res) => {
-  try {
+router.get('/productions/:id/persons', async (req, res) => {  try {
     const { id } = req.params;
-    console.log('🎭👥 Getting persons for production:', id);    const query = `
-      SELECT DISTINCT 
-        p.*,
-        c.code as role,
-        c.code as cast_role,
-        CONCAT(p.first_name, ' ', p.last_name) as full_name
-      FROM __person p
-      JOIN __cast c ON p.id = c.performer_id
-      JOIN __production prod ON c.production_id = prod.id
-      WHERE prod.id = $1
-      ORDER BY p.last_name, p.first_name
-    `;
 
-    const result = await pool.query(query, [id]);
-    
-    console.log(`✅ Found ${result.rows.length} persons for production ${id}`);
+    // Combined query to get both cast and performance data
+    const query = `
+      WITH cast_data AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          c.code as role,
+          c.code as cast_role,
+          p.qualifier as profession,
+          'cast' as source_type
+        FROM __cast c
+        LEFT JOIN __person p ON c.performer_id = p.id
+        WHERE c.production_id = $1
+      ),
+      performance_data AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          CASE 
+            WHEN pf.rank = 1 THEN 'Author'
+            WHEN pf.rank = 2 THEN 'Director'
+            ELSE CONCAT('Performance Role ', pf.rank)
+          END as role,
+          CASE 
+            WHEN pf.rank = 1 THEN 'Author'
+            WHEN pf.rank = 2 THEN 'Director'
+            ELSE CONCAT('Performance Role ', pf.rank)
+          END as cast_role,          p.qualifier as profession,
+          'performance' as source_type
+        FROM __performance pf
+        LEFT JOIN __person p ON pf.performer_id = p.id
+        WHERE pf.production_id = $1
+      ),
+      combined_data AS (
+        SELECT * FROM performance_data
+        UNION ALL
+        SELECT * FROM cast_data
+        WHERE id NOT IN (SELECT id FROM performance_data WHERE id IS NOT NULL)
+      )
+      SELECT 
+        id,
+        first_name,
+        last_name,
+        qualifier,
+        role,
+        cast_role,
+        profession,
+        source_type
+      FROM combined_data
+      WHERE id IS NOT NULL
+      ORDER BY 
+        CASE 
+          WHEN source_type = 'performance' THEN 0 
+          ELSE 1 
+        END,
+        last_name, 
+        first_name
+    `;    const result = await pool.query(query, [id]);
     
     res.json({
       success: true,
@@ -4666,7 +4928,6 @@ router.get('/productions/:id/persons', async (req, res) => {
 router.get('/productions/:id/works', async (req, res) => {
   try {
     const { id } = req.params;
-    console.log('🎭📚 Getting works for production:', id);
 
     const query = `
       SELECT DISTINCT w.*
@@ -4677,7 +4938,6 @@ router.get('/productions/:id/works', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} works for production ${id}`);
     
     res.json({
       success: true,
@@ -4696,8 +4956,6 @@ router.get('/productions/:id/works', async (req, res) => {
 router.get('/productions/:id/institutions', async (req, res) => {
   try {
     const { id } = req.params;
-    console.log('🎭🏛️ Getting institutions for production:', id);
-
     const query = `
       SELECT DISTINCT i.*
       FROM __institution i
@@ -4707,7 +4965,6 @@ router.get('/productions/:id/institutions', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} institutions for production ${id}`);
     
     res.json({
       success: true,
@@ -4725,13 +4982,14 @@ router.get('/productions/:id/institutions', async (req, res) => {
 // GET /persons/:id/productions - Get productions where a person appears
 router.get('/persons/:id/productions', async (req, res) => {
   try {
-    const { id } = req.params;
-    console.log('👤🎭 Getting productions for person:', id);    const query = `
+    const { id } = req.params;    console.log('👤🎭 Getting productions for person:', id);
+
+    const query = `
       SELECT DISTINCT 
         p.*,
         i.name as institution_name,
-        c.code as person_role,
-        c.code as cast_role
+        c.character as character_name,
+        c.rank as cast_rank
       FROM __production p
       JOIN __cast c ON p.id = c.production_id
       JOIN __person per ON c.performer_id = per.id
@@ -4742,7 +5000,6 @@ router.get('/persons/:id/productions', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} productions for person ${id}`);
     
     res.json({
       success: true,
@@ -4757,25 +5014,26 @@ router.get('/persons/:id/productions', async (req, res) => {
   }
 });
 
-// GET /persons/:id/works - Get works associated with a person through their productions
+// GET /persons/:id/works - Get works associated with a person as author
 router.get('/persons/:id/works', async (req, res) => {
   try {
     const { id } = req.params;
     console.log('👤📚 Getting works for person:', id);
 
     const query = `
-      SELECT DISTINCT w.*
+      SELECT DISTINCT 
+        w.*,
+        wc.name as category_name,
+        wa.role as author_role
       FROM __work w
-      JOIN __production p ON w.id = p.work_id
-      JOIN __cast c ON p.id = c.production_id
-      JOIN __person per ON c.performer_id = per.id
-      WHERE per.id = $1
+      JOIN __work_author wa ON w.id = wa.work_id
+      LEFT JOIN __work_category wc ON w.category_id = wc.id
+      WHERE wa.author_id = $1
       ORDER BY w.name_ro, w.name_original
     `;
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} works for person ${id}`);
     
     res.json({
       success: true,
@@ -4796,23 +5054,80 @@ router.get('/institutions/:id/persons', async (req, res) => {
     const { id } = req.params;
     console.log('🏛️👥 Getting persons for institution:', id);
 
+    // Enhanced query to include role information from cast and performance tables
     const query = `
-      SELECT DISTINCT 
-        p.*,
-        CONCAT(p.first_name, ' ', p.last_name) as full_name,
-        COUNT(DISTINCT prod.id) as productions_count
-      FROM __person p
-      JOIN __cast c ON p.id = c.performer_id
-      JOIN __production prod ON c.production_id = prod.id
-      WHERE prod.institution_id = $1
-      GROUP BY p.id, p.first_name, p.last_name, p.biography, p.birth_year, p.death_year, 
-               p.image_url, p.qualifier, p.country_id, p.other_names, p.sex, p.nationality
-      ORDER BY p.last_name, p.first_name
+      WITH person_roles AS (
+        SELECT DISTINCT 
+          p.*,
+          CONCAT(p.first_name, ' ', p.last_name) as full_name,
+          COUNT(DISTINCT prod.id) as productions_count,
+          -- Collect roles from cast table
+          ARRAY_AGG(DISTINCT CASE WHEN c.code IS NOT NULL AND c.code != '' THEN c.code END) 
+            FILTER (WHERE c.code IS NOT NULL AND c.code != '') as cast_roles,
+          -- Collect roles from performance table based on rank
+          ARRAY_AGG(DISTINCT CASE 
+            WHEN pf.rank = 1 THEN 'Autor'
+            WHEN pf.rank = 2 THEN 'Regizor'
+            WHEN pf.rank = 3 THEN 'Actor principal'
+            WHEN pf.rank > 3 THEN 'Participant'
+            ELSE NULL
+          END) FILTER (WHERE pf.rank IS NOT NULL) as performance_roles,
+          -- Determine primary role based on qualifier, profession, or most common cast role
+          CASE 
+            WHEN p.qualifier IS NOT NULL AND p.qualifier != '' THEN p.qualifier
+            WHEN COUNT(CASE WHEN c.code ILIKE '%regizor%' OR c.code ILIKE '%director%' THEN 1 END) > 0 THEN 'Regizor'
+            WHEN COUNT(CASE WHEN c.code ILIKE '%actor%' OR c.code ILIKE '%actriță%' THEN 1 END) > 0 THEN 'Actor'
+            WHEN COUNT(CASE WHEN c.code ILIKE '%dramaturg%' OR c.code ILIKE '%autor%' THEN 1 END) > 0 THEN 'Dramaturg'
+            WHEN COUNT(CASE WHEN c.code ILIKE '%scenograf%' THEN 1 END) > 0 THEN 'Scenograf'
+            WHEN COUNT(CASE WHEN c.code ILIKE '%coregraf%' THEN 1 END) > 0 THEN 'Coregraf'
+            ELSE 'Colaborator'
+          END as primary_role
+        FROM __person p
+        JOIN __cast c ON p.id = c.performer_id
+        JOIN __production prod ON c.production_id = prod.id
+        LEFT JOIN __performance pf ON pf.performer_id = p.id AND pf.production_id = prod.id
+        WHERE prod.institution_id = $1
+        GROUP BY p.id, p.first_name, p.last_name, p.biography, p.birth_year, p.death_year, 
+                 p.image_url, p.qualifier, p.country_id, p.other_names, p.sex, p.nationality
+      )
+      SELECT 
+        *,
+        -- Create a consolidated role description
+        CASE 
+          WHEN array_length(cast_roles, 1) > 0 AND array_length(performance_roles, 1) > 0 THEN
+            CONCAT(primary_role, ' (', array_to_string(cast_roles || performance_roles, ', '), ')')
+          WHEN array_length(cast_roles, 1) > 0 THEN
+            CONCAT(primary_role, ' (', array_to_string(cast_roles, ', '), ')')
+          WHEN array_length(performance_roles, 1) > 0 THEN
+            CONCAT(primary_role, ' (', array_to_string(performance_roles, ', '), ')')
+          ELSE primary_role
+        END as role_description
+      FROM person_roles
+      ORDER BY 
+        CASE primary_role
+          WHEN 'Regizor' THEN 1
+          WHEN 'Director artistic' THEN 2
+          WHEN 'Dramaturg' THEN 3
+          WHEN 'Actor' THEN 4
+          WHEN 'Scenograf' THEN 5
+          WHEN 'Coregraf' THEN 6
+          ELSE 7
+        END,
+        last_name, first_name
     `;
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} persons for institution ${id}`);
+    console.log(`✅ Found ${result.rows.length} persons with roles for institution ${id}`);
+    if (result.rows.length > 0) {
+      console.log('🔍 Sample person with role:', {
+        name: `${result.rows[0].first_name} ${result.rows[0].last_name}`,
+        primary_role: result.rows[0].primary_role,
+        role_description: result.rows[0].role_description,
+        cast_roles: result.rows[0].cast_roles,
+        performance_roles: result.rows[0].performance_roles
+      });
+    }
     
     res.json({
       success: true,
@@ -4843,7 +5158,6 @@ router.get('/institutions/:id/productions', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} productions for institution ${id}`);
     
     res.json({
       success: true,
@@ -4874,7 +5188,6 @@ router.get('/institutions/:id/works', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} works for institution ${id}`);
     
     res.json({
       success: true,
@@ -4941,7 +5254,6 @@ router.get('/works/:id/persons', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} persons for work ${id}`);
       res.json({
       success: true,
       persons: result.rows
@@ -5007,7 +5319,6 @@ router.get('/works/:id/institutions', async (req, res) => {
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} institutions for work ${id}`);
     
     res.json({
       success: true,
@@ -5044,8 +5355,7 @@ router.get('/homepage/settings', async (req, res) => {
     } else {
       settings = result.rows[0];
     }
-    
-    res.json({
+      res.json({
       success: true,
       data: settings
     });
@@ -5057,7 +5367,8 @@ router.get('/homepage/settings', async (req, res) => {
         id: 1,
         hero_background_image: '/assets/images/bg-hero.jpg',
         recent_section_title: 'Date noi introduse',
-        show_latest_items: true
+        show_latest_items: true,
+        use_separate_pages: false
       }
     });
   }
@@ -5149,71 +5460,6 @@ router.get('/homepage/latest-items', async (req, res) => {
     res.json({
       success: true,
       data: []
-    });
-  }
-});
-
-// ============= HOMEPAGE SETTINGS =============
-
-// Get homepage settings (public endpoint)
-router.get('/homepage/settings', async (req, res) => {
-  try {
-    console.log('🏠 Getting homepage settings for public');
-
-    // Create table if it doesn't exist with header title columns
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS homepage_settings (
-        id SERIAL PRIMARY KEY,
-        hero_background_image VARCHAR(500),
-        logo_url VARCHAR(500),
-        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // Ensure header title columns exist for existing table
-    await pool.query(`
-      ALTER TABLE homepage_settings 
-      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale'
-    `);
-
-    // Get or create settings
-    let result = await pool.query('SELECT * FROM homepage_settings WHERE id = 1');
-    
-    if (result.rows.length === 0) {
-      // Create default settings with header titles
-      result = await pool.query(`
-        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle) 
-        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale') 
-        RETURNING *
-      `);    } else {
-      // Ensure header titles are set for existing records only if they are NULL (not empty strings)
-      const currentSettings = result.rows[0];
-      if (currentSettings.header_title === null || currentSettings.header_subtitle === null) {
-        result = await pool.query(`
-          UPDATE homepage_settings 
-          SET header_title = COALESCE(header_title, 'Repertoriul Digital'),
-              header_subtitle = COALESCE(header_subtitle, 'Spectacole teatrale și muzicale'),
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = 1 
-          RETURNING *
-        `);
-      }
-    }
-
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-
-  } catch (error) {
-    console.error('❌ Error fetching homepage settings:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch homepage settings'
     });
   }
 });

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard } from '../components/common';
+import { StandardCard, StandardButton } from '../components/common';
+import { useAuth } from '../context/AuthContext';
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
 import SocialShareButtons from '../components/common/SocialShareButtons';
@@ -17,6 +18,12 @@ import HallInformation from '../components/halls/HallInformation';
 import ExtendedGallery from '../components/galleries/ExtendedGallery';
 
 const InstitutionDetailPage = () => {  const { id } = useParams();
+  const navigate = useNavigate();
+  const { canManageContent } = useAuth();
+  
+  // Debug authentication
+  console.log('🔍 InstitutionDetailPage - canManageContent:', canManageContent());
+  
   const [institution, setInstitution] = useState(null);
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
@@ -32,9 +39,14 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
 
   // Helper to normalize external URLs
   const normalizeUrl = (u) => (u ? (u.startsWith('http') ? u : `https://${u}`) : '');
-
   // Dynamic fields for institutions
   const { fields: dynamicFields } = useDynamicFields('institution');
+
+  // Edit handler
+  const handleEdit = () => {
+    console.log('🔍 handleEdit called - navigating to inline edit page for institution:', id);
+    navigate(`/institutii/${id}/edit`);
+  };
 
   useEffect(() => {
     const fetchInstitutionDetails = async () => {
@@ -196,7 +208,6 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
     { label: 'Acasă', to: '/' },
     { label: 'Instituții', to: '/institutii' },
     { label: institution.name || 'Detalii', to: null },  ];
-
   return (
     <StandardPageLayout
       backgroundColor="bg-[#f7f8fa]"
@@ -204,7 +215,24 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
       subtitle={institution.type || 'Detalii instituție'}
       icon="fas fa-building"
       breadcrumbs={breadcrumbs}
-      showBackButton={true}    >
+      showBackButton={true}      headerActions={(() => {
+        const canManage = canManageContent();
+        console.log('🔍 InstitutionDetailPage - Rendering headerActions, canManageContent:', canManage);
+        
+        if (canManage) {
+          return (
+            <StandardButton
+              onClick={handleEdit}
+              className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
+            >
+              <i className="fas fa-edit mr-1"></i>
+              Editează
+            </StandardButton>
+          );
+        }
+        return null;
+      })()}
+    >
       <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
         {/* Profile Header Card */}
         <StandardCard>

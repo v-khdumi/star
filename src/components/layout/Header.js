@@ -8,6 +8,21 @@ import ChangePasswordModal from '../auth/ChangePasswordModal';
 
 function Header() {
   const { user, logout, isAdmin, isEditor } = useAuth();
+  
+  // Debug logging pentru utilizator și rol
+  React.useEffect(() => {
+    console.log('🔍 Header - User state:', {
+      user: user ? {
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        institution_id: user.institution_id
+      } : null,
+      isAdminResult: isAdmin(),
+      isEditorResult: isEditor()
+    });
+  }, [user, isAdmin, isEditor]);
+  
   const [pageEnabled, setPageEnabled] = useState(true); // Default to true
   const [headerSettings, setHeaderSettings] = useState({
     title: 'Repertoriul Digital',
@@ -143,9 +158,8 @@ function Header() {
                   >
                     <i className={`fas ${item.icon} mr-1.5 ${isActivePath(item.path) ? 'text-primary-500' : 'text-gray-400'}`}></i>
                     <span>{item.label}</span>
-                  </Link>
-                  {/* Separator după AI și înaintea Spectacole */}
-                  {index === 4 && (
+                  </Link>                  {/* Separator între Contact și Spectacole */}
+                  {item.path === '/contact' && (
                     <div className="h-4 w-px bg-gray-300 mx-1"></div>
                   )}
                 </React.Fragment>

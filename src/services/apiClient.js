@@ -61,9 +61,10 @@ const getApiBaseUrl = () => {
   if (process.env.REACT_APP_API_URL) {
     return process.env.REACT_APP_API_URL;
   }
-    // TEMPORARY FIX: In development mode, use direct backend URL to bypass proxy issues
+  
+  // In development mode, use the proxy setup (/api routes through setupProxy.js)
   if (process.env.NODE_ENV === 'development') {
-    return 'http://localhost:3002/api';
+    return '/api';
   }
   
   // In production, assume the API is served from the same origin
@@ -373,9 +374,7 @@ apiClient.interceptors.response.use(  (response) => {
         error.config.url.includes('/images/gallery') ||
         error.config.url.includes('/filter-options') ||
         error.config.url.includes('/ai/')
-      );
-
-      // Check if this is a detail page API call (persons, works, productions, institutions)
+      );      // Check if this is a detail page API call (persons, works, productions, institutions)
       const isDetailPageAPI = error.config?.url && (
         error.config.url.match(/\/persons\/\d+/) ||
         error.config.url.match(/\/works\/\d+/) ||
@@ -386,18 +385,42 @@ apiClient.interceptors.response.use(  (response) => {
         error.config.url.includes('/productions/') ||
         error.config.url.includes('/institutions/')
       );
-        console.log('🔍 404 Analysis:', {
+
+      // Check if this is a main page API call (list endpoints) that should not redirect
+      const isMainPageAPI = error.config?.url && (
+        error.config.url.includes('/api/productions') ||
+        error.config.url.includes('/api/works') ||
+        error.config.url.includes('/api/persons') ||
+        error.config.url.includes('/api/institutions') ||
+        error.config.url.includes('/api/filter-options/') ||
+        error.config.url.includes('/api/homepage/settings') ||
+        error.config.url === '/api/productions' ||
+        error.config.url === '/api/works' ||
+        error.config.url === '/api/persons' ||
+        error.config.url === '/api/institutions'
+      );
+
+      // Check if we're currently on an edit page (should not redirect from edit pages)
+      const isOnEditPage = window.location.pathname.includes('/edit/') || 
+                          window.location.pathname.includes('/add') ||
+                          window.location.pathname.includes('/entities/');        console.log('🔍 404 Analysis:', {
         url: error.config?.url,
+        currentPath: window.location.pathname,
         isDeleteRequest,
         isAdminAPI,
         isFormRelatedAPI,
         isDetailPageAPI,
-        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI
+        isMainPageAPI,
+        isOnEditPage,
+        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage
       });
       
-      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI) {
+      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage) {
         // Handle 404 Not Found - maybe show a custom 404 page
+        console.log('🚨 apiClient - Redirecting to 404 page due to 404 response');
         window.location.replace('/404');
+      } else {
+        console.log('🚫 apiClient - Not redirecting to 404, let component handle it');
       }
     }
     
