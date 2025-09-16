@@ -68,61 +68,53 @@ const ProductionsPage = () => {
   const [selectedProduction, setSelectedProduction] = useState(null);  const [showProfileModal, setShowProfileModal] = useState(false);
     // Pre-load functionality no longer needed - using direct API calls
   // useEffect for settings pre-load removed
-    // Fetch filter options on mount
+    // Fetch filter options on mount with improved error handling
   useEffect(() => {
     const fetchOptions = async () => {
       try {
         console.log('🔍 STARTING: Setting up production filter options...');
-        console.log('🔍 API CALL: Calling apiAdapter.getProductionFilterOptions()...');
         
-        // Use the new dedicated filter options endpoint
         const filterOptionsResponse = await apiAdapter.getProductionFilterOptions();
         console.log('🔍 API RESPONSE: Production filter options response:', filterOptionsResponse);
-          if (filterOptionsResponse.success && filterOptionsResponse.data) {
+        
+        if (filterOptionsResponse.success && filterOptionsResponse.data) {
           const { genres, types, cities, institutions, years } = filterOptionsResponse.data;
           
-          console.log('🔍 Raw filter options received:', filterOptionsResponse.data);
-          console.log('🔍 Individual arrays:', { genres, types, cities, institutions, years });
-            setGenres(genres || []);
-          setTypes(types || []);
-          setCities(cities || []);
-          setInstitutions(institutions || []);
-            console.log('✅ Production filter options loaded from dedicated endpoint:', {
-            genres: genres?.length || 0,
-            types: types?.length || 0,
-            cities: cities?.length || 0,
+          console.log('🔍 Raw filter options received:', { 
+            genres: genres?.length || 0, 
+            types: types?.length || 0, 
+            cities: cities?.length || 0, 
             institutions: institutions?.length || 0,
             years: years?.length || 0
           });
           
-          // Debug: check actual array contents
-          console.log('🔍 Genres array:', genres);
-          console.log('🔍 Types array:', types);
-          console.log('🔍 Cities array:', cities);
-          console.log('🔍 Institutions array:', institutions?.slice(0, 5), '...');
+          // Set filter options with fallbacks
+          setGenres(Array.isArray(genres) ? genres : []);
+          setTypes(Array.isArray(types) ? types : []);
+          setCities(Array.isArray(cities) ? cities : []);
+          setInstitutions(Array.isArray(institutions) ? institutions : []);
           
-          // Debug: check if state was actually set
-          setTimeout(() => {
-            console.log('🔍 State check after setting - this should show the current state');
-          }, 100);
+          console.log('✅ Production filter options loaded successfully');
         } else {
-          // Fallback if endpoint fails
+          console.warn('⚠️ Invalid filter options response, using fallbacks');
+          // Use fallback options
           setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
-          setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
+          setTypes(['Teatru', 'Operă', 'Balet', 'Concert', 'Recital']);
           setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
           setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
-            console.log('⚠️ Using fallback production filter options');
         }
       } catch (error) {
         console.error('❌ Error loading production filter options:', error);
-          // Fallback options
+        
+        // Always provide fallback options so filters still work
         setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
-        setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
+        setTypes(['Teatru', 'Operă', 'Balet', 'Concert', 'Recital']);
         setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);        } finally {
-        // Note: setHasInitialized is now handled by the settings preload useEffect
+        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
       }
-    };    fetchOptions();
+    };
+
+    fetchOptions();
   }, []); // Run once on mount
 
   // Debug: Monitor state changes
@@ -132,7 +124,7 @@ const ProductionsPage = () => {
     console.log('🔍 State updated - cities:', cities?.length || 0, cities?.slice(0, 3));
     console.log('🔍 State updated - institutions:', institutions?.length || 0, institutions?.slice(0, 3));
   }, [genres, types, cities, institutions]);
-    // Load productions
+    // Load productions with simplified filtering (server-side only)
   const loadProductions = useCallback(async () => {
     try {
       setLoading(true);
@@ -142,22 +134,23 @@ const ProductionsPage = () => {
       
       // Check if user is editor and get their institution
       const userInstitution = getUserInstitution();
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      const isEditor = user && user.role === 'editor' && userInstitution;
       
-      if (iseditor) {
+      if (isEditor) {
         console.log('🔒 User is editor for institution:', userInstitution);
       }
       
-      // Prepare API parameters
+      // Prepare API parameters - let the backend handle all filtering
       const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
+        // Pass all filters to backend for server-side filtering
         ...filters
       };
       
       // Add editor institution filtering at API level
-      if (iseditor) {
+      if (isEditor) {
         apiParams.institution_id = userInstitution;
       }
       
@@ -166,69 +159,18 @@ const ProductionsPage = () => {
       const response = await apiAdapter.getProductions(apiParams);
       
       if (response.success) {
-        let filteredProductions = [...response.data];
+        // Use server-filtered data directly - no additional client-side filtering
+        const productions = Array.isArray(response.data) ? response.data : [];
         
-        console.log(`📊 Received ${filteredProductions.length} productions from API`);
+        console.log(`📊 Received ${productions.length} productions from API (server-filtered)`);
         
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.search && filters.search.trim()) {
-          const searchTerm = normalizeText(filters.search.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredProductions = filteredProductions.filter(production => {
-            const title = normalizeText(production.title || '');
-            const description = normalizeText(production.description || '');
-            const institution = normalizeText(production.institution_name || '');
-            const director = normalizeText(production.director || '');
-            
-            return title.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   institution.includes(searchTerm) ||
-                   director.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
-        }
-          // Apply additional client-side filters
-        if (filters.genre && filters.genre.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
-          );
-          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
-        }
+        setProductions(productions);
         
-        if (filters.type && filters.type.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
-        }
+        // Use pagination info from server response
+        const total = response.pagination?.total || response.total || productions.length;
+        setTotal(total);
         
-        if (filters.city && filters.city.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.year && filters.year.trim()) {
-          filteredProductions = filteredProductions.filter(production => {
-            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
-            return premiereYear && premiereYear.toString() === filters.year;
-          });
-          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.institution && filters.institution.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
-          );
-          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
-        }
-        
-        setProductions(filteredProductions);
-        setTotal(response.pagination?.total || response.total || filteredProductions.length);
-        console.log(`✅ Final result: ${filteredProductions.length} productions, total: ${response.pagination?.total || response.total || filteredProductions.length}`);
+        console.log(`✅ Server-side filtering complete: ${productions.length} productions displayed, ${total} total`);
       } else {
         console.error('❌ API response not successful:', response);
         setProductions([]);
