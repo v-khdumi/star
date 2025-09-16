@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-import { StandardCard } from '../components/common';
+import { StandardCard, StandardButton } from '../components/common';
 import apiClient from '../services/apiClient';
 import { cleanText } from '../utils/htmlUtils';
 import SocialShareButtons from '../components/common/SocialShareButtons';
@@ -9,12 +9,19 @@ import DynamicFieldsDisplay from '../components/common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../hooks/useDynamicFields';
 import externalImageService from '../services/externalImageService';
 import PerformanceHistory from '../components/performances/PerformanceHistory';
+import { useAuth } from '../context/AuthContext';
 
 // Helper to normalize external URLs
 const normalizeUrl = (u) => (u ? (u.startsWith('http') ? u : `https://${u}`) : '');
 
 const WorkDetailPage = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { canManageContent } = useAuth();
+  
+  // Debug authentication
+  console.log('🔍 WorkDetailPage - canManageContent:', canManageContent());
+  
   const [work, setWork] = useState(null);
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
@@ -25,9 +32,14 @@ const WorkDetailPage = () => {
   // Expansion states for showing all items
   const [showAllPersons, setShowAllPersons] = useState(false);
   const [showAllProductions, setShowAllProductions] = useState(false);
-
   // Dynamic fields for works
   const { fields: dynamicFields } = useDynamicFields('work');
+
+  // Edit handler
+  const handleEdit = () => {
+    console.log('🔍 handleEdit called - navigating to inline edit page for work:', id);
+    navigate(`/lucrari/${id}/edit`);
+  };
 
   useEffect(() => {
     const fetchWorkDetails = async () => {
@@ -151,7 +163,6 @@ const WorkDetailPage = () => {
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/lucrari' },
     { label: work.name_original || work.name_ro || work.title || 'Titlu original', to: null },  ];
-
   return (
     <StandardPageLayout
       backgroundColor="bg-[#f7f8fa]"
@@ -159,7 +170,24 @@ const WorkDetailPage = () => {
       subtitle={work.author_name || 'Detalii lucrare'}
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
-      showBackButton={true}    >
+      showBackButton={true}      headerActions={(() => {
+        const canManage = canManageContent();
+        console.log('🔍 WorkDetailPage - Rendering headerActions, canManageContent:', canManage);
+        
+        if (canManage) {
+          return (
+            <StandardButton
+              onClick={handleEdit}
+              className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
+            >
+              <i className="fas fa-edit mr-1"></i>
+              Editează
+            </StandardButton>
+          );
+        }
+        return null;
+      })()}
+    >
       <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
         {/* Profile Header Card */}
         <StandardCard>

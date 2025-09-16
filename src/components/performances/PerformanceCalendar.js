@@ -13,7 +13,7 @@ const PerformanceCalendar = ({ productionId, showTitle = true }) => {
       setLoading(true);
       setError(null);
 
-      const response = await apiClient.get(`/api/integrated/productions/${productionId}/performances`, {
+      const response = await apiClient.get(`/integrated/productions/${productionId}/performances`, {
         params: { limit: 100 }
       });
 

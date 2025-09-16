@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { StandardCard } from '../common';
 import apiClient from '../../services/apiClient';
 
@@ -6,34 +6,41 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(false);  const loadPersonVariants = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await apiClient.get(`/integrated/persons/${personId}/variants`);
+
+      if (response.data.success) {
+        setVariants(response.data.data || []);
+        console.log(`👤 Loaded ${response.data.data?.length || 0} name variants for person ${personId}`);
+        // Nu seta eroare dacă nu sunt variante - e normal
+      } else {
+        // Doar dacă chiar a fost o eroare la server
+        console.warn('Server returned success=false for variants:', response.data);
+        setVariants([]); // Setează array gol în loc de eroare
+      }
+    } catch (err) {
+      console.error('Error loading person variants:', err);
+      // Doar pentru erori reale de rețea/server
+      if (err.response && err.response.status !== 404) {
+        setError('Eroare la încărcarea variantelor numelui');
+      } else {
+        // 404 sau alte erori care indică lipsa datelor = nu e o eroare reală
+        setVariants([]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [personId]);
 
   useEffect(() => {
     if (personId) {
       loadPersonVariants();
     }
-  }, [personId]);
-
-  const loadPersonVariants = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await apiClient.get(`/api/integrated/persons/${personId}/variants`);
-
-      if (response.data.success) {
-        setVariants(response.data.data || []);
-        console.log(`👤 Loaded ${response.data.data?.length || 0} name variants for person ${personId}`);
-      } else {
-        setError('Nu s-au putut încărca variantele numelui');
-      }
-    } catch (err) {
-      console.error('Error loading person variants:', err);
-      setError('Eroare la încărcarea variantelor numelui');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [personId, loadPersonVariants]);
 
   const getVariantDisplayName = (variant) => {
     const firstName = variant.first_name || '';
@@ -114,8 +121,8 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
       </StandardCard>
     );
   }
-
   if (error && !compact) {
+    // Nu afișa erori dacă e doar lipsa variantelor
     return (
       <StandardCard>
         {showTitle && (
@@ -131,24 +138,10 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
       </StandardCard>
     );
   }
-
+  
+  // Nu afișa componenta deloc dacă nu există variante sau dacă e compact și nu sunt variante
   if (variants.length === 0) {
-    if (compact) return null;
-    
-    return (
-      <StandardCard>
-        {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-            <i className="fas fa-tags text-indigo-500 mr-2"></i>
-            Variante nume
-          </h3>
-        )}
-        <div className="text-center py-6">
-          <i className="fas fa-user text-gray-400 text-2xl mb-2"></i>
-          <p className="text-gray-500 text-sm">Nu sunt înregistrate variante ale numelui</p>
-        </div>
-      </StandardCard>
-    );
+    return null;
   }
 
   if (compact) {
@@ -175,9 +168,7 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
       </div>
     );
   }
-
   const groupedVariants = groupVariantsByType();
-  const visibleVariants = showAll ? variants : variants.slice(0, 8);
 
   return (
     <StandardCard>

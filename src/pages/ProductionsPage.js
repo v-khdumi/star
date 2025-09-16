@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
@@ -16,6 +17,9 @@ import {
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const ProductionsPage = () => {
+  console.log('ProductionsPage component loaded successfully');
+  
+  const navigate = useNavigate();
   const { user, getUserInstitution } = useAuth();
   const { canManageContent, canEditContent } = useContentAccess();
   const { handleFormSubmission } = useContentApproval();
@@ -60,10 +64,11 @@ const ProductionsPage = () => {
     // Admin functionality states
   const [editProduction, setEditProduction] = useState(null);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  
-  // Profile modal state
-  const [selectedProduction, setSelectedProduction] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
+    // Profile modal state
+  const [selectedProduction, setSelectedProduction] = useState(null);  const [showProfileModal, setShowProfileModal] = useState(false);
+    // Pre-load functionality no longer needed - using direct API calls
+  // useEffect for settings pre-load removed
+    // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
@@ -82,8 +87,7 @@ const ProductionsPage = () => {
           setTypes(types || []);
           setCities(cities || []);
           setInstitutions(institutions || []);
-          
-          console.log('✅ Production filter options loaded from dedicated endpoint:', {
+            console.log('✅ Production filter options loaded from dedicated endpoint:', {
             genres: genres?.length || 0,
             types: types?.length || 0,
             cities: cities?.length || 0,
@@ -107,20 +111,19 @@ const ProductionsPage = () => {
           setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
           setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
           setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
-          
-          console.log('⚠️ Using fallback production filter options');
+            console.log('⚠️ Using fallback production filter options');
         }
       } catch (error) {
         console.error('❌ Error loading production filter options:', error);
-        
-        // Fallback options
+          // Fallback options
         setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
         setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
         setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
+        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);        } finally {
+        // Note: setHasInitialized is now handled by the settings preload useEffect
       }
     };    fetchOptions();
-  }, []);
+  }, []); // Run once on mount
 
   // Debug: Monitor state changes
   useEffect(() => {
@@ -260,30 +263,83 @@ const ProductionsPage = () => {
       type: '',
       city: '',
       year: '',
-      institution: ''
-    });
+      institution: ''    });
     setCurrentPage(1);
-  };
-    // Handle view production
-  const handleViewProduction = (production, e) => {
+  };  const handleViewProduction = async (production, e) => {
     e.preventDefault();
-    console.log('🎭 ProductionsPage - Viewing production:', production);
-    console.log('🎭 ProductionsPage - Production ID:', production?.id);
-    console.log('🎭 ProductionsPage - Production keys:', Object.keys(production || {}));
+    
+    console.log('🎭 [ProductionsPage] handleViewProduction called for:', production.id);
+    
+    try {
+      // Try direct backend call first
+      const backendUrl = 'http://localhost:3002/api/homepage/settings';
+      console.log('🔍 [ProductionsPage] Trying direct backend call:', backendUrl);
+      
+      let response = await fetch(backendUrl);
+      let data = await response.json();
+      
+      console.log('📊 [ProductionsPage] Direct backend response:', data);
+      
+      // Fallback to proxy if direct call fails
+      if (!response.ok) {
+        console.log('🔄 [ProductionsPage] Direct call failed, trying proxy...');
+        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
+        data = await response.json();
+        console.log('📊 [ProductionsPage] Proxy response:', data);
+      }
+      
+      console.log('📊 [ProductionsPage] use_separate_pages value:', data.data?.use_separate_pages);
+      const useSeparatePages = data.data?.use_separate_pages === true;
+      console.log('📊 [ProductionsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
+      
+      if (useSeparatePages) {
+        console.log('✅ [ProductionsPage] Navigating to detail page...');
+        navigate(`/spectacole/${production.id}`);
+        return;
+      }
+    } catch (error) {
+      console.error('❌ [ProductionsPage] Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 [ProductionsPage] Showing modal...');
     setSelectedProduction(production);
     setShowProfileModal(true);
   };
-  
-  // Handle add production
-  const handleAdd = () => {
+    // Handle add production
+  const handleAdd = async () => {
+    try {
+      // Check if separate pages are enabled
+      const backendUrl = 'http://localhost:3002/api/homepage/settings';
+      let response = await fetch(backendUrl);
+      let data = await response.json();
+      
+      // Fallback to proxy if direct call fails
+      if (!response.ok) {
+        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
+        data = await response.json();
+      }
+      
+      const useSeparatePages = data.data?.use_separate_pages === true;
+      
+      if (useSeparatePages) {
+        // Navigate to add page instead of modal
+        navigate('/spectacole/nou');
+        return;
+      }
+    } catch (error) {
+      console.error('Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
     setEditProduction(null);
     setIsFormModalOpen(true);
   };
-  
-  // Handle edit production
+    // Handle edit production
   const handleEdit = (production) => {
-    setEditProduction(production);
-    setIsFormModalOpen(true);
+    console.log('🔍 handleEdit called - navigating to inline edit page for production:', production.id);
+    // Navigate to inline edit page instead of showing modal
+    navigate(`/spectacole/${production.id}/edit`);
   };
   
   // Handle delete production

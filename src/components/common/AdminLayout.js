@@ -88,12 +88,17 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
       label: 'Câmpuri formulare',
       icon: 'fas fa-edit',
       description: 'Configurare câmpuri dinamice'
-    },
-    {
+    },    {
       path: '/admin/homepage',
       label: 'Homepage',
       icon: 'fas fa-home',
       description: 'Configurare pagină principală'
+    },
+    {
+      path: '/admin/design',
+      label: 'Design',
+      icon: 'fas fa-palette',
+      description: 'Configurare design și layout'
     },
     {
       path: '/admin/about-content',

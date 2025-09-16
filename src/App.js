@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
@@ -12,9 +12,17 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProductionDetailPage from './pages/ProductionDetailPage';
+import InlineEditProductionPage from './pages/admin/InlineEditProductionPage';
+import AddProductionPage from './pages/admin/AddProductionPage';
 import WorkDetailPage from './pages/WorkDetailPage';
+import InlineEditWorkPage from './pages/admin/InlineEditWorkPage';
+import AddWorkPage from './pages/admin/AddWorkPage';
 import PersonDetailPage from './pages/PersonDetailPage';
+import InlineEditPersonPage from './pages/admin/InlineEditPersonPage';
+import AddPersonPage from './pages/admin/AddPersonPage';
 import InstitutionDetailPage from './pages/InstitutionDetailPage';
+import InlineEditInstitutionPage from './pages/admin/InlineEditInstitutionPage';
+import AddInstitutionPage from './pages/admin/AddInstitutionPage';
 import ContactPage from './pages/ContactPage';
 import SearchPage from './pages/SearchPage';
 import ProtectedAIChatPage from './components/ai/ProtectedAIChatPage';
@@ -31,7 +39,7 @@ import AboutContentManagement from './pages/admin/AboutContentManagement';
 import DuplicateDetection from './pages/admin/DuplicateDetection';
 import AdminNotifications from './pages/admin/AdminNotifications';
 import VocabularyManagement from './pages/admin/VocabularyManagement';
-import RichTextTestPage from './pages/admin/RichTextTestPage';
+import DesignPage from './pages/admin/DesignPage';
 import BlogPage from './pages/BlogPage';
 import BlogPostPage from './pages/BlogPostPage';
 import EditorDashboard from './pages/EditorDashboard';
@@ -61,13 +69,21 @@ function App() {
         <Header />
         <main className="flex-grow">
           <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/spectacole" element={<ProductionsPage />} />
+            <Route path="/" element={<HomePage />} />            <Route path="/spectacole" element={<ProductionsPage />} />
+            <Route path="/spectacole/nou" element={<AddProductionPage />} />
             <Route path="/spectacole/:id" element={<ProductionDetailPage />} />
-            <Route path="/lucrari" element={<WorksPage />} />
+            <Route path="/spectacole/:id/edit" element={<InlineEditProductionPage />} />            <Route path="/lucrari" element={<WorksPage />} />
+            <Route path="/lucrari/nou" element={<AddWorkPage />} />
             <Route path="/lucrari/:id" element={<WorkDetailPage />} />
+            <Route path="/lucrari/:id/edit" element={<InlineEditWorkPage />} />
             <Route path="/persoane" element={<PersonsPage />} />
-            <Route path="/persoane/:id" element={<PersonDetailPage />} />          <Route path="/institutii" element={<InstitutionsPage />} />          <Route path="/institutii/:id" element={<InstitutionDetailPage />} />            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/persoane/nou" element={<AddPersonPage />} />
+            <Route path="/persoane/:id" element={<PersonDetailPage />} />
+            <Route path="/persoane/:id/edit" element={<InlineEditPersonPage />} />
+            <Route path="/institutii" element={<InstitutionsPage />} />
+            <Route path="/institutii/nou" element={<AddInstitutionPage />} />
+            <Route path="/institutii/:id" element={<InstitutionDetailPage />} />
+            <Route path="/institutii/:id/edit" element={<InlineEditInstitutionPage />} /><Route path="/contact" element={<ContactPage />} />
             <Route path="/despre-noi" element={<AboutPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/ai-chat" element={<ProtectedAIChatPage />} />
@@ -94,10 +110,14 @@ function App() {
               <AdminRoute>
                 <AIManagement />
               </AdminRoute>
-            } />
-            <Route path="/admin/homepage" element={
+            } />            <Route path="/admin/homepage" element={
               <AdminRoute>
                 <HomepageManagement />
+              </AdminRoute>
+            } />
+            <Route path="/admin/design" element={
+              <AdminRoute>
+                <DesignPage />
               </AdminRoute>
             } />
             <Route path="/admin/blog" element={

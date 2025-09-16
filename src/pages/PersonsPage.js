@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import PersonForm from '../components/persons/PersonForm';
 import ProfileModal from '../components/persons/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
@@ -11,7 +12,6 @@ import {
   StandardAlert
 } from '../components/common';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-// Removed EnhancedPersonSearch - using simple search like other pages
 
 // Helper function to normalize text for search (removes diacritics)
 const normalizeText = (text) => {
@@ -27,32 +27,34 @@ const normalizeText = (text) => {
 };
 
 const PersonsPage = () => {
-  console.log('🔍 PersonsPage component is rendering...');  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  console.log('🔍 PersonsPage component is rendering...');  
+  const navigate = useNavigate();
+  const { user, canManageContent, canEditContent } = useAuth();
   // const { handleFormSubmission } = useContentApproval();
-  console.log('🔍 Auth context loaded:', { user, canManageContent: typeof canManageContent });
-    // State for persons and filters
+  
+  // State for persons and filters
   const [persons, setPersons] = useState([]);
-  const [professions, setProfessions] = useState([]);
-  const [countries, setCountries] = useState([]);
-  // Add a normalized countries list for the form (objects with id/name)
-  const [countriesForForm, setCountriesForForm] = useState([]);  const [filters, setFilters] = useState({ name: '', profession: '', country: '' });
+  const [filters, setFilters] = useState({ name: '', profession: '', country: '' });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-    // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(20);
-  // Admin functionality states
+  const itemsPerPage = 12;
+  
+  // Form modal states
   const [showForm, setShowForm] = useState(false);
   const [editPerson, setEditPerson] = useState(null);
-
-  // Profile modal state
+  // Profile modal states
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Missing state variables for filters
+  const [professions, setProfessions] = useState([]);
+  const [countries, setCountries] = useState([]);
+  const [countriesForForm, setCountriesForForm] = useState([]);  const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState('list');
   // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
@@ -174,9 +176,8 @@ const PersonsPage = () => {
     try {
       console.log('🔍 Loading persons from API...', { filters, sort });
       console.log('🔍 SORT VALUE DEBUG:', { sort, currentSort: sort, sortType: typeof sort });
-      
-      // Add institution filter for editors
-      const userInstitution = getUserInstitution();
+        // Add institution filter for editors
+      const userInstitution = user?.institution_id;
       const editorFilters = { ...filters };
       
       // If user is a editor (not admin), filter by their institution
@@ -247,47 +248,46 @@ const PersonsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);  // Initial load and reload when dependencies change
+  }, [currentPage, itemsPerPage, sort, filters, user]);  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchPersons();
   }, [fetchPersons]);
-
   // Handlers
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-  };  const handleResetFilters = () => {
+  };
+  
+  const handleResetFilters = () => {
     setFilters({ name: '', profession: '', country: '' });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
-
+  
   // Admin functionality handlers
-  const handleAdd = () => {
-    setEditPerson(null);
-    setShowForm(true);
-  };
-  const handleEdit = async (person) => {
+  const handleAdd = async () => {
     try {
-      console.log('🔍 Loading complete person data for editing:', person.id);
+      // Check if separate pages are enabled
+      const response = await fetch('/api/homepage/settings');
+      const data = await response.json();
+      const useSeparatePages = data.data.use_separate_pages === true;
       
-      // Load complete person data from backend
-      const personData = await apiAdapter.getPerson(person.id);
-      
-      if (personData && personData.success && personData.data) {
-        console.log('✅ Complete person data loaded:', personData.data);
-        setEditPerson(personData.data);
-      } else {
-        console.warn('⚠️ Could not load complete person data, using basic data');
-        setEditPerson(person);
+      if (useSeparatePages) {
+        // Navigate to add page instead of modal
+        navigate('/persoane/nou');
+        return;
       }
-      
-      setShowForm(true);
     } catch (error) {
-      console.error('❌ Error loading person data for editing:', error);
-      // Fallback to basic data if API call fails
-      setEditPerson(person);
-      setShowForm(true);
+      console.error('Error checking settings:', error);
     }
+    
+    // Show modal if separate pages are disabled or error occurred
+    setEditPerson(null);    setShowForm(true);
+  };
+
+  const handleEdit = async (person) => {
+    console.log('🔍 handleEdit called - navigating to inline edit page for person:', person.id);
+    // Navigate to inline edit page instead of showing modal
+    navigate(`/persoane/${person.id}/edit`);
   };
   const handleDelete = async (id) => {
     if (!canManageContent()) return;
@@ -347,12 +347,12 @@ const PersonsPage = () => {
       image_source_type: data.imageSourceType || 'url',
       selected_gallery_image_id: data.selectedGalleryImageId || null,
       profile_image_from_gallery: data.profileImageFromGallery || null,
-      variants: data.personVariants || [],
-      // Adaugă și institution_id dacă există în user (pentru editori)
+      variants: data.personVariants || [],      // Adaugă și institution_id dacă există în user (pentru editori)
       institution_id: data.institutionId || undefined,
-    };  }  
+    };
+  }
 
-const handleFormSubmit = async (data) => {
+  const handleFormSubmit = async (data) => {
     if (!canManageContent()) return;
     
     try {
@@ -397,14 +397,48 @@ const handleFormSubmit = async (data) => {
       setTimeout(() => {
         setError(null);
       }, 3000);
-      
-      // Re-throw error for PersonForm to handle
+        // Re-throw error for PersonForm to handle
       throw err;
     }
   };
-
-const handleViewPerson = (person, e) => {
+  const handleViewPerson = async (person, e) => {
     e.preventDefault();
+    
+    console.log('👤 [PersonsPage] handleViewPerson called for:', person.id);
+    
+    try {
+      // Try direct backend call first
+      const backendUrl = 'http://localhost:3002/api/homepage/settings';
+      console.log('🔍 [PersonsPage] Trying direct backend call:', backendUrl);
+      
+      let response = await fetch(backendUrl);
+      let data = await response.json();
+      
+      console.log('📊 [PersonsPage] Direct backend response:', data);
+      
+      // Fallback to proxy if direct call fails
+      if (!response.ok) {
+        console.log('🔄 [PersonsPage] Direct call failed, trying proxy...');
+        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
+        data = await response.json();
+        console.log('📊 [PersonsPage] Proxy response:', data);
+      }
+      
+      console.log('📊 [PersonsPage] use_separate_pages value:', data.data?.use_separate_pages);
+      const useSeparatePages = data.data?.use_separate_pages === true;
+      console.log('📊 [PersonsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
+      
+      if (useSeparatePages) {
+        console.log('✅ [PersonsPage] Navigating to detail page...');
+        navigate(`/persoane/${person.id}`);
+        return;
+      }
+    } catch (error) {
+      console.error('❌ [PersonsPage] Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 [PersonsPage] Showing modal...');
     setSelectedPerson(person);
     setShowProfileModal(true);
   };
@@ -413,12 +447,13 @@ const handleViewPerson = (person, e) => {
     { label: 'Persoane', to: '/persoane' }
   ];
 
-  return (    <StandardPageLayout 
+  return (
+    <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Persoane"
-      subtitle="Descoperă personalitățile din arta teatrală română"
-      icon="fas fa-users"
-      breadcrumbs={breadcrumbs}      headerActions={canManageContent() ? (
+      subtitle="Descoperă personalitățile din arta teatrală română"      icon="fas fa-users"
+      breadcrumbs={breadcrumbs}
+      headerActions={canManageContent() ? (
         <div className="flex gap-2">          <StandardButton
             variant="primary"
             onClick={handleAdd}
@@ -426,10 +461,11 @@ const handleViewPerson = (person, e) => {
             size="sm"
             className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
           >
-            Adaugă persoană
-          </StandardButton>
+            Adaugă persoană          </StandardButton>
         </div>
-      ) : null}    >      <div className="pb-6">
+      ) : null}
+    >
+      <div className="pb-6">
         {/* Simple search bar consistent with other pages */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -863,13 +899,15 @@ const handleViewPerson = (person, e) => {
                 )}
               </StandardCard>
             </div>
-          </div>
-        </div>
-      </div>      {/* 80% Width Form Modal to match admin layout */}
+          </div>        </div>
+      </div>
+
+      {/* 80% Width Form Modal to match admin layout */}
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
           <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
-            <div className="w-full h-full flex flex-col">              {/* Header similar to AdminLayout */}
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
               <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
                 <div className="flex items-center justify-between">
                   <div className="min-w-0 flex-1">
@@ -889,11 +927,12 @@ const handleViewPerson = (person, e) => {
                   >
                     <i className="fas fa-times" aria-hidden="true"></i>
                     <span className="sr-only">Închide</span>
-                  </StandardButton>
-                </div>
-              </div>              
+                  </StandardButton>                </div>
+              </div>
+              
               {/* Content area */}
-              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">                <PersonForm 
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <PersonForm
                   person={editPerson}
                   editMode={!!editPerson}
                   onSubmit={handleFormSubmit}
@@ -915,8 +954,7 @@ const handleViewPerson = (person, e) => {
           onClose={() => {
             setShowProfileModal(false);
             setSelectedPerson(null);
-          }}
-        />
+          }}        />
       )}
     </StandardPageLayout>
   );

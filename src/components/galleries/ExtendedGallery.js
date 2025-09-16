@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { StandardCard } from '../common';
 import apiClient from '../../services/apiClient';
 
@@ -12,22 +12,15 @@ const ExtendedGallery = ({
   const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [showLightbox, setShowLightbox] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);  const [showLightbox, setShowLightbox] = useState(false);
 
-  useEffect(() => {
-    if (entityId && entityType) {
-      loadAdditionalImages();
-    }
-  }, [entityId, entityType]);
-  const loadAdditionalImages = async () => {
+  const loadAdditionalImages = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const endpoint = entityType === 'production' 
-        ? `/api/integrated/productions/${entityId}/additional-images`
-        : `/api/integrated/institutions/${entityId}/additional-images`;
+      const endpoint = entityType === 'production'        ? `/integrated/productions/${entityId}/additional-images`
+        : `/integrated/institutions/${entityId}/additional-images`;
 
       const response = await apiClient.get(endpoint, {
         params: { limit: maxImages }
@@ -53,7 +46,12 @@ const ExtendedGallery = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [entityType, entityId, maxImages]);
+  useEffect(() => {
+    if (entityId && entityType) {
+      loadAdditionalImages();
+    }
+  }, [entityId, entityType, loadAdditionalImages]);
 
   const openLightbox = (image, index) => {
     setSelectedImage({ ...image, index });
@@ -63,9 +61,7 @@ const ExtendedGallery = ({
   const closeLightbox = () => {
     setShowLightbox(false);
     setSelectedImage(null);
-  };
-
-  const navigateLightbox = (direction) => {
+  };  const navigateLightbox = useCallback((direction) => {
     if (!selectedImage) return;
     
     const currentIndex = selectedImage.index;
@@ -78,9 +74,9 @@ const ExtendedGallery = ({
     }
     
     setSelectedImage({ ...images[newIndex], index: newIndex });
-  };
+  }, [selectedImage, images]);
 
-  const handleKeyPress = (e) => {
+  const handleKeyPress = useCallback((e) => {
     if (!showLightbox) return;
     
     switch (e.key) {
@@ -94,7 +90,7 @@ const ExtendedGallery = ({
         navigateLightbox('next');
         break;
     }
-  };
+  }, [showLightbox, navigateLightbox]);
 
   useEffect(() => {
     if (showLightbox) {
@@ -109,7 +105,7 @@ const ExtendedGallery = ({
       document.removeEventListener('keydown', handleKeyPress);
       document.body.style.overflow = 'unset';
     };
-  }, [showLightbox, selectedImage]);
+  }, [showLightbox, handleKeyPress]);
 
   const getImageUrl = (image) => {
     if (image.image_url) return image.image_url;

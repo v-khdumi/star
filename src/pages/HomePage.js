@@ -18,8 +18,15 @@ const HomePage = () => {
     works: 0,
     persons: 0,
     institutions: 0
-  });  
+  });
+  console.log('HomePage component loaded successfully');
+  
+  // Flag pentru a preveni execuții duble în StrictMode
+  const [hasInitialized, setHasInitialized] = useState(false);
+  
   useEffect(() => {
+    if (hasInitialized) return;
+    
     const fetchData = async () => {
       try {
         // Get homepage settings for background image
@@ -39,11 +46,12 @@ const HomePage = () => {
         console.error('Error fetching data:', error);
       } finally {
         setLoading(false);
+        setHasInitialized(true);
       }
     };
     
     fetchData();
-  }, []);
+  }, [hasInitialized]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

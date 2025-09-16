@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
+import settingsService from '../services/settingsService';
 import { useContentApproval } from '../services/contentApprovalService';
 import { 
   StandardCard, 
@@ -14,7 +16,10 @@ import externalImageService from '../services/externalImageService';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const WorksPage = () => {
-  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  console.log('WorksPage component loaded successfully');
+  
+  const navigate = useNavigate();
+  const { user, canManageContent, canEditContent } = useAuth();
   const { handleFormSubmission } = useContentApproval();
   
   // Helper function to normalize text for search (remove diacritics)
@@ -56,10 +61,25 @@ const WorksPage = () => {
   
   // Admin functionality states
   const [showForm, setShowForm] = useState(false);
-  const [editWork, setEditWork] = useState(null);
-    // Profile modal state
+  const [editWork, setEditWork] = useState(null);  // Profile modal state
   const [selectedWork, setSelectedWork] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);  // Fetch filter options on mount
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  
+  // Pre-load settings to avoid modal flash
+  useEffect(() => {
+    const preloadSettings = async () => {
+      try {
+        await settingsService.getSettings();
+        console.log('✅ [WorksPage] Settings pre-loaded successfully');
+      } catch (error) {
+        console.warn('⚠️ [WorksPage] Could not pre-load settings:', error);
+      }
+    };
+    
+    preloadSettings();
+  }, []); // Run once on mount
+
+  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {        console.log('🔍 Setting up work filter options...');
@@ -113,9 +133,8 @@ const WorksPage = () => {
       setError(null);
       
       console.log('🔍 Loading works...', { filters, sort, currentPage, itemsPerPage });
-      
-      // Check if user is editor and get their institution
-      const userInstitution = getUserInstitution();
+        // Check if user is editor and get their institution
+      const userInstitution = user?.institution_id;
       const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
       
       if (iseditor) {
@@ -214,16 +233,17 @@ const WorksPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);  // Initial load and reload when dependencies change
+  }, [currentPage, itemsPerPage, sort, filters, user]);  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchWorks();
   }, [fetchWorks]);
-
   // Handlers
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-  };  const handleResetFilters = () => {    
+  };
+  
+  const handleResetFilters = () => {    
     setFilters({ 
       title: '', 
       authorId: '', 
@@ -236,15 +256,69 @@ const WorksPage = () => {
   };
   
   // Admin functionality handlers
-  const handleAdd = () => {
+  const handleAdd = async () => {
+    try {
+      // Check if separate pages are enabled
+      const response = await fetch('/api/homepage/settings');
+      const data = await response.json();
+      const useSeparatePages = data.data.use_separate_pages === true;
+      
+      if (useSeparatePages) {
+        // Navigate to add page instead of modal
+        navigate('/lucrari/nou');
+        return;
+      }
+    } catch (error) {
+      console.error('Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
     setEditWork(null);
-    setShowForm(true);
-  };
+    setShowForm(true);  };
+  
   const handleEdit = (work) => {
-    setEditWork(work);
-    setShowForm(true);
-  };  const handleViewWork = (work, e) => {
+    console.log('🔍 handleEdit called - navigating to inline edit page for work:', work.id);
+    // Navigate to inline edit page instead of showing modal
+    navigate(`/lucrari/${work.id}/edit`);
+  };
+    const handleViewWork = async (work, e) => {
     e.preventDefault();
+    
+    console.log('📚 [WorksPage] handleViewWork called for:', work.id);
+    
+    try {
+      // Try direct backend call first
+      const backendUrl = 'http://localhost:3002/api/homepage/settings';
+      console.log('🔍 [WorksPage] Trying direct backend call:', backendUrl);
+      
+      let response = await fetch(backendUrl);
+      let data = await response.json();
+      
+      console.log('📊 [WorksPage] Direct backend response:', data);
+      
+      // Fallback to proxy if direct call fails
+      if (!response.ok) {
+        console.log('🔄 [WorksPage] Direct call failed, trying proxy...');
+        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
+        data = await response.json();
+        console.log('📊 [WorksPage] Proxy response:', data);
+      }
+      
+      console.log('📊 [WorksPage] use_separate_pages value:', data.data?.use_separate_pages);
+      const useSeparatePages = data.data?.use_separate_pages === true;
+      console.log('📊 [WorksPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
+      
+      if (useSeparatePages) {
+        console.log('✅ [WorksPage] Navigating to detail page...');
+        navigate(`/lucrari/${work.id}`);
+        return;
+      }
+    } catch (error) {
+      console.error('❌ [WorksPage] Error checking settings:', error);
+    }
+    
+    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 [WorksPage] Showing modal...');
     setSelectedWork(work);
     setShowProfileModal(true);
   };
@@ -326,14 +400,14 @@ const WorksPage = () => {
     } catch (error) {
       console.error('❌ Error saving work:', error);
       setError(error.response?.data?.message || error.error || 'Eroare la salvare.');
-      
-      // Clear error message after 3 seconds
+        // Clear error message after 3 seconds
       setTimeout(() => {
         setError(null);
       }, 3000);
     }
   };
-    const breadcrumbs = [
+
+  const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/works' }
   ];
@@ -892,8 +966,7 @@ const WorksPage = () => {
                 </div>
               </div>
               
-              {/* Content area */}
-              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+              {/* Content area */}              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
                 <WorkForm 
                   work={editWork} 
                   onSubmit={handleFormSubmit} 
@@ -906,7 +979,7 @@ const WorksPage = () => {
         </div>
       )}
 
-      {/* Work Profile Modal */}      <ProfileModal 
+      {/* Work Profile Modal */}<ProfileModal 
         work={selectedWork}
         open={showProfileModal} 
         onClose={() => setShowProfileModal(false)} 
