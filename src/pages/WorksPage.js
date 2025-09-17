@@ -133,24 +133,25 @@ const WorksPage = () => {
       setError(null);
       
       console.log('🔍 Loading works...', { filters, sort, currentPage, itemsPerPage });
-        // Check if user is editor and get their institution
+      // Check if user is editor and get their institution
       const userInstitution = user?.institution_id;
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      const isEditor = user && user.role === 'editor' && userInstitution;
       
-      if (iseditor) {
+      if (isEditor) {
         console.log('🔒 User is editor for institution:', userInstitution);
       }
       
-      // Prepare API parameters
+      // Prepare API parameters - let the backend handle all filtering
       const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
+        // Pass all filters to backend for server-side filtering
         ...filters
       };
       
       // Add editor institution filtering at API level
-      if (iseditor) {
+      if (isEditor) {
         apiParams.institution_id = userInstitution;
       }
       
@@ -159,67 +160,18 @@ const WorksPage = () => {
       const response = await apiAdapter.getWorks(apiParams);
       
       if (response.success) {
-        let filteredWorks = [...response.data];
+        // Use server-filtered data directly - no additional client-side filtering
+        const works = Array.isArray(response.data) ? response.data : [];
         
-        console.log(`📊 Received ${filteredWorks.length} works from API`);
+        console.log(`📊 Received ${works.length} works from API (server-filtered)`);
         
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.title && filters.title.trim()) {
-          const searchTerm = normalizeText(filters.title.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredWorks = filteredWorks.filter(work => {
-            const title = normalizeText(work.title || work.name_ro || '');
-            const description = normalizeText(work.description || '');
-            const author = normalizeText(work.authors_names || '');
-            
-            return title.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   author.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredWorks.length} works`);
-        }
+        setWorks(works);
         
-        // Apply additional client-side filters
-        if (filters.category && filters.category.trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            (work.category || work.category_name)?.toLowerCase().includes(filters.category.toLowerCase())
-          );
-          console.log(`📚 After category filtering: ${filteredWorks.length} works`);
-        }
+        // Use pagination info from server response
+        const total = response.pagination?.total || response.total || works.length;
+        setTotal(total);
         
-        if (filters.genre && filters.genre.trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            (work.genre || work.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
-          );
-          console.log(`🎭 After genre filtering: ${filteredWorks.length} works`);
-        }
-        
-        if (filters.language && filters.language.trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            (work.language || work.original_language)?.toLowerCase().includes(filters.language.toLowerCase())
-          );
-          console.log(`🌍 After language filtering: ${filteredWorks.length} works`);
-        }
-        
-        if (filters.publicationPlace && filters.publicationPlace.trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            (work.publication_place)?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
-          );
-          console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
-        }
-        
-        if (filters.authorId && filters.authorId.toString().trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            work.authors_names?.toLowerCase().includes(filters.authorId.toLowerCase())
-          );
-          console.log(`👤 After author filtering: ${filteredWorks.length} works`);
-        }
-        
-        setWorks(filteredWorks);
-        setTotal(response.pagination?.total || response.total || filteredWorks.length);
-        console.log(`✅ Final result: ${filteredWorks.length} works, total: ${response.pagination?.total || response.total || filteredWorks.length}`);
+        console.log(`✅ Server-side filtering complete: ${works.length} works displayed, ${total} total`);
       } else {
         console.error('❌ API response not successful:', response);
         setWorks([]);
