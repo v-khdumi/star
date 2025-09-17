@@ -144,11 +144,12 @@ function App() {
                 <VocabularyManagement />
               </AdminRoute>
             } />
-            <Route path="/admin/rich-text-test" element={
+            {/* <Route path="/admin/rich-text-test" element={
               <AdminRoute>
                 <RichTextTestPage />
               </AdminRoute>
-            } /><Route path="/editor" element={
+            } /> */}
+            <Route path="/editor" element={
               <EditorRoute>
                 <EditorDashboard />
               </EditorRoute>
