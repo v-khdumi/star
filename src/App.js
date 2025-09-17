@@ -144,11 +144,7 @@ function App() {
                 <VocabularyManagement />
               </AdminRoute>
             } />
-            <Route path="/admin/rich-text-test" element={
-              <AdminRoute>
-                <RichTextTestPage />
-              </AdminRoute>
-            } /><Route path="/editor" element={
+            {/* RichTextTestPage route removed - component does not exist */}<Route path="/editor" element={
               <EditorRoute>
                 <EditorDashboard />
               </EditorRoute>
