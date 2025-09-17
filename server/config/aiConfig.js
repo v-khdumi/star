@@ -3,7 +3,13 @@ const path = require('path');
 const envPath = path.join(__dirname, '../../.env');
 require('dotenv').config({ path: envPath });
 
+// Check if AI features should be disabled
+const AI_DISABLED = process.env.DISABLE_AI_FEATURES === 'true';
+
 const aiConfig = {
+  // Feature flag
+  disabled: AI_DISABLED,
+  
   // Azure OpenAI Configuration
   azure: {
     endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
@@ -41,6 +47,12 @@ const aiConfig = {
 
 // Validate configuration
 const validateConfig = () => {
+  // If AI is disabled, skip validation
+  if (AI_DISABLED) {
+    console.log('🚫 AI features are disabled - skipping configuration validation');
+    return { isValid: true, errors: [] };
+  }
+  
   const errors = [];
   
   if (aiConfig.general.provider === 'azure') {
