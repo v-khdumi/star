@@ -88,11 +88,20 @@ const ProductionsPage = () => {
             years: years?.length || 0
           });
           
-          // Set filter options with fallbacks
-          setGenres(Array.isArray(genres) ? genres : []);
-          setTypes(Array.isArray(types) ? types : []);
-          setCities(Array.isArray(cities) ? cities : []);
-          setInstitutions(Array.isArray(institutions) ? institutions : []);
+          // Set filter options with fallbacks - extract names from objects if needed
+          const processFilterArray = (arr, key = 'name') => {
+            if (!Array.isArray(arr)) return [];
+            return arr.map(item => {
+              if (typeof item === 'string') return item;
+              if (typeof item === 'object' && item[key]) return item[key];
+              return item.toString();
+            });
+          };
+          
+          setGenres(processFilterArray(genres));
+          setTypes(processFilterArray(types));
+          setCities(processFilterArray(cities));
+          setInstitutions(processFilterArray(institutions));
           
           console.log('✅ Production filter options loaded successfully');
         } else {
