@@ -176,65 +176,40 @@ const PersonsPage = () => {
     try {
       console.log('🔍 Loading persons from API...', { filters, sort });
       console.log('🔍 SORT VALUE DEBUG:', { sort, currentSort: sort, sortType: typeof sort });
-        // Add institution filter for editors
+      // Add institution filter for editors
       const userInstitution = user?.institution_id;
-      const editorFilters = { ...filters };
       
-      // If user is a editor (not admin), filter by their institution
-      if (user && user.role === 'editor' && userInstitution) {
-        editorFilters.institutionId = userInstitution;
-        console.log('🔒 Filtering for editor institution:', userInstitution);
-      }
-      
-      // Prepare API parameters - no server-side pagination, get all data
-      const searchParams = {
+      // If user is a editor (not admin), filter by their institution at API level
+      const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
-        ...editorFilters
+        // Pass all filters to backend for server-side filtering
+        ...filters
       };
       
-      console.log('📡 API call parameters:', searchParams);
+      if (user && user.role === 'editor' && userInstitution) {
+        apiParams.institutionId = userInstitution;
+        console.log('🔒 Filtering for editor institution:', userInstitution);
+      }
       
-      const apiData = await apiAdapter.getPersons(searchParams);
+      console.log('📡 API call parameters:', apiParams);
+      
+      const apiData = await apiAdapter.getPersons(apiParams);
       
       if (apiData && apiData.success && apiData.data) {
-        let filteredPersons = [...apiData.data];
+        // Use server-filtered data directly - no additional client-side filtering
+        const persons = Array.isArray(apiData.data) ? apiData.data : [];
         
-        console.log(`📊 Received ${filteredPersons.length} persons from API`);
+        console.log(`📊 Received ${persons.length} persons from API (server-filtered)`);
         
-        // Apply client-side filtering for search with diacritics
-        if (filters.name && filters.name.trim()) {
-          const searchTerm = normalizeText(filters.name.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredPersons = filteredPersons.filter(person => {
-            const fullName = normalizeText(`${person.first_name || ''} ${person.last_name || ''}`.trim());
-            const firstName = normalizeText(person.first_name || '');
-            const lastName = normalizeText(person.last_name || '');
-            return fullName.includes(searchTerm) || firstName.includes(searchTerm) || lastName.includes(searchTerm);
-          });
-          console.log(`🔍 After name filtering: ${filteredPersons.length} persons`);
-        }
-
-        // Apply additional client-side filters
-        if (filters.profession && filters.profession.trim()) {
-          filteredPersons = filteredPersons.filter(person => 
-            (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
-          );
-          console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
-        }
-
-        if (filters.country && filters.country.trim()) {
-          filteredPersons = filteredPersons.filter(person => 
-            (person.country || person.birth_country || person.nationality || '')?.toLowerCase().includes(filters.country.toLowerCase())
-          );
-          console.log(`🌍 After country filtering: ${filteredPersons.length} persons`);
-        }
+        setPersons(persons);
         
-        setPersons(filteredPersons);
-        setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
-        console.log(`✅ Final result: ${filteredPersons.length} persons, total: ${apiData.pagination?.total || apiData.total || filteredPersons.length}`);
+        // Use pagination info from server response
+        const total = apiData.pagination?.total || apiData.total || persons.length;
+        setTotal(total);
+        
+        console.log(`✅ Server-side filtering complete: ${persons.length} persons displayed, ${total} total`);
       } else {
         console.error('❌ API response not successful:', apiData);
         setPersons([]);

@@ -115,24 +115,25 @@ const InstitutionsPage = () => {
       setError(null);
       
       console.log('🔍 Loading institutions...', { filters, sort, currentPage, itemsPerPage });
-        // Check if user is editor and get their institution
+      // Check if user is editor and get their institution
       const userInstitution = user?.institution_id;
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      const isEditor = user && user.role === 'editor' && userInstitution;
       
-      if (iseditor) {
+      if (isEditor) {
         console.log('🔒 User is editor for institution:', userInstitution);
       }
       
-      // Prepare API parameters
+      // Prepare API parameters - let the backend handle all filtering
       const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
+        // Pass all filters to backend for server-side filtering
         ...filters
       };
       
       // Add editor institution filtering at API level
-      if (iseditor) {
+      if (isEditor) {
         apiParams.institution_id = userInstitution;
       }
       
@@ -141,61 +142,18 @@ const InstitutionsPage = () => {
       const response = await apiAdapter.getInstitutions(apiParams);
       
       if (response.success) {
-        let filteredInstitutions = [...response.data];
+        // Use server-filtered data directly - no additional client-side filtering
+        const institutions = Array.isArray(response.data) ? response.data : [];
         
-        console.log(`📊 Received ${filteredInstitutions.length} institutions from API`);
+        console.log(`📊 Received ${institutions.length} institutions from API (server-filtered)`);
         
-        // Apply editor filtering - editors can only see their own institution
-        if (iseditor) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            institution.id === userInstitution
-          );
-          console.log(`🔒 Editor filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
-        }
+        setInstitutions(institutions);
         
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.name && filters.name.trim()) {
-          const searchTerm = normalizeText(filters.name.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredInstitutions = filteredInstitutions.filter(institution => {
-            const name = normalizeText(institution.name || '');
-            const description = normalizeText(institution.description || '');
-            const city = normalizeText(institution.city || '');
-            
-            return name.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   city.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredInstitutions.length} institutions`);
-        }
+        // Use pagination info from server response
+        const total = response.pagination?.total || response.total || institutions.length;
+        setTotal(total);
         
-        // Apply additional client-side filters
-        if (filters.type && filters.type.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.type || institution.type_name)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎭 After type filtering: ${filteredInstitutions.length} institutions`);
-        }
-        
-        if (filters.city && filters.city.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.city)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredInstitutions.length} institutions`);
-        }
-        
-        if (filters.country && filters.country.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.country)?.toLowerCase().includes(filters.country.toLowerCase())
-          );
-          console.log(`🌍 After country filtering: ${filteredInstitutions.length} institutions`);
-        }
-        
-        setInstitutions(filteredInstitutions);
-        setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
-        console.log(`✅ Final result: ${filteredInstitutions.length} institutions, total: ${response.pagination?.total || response.total || filteredInstitutions.length}`);
+        console.log(`✅ Server-side filtering complete: ${institutions.length} institutions displayed, ${total} total`);
       } else {
         console.error('❌ API response not successful:', response);
         setInstitutions([]);
