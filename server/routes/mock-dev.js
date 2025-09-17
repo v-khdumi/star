@@ -385,4 +385,139 @@ router.get('/homepage/latest-items', (req, res) => {
   }
 });
 
+// Mock authentication endpoints
+router.post('/auth/login', (req, res) => {
+  try {
+    console.log('🔐 Mock login attempt:', req.body);
+    const { email, password } = req.body;
+    
+    // Simple mock authentication
+    if (email === 'test@admin.com' && password === 'REDACTED') {
+      const mockUser = {
+        id: 1,
+        email: 'test@admin.com',
+        first_name: 'Test',
+        last_name: 'Administrator', 
+        role: 'admin',
+        status: 'approved',
+        institution_id: null,
+        institution_name: null
+      };
+      
+      const mockToken = 'mock-jwt-token-' + Date.now();
+      
+      res.json({
+        success: true,
+        user: mockUser,
+        token: mockToken,
+        message: 'Autentificare reușită'
+      });
+    } else if (email === 'editor@test.com' && password === 'editor123') {
+      const mockUser = {
+        id: 2,
+        email: 'editor@test.com',
+        first_name: 'Test',
+        last_name: 'Editor',
+        role: 'editor',
+        status: 'approved', 
+        institution_id: 1,
+        institution_name: 'Teatrul Național București'
+      };
+      
+      const mockToken = 'mock-jwt-token-' + Date.now();
+      
+      res.json({
+        success: true,
+        user: mockUser,
+        token: mockToken,
+        message: 'Autentificare reușită'
+      });
+    } else {
+      res.status(401).json({
+        success: false,
+        message: 'Email sau parolă incorectă'
+      });
+    }
+  } catch (error) {
+    console.error('❌ Mock login error:', error);
+    res.status(500).json({ success: false, message: 'Eroare la autentificare' });
+  }
+});
+
+router.get('/auth/me', (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, message: 'No token provided' });
+    }
+    
+    const token = authHeader.substring(7);
+    console.log('🔐 Mock auth/me request with token:', token.substring(0, 20) + '...');
+    
+    // Simple mock token validation
+    if (token.startsWith('mock-jwt-token-')) {
+      const mockUser = {
+        id: 1,
+        email: 'test@admin.com',
+        first_name: 'Test',
+        last_name: 'Administrator',
+        role: 'admin',
+        status: 'approved',
+        institution_id: null,
+        institution_name: null
+      };
+      
+      res.json({
+        success: true,
+        user: mockUser
+      });
+    } else {
+      res.status(401).json({ success: false, message: 'Invalid token' });
+    }
+  } catch (error) {
+    console.error('❌ Mock auth/me error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
+
+// Mock production creation endpoint for testing "Adaugă spectacol"
+router.post('/productions', (req, res) => {
+  try {
+    console.log('🎭 Mock create production:', req.body);
+    
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ 
+        success: false, 
+        message: 'Nu sunteți autentificat. Vă rugăm să vă conectați.' 
+      });
+    }
+    
+    const token = authHeader.substring(7);
+    if (!token.startsWith('mock-jwt-token-')) {
+      return res.status(401).json({ 
+        success: false, 
+        message: 'Token invalid. Vă rugăm să vă conectați din nou.' 
+      });
+    }
+    
+    // Simulate successful creation
+    const newProduction = {
+      id: Date.now(),
+      ...req.body,
+      created_at: new Date().toISOString()
+    };
+    
+    res.json({
+      success: true,
+      data: newProduction,
+      message: 'Spectacol creat cu succes!'
+    });
+    
+  } catch (error) {
+    console.error('❌ Mock create production error:', error);
+    res.status(500).json({ success: false, message: 'Eroare la crearea spectacolului' });
+  }
+});
+
 module.exports = router;

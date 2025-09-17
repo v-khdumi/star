@@ -52,6 +52,14 @@ pool.connect(async (err, connection, release) => {
 });
 
 // API Routes (must come BEFORE static file serving)
+
+// Add mock development routes first to override real routes in development
+if (process.env.NODE_ENV === 'development' || process.env.USE_LOCAL_DB === 'true') {
+  console.log('🚀 Using mock development routes for testing');
+  const mockRoutes = require('./routes/mock-dev');
+  app.use('/api', mockRoutes);
+}
+
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/editor', editorRoutes);
@@ -60,13 +68,6 @@ app.use('/api/blog', blogRoutes);
 app.use('/api/admin/duplicates', duplicatesRoutes);
 app.use('/api/integrated', integratedDataRoutes);
 app.use('/api/entities', entitiesRoutes);
-
-// Add mock development routes before general routes in development
-if (process.env.NODE_ENV === 'development' || process.env.USE_LOCAL_DB === 'true') {
-  console.log('🚀 Using mock development routes for testing');
-  const mockRoutes = require('./routes/mock-dev');
-  app.use('/api', mockRoutes);
-}
 
 app.use('/api', generalRoutes);
 
