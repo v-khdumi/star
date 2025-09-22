@@ -3,7 +3,15 @@ import { Link } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard, StandardButton } from '../components/common';
 
-const NotFoundPage = () => {  const breadcrumbs = [
+const NotFoundPage = () => {
+  console.log('🚨 NotFoundPage - component loaded:', {
+    currentPath: window.location.pathname,
+    currentUrl: window.location.href,
+    referrer: document.referrer,
+    timestamp: new Date().toISOString()
+  });
+
+  const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: '404 - Pagina nu a fost găsită', to: null },
   ];

@@ -147,42 +147,28 @@ class WorkService {
         }
     }
     
+    // Dynamic fields management
     static async saveDynamicFields(workId, dynamicFields) {
         try {
-            for (const [fieldName, value] of Object.entries(dynamicFields)) {
-                // Check if field exists in form_fields for work entity
-                const fieldQuery = 'SELECT id FROM form_fields WHERE entity_type = $1 AND field_name = $2';
-                let fieldResult = await pool.query(fieldQuery, ['work', fieldName]);
+            for (const [fieldId, value] of Object.entries(dynamicFields)) {
+                // Get field definition
+                const fieldResult = await pool.query(
+                    'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2',
+                    ['work', fieldId]
+                );
                 
-                let fieldId;
-                if (fieldResult.rows.length === 0) {
-                    // Create the field if it doesn't exist
-                    const createFieldQuery = `
-                        INSERT INTO form_fields (entity_type, field_name, field_label, field_type, is_required, display_order)
-                        VALUES ($1, $2, $3, $4, $5, $6)
-                        RETURNING id
-                    `;
-                    const newFieldResult = await pool.query(createFieldQuery, [
-                        'work',
-                        fieldName,
-                        fieldName.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                        'text',
-                        false,
-                        999
-                    ]);
-                    fieldId = newFieldResult.rows[0].id;
-                } else {
-                    fieldId = fieldResult.rows[0].id;
+                if (fieldResult.rows.length > 0) {
+                    const fieldDbId = fieldResult.rows[0].id;
+                    
+                    // Upsert field value
+                    await pool.query(`
+                        INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value)
+                        VALUES ($1, $2, $3, $4)
+                        ON CONFLICT (entity_type, entity_id, field_id) DO UPDATE SET
+                            field_value = EXCLUDED.field_value,
+                            updated_at = CURRENT_TIMESTAMP
+                    `, ['work', workId, fieldDbId, value]);
                 }
-                
-                // Save or update the field value
-                const valueQuery = `
-                    INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value)
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (entity_type, entity_id, field_id) 
-                    DO UPDATE SET field_value = EXCLUDED.field_value, updated_at = CURRENT_TIMESTAMP
-                `;
-                await pool.query(valueQuery, ['work', workId, fieldId, value]);
             }
         } catch (error) {
             console.error('❌ Error saving dynamic fields:', error);
@@ -195,20 +181,22 @@ class WorkService {
     
     static async loadDynamicFields(workId) {
         try {
-            const query = `
-                SELECT ff.field_name, ffv.field_value
-                FROM form_field_values ffv
-                JOIN form_fields ff ON ffv.field_id = ff.id
-                WHERE ffv.entity_type = 'work' AND ffv.entity_id = $1
-            `;
-            const result = await pool.query(query, [workId]);
+            const result = await pool.query(`
+                SELECT ff.field_id, ffv.field_value
+                FROM form_fields ff
+                LEFT JOIN form_field_values ffv ON ff.id = ffv.field_id 
+                    AND ffv.entity_type = 'work' 
+                    AND ffv.entity_id = $1
+                WHERE ff.entity_type = 'work' AND ff.is_active = true
+            `, [workId]);
             
             const dynamicFields = {};
             result.rows.forEach(row => {
-                dynamicFields[row.field_name] = row.field_value;
+                dynamicFields[row.field_id] = row.field_value || '';
             });
             
             return dynamicFields;
+            
         } catch (error) {
             console.error('❌ Error loading dynamic fields:', error);
             return {};
@@ -217,8 +205,10 @@ class WorkService {
     
     static async deleteDynamicFields(workId) {
         try {
-            const query = 'DELETE FROM form_field_values WHERE entity_type = $1 AND entity_id = $2';
-            await pool.query(query, ['work', workId]);
+            await pool.query(
+                'DELETE FROM form_field_values WHERE entity_type = $1 AND entity_id = $2',
+                ['work', workId]
+            );
         } catch (error) {
             console.error('❌ Error deleting dynamic fields:', error);
         }

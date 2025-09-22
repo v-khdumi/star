@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import { StandardCard, StandardAlert } from '../../components/common';
 import EditableTextSection from '../../components/common/EditableTextSection';
+import DateFieldsInput from '../../components/form/DateFieldsInput';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
 import apiAdapter from '../../services/apiAdapter';
@@ -17,9 +18,13 @@ const InlineEditWorkPage = () => {
   const [originalData, setOriginalData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
   const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
+  
+  // Gallery management states
+  const [gallery, setGallery] = useState([]);
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
+  const [imageSourceType, setImageSourceType] = useState('url');
 
   // Load work data
   useEffect(() => {
@@ -32,11 +37,42 @@ const InlineEditWorkPage = () => {
         if (!workData) {
           setError('Lucrarea nu a fost găsită.');
           return;
-        }
+        }        // Store both current and original data        // Map backend camelCase fields to frontend snake_case fields
+        // Fix image URLs to use correct backend URL
+        const fixImageUrl = (url) => {
+          if (!url) return url;
+          if (url.startsWith('/api/')) {
+            return `http://localhost:3002${url}`;
+          }
+          return url;
+        };
 
-        // Store both current and original data
-        setEditData(workData);
-        setOriginalData(workData);
+        const mappedWorkData = {
+          ...workData,
+          image_url: fixImageUrl(workData.imageUrl || workData.image_url),
+          image: fixImageUrl(workData.imageUrl || workData.image_url || workData.image),
+          wikipedia_url: workData.wikipediaUrl || workData.wikipedia_url,
+          website_url: workData.websiteUrl || workData.website_url,
+          year_written: workData.yearWritten || workData.year_written,
+          publication_year: workData.publicationYear || workData.publication_year,
+          publication_place: workData.publicationPlace || workData.publication_place,
+          name_original: workData.originalTitle || workData.name_original,
+          name_ro: workData.title || workData.name_ro
+        };
+        
+        console.log('🔍 DEBUG - Original workData from backend:', workData);
+        console.log('🔍 DEBUG - Mapped workData for frontend:', mappedWorkData);
+        console.log('🔍 DEBUG - Image URL mapping:', {
+          'workData.imageUrl': workData.imageUrl,
+          'workData.image_url': workData.image_url,
+          'mappedWorkData.image_url': mappedWorkData.image_url
+        });
+        
+        setEditData(mappedWorkData);
+        setOriginalData(mappedWorkData);
+        
+        // Load gallery images
+        loadGalleryImages(workData.id);
       } catch (err) {
         console.error('Error fetching work:', err);
         setError('Eroare la încărcarea datelor lucrării.');
@@ -55,9 +91,7 @@ const InlineEditWorkPage = () => {
       ...prev,
       [fieldName]: newContent
     }));
-  };
-
-  // Handle real-time updates during editing (for change detection)
+  };  // Handle real-time updates during editing (for change detection)
   const handleRealTimeUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
       ...prev,
@@ -65,11 +99,79 @@ const InlineEditWorkPage = () => {
     }));
   };
 
+  // Gallery management functions
+  const handleGalleryUpdate = (newGallery) => {
+    setGallery(newGallery);
+  };
+
+  const handleSelectFromGallery = (image) => {
+    console.log('📸 Selected image from gallery for profile:', image);
+    setSelectedGalleryImage(image);
+    setEditData(prev => ({
+      ...prev,
+      image_url: image.url,
+      image: image.url,
+      selectedGalleryImageId: image.id,
+      profileImageFromGallery: true
+    }));
+    // Force header image refresh
+    setImageVersion(prev => prev + 1);
+  };
+
+  const handleSwitchToUrl = () => {
+    console.log('🔄 Switching to URL input mode');
+    setSelectedGalleryImage(null);
+    setImageSourceType('url');
+    setEditData(prev => ({
+      ...prev,
+      profileImageFromGallery: false,
+      selectedGalleryImageId: null
+    }));
+  };
+
+  // Load gallery images
+  const loadGalleryImages = async (workId) => {
+    try {
+      if (!workId) return;
+      console.log('📸 Loading gallery images for work:', workId);
+      const response = await apiClient.get(`/images/gallery/work/${workId}`);
+      
+      if (response.data?.success && Array.isArray(response.data.images)) {
+        console.log('✅ Loaded gallery images:', response.data.images.length);
+        setGallery(response.data.images);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded gallery images (direct array):', response.data.length);
+        setGallery(response.data);
+      } else {
+        console.log('⚠️ No gallery images found');
+        setGallery([]);
+      }
+      
+    } catch (error) {
+      console.error('❌ Error loading gallery images:', error);
+      setGallery([]); // Set empty array on error to avoid undefined issues
+    }
+  };
+
+  // Handle change for DateFieldsInput components
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setEditData(prev => ({ ...prev, [name]: value }));
+  };
   // Save changes
   const handleSave = async () => {
     try {
       setSaving(true);
       setError(null);
+      
+      console.log('💾 Saving work data:', {
+        id,
+        imageFields: {
+          image_url: editData.image_url,
+          image: editData.image
+        },
+        fullData: editData
+      });
       
       await apiAdapter.updateWork(id, editData);
       
@@ -91,8 +193,7 @@ const InlineEditWorkPage = () => {
     setEditData(originalData);
     setError(null);
     navigate('/lucrari');
-  };
-  // Better change detection - compare specific fields that matter
+  };  // Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
     
@@ -101,7 +202,8 @@ const InlineEditWorkPage = () => {
       'title', 'slug', 'description', 'synopsis', 'genre', 'language',
       'original_language', 'year_written', 'first_performed_date',
       'category_id', 'author', 'translator', 'is_translation', 
-      'original_title', 'awards', 'bibliography', 'program_notes'
+      'original_title', 'awards', 'bibliography', 'program_notes',
+      'image_url', 'image' // Add image fields for profile image change detection
     ];
     
     for (const field of fieldsToCheck) {
@@ -190,12 +292,20 @@ const InlineEditWorkPage = () => {
                 backgroundImage: 'url(/assets/images/pattern.png)',
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
-              }}></div>
-                {/* Work Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
-                <img 
+              }}></div>                {/* Work Image */}
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
                   key={`header-image-${editData?.image_url || editData?.image || 'no-src'}-v${imageVersion}`}
-                  src={editData?.image_url || externalImageService.getFallbackImage('work')} 
+                  src={(() => {
+                    const imageSrc = editData?.image_url || editData?.image || externalImageService.getFallbackImage('work');
+                    console.log('🖼️ DEBUG - Header image src calculation:', {
+                      'editData?.image_url': editData?.image_url,
+                      'editData?.image': editData?.image,
+                      'fallback': externalImageService.getFallbackImage('work'),
+                      'final_src': imageSrc,
+                      'editData': editData
+                    });
+                    return imageSrc;
+                  })()} 
                   alt={`Afiș pentru ${editData?.name_original || editData?.name_ro || editData?.title}`}
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
                   onError={(e) => {
@@ -355,17 +465,16 @@ const InlineEditWorkPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Editura..."
                   compact={true}
-                />                <EditableTextSection
-                  title="An publicare"
-                  content={editData?.publication_year || editData?.publicationYear || ''}
-                  type="work"
-                  entityId={editData.id}
-                  fieldName="publication_year"
-                  onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Anul publicării..."
+                />                <DateFieldsInput
+                  label="An publicare"
+                  name="publication_year"
+                  value={editData?.publication_year || editData?.publicationYear || ''}
+                  onChange={handleChange}
+                  required={false}
+                  textSizeOverride="text-sm"
+                  labelSizeOverride="text-sm"
                   compact={true}
-                />                <EditableTextSection
+                /><EditableTextSection
                   title="Loc publicare"
                   content={editData?.publication_place || editData?.publicationPlace || ''}
                   type="work"
@@ -425,25 +534,24 @@ const InlineEditWorkPage = () => {
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-calendar text-indigo-500 mr-2"></i>
                 Date și reprezentații
-              </h3>              <div className="space-y-4">                <EditableTextSection
-                  title="An creație"
-                  content={editData?.yearWritten || editData?.year_written || editData?.creation_year || ''}
-                  type="work"
-                  entityId={editData.id}
-                  fieldName="year_written"
-                  onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Anul creației..."
+              </h3>              <div className="space-y-4">                <DateFieldsInput
+                  label="An creație"
+                  name="year_written"
+                  value={editData?.yearWritten || editData?.year_written || editData?.creation_year || ''}
+                  onChange={handleChange}
+                  required={false}
+                  textSizeOverride="text-sm"
+                  labelSizeOverride="text-sm"
                   compact={true}
-                />                <EditableTextSection
-                  title="An premieră"
-                  content={editData?.premiere_year || editData?.first_performance_year || ''}
-                  type="work"
-                  entityId={editData.id}
-                  fieldName="premiere_year"
-                  onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Anul premierei..."                  compact={true}
+                />                <DateFieldsInput
+                  label="An premieră"
+                  name="premiere_year"
+                  value={editData?.premiere_year || editData?.first_performance_year || ''}
+                  onChange={handleChange}
+                  required={false}
+                  textSizeOverride="text-sm"
+                  labelSizeOverride="text-sm"
+                  compact={true}
                 />
 
                 <EditableTextSection
@@ -900,10 +1008,10 @@ const InlineEditWorkPage = () => {
             <UnifiedGallery
               entityType="work"
               entityId={editData.id}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image } : null}
-              onGalleryUpdate={(newGallery) => {
-                // Gallery updates are handled internally by GalleryManager
-              }}              onMainImageChange={(imageData) => {
+              gallery={gallery}
+              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}
+              onGalleryUpdate={handleGalleryUpdate}
+              onMainImageChange={(imageData) => {
                 // Update the work's main image
                 setEditData(prev => ({
                   ...prev,
@@ -914,9 +1022,14 @@ const InlineEditWorkPage = () => {
                 // Force header image refresh
                 setImageVersion(prev => prev + 1);
               }}
-              showExtended={false}
+              showExtended={true}
               showManagement="always"
               formMode={true}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
             /></div>
         </div>
       </div>

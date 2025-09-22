@@ -236,7 +236,7 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
                 className="flex items-center px-3 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 transition-colors"
               >
                 <i className="fas fa-share-alt mr-1.5"></i>
-                Partajează
+                Distribuie
               </button>
             </div>
           </div>

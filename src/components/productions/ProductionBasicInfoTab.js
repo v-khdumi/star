@@ -222,22 +222,22 @@ const BasicInfoTab = ({
           <FormInput
             label="Data premierei"
             name="premiere_date"
-            type="text"
+            type="date"
             value={formData.premiere_date || ''}
             onChange={onChange}
             error={errors.premiere_date}
-            placeholder="ex: 2023, Septembrie 2023, 15 septembrie 2023"
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}
-          /><FormInput
+            required={true}
+          />
+          <FormInput
             label="Data închiderii"
             name="closing_date"
-            type="text"
+            type="date"
             value={formData.closing_date || ''}
             onChange={onChange}
             error={errors.closing_date}
-            placeholder="ex: 2024, Iunie 2024, 30 iunie 2024"
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}

@@ -11,7 +11,13 @@ const WorksDropdown = ({
   compact = false,
   required = false,
   maxSelections = null, // Limit the number of selections
-  disabled = false
+  disabled = false,
+  // New props for work creation functionality
+  showCreateButton = false,
+  canCreateNew = false,
+  createButtonText = "Adaugă lucrare nouă",
+  onCreateNew = null, // Callback when user wants to create new work
+  onRefreshOptions = null // Callback to refresh works list
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -164,11 +170,38 @@ const WorksDropdown = ({
       }
     });
   };
-
   // Load more works
   const handleLoadMore = () => {
     if (!loading && hasMore) {
       fetchWorks(searchTerm, page + 1, false);
+    }
+  };
+
+  // Handle create work button click
+  const handleCreateWork = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    if (onCreateNew) {
+      const workData = {
+        title: searchTerm.trim(),
+        fullSearchQuery: searchTerm.trim()
+      };
+      
+      onCreateNew(workData);
+      setIsOpen(false);
+    }
+  };
+
+  // Handle plus button click
+  const handlePlusClick = () => {
+    if (onCreateNew) {
+      const workData = {
+        title: '',
+        fullSearchQuery: ''
+      };
+      
+      onCreateNew(workData);
     }
   };
 
@@ -188,30 +221,44 @@ const WorksDropdown = ({
       <label className={`block ${compact ? 'text-xs' : 'text-sm'} font-medium text-gray-700 mb-1`}>
         {label}
         {required && <span className="text-red-500 ml-1">*</span>}
-      </label>
-
-      {/* Dropdown container */}
-      <div className="relative" ref={dropdownRef}>        {/* Search input / trigger */}
-        <div 
-          onClick={() => !disabled && setIsOpen(!isOpen)}
-          className={`
-            relative w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md cursor-pointer text-xs
-            ${disabled ? 'bg-gray-50 cursor-not-allowed' : 'hover:border-gray-400'}
-            ${error ? 'border-red-500 ring-red-100' : 'focus-within:outline-none focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-transparent'}
-            transition-colors duration-200
-          `}
-        >
+      </label>      {/* Dropdown container */}
+      <div className="relative" ref={dropdownRef}>
+        {/* Search input / trigger */}
+        <div className="relative">
           <input
             ref={searchInputRef}
             type="text"
+            name={name}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onFocus={() => !disabled && setIsOpen(true)}
             placeholder={displayPlaceholder}
             disabled={disabled || (maxSelections && selectedWorks.length >= maxSelections)}
-            className="w-full bg-transparent outline-none text-xs"
-            onClick={(e) => e.stopPropagation()}
-          />          <div className="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none">
-            <i className={`fas fa-chevron-down text-gray-400 text-xs transform transition-transform ${isOpen ? 'rotate-180' : ''}`}></i>
+            className={`
+              w-full border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent transition-colors
+              py-1.5 px-2 text-xs
+              ${disabled ? 'bg-gray-50 cursor-not-allowed' : ''}
+              ${error ? 'border-red-500 ring-red-100' : ''}
+              ${showCreateButton && canCreateNew && !disabled ? 'pr-16' : 'pr-8'}
+            `}
+          />
+          
+          <div className="absolute inset-y-0 right-0 flex items-center">
+            {/* Plus button */}
+            {showCreateButton && canCreateNew && !disabled && (
+              <button
+                type="button"
+                onClick={handlePlusClick}
+                className="text-blue-600 hover:text-blue-800 focus:outline-none mr-2 p-1"
+                title={createButtonText}
+              >
+                <i className="fas fa-plus-circle text-xs"></i>
+              </button>
+            )}
+
+            <div className="pointer-events-none mr-2">
+              <i className={`fas fa-chevron-down text-gray-400 text-xs transform transition-transform ${isOpen ? 'rotate-180' : ''}`}></i>
+            </div>
           </div>
         </div>{/* Selected works display */}
         {selectedWorks.length > 0 && (
@@ -244,10 +291,24 @@ const WorksDropdown = ({
               <div className="px-3 py-2 text-sm text-gray-500 text-center">
                 <i className="fas fa-spinner fa-spin mr-2"></i>
                 Se încarcă lucrările...
-              </div>
-            ) : availableWorks.length === 0 ? (
-              <div className="px-3 py-2 text-sm text-gray-500 text-center">
-                Nu s-au găsit lucrări
+              </div>            ) : availableWorks.length === 0 ? (
+              <div className="px-3 py-2">
+                <div className={`text-gray-500 mb-2 ${compact ? 'text-xs' : 'text-sm'} text-center`}>
+                  Nu s-au găsit lucrări{searchTerm.trim() && ` pentru "${searchTerm.trim()}"`}
+                </div>
+                {showCreateButton && canCreateNew && searchTerm.trim() && (
+                  <button
+                    type="button"
+                    onMouseDown={handleCreateWork}
+                    className={`
+                      w-full px-2 py-1 text-left bg-blue-50 hover:bg-blue-100 text-blue-600 font-medium rounded transition-colors
+                      ${compact ? 'text-xs' : 'text-sm'}
+                    `}
+                  >
+                    <i className="fas fa-plus mr-2"></i>
+                    {createButtonText}: "{searchTerm.trim()}"
+                  </button>
+                )}
               </div>
             ) : (
               <>
@@ -285,9 +346,25 @@ const WorksDropdown = ({
                           <i className="fas fa-check text-blue-600 ml-2 flex-shrink-0"></i>
                         )}
                       </div>
-                    </div>
-                  );
+                    </div>                  );
                 })}
+                
+                {/* Create new work button WHEN THERE ARE RESULTS */}
+                {showCreateButton && canCreateNew && searchTerm.trim() && availableWorks.length > 0 && (
+                  <div className="border-t border-gray-200">
+                    <button
+                      type="button"
+                      onMouseDown={handleCreateWork}
+                      className={`
+                        w-full px-3 py-2 text-left hover:bg-blue-50 text-blue-600 font-medium transition-colors
+                        ${compact ? 'text-xs' : 'text-sm'}
+                      `}
+                    >
+                      <i className="fas fa-plus mr-2"></i>
+                      {createButtonText}: "{searchTerm.trim()}"
+                    </button>
+                  </div>
+                )}
                 
                 {/* Load more button */}
                 {hasMore && (

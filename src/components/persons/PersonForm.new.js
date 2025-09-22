@@ -18,7 +18,7 @@ import TabsNavigation from './TabsNavigation';
 import BasicInfoTab from './BasicInfoTab';
 import DescriptionTab from './DescriptionTab';
 import ExternalLinksTab from './ExternalLinksTab';
-import GalleryTab from './GalleryTab';
+import UnifiedGallery from '../galleries/UnifiedGallery';
 
 const PersonForm = ({ 
   person = null, 
@@ -73,13 +73,10 @@ const PersonForm = ({
     ...(dynamicFields.length > 0 ? [
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-plus-circle' }
     ] : [])
-  ];
-  // **NEW**: Gallery management state
+  ];  // **NEW**: Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url'); // 'url' or 'gallery'
-  const [uploadingToGallery, setUploadingToGallery] = useState(false);
-  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);
   
   // **NEW**: Institution management state
   const [availableInstitutions, setAvailableInstitutions] = useState([]);
@@ -193,117 +190,6 @@ const PersonForm = ({
       });
     }
   };
-
-  // **NEW**: Gallery image upload functionality
-  const handleGalleryImageUpload = async (files) => {
-    if (!files || files.length === 0 || (!isAdmin() && !isEditor())) return;
-
-    setUploadingToGallery(true);
-    setGalleryUploadProgress(0);
-
-    try {
-      const uploadPromises = Array.from(files).map(async (file, index) => {        // 1. Upload imaginea la backend prin proxy
-        const formDataUpload = new FormData();
-        formDataUpload.append('image', file);
-        // Poți adăuga title/description dacă vrei
-        const uploadResp = await apiClient.post('/api/images/upload', formDataUpload, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          onUploadProgress: (progressEvent) => {
-            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            setGalleryUploadProgress(prev => Math.max(prev, percentCompleted));
-          }
-        });
-        if (!uploadResp.data.success || !uploadResp.data.file?.id) throw new Error('Upload failed');        // 2. Check if we have a person ID (editing existing person)
-        const personId = person?.id;
-        
-        if (personId) {          // For existing persons, associate immediately
-          const associateResp = await apiClient.post(`/api/person/${personId}/images`, {
-            image_id: uploadResp.data.file.id
-          });
-          
-          return {
-            id: uploadResp.data.file.id,
-            url: uploadResp.data.file.path || `/assets/${uploadResp.data.file.filename}`,
-            filename: uploadResp.data.file.filename,
-            uploadedAt: new Date().toISOString(),
-            size: uploadResp.data.file.size,
-            success: associateResp.data.success
-          };
-        } else {
-          // For new persons, store as pending association (will be linked after person creation)
-          return {
-            id: uploadResp.data.file.id,
-            url: uploadResp.data.file.path || `/assets/${uploadResp.data.file.filename}`,
-            filename: uploadResp.data.file.filename,
-            uploadedAt: new Date().toISOString(),
-            size: uploadResp.data.file.size,
-            success: true,
-            pendingAssociation: true // Flag to indicate this needs to be associated later
-          };
-        }
-      });      const results = await Promise.all(uploadPromises);
-      setGalleryUploadProgress(100);
-
-      // Adaugă imaginile noi la galerie
-      const newImages = results.filter(result => result.success).map(result => ({
-        id: result.id,
-        url: result.url,
-        filename: result.filename,
-        uploadedAt: result.uploadedAt,
-        size: result.size,
-        pendingAssociation: result.pendingAssociation || false
-      }));
-      
-      setImageGallery(prev => {
-        const updatedGallery = [...prev, ...newImages];
-        
-        // Dacă nu există o imagine de profil selectată și tocmai am încărcat prima imagine
-        if (newImages.length > 0 && !selectedGalleryImage && (!formData.image_url || formData.image_url.trim() === '')) {
-          const firstImage = newImages[0];
-          
-          // Setează prima imagine încărcată ca imagine de profil
-          setSelectedGalleryImage(firstImage);
-          setFormData(prevFormData => ({
-            ...prevFormData,
-            imageSourceType: 'gallery',
-            selectedGalleryImageId: firstImage.id,
-            profileImageFromGallery: firstImage.url,
-            image_url: firstImage.url
-          }));
-          setPreviewImage(firstImage.url);
-          setImageSourceType('gallery');
-          
-          console.log('🖼️ Prima imagine încărcată a fost setată automat ca imagine de profil');
-        }
-        
-        return updatedGallery;
-      });
-      
-      const pendingCount = newImages.filter(img => img.pendingAssociation).length;
-      const associatedCount = newImages.length - pendingCount;
-      
-      if (pendingCount > 0 && !person?.id) {
-        console.log('✅ Gallery images uploaded successfully. Images will be associated with person after saving the form.');
-      } else {
-        console.log('✅ Gallery images uploaded and associated successfully:', associatedCount);
-      }
-    } catch (error) {
-      if (error.response) {
-        console.error('❌ Gallery upload failed:', error, error.response, error.response.data);
-        alert('UPLOAD ERROR: ' + (error.response.status || '') + '\n' + JSON.stringify(error.response.data));
-      } else if (error.request) {
-        console.error('❌ Gallery upload failed (no response):', error, error.request);
-        alert('UPLOAD ERROR: No response from server.');
-      } else {
-        console.error('❌ Gallery upload failed (other):', error);
-        alert('UPLOAD ERROR: ' + error.message);
-      }
-      setErrors(prev => ({ ...prev, galleryUpload: 'Eroare la încărcarea imaginilor în galerie' }));
-    } finally {
-      setUploadingToGallery(false);
-      setGalleryUploadProgress(0);
-    }
-  };
   // **NEW**: Select image from gallery as profile image
   const handleSelectFromGallery = (galleryImage) => {
     if (!isAdmin() && !isEditor()) return;
@@ -327,34 +213,7 @@ const PersonForm = ({
       imageSourceType: 'url',
       selectedGalleryImageId: null,
       profileImageFromGallery: null
-    }));
-  };
-  // **NEW**: Delete image from gallery
-  const handleDeleteFromGallery = async (imageId) => {
-    if (!isAdmin() && !isEditor()) return;
-
-    try {
-      await apiClient.delete(`/api/images/gallery/${imageId}`);
-      setImageGallery(prev => prev.filter(img => img.id !== imageId));
-      
-      // If this was the selected profile image, reset to URL mode
-      if (selectedGalleryImage?.id === imageId) {
-        handleSwitchToUrl();
-        setPreviewImage('/images/profile-placeholder.jpg');        setFormData(prev => ({
-          ...prev,
-          image_url: '',
-          imageSourceType: 'url',
-          selectedGalleryImageId: null,
-          profileImageFromGallery: null
-        }));
-      }
-      
-      console.log('✅ Image deleted from gallery:', imageId);
-    } catch (error) {
-      console.error('❌ Failed to delete gallery image:', error);
-      setErrors(prev => ({ ...prev, galleryDelete: 'Eroare la ștergerea imaginii din galerie' }));
-    }
-  };
+    }));  };
   // **NEW**: Load existing gallery images
   const loadGalleryImages = useCallback(async (personId) => {
     if (!personId) return;
@@ -1166,28 +1025,28 @@ const PersonForm = ({
                 />
               )}
             </div>
-          )}
-
-          {/* Gallery Tab */}
+          )}          {/* Gallery Tab */}
           {activeTab === 'gallery' && (
-            <GalleryTab
-              imageGallery={imageGallery}
-              selectedGalleryImage={selectedGalleryImage}
-              uploadingToGallery={uploadingToGallery}
-              galleryUploadProgress={galleryUploadProgress}
-              handleGalleryImageUpload={handleGalleryImageUpload}
-              handleSelectFromGallery={handleSelectFromGallery}
-              handleDeleteFromGallery={handleDeleteFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
-              errors={errors}
-              // Image profile props
-              formData={formData}
-              handleChange={handleChange}
-              previewImage={previewImage}
+            <UnifiedGallery
+              entityType="person"
+              entityId={person?.id}
+              gallery={imageGallery}
+              onGalleryUpdate={setImageGallery}
+              formMode={true}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              previewImage={previewImage}
+              formData={formData}
+              handleChange={handleChange}
+              errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
+              showTitle={false}
+              showExtended={false}
+              showManagement="auto"
             />
           )}
 

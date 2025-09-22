@@ -50,14 +50,12 @@ const ImageGalleryUpload = ({ postId, onImagesChange = () => {} }) => {
         if (file.size > 5 * 1024 * 1024) {
           console.warn(`Fișierul ${file.name} este prea mare (max 5MB)`);
           continue;
-        }
-
-        // Upload to server using the same endpoint as other galleries
+        }        // Upload to server using the same endpoint as other galleries
         const formData = new FormData();
         formData.append('image', file);
         formData.append('title', file.name.replace(/\.[^/.]+$/, "")); // Remove extension for title
 
-        const uploadResponse = await apiClient.post('/api/images/upload', formData, {
+        const uploadResponse = await apiClient.post('/images/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' }
         });
 
@@ -93,10 +91,9 @@ const ImageGalleryUpload = ({ postId, onImagesChange = () => {} }) => {
     }
   }, [images, onImagesChange]);
   const removeImage = useCallback(async (imageId) => {
-    try {
-      // Delete from server if it's a real image (not just local)
+    try {      // Delete from server if it's a real image (not just local)
       if (typeof imageId === 'string' || (typeof imageId === 'number' && imageId > 1000000000000)) {
-        await apiClient.delete(`/api/images/gallery/${imageId}`);
+        await apiClient.delete(`/images/gallery/${imageId}`);
       }
       
       const newImages = images.filter(img => img.id !== imageId);

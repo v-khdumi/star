@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
@@ -144,11 +144,8 @@ function App() {
                 <VocabularyManagement />
               </AdminRoute>
             } />
-            <Route path="/admin/rich-text-test" element={
-              <AdminRoute>
-                <RichTextTestPage />
-              </AdminRoute>
-            } /><Route path="/editor" element={
+
+            <Route path="/editor" element={
               <EditorRoute>
                 <EditorDashboard />
               </EditorRoute>
@@ -183,12 +180,37 @@ function App() {
                   </div>
                 </div>
               </div>            } />
-            
-            {/* Explicit 404 route for redirects from apiClient */}
-            <Route path="/404" element={<NotFoundPage />} />
+              {/* Explicit 404 route for redirects from apiClient */}
+            <Route path="/404" element={
+              <div>
+                <script>
+                  {console.log('🚨 App.js - 404 Route triggered:', {
+                    currentPath: window.location.pathname,
+                    currentUrl: window.location.href,
+                    referrer: document.referrer,
+                    timestamp: new Date().toISOString(),
+                    userAgent: navigator.userAgent
+                  })}
+                </script>
+                <NotFoundPage />
+              </div>
+            } />
             
             {/* Catch-all route for any unmatched paths */}
-            <Route path="*" element={<NotFoundPage />} />
+            <Route path="*" element={
+              <div>
+                <script>
+                  {console.log('🚨 App.js - Catch-all Route (*) triggered:', {
+                    currentPath: window.location.pathname,
+                    currentUrl: window.location.href,
+                    referrer: document.referrer,
+                    timestamp: new Date().toISOString(),
+                    userAgent: navigator.userAgent
+                  })}
+                </script>
+                <NotFoundPage />
+              </div>
+            } />
           </Routes>        </main>        <Footer />
         {/* Back to top button */}
         <BackToTop />

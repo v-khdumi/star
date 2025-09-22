@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import StandardCard from '../../components/common/StandardCard';
+import EntityHeader from '../../components/common/EntityHeader';
 import EditableTextSection from '../../components/common/EditableTextSection';
 import EditableDropdownSection from '../../components/common/EditableDropdownSection';
 import apiAdapter from '../../services/apiAdapter';
@@ -136,55 +137,17 @@ const EditPersonPage = () => {
         { label: person?.data ? `${person.data.first_name || ''} ${person.data.last_name || ''}`.trim() : 'Editează', to: null }
       ]}      showBackButton={true}
     >
-      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
-        {/* Profile Header Card */}
-        <StandardCard>
-          <div className="relative">
-            {/* Header Background */}
-            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
-              background: 'rgb(44, 82, 130)'
-            }}>
-              <div className="absolute inset-0 opacity-20" style={{ 
-                backgroundImage: 'url(/assets/images/pattern.png)',
-                backgroundRepeat: 'repeat',
-                backgroundSize: '120px',
-              }}></div>
-              
-              {/* Person Avatar */}
-              <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white">
-                {currentData?.image_url || currentData?.image ? (
-                  <img 
-                    src={currentData.image_url || currentData.image} 
-                    alt={`${currentData.first_name || ''} ${currentData.last_name || ''}`.trim()}
-                    className="w-full h-full object-cover"
-                    onError={(e) => { 
-                      e.target.onerror = null;
-                      e.target.src = '/images/profile-placeholder.jpg';
-                    }}
-                  />
-                ) : null}
-                <div className={`w-full h-full ${currentData?.image_url || currentData?.image ? 'hidden' : 'flex'} items-center justify-center`}>
-                  <i className="fas fa-user text-2xl sm:text-4xl text-indigo-600"></i>
-                </div>
-              </div>
-              
-              {/* Name and Type */}
-              <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
-                <h1 className="text-lg sm:text-xl font-bold truncate">
-                  {currentData?.first_name && currentData?.last_name 
-                    ? `${currentData.first_name} ${currentData.last_name}`.trim() 
-                    : 'Editează persoană'}
-                </h1>
-                {currentData?.profession && (
-                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{currentData.profession}</p>
-                )}
-              </div>
-            </div>
-            
-            {/* Space for person icon */}
-            <div className="h-8 sm:h-12"></div>
-          </div>
-        </StandardCard>
+      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">        <EntityHeader
+          title={currentData?.first_name && currentData?.last_name 
+            ? `${currentData.first_name} ${currentData.last_name}`.trim() 
+            : 'Editează persoană'}
+          subtitle={currentData?.profession}
+          image={currentData?.image_url || currentData?.image}
+          imageAlt={`${currentData?.first_name || ''} ${currentData?.last_name || ''}`.trim()}
+          entityType="person"
+          imageShape="circle"
+          fallbackIcon="fas fa-user"
+        />
       
       <div className="space-y-6 sm:space-y-8">
         {/* Message display */}

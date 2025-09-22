@@ -61,18 +61,19 @@ const ProfileModal = ({ institution, open, onClose }) => {
       [fieldName]: newContent
     }));
   };
-
   // Update currentData when institution changes
   useEffect(() => {
     if (institution) {
       setCurrentData(institution);
     }
   }, [institution]);
-    // Load institution data
-    // Load additional information when modal opens
+
+  // Load additional information when modal opens
   useEffect(() => {
-    const fetchRelatedData = async () => {      if (institution && open) {
-        try {          // Load gallery images for this institution
+    const fetchRelatedData = async () => {
+      if (institution && open) {
+        try {
+          // Load gallery images for this institution
           if (institution.id) {
             try {
               const galleryResponse = await apiClient.get(`/api/images/gallery/institution/${institution.id}`);
@@ -82,14 +83,25 @@ const ProfileModal = ({ institution, open, onClose }) => {
             } catch (galleryError) {
               console.warn('Could not load gallery for institution in modal:', galleryError);
               // Gallery loading failure should not break the modal
-            }            // Load related persons (angajați, colaboratori)
+            }
+
+            // Load related persons (angajați, colaboratori)
             try {
               const personsResponse = await apiClient.get(`/institutions/${institution.id}/persons`);
+              let persons = [];
               if (personsResponse.data.success) {
-                setRelatedPersons(personsResponse.data.persons || []);
+                persons = personsResponse.data.persons || [];
               } else if (Array.isArray(personsResponse.data)) {
-                setRelatedPersons(personsResponse.data);
+                persons = personsResponse.data;
               }
+              
+              // Remove duplicates based on person ID
+              const uniquePersons = persons.filter((person, index, array) => 
+                array.findIndex(p => p.id === person.id) === index
+              );
+              
+              setRelatedPersons(uniquePersons);
+              console.log('✅ InstitutionProfileModal: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
             } catch (personsError) {
               console.warn('Could not load persons for institution in modal:', personsError);
               setRelatedPersons([]);
@@ -98,11 +110,20 @@ const ProfileModal = ({ institution, open, onClose }) => {
             // Load related productions (spectacole produse de instituție)
             try {
               const productionsResponse = await apiClient.get(`/institutions/${institution.id}/productions`);
+              let productions = [];
               if (productionsResponse.data.success) {
-                setRelatedProductions(productionsResponse.data.productions || []);
+                productions = productionsResponse.data.productions || [];
               } else if (Array.isArray(productionsResponse.data)) {
-                setRelatedProductions(productionsResponse.data);
+                productions = productionsResponse.data;
               }
+              
+              // Remove duplicates based on production ID
+              const uniqueProductions = productions.filter((production, index, array) => 
+                array.findIndex(p => p.id === production.id) === index
+              );
+              
+              setRelatedProductions(uniqueProductions);
+              console.log('✅ InstitutionProfileModal: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
             } catch (productionsError) {
               console.warn('Could not load productions for institution in modal:', productionsError);
               setRelatedProductions([]);
@@ -114,23 +135,27 @@ const ProfileModal = ({ institution, open, onClose }) => {
       }
     };
     
-    fetchRelatedData();  }, [institution, open]);
-    if (!institution) return null;
-    // Ensure we have the institution object
+    fetchRelatedData();
+  }, [institution, open]);
+
+  // Ensure we have the institution object
   if (!institution) return null;  // Extract values from institution object - All fields from __institution table
   const fullName = institution.full_name || institution.fullName || '';
   const abbreviation = institution.abbreviation || '';
-  const type = institution.type || '';  const descriptionEn = institution.description_en || institution.narrative_en || '';
+  const type = institution.type || '';
+  const descriptionEn = institution.description_en || institution.narrative_en || '';
   const facebookUrl = institution.facebook_url || '';
   const instagramUrl = institution.instagram_url || '';
   const twitterUrl = institution.twitter_url || '';
   const youtubeUrl = institution.youtube_url || '';
-  const linkedinUrl = institution.linkedin_url || '';  const logo = institution.logo || '';
+  const linkedinUrl = institution.linkedin_url || '';
+  const logo = institution.logo || '';
   const images = institution.images || [];
   const stages = institution.stages || [];
   const facilities = institution.facilities || [];
   const awards = institution.awards || [];
-  const keyPersonnel = institution.key_personnel || institution.keyPersonnel || [];  const currentDirector = institution.current_director || '';
+  const keyPersonnel = institution.key_personnel || institution.keyPersonnel || [];
+  const currentDirector = institution.current_director || '';
   const director = institution.director || ''; // Database field
   const formerDirectors = institution.former_directors || '';
   const notableProductions = institution.notable_productions || '';

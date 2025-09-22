@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
 import { StandardCard, StandardButton, StandardAlert } from '../../components/common';
+import DateFieldsInput from '../../components/form/DateFieldsInput';
 import { getUserActivity, getContentStats, getInstitutionStats } from '../../services/adminApi';
 
 const Reports = () => {
@@ -283,31 +284,26 @@ const Reports = () => {
             <h3 className="text-lg font-semibold text-gray-900 mb-4">
               <i className="fas fa-calendar-alt mr-2 text-gray-500"></i>
               Perioada de analiză
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Data de început
-                </label>                <input
-                  type="text"
-                  value={dateRange.startDate}
-                  onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
-                  placeholder="ex: 2023, Ianuarie 2023, 1 ianuarie 2023"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Data de sfârșit
-                </label>                <input
-                  type="text"
-                  value={dateRange.endDate}
-                  onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
-                  placeholder="ex: 2024, Decembrie 2024, 31 decembrie 2024"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                />
-              </div>
-            </div>            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+            </h3>            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <DateFieldsInput
+                label="Data de început"
+                name="startDate"
+                value={dateRange.startDate}
+                onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+                textSizeOverride="text-sm"
+                labelSizeOverride="text-sm"
+                compact={true}
+              />
+              <DateFieldsInput
+                label="Data de sfârșit"
+                name="endDate"
+                value={dateRange.endDate}
+                onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                textSizeOverride="text-sm"
+                labelSizeOverride="text-sm"
+                compact={true}
+              />
+            </div><div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
               <StandardButton
                 variant="outline"
                 size="small"

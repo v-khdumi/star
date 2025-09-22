@@ -11,7 +11,7 @@ const MenuManager = () => {
 
   const fetchMenuItems = async () => {
     try {
-      const response = await axios.get('http://localhost:3001/menu');
+      const response = await axios.get('http://localhost:3002/menu');
       setMenuItems(response.data);
     } catch (error) {
       console.error('Error fetching menu items:', error);
@@ -30,7 +30,7 @@ const MenuManager = () => {
     }
 
     try {
-      await axios.put(`http://localhost:3001/menu/${editingItem.id}`, formData, {
+      await axios.put(`http://localhost:3002/menu/${editingItem.id}`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
@@ -45,7 +45,7 @@ const MenuManager = () => {
   const getImageUrl = (imagePath) => {
     if (!imagePath) return null;
     if (imagePath.startsWith('http')) return imagePath;
-    return `http://localhost:3001${imagePath}`;
+    return `http://localhost:3002${imagePath}`;
   };
 
   return (

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import aiSettingsService from '../../services/aiSettingsService';
+import apiClient from '../../services/apiClient';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 
 // Import utils
@@ -18,7 +19,7 @@ import TabsNavigation from './TabsNavigation';
 import BasicInfoTab from './institutionsBasicInfoTab';
 import DescriptionTab from './institutionsDescriptionTab';
 import ExternalLinksTab from './institutionsExternalLinksTab';
-import GalleryTab from './institutionsGalleryTab';
+import UnifiedGallery from '../galleries/UnifiedGallery';
 
 const InstitutionForm = ({ 
   institution = null, 
@@ -80,13 +81,12 @@ const InstitutionForm = ({
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-plus-circle' }
     ] : [])
   ];
-
   // **NEW**: Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url');
-  const [uploadingToGallery, setUploadingToGallery] = useState(false);
-  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);  // AI Search state for auto-completion
+
+  // AI Search state for auto-completion
   const [aiSearchQuery, setAiSearchQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiSearchResults, setAiSearchResults] = useState(null);
@@ -337,71 +337,7 @@ const InstitutionForm = ({
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
   };
-
-  // **NEW**: Gallery image upload functionality
-  const handleGalleryImageUpload = async (files) => {
-    try {
-      if (!files || files.length === 0) return;
-      
-      setUploadingToGallery(true);
-      setGalleryUploadProgress(0);
-      
-      const formData = new FormData();
-      formData.append('entity_type', 'institution');
-      
-      if (institution?.id) {
-        formData.append('entity_id', institution.id);
-      }
-      
-      Array.from(files).forEach(file => {
-        formData.append('images', file);
-      });
-      
-      // Simulate upload progress
-      const progressInterval = setInterval(() => {
-        setGalleryUploadProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
-      }, 300);
-      
-      // Here would be the actual API call
-      // const response = await apiClient.post('/media/upload-gallery', formData);
-      
-      // For demo purposes, simulate successful upload with timeout
-      setTimeout(() => {
-        clearInterval(progressInterval);
-        setGalleryUploadProgress(100);
-        
-        // Simulate new gallery images
-        const newImages = Array.from(files).map((file, index) => ({
-          id: `temp-${Date.now()}-${index}`,
-          url: URL.createObjectURL(file),
-          name: file.name,
-          size: file.size,
-          type: file.type
-        }));
-        
-        setImageGallery(prev => [...prev, ...newImages]);
-        setUploadingToGallery(false);
-        
-        // Auto-select first uploaded image if none is selected
-        if (!selectedGalleryImage) {
-          setSelectedGalleryImage(newImages[0]);
-        }
-      }, 2000);
-      
-    } catch (error) {
-      console.error('Error uploading gallery images:', error);
-      setUploadingToGallery(false);
-      // Show error message
-    }
-  };
-
-  // **NEW**: Select image from gallery as profile image
+  // Select image from gallery as profile image
   const handleSelectFromGallery = (galleryImage) => {
     setSelectedGalleryImage(galleryImage);
     setFormData(prev => ({
@@ -424,51 +360,38 @@ const InstitutionForm = ({
       profileImageFromGallery: false,
       selectedGalleryImageId: null
     }));
-  };
-
-  // **NEW**: Delete image from gallery
-  const handleDeleteFromGallery = async (imageId) => {
-    try {
-      // Here would be the actual API call
-      // await apiClient.delete(`/media/gallery-image/${imageId}`);
-      
-      // For demo purposes, just remove from state
-      setImageGallery(prev => prev.filter(img => img.id !== imageId));
-      
-      // If the deleted image was selected, clear selection
-      if (selectedGalleryImage?.id === imageId) {
-        setSelectedGalleryImage(null);
-        setFormData(prev => ({
-          ...prev,
-          selectedGalleryImageId: null,
-          profileImageFromGallery: false
-        }));
-      }
-      
-    } catch (error) {
-      console.error('Error deleting gallery image:', error);
-      // Show error message
-    }
-  };
-  // **NEW**: Load existing gallery images
+  };  // Load existing gallery images
   const loadGalleryImages = useCallback(async (institutionId) => {
     try {
       if (!institutionId) return;
       
-      // Here would be the actual API call
-      // const response = await apiClient.get(`/media/gallery/${institutionId}`);
-      // setImageGallery(response.data);
+      console.log('📸 Loading gallery images for institution:', institutionId);
+        // Use the correct API endpoint for gallery images
+      const response = await apiClient.get(`/images/gallery/institution/${institutionId}`);
       
-      // For now, just set empty gallery since we don't have real gallery API yet
-      setImageGallery([]);
-      
-      // If institution has a profile image from gallery, select it
-      if (institution?.profileImageFromGallery && institution?.selectedGalleryImageId) {
-        // This would be handled when we have real gallery API
+      if (response.data?.success && Array.isArray(response.data.images)) {
+        console.log('✅ Loaded gallery images:', response.data.images.length);
+        setImageGallery(response.data.images);
+        
+        // If institution has a profile image from gallery, select it
+        if (institution?.profileImageFromGallery && institution?.selectedGalleryImageId) {
+          const selectedImage = response.data.images.find(img => img.id === institution.selectedGalleryImageId);
+          if (selectedImage) {
+            setSelectedGalleryImage(selectedImage);
+            setImageSourceType('gallery');
+          }
+        }
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded gallery images (direct array):', response.data.length);
+        setImageGallery(response.data);
+      } else {
+        console.log('⚠️ No gallery images found');
+        setImageGallery([]);
       }
       
     } catch (error) {
-      console.error('Error loading gallery images:', error);
+      console.error('❌ Error loading gallery images:', error);
+      setImageGallery([]); // Set empty array on error to avoid undefined issues
     }
   }, [institution]);
 
@@ -480,6 +403,17 @@ const InstitutionForm = ({
       setPreviewImage('/images/profile-placeholder.jpg');
     }
   }, [formData.image_url]);
+  // Debug: log imageGallery changes
+  useEffect(() => {
+    console.log('🖼️ InstitutionForm - imageGallery changed:', {
+      institutionId: institution?.id,
+      galleryLength: imageGallery?.length || 0,
+      gallery: imageGallery,
+      editMode,
+      activeTab
+    });
+  }, [imageGallery, institution?.id, editMode, activeTab]);
+
   // Load gallery images when institution is loaded
   useEffect(() => {
     if (institution?.id) {
@@ -1017,7 +951,7 @@ const InstitutionForm = ({
     window.open(`/institutions/${duplicateId}`, '_blank');
   };
   return (
-    <div className="flex flex-col bg-white rounded-lg shadow h-[85vh] max-h-[800px]">
+    <div className="flex flex-col bg-white rounded-lg shadow h-[90vh] max-h-[900px]">
       {errors.form ? (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
@@ -1499,27 +1433,35 @@ const InstitutionForm = ({
                 </div>
               </div>
             </div>
-          ) : null}{/* Gallery Tab */}          {activeTab === 'gallery' ? (
-            <GalleryTab
-              imageGallery={imageGallery}
-              selectedGalleryImage={selectedGalleryImage}
-              uploadingToGallery={uploadingToGallery}
-              galleryUploadProgress={galleryUploadProgress}
-              handleGalleryImageUpload={handleGalleryImageUpload}
-              handleSelectFromGallery={handleSelectFromGallery}
-              handleDeleteFromGallery={handleDeleteFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
-              errors={errors}
-              // Image profile props
-              formData={formData}
-              handleChange={handleChange}
-              previewImage={previewImage}
+          ) : null}          {/* Gallery Tab */}          {activeTab === 'gallery' ? (
+            <UnifiedGallery
+              entityType="institution"
+              entityId={institution?.id}              gallery={imageGallery}
+              onGalleryUpdate={async (newGallery) => {
+                console.log('🔄 InstitutionForm - Received gallery update:', newGallery);
+                setImageGallery(newGallery);
+                // Always reload gallery from backend to ensure sync
+                if (institution?.id) {
+                  await loadGalleryImages(institution.id);
+                }
+              }}
+              formMode={true}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              previewImage={previewImage}
+              formData={formData}
+              handleChange={handleChange}
+              errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
+              showTitle={false}
+              showExtended={false}
+              showManagement="auto"
             />
-          ) : null}          {/* External Links Tab */}          {activeTab === 'external' ? (
+          ) : null}{/* External Links Tab */}          {activeTab === 'external' ? (
             <ExternalLinksTab
               formData={formData}
               handleChange={handleChange}

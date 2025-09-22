@@ -362,6 +362,12 @@ apiClient.interceptors.response.use(  (response) => {
         // For public pages/requests, don't redirect - just log and continue
       }    } else if (error.response?.status === 404) {
       console.log('🔍 404 Not Found - The requested resource was not found');
+      console.log('🔍 Failed API call details:', {
+        url: error.config?.url,
+        method: error.config?.method,
+        currentPath: window.location.pathname,
+        timestamp: new Date().toISOString()
+      });
       
       // Don't redirect to 404 page for specific types of API calls
       const isDeleteRequest = error.config?.method === 'delete';
@@ -373,8 +379,11 @@ apiClient.interceptors.response.use(  (response) => {
         error.config.url.includes('/person/') ||
         error.config.url.includes('/images/gallery') ||
         error.config.url.includes('/filter-options') ||
-        error.config.url.includes('/ai/')
-      );      // Check if this is a detail page API call (persons, works, productions, institutions)
+        error.config.url.includes('/ai/') ||
+        error.config.url.includes('/homepage/settings') ||
+        error.config.url.includes('/settings/') ||
+        error.config.url.includes('/status')
+      );// Check if this is a detail page API call (persons, works, productions, institutions)
       const isDetailPageAPI = error.config?.url && (
         error.config.url.match(/\/persons\/\d+/) ||
         error.config.url.match(/\/works\/\d+/) ||
@@ -385,6 +394,10 @@ apiClient.interceptors.response.use(  (response) => {
         error.config.url.includes('/productions/') ||
         error.config.url.includes('/institutions/')
       );
+
+      // Special check for production detail page navigation
+      const isProductionDetailNavigation = window.location.pathname.match(/\/spectacole\/\d+/);
+      const isNavigatingToProductionDetail = isProductionDetailNavigation && error.config?.url?.includes('/productions/');
 
       // Check if this is a main page API call (list endpoints) that should not redirect
       const isMainPageAPI = error.config?.url && (
@@ -398,12 +411,13 @@ apiClient.interceptors.response.use(  (response) => {
         error.config.url === '/api/works' ||
         error.config.url === '/api/persons' ||
         error.config.url === '/api/institutions'
-      );
-
-      // Check if we're currently on an edit page (should not redirect from edit pages)
+      );      // Check if we're currently on an edit page (should not redirect from edit pages)
       const isOnEditPage = window.location.pathname.includes('/edit/') || 
                           window.location.pathname.includes('/add') ||
-                          window.location.pathname.includes('/entities/');        console.log('🔍 404 Analysis:', {
+                          window.location.pathname.includes('/entities/');
+
+      // Don't redirect if we're already on 404 page to prevent loops
+      const isAlreadyOn404 = window.location.pathname === '/404';      console.log('🔍 404 Analysis:', {
         url: error.config?.url,
         currentPath: window.location.pathname,
         isDeleteRequest,
@@ -412,13 +426,22 @@ apiClient.interceptors.response.use(  (response) => {
         isDetailPageAPI,
         isMainPageAPI,
         isOnEditPage,
-        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage
+        isProductionDetailNavigation,
+        isNavigatingToProductionDetail,
+        isAlreadyOn404,
+        willRedirect: !isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage && !isNavigatingToProductionDetail && !isAlreadyOn404
       });
-      
-      if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage) {
+        if (!isDeleteRequest && !isAdminAPI && !isFormRelatedAPI && !isDetailPageAPI && !isMainPageAPI && !isOnEditPage && !isNavigatingToProductionDetail && !isAlreadyOn404) {
         // Handle 404 Not Found - maybe show a custom 404 page
-        console.log('🚨 apiClient - Redirecting to 404 page due to 404 response');
-        window.location.replace('/404');
+        console.log('🚨 apiClient - WOULD redirect to 404 page due to 404 response, but DISABLED FOR DEBUG');
+        console.log('🚨 DEBUG - Failed API call details:', {
+          url: error.config?.url,
+          method: error.config?.method,
+          currentPath: window.location.pathname,
+          userAgent: navigator.userAgent,
+          timestamp: new Date().toISOString()
+        });
+        // TEMPORARILY DISABLED: window.location.replace('/404');
       } else {
         console.log('🚫 apiClient - Not redirecting to 404, let component handle it');
       }

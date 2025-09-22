@@ -97,23 +97,41 @@ const ProfileModal = ({ work, open, onClose }) => {
             } catch (galleryError) {
               console.warn('Could not load gallery for work in modal:', galleryError);
               // Gallery loading failure should not break the modal
-            }
-
-            // Load related persons (autori, colaboratori)
+            }            // Load related persons (autori, colaboratori)
             try {
               const personsResponse = await apiClient.get(`/works/${work.id}/persons`);
+              let persons = [];
               if (personsResponse.data.success) {
-                setRelatedPersons(personsResponse.data.persons || []);
+                persons = personsResponse.data.persons || [];
               }
+              
+              // Remove duplicates based on person ID
+              const uniquePersons = persons.filter((person, index, array) => 
+                array.findIndex(p => p.id === person.id) === index
+              );
+              
+              setRelatedPersons(uniquePersons);
+              console.log('✅ WorkProfileModal: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
             } catch (personsError) {
               console.warn('Could not load persons for work in modal:', personsError);
               setRelatedPersons([]);
-            }            // Load related productions (spectacole bazate pe această lucrare)
+            }
+
+            // Load related productions (spectacole bazate pe această lucrare)
             try {
               const productionsResponse = await apiClient.get(`/works/${work.id}/productions`);
+              let productions = [];
               if (productionsResponse.data.success) {
-                setRelatedProductions(productionsResponse.data.productions || []);
+                productions = productionsResponse.data.productions || [];
               }
+              
+              // Remove duplicates based on production ID
+              const uniqueProductions = productions.filter((production, index, array) => 
+                array.findIndex(p => p.id === production.id) === index
+              );
+              
+              setRelatedProductions(uniqueProductions);
+              console.log('✅ WorkProfileModal: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
             } catch (productionsError) {
               console.warn('Could not load productions for work in modal:', productionsError);
               setRelatedProductions([]);
@@ -122,11 +140,20 @@ const ProfileModal = ({ work, open, onClose }) => {
             // Load related institutions (instituții care au interpretat lucrarea)
             try {
               const institutionsResponse = await apiClient.get(`/works/${work.id}/institutions`);
+              let institutions = [];
               if (institutionsResponse.data.success) {
-                setRelatedInstitutions(institutionsResponse.data.institutions || []);
+                institutions = institutionsResponse.data.institutions || [];
               } else if (Array.isArray(institutionsResponse.data)) {
-                setRelatedInstitutions(institutionsResponse.data);
+                institutions = institutionsResponse.data;
               }
+              
+              // Remove duplicates based on institution ID
+              const uniqueInstitutions = institutions.filter((institution, index, array) => 
+                array.findIndex(i => i.id === institution.id) === index
+              );
+              
+              setRelatedInstitutions(uniqueInstitutions);
+              console.log('✅ WorkProfileModal: Related institutions loaded, duplicates removed:', institutions.length, '->', uniqueInstitutions.length);
             } catch (institutionsError) {
               console.warn('Could not load institutions for work in modal:', institutionsError);
               setRelatedInstitutions([]);

@@ -126,26 +126,45 @@ const ProfileModal = ({ person, open, onClose }) => {
             } catch (galleryError) {
               console.warn('Could not load gallery for person in modal:', galleryError);
             }
-            
-            // Load related works (lucrări)
+              // Load related works (lucrări)
             try {
               const worksResponse = await apiClient.get(`/persons/${person.id}/works`);
+              let works = [];
               if (worksResponse.data.success) {
-                setRelatedWorks(worksResponse.data.works || []);
+                works = worksResponse.data.works || [];
               } else if (Array.isArray(worksResponse.data)) {
-                setRelatedWorks(worksResponse.data);
+                works = worksResponse.data;
               }
+              
+              // Remove duplicates based on work ID
+              const uniqueWorks = works.filter((work, index, array) => 
+                array.findIndex(w => w.id === work.id) === index
+              );
+              
+              setRelatedWorks(uniqueWorks);
+              console.log('✅ PersonProfileModal: Related works loaded, duplicates removed:', works.length, '->', uniqueWorks.length);
             } catch (worksError) {
               console.warn('Could not load works for person in modal:', worksError);
               setRelatedWorks([]);
-            }            // Load related productions (spectacole)
+            }
+
+            // Load related productions (spectacole)
             try {
               const productionsResponse = await apiClient.get(`/persons/${person.id}/productions`);
+              let productions = [];
               if (productionsResponse.data.success) {
-                setRelatedProductions(productionsResponse.data.productions || []);
+                productions = productionsResponse.data.productions || [];
               } else if (Array.isArray(productionsResponse.data)) {
-                setRelatedProductions(productionsResponse.data);
+                productions = productionsResponse.data;
               }
+              
+              // Remove duplicates based on production ID
+              const uniqueProductions = productions.filter((production, index, array) => 
+                array.findIndex(p => p.id === production.id) === index
+              );
+              
+              setRelatedProductions(uniqueProductions);
+              console.log('✅ PersonProfileModal: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
             } catch (productionsError) {
               console.warn('Could not load productions for person in modal:', productionsError);
               setRelatedProductions([]);
@@ -154,11 +173,20 @@ const ProfileModal = ({ person, open, onClose }) => {
             // Load related institutions (instituții asociate)
             try {
               const institutionsResponse = await apiClient.get(`/persons/${person.id}/institutions`);
+              let institutions = [];
               if (institutionsResponse.data.success) {
-                setRelatedInstitutions(institutionsResponse.data.institutions || []);
+                institutions = institutionsResponse.data.institutions || [];
               } else if (Array.isArray(institutionsResponse.data)) {
-                setRelatedInstitutions(institutionsResponse.data);
+                institutions = institutionsResponse.data;
               }
+              
+              // Remove duplicates based on institution ID
+              const uniqueInstitutions = institutions.filter((institution, index, array) => 
+                array.findIndex(i => i.id === institution.id) === index
+              );
+              
+              setRelatedInstitutions(uniqueInstitutions);
+              console.log('✅ PersonProfileModal: Related institutions loaded, duplicates removed:', institutions.length, '->', uniqueInstitutions.length);
             } catch (institutionsError) {
               console.warn('Could not load institutions for person in modal:', institutionsError);
               setRelatedInstitutions([]);

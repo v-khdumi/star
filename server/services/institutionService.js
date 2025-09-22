@@ -147,18 +147,17 @@ class InstitutionService {
         }
     }
     
-    static async saveDynamicFields(institutionId, dynamicFields) {
-        try {
+    static async saveDynamicFields(institutionId, dynamicFields) {        try {
             for (const [fieldName, value] of Object.entries(dynamicFields)) {
                 // Check if field exists in form_fields for institution entity
-                const fieldQuery = 'SELECT id FROM form_fields WHERE entity_type = $1 AND field_name = $2';
+                const fieldQuery = 'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2';
                 let fieldResult = await pool.query(fieldQuery, ['institution', fieldName]);
                 
                 let fieldId;
                 if (fieldResult.rows.length === 0) {
                     // Create the field if it doesn't exist
                     const createFieldQuery = `
-                        INSERT INTO form_fields (entity_type, field_name, field_label, field_type, is_required, display_order)
+                        INSERT INTO form_fields (entity_type, field_id, label, field_type, is_required, display_order)
                         VALUES ($1, $2, $3, $4, $5, $6)
                         RETURNING id
                     `;
@@ -192,11 +191,10 @@ class InstitutionService {
     static async updateDynamicFields(institutionId, dynamicFields) {
         return await this.saveDynamicFields(institutionId, dynamicFields);
     }
-    
-    static async loadDynamicFields(institutionId) {
+      static async loadDynamicFields(institutionId) {
         try {
             const query = `
-                SELECT ff.field_name, ffv.field_value
+                SELECT ff.field_id, ffv.field_value
                 FROM form_field_values ffv
                 JOIN form_fields ff ON ffv.field_id = ff.id
                 WHERE ffv.entity_type = 'institution' AND ffv.entity_id = $1
@@ -205,7 +203,7 @@ class InstitutionService {
             
             const dynamicFields = {};
             result.rows.forEach(row => {
-                dynamicFields[row.field_name] = row.field_value;
+                dynamicFields[row.field_id] = row.field_value;
             });
             
             return dynamicFields;

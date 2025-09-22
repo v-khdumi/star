@@ -3,8 +3,10 @@ import { useParams, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import { StandardCard, StandardAlert } from '../../components/common';
 import EditableTextSection from '../../components/common/EditableTextSection';
+import DateFieldsInput from '../../components/form/DateFieldsInput';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
+import PublicStyleGallery from '../../components/galleries/PublicStyleGallery';
 import apiAdapter from '../../services/apiAdapter';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
@@ -17,10 +19,11 @@ const InlineEditInstitutionPage = () => {
   const [editData, setEditData] = useState(null);
   const [originalData, setOriginalData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
+  const [saving, setSaving] = useState(false);  const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
   const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
+  const [gallery, setGallery] = useState([]); // Gallery images
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState(null); // Selected image for profile
+  const [imageSourceType, setImageSourceType] = useState('url'); // 'url' or 'gallery'
 
   // Load institution data
   useEffect(() => {
@@ -45,11 +48,12 @@ const InlineEditInstitutionPage = () => {
         if (!institutionData) {
           setError('Instituția nu a fost găsită.');
           return;
-        }
-
-        // Store both current and original data
+        }        // Store both current and original data
         setEditData(institutionData);
         setOriginalData(institutionData);
+
+        // Load gallery images
+        loadGalleryImages(institutionData.id);
       } catch (err) {
         console.error('Error fetching institution:', err);
         setError('Eroare la încărcarea datelor instituției.');
@@ -60,8 +64,33 @@ const InlineEditInstitutionPage = () => {
 
     if (id) {
       fetchInstitution();
+    }  }, [id]);
+
+  // Load gallery images
+  const loadGalleryImages = async (institutionId) => {
+    try {
+      if (!institutionId) return;
+      
+      console.log('📸 Loading gallery images for institution:', institutionId);
+      const response = await apiClient.get(`/images/gallery/institution/${institutionId}`);
+      
+      if (response.data?.success && Array.isArray(response.data.images)) {
+        console.log('✅ Loaded gallery images:', response.data.images.length);
+        setGallery(response.data.images);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded gallery images (direct array):', response.data.length);
+        setGallery(response.data);
+      } else {
+        console.log('⚠️ No gallery images found');
+        setGallery([]);
+      }
+      
+    } catch (error) {
+      console.error('❌ Error loading gallery images:', error);
+      setGallery([]); // Set empty array on error to avoid undefined issues
     }
-  }, [id]);
+  };
+
   // Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
@@ -69,12 +98,37 @@ const InlineEditInstitutionPage = () => {
       [fieldName]: newContent
     }));
   };
-
   // Handle real-time updates during editing (for change detection)
   const handleRealTimeUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
       ...prev,
       [fieldName]: newContent
+    }));
+  };
+
+  // Handle gallery image selection as profile image
+  const handleSelectFromGallery = (image) => {
+    console.log('📸 Selected image from gallery for profile:', image);
+    setSelectedGalleryImage(image);
+    setEditData(prev => ({
+      ...prev,
+      image_url: image.url,
+      image: image.url,
+      selectedGalleryImageId: image.id,
+      profileImageFromGallery: true
+    }));
+    // Force header image refresh
+    setImageVersion(prev => prev + 1);
+  };
+
+  // Clear gallery selection and switch to URL input
+  const handleSwitchToUrl = () => {
+    console.log('🔄 Switching to URL input mode');
+    setSelectedGalleryImage(null);
+    setEditData(prev => ({
+      ...prev,
+      profileImageFromGallery: false,
+      selectedGalleryImageId: null
     }));
   };
 
@@ -295,30 +349,25 @@ const InlineEditInstitutionPage = () => {
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Introduceți codul instituției"
-                  compact={true}
-                />
-                  <EditableTextSection
-                  title="Anul înființării"
-                  content={editData?.founded_year || editData?.foundedYear || editData?.yearFounded || ''}
-                  type="institution"
-                  entityId={id}
-                  fieldName="founded_year"
-                  onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Introduceți anul înființării"
-                  compact={true}
-                />
-                  <EditableTextSection
-                  title="Anul închiderii"
-                  content={editData?.dissolved_year || editData?.closed_year || ''}
-                  type="institution"
-                  entityId={id}
-                  fieldName="closed_year"
-                  onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Introduceți anul închiderii (dacă este cazul)"
-                  compact={true}
-                />
+                  compact={true}                />
+                  <div>
+                    <div className="text-gray-500 font-medium mb-1">Anul înființării:</div>
+                    <DateFieldsInput
+                      label=""
+                      value={editData?.founded_year || editData?.foundedYear || editData?.yearFounded || ''}
+                      onChange={(value) => handleContentUpdate('founded_year', value)}
+                      compact={true}
+                    />
+                  </div>
+                  <div>
+                    <div className="text-gray-500 font-medium mb-1">Anul închiderii:</div>
+                    <DateFieldsInput
+                      label=""
+                      value={editData?.dissolved_year || editData?.closed_year || ''}
+                      onChange={(value) => handleContentUpdate('closed_year', value)}
+                      compact={true}
+                    />
+                  </div>
                   <EditableTextSection
                   title="Statut juridic"
                   content={editData?.legal_status || editData?.legalStatus || ''}
@@ -967,10 +1016,12 @@ const InlineEditInstitutionPage = () => {
             </StandardCard>            {/* Gallery Management */}            <UnifiedGallery
               entityType="institution"
               entityId={editData.id}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image } : null}
-              onGalleryUpdate={(newGallery) => {
-                // Gallery updates are handled internally by GalleryManager
-              }}              onMainImageChange={(imageData) => {
+              gallery={gallery}
+              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}              onGalleryUpdate={(newGallery) => {
+                // Update gallery state - don't reload from backend to avoid overwriting changes
+                console.log('🔄 Gallery updated, new count:', newGallery.length);
+                setGallery(newGallery);
+              }}onMainImageChange={(imageData) => {
                 // Update the institution's main image
                 setEditData(prev => ({
                   ...prev,
@@ -984,6 +1035,9 @@ const InlineEditInstitutionPage = () => {
               showExtended={true}
               showManagement="always"
               formMode={true}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
             /></div>
         </div>
       </div>

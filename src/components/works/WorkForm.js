@@ -9,7 +9,7 @@ import apiAdapter from '../../services/apiAdapter';
 import TabsNavigation from './TabsNavigation';
 import WorkBasicInfoTab from './WorkBasicInfoTab';
 import WorkDescriptionTab from './WorkDescriptionTab';
-import WorkGalleryTab from './WorkGalleryTab';
+import UnifiedGallery from '../galleries/UnifiedGallery';
 import WorkExternalLinksTab from './WorkExternalLinksTab';
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
@@ -90,12 +90,11 @@ const WorkForm = ({
     // AI Search state for auto-completion
   const [aiSearchQuery, setAiSearchQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
-  const [aiSearchResults, setAiSearchResults] = useState(null);
-  
+  const [aiSearchResults, setAiSearchResults] = useState(null);  
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
-  const [uploadingToGallery, setUploadingToGallery] = useState(false);
-  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);  // Dynamic options loaded from API
+
+  // Dynamic options loaded from API
   const [categoryOptions, setCategoryOptions] = useState([
     { value: 1, label: 'Teatru' },
     { value: 2, label: 'Operă' },
@@ -448,43 +447,8 @@ const WorkForm = ({
   const handleRemoveAuthor = (authorId) => {
     setAuthors(prev => prev.filter(author => author.id !== authorId));
   };
-
-  // Gallery management functions
-  const handleGalleryImageUpload = async (files) => {
-    if (!isAdmin() && !isEditor()) return;
-    if (!files || files.length === 0) return;
-
-    setUploadingToGallery(true);
-    setGalleryUploadProgress(0);
-
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const formData = new FormData();
-        formData.append('image', file);
-        formData.append('type', 'work');
-
-        const response = await fetch('/api/images/gallery', {
-          method: 'POST',
-          body: formData
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          setImageGallery(prev => [...prev, result.image]);
-        }
-
-        setGalleryUploadProgress(Math.round(((i + 1) / files.length) * 100));
-      }
-    } catch (error) {
-      console.error('Error uploading to gallery:', error);
-      setErrors(prev => ({ ...prev, galleryUpload: 'Eroare la încărcarea imaginilor' }));
-    } finally {
-      setUploadingToGallery(false);
-      setGalleryUploadProgress(0);
-    }
-  };
-
+  // Gallery management functions - now handled by UnifiedGallery
+  
   const handleSelectFromGallery = (image) => {
     if (!isAdmin() && !isEditor()) return;
     setSelectedGalleryImage(image);
@@ -493,30 +457,7 @@ const WorkForm = ({
       image_url: image.url,
       imageSourceType: 'gallery'
     }));
-    setPreviewImage(image.url);
-    setImageSourceType('gallery');
-  };
-
-  const handleDeleteFromGallery = async (imageId) => {
-    if (!isAdmin() && !isEditor()) return;
-
-    try {
-      const response = await fetch(`/api/images/gallery/${imageId}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        setImageGallery(prev => prev.filter(img => img.id !== imageId));
-        if (selectedGalleryImage?.id === imageId) {
-          setSelectedGalleryImage(null);
-          setImageSourceType('url');
-          setPreviewImage('/images/profile-placeholder.jpg');
-        }
-      }
-    } catch (error) {
-      console.error('Error deleting from gallery:', error);
-      setErrors(prev => ({ ...prev, galleryDelete: 'Eroare la ștergerea imaginii' }));
-    }
+    setPreviewImage(image.url);    setImageSourceType('gallery');
   };
 
   // AI Search functionality for auto-completion with form pre-population
@@ -747,7 +688,7 @@ const WorkForm = ({
       entityType: 'work'
     });
   }, [dynamicFields, dynamicFieldsLoading]);  return (
-    <div className="flex flex-col bg-white rounded-lg shadow h-[85vh] max-h-[800px]">
+    <div className="flex flex-col bg-white rounded-lg shadow h-[90vh] max-h-[900px]">
       {errors.form && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
@@ -1125,27 +1066,27 @@ const WorkForm = ({
                 )}
               </div>
             </div>
-          )}
-
-          {activeTab === 'gallery' && (isAdmin() || isEditor()) && (
-            <WorkGalleryTab 
-              imageGallery={imageGallery}
-              selectedGalleryImage={selectedGalleryImage}
-              uploadingToGallery={uploadingToGallery}
-              galleryUploadProgress={galleryUploadProgress}
-              handleGalleryImageUpload={handleGalleryImageUpload}
-              handleSelectFromGallery={handleSelectFromGallery}
-              handleDeleteFromGallery={handleDeleteFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
-              errors={errors}
-              // Image profile props
-              formData={formData}
-              handleChange={handleChange}
-              previewImage={previewImage}
+          )}          {activeTab === 'gallery' && (isAdmin() || isEditor()) && (
+            <UnifiedGallery
+              entityType="work"
+              entityId={work?.id}
+              gallery={imageGallery}
+              onGalleryUpdate={setImageGallery}
+              formMode={true}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              previewImage={previewImage}
+              formData={formData}
+              handleChange={handleChange}
+              errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
+              showTitle={false}
+              showExtended={false}
+              showManagement="auto"
             />
           )}
         </div>        {/* Form Actions - Fixed at bottom */}

@@ -67,13 +67,11 @@ const EntityPageLayout = ({ title, subtitle, children, headerActions }) => {
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Main Content Area - No sidebar, full width */}
+      </div>      {/* Main Content Area - No sidebar, full width */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Page Header - Optimized for forms */}
+        {/* Page Header - Full width to match listing pages */}
         <div className="bg-white border-b border-gray-200">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16 py-6">
             <div className="flex flex-col space-y-3 sm:space-y-0 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1">
                 <h1 className="text-xl sm:text-2xl font-bold text-gray-900">{title}</h1>
@@ -90,11 +88,11 @@ const EntityPageLayout = ({ title, subtitle, children, headerActions }) => {
           </div>
         </div>
 
-        {/* Form Content - Optimized container for forms without scroll */}
+        {/* Form Content - Full width container matching listing pages */}
         <div className="flex-1 bg-gray-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16 py-8">
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 min-h-[calc(100vh-200px)]">
-              <div className="p-6">
+              <div className="p-6 lg:p-8 xl:p-10">
                 {children}
               </div>
             </div>

@@ -5,6 +5,7 @@ import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardButton, StandardCard } from '../components/common';
 import DynamicFieldsDisplay from '../components/common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../hooks/useDynamicFields';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import SocialShareButtons from '../components/common/SocialShareButtons';
 import { cleanText } from '../utils/htmlUtils';
 import externalImageService from '../services/externalImageService';
@@ -18,9 +19,11 @@ const PersonDetailPage = () => {
   const { id: personId } = useParams();
   const navigate = useNavigate();
   const { canManageContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
   
   // Debug authentication
   console.log('🔍 PersonDetailPage - canManageContent:', canManageContent());
+  console.log('🔧 PersonDetailPage: useSeparatePages value:', useSeparatePages);
   
   console.log('PersonDetailPage rendering - personId:', personId);
   
@@ -31,6 +34,9 @@ const PersonDetailPage = () => {
   const [gallery, setGallery] = useState([]);
   const [relatedWorks, setRelatedWorks] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
+  
+  // Edit modal state
+  const [showEditForm, setShowEditForm] = useState(false);
   
   // Expansion states for showing all items
   const [showAllWorks, setShowAllWorks] = useState(false);
@@ -184,11 +190,17 @@ const PersonDetailPage = () => {
   const formattedImdbUrl = formatExternalUrl(imdbUrl, 'https://www.imdb.com/name/', '');
   const formattedCinemagiaUrl = formatExternalUrl(cinemagiaUrl, 'https://www.cinemagia.ro/actor/', '');  // Dynamic fields hook
   const { fields: dynamicFields } = useDynamicFields('person');
-
   // Edit handler
   const handleEdit = () => {
-    console.log('🔍 handleEdit called - navigating to inline edit page for person:', personId);
-    navigate(`/persoane/${personId}/edit`);
+    console.log('🔍 handleEdit called - useSeparatePages:', useSeparatePages, 'for person:', personId);
+    
+    if (useSeparatePages) {
+      // Navigate to separate edit page
+      navigate(`/persoane/${personId}/edit`);
+    } else {
+      // Show inline modal form
+      setShowEditForm(true);
+    }
   };
 
   const getFormattedBirthDate = () => {
@@ -261,29 +273,43 @@ const PersonDetailPage = () => {
         } else {
           console.warn('Could not load gallery for person:', galleryResponse.reason);
           setGallery([]);
-        }
-
-        // Handle works data
+        }        // Handle works data
         if (worksResponse.status === 'fulfilled') {
           const worksData = worksResponse.value?.data;
+          let works = [];
           if (worksData?.success) {
-            setRelatedWorks(worksData.works || []);
+            works = worksData.works || [];
           } else if (Array.isArray(worksData)) {
-            setRelatedWorks(worksData);
+            works = worksData;
           }
+          
+          // Remove duplicates based on work ID
+          const uniqueWorks = works.filter((work, index, array) => 
+            array.findIndex(w => w.id === work.id) === index
+          );
+          
+          setRelatedWorks(uniqueWorks);
+          console.log('✅ PersonDetailPage: Related works loaded, duplicates removed:', works.length, '->', uniqueWorks.length);
         } else {
           console.warn('Could not load works for person:', worksResponse.reason);
           setRelatedWorks([]);
-        }
-
-        // Handle productions data  
+        }        // Handle productions data  
         if (productionsResponse.status === 'fulfilled') {
           const productionsData = productionsResponse.value?.data;
+          let productions = [];
           if (productionsData?.success) {
-            setRelatedProductions(productionsData.productions || []);
+            productions = productionsData.productions || [];
           } else if (Array.isArray(productionsData)) {
-            setRelatedProductions(productionsData);
+            productions = productionsData;
           }
+          
+          // Remove duplicates based on production ID
+          const uniqueProductions = productions.filter((production, index, array) => 
+            array.findIndex(p => p.id === production.id) === index
+          );
+          
+          setRelatedProductions(uniqueProductions);
+          console.log('✅ PersonDetailPage: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
         } else {
           console.warn('Could not load productions for person:', productionsResponse.reason);
           setRelatedProductions([]);
@@ -1070,7 +1096,7 @@ const PersonDetailPage = () => {
             <div className="bg-white rounded-lg shadow-sm p-6">
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 type="person"
@@ -1110,6 +1136,63 @@ const PersonDetailPage = () => {
                 )}
               </div>
             )}          </div>
+        </div>
+      )}
+
+      {/* Edit Form Modal - 80% Width to match admin layout */}
+      {showEditForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      Editează persoana
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Modifică informațiile despre {cleanText(`${person?.first_name || ''} ${person?.last_name || ''}`.trim())}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowEditForm(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                  <div className="flex items-center">
+                    <i className="fas fa-info-circle text-yellow-600 mr-2"></i>
+                    <p className="text-yellow-800 text-sm">
+                      Pentru editarea persoanelor, te rugăm să folosești pagina de administrare.
+                    </p>
+                  </div>
+                  <div className="mt-3">
+                    <StandardButton
+                      onClick={() => {
+                        setShowEditForm(false);
+                        navigate(`/persoane/${personId}/edit`);
+                      }}
+                      className="bg-yellow-600 hover:bg-yellow-700 text-white"
+                    >
+                      <i className="fas fa-external-link-alt mr-2"></i>
+                      Deschide pagina de editare
+                    </StandardButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </StandardPageLayout>

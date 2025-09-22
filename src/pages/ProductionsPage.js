@@ -265,47 +265,30 @@ const ProductionsPage = () => {
       year: '',
       institution: ''    });
     setCurrentPage(1);
-  };  const handleViewProduction = async (production, e) => {
+  };  const handleViewProduction = useCallback((production, e) => {
     e.preventDefault();
+    e.stopPropagation();
     
-    console.log('🎭 [ProductionsPage] handleViewProduction called for:', production.id);
+    console.log('🎯 [ProductionsPage] handleViewProduction called with:', {
+      productionId: production.id,
+      productionTitle: production.title,
+      currentPath: window.location.pathname,
+      targetUrl: `/spectacole/${production.id}`
+    });
     
-    try {
-      // Try direct backend call first
-      const backendUrl = 'http://localhost:3002/api/homepage/settings';
-      console.log('🔍 [ProductionsPage] Trying direct backend call:', backendUrl);
-      
-      let response = await fetch(backendUrl);
-      let data = await response.json();
-      
-      console.log('📊 [ProductionsPage] Direct backend response:', data);
-      
-      // Fallback to proxy if direct call fails
-      if (!response.ok) {
-        console.log('🔄 [ProductionsPage] Direct call failed, trying proxy...');
-        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
-        data = await response.json();
-        console.log('📊 [ProductionsPage] Proxy response:', data);
-      }
-      
-      console.log('📊 [ProductionsPage] use_separate_pages value:', data.data?.use_separate_pages);
-      const useSeparatePages = data.data?.use_separate_pages === true;
-      console.log('📊 [ProductionsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
-      
-      if (useSeparatePages) {
-        console.log('✅ [ProductionsPage] Navigating to detail page...');
-        navigate(`/spectacole/${production.id}`);
-        return;
-      }
-    } catch (error) {
-      console.error('❌ [ProductionsPage] Error checking settings:', error);
+    // Validate production ID
+    if (!production.id) {
+      console.error('❌ Production ID is missing:', production);
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
-    console.log('📱 [ProductionsPage] Showing modal...');
-    setSelectedProduction(production);
-    setShowProfileModal(true);
-  };
+    try {
+      console.log('✅ [ProductionsPage] Navigating directly to detail page:', production.id);
+      navigate(`/spectacole/${production.id}`, { replace: false });
+    } catch (error) {
+      console.error('❌ Navigation error:', error);
+    }
+  }, [navigate]);
     // Handle add production
   const handleAdd = async () => {
     try {

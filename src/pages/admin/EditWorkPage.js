@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import StandardCard from '../../components/common/StandardCard';
+import EntityHeader from '../../components/common/EntityHeader';
 import EditableTextSection from '../../components/common/EditableTextSection';
 import EditableDropdownSection from '../../components/common/EditableDropdownSection';
 import apiAdapter from '../../services/apiAdapter';
@@ -163,40 +164,15 @@ const EditWorkPage = () => {
           </div>
         )}        {/* Profile Header Card */}
         {work && (
-          <StandardCard>
-            <div className="relative">
-              {/* Header Background */}
-              <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
-                background: 'rgb(44, 82, 130)'
-              }}>
-                <div className="absolute inset-0 opacity-20" style={{ 
-                  backgroundImage: 'url(/assets/images/pattern.png)',
-                  backgroundRepeat: 'repeat',
-                  backgroundSize: '120px',
-                }}></div>
-                
-                {/* Book Icon */}
-                <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white flex items-center justify-center">
-                  <i className="fas fa-book text-2xl sm:text-4xl text-indigo-600"></i>
-                </div>
-                
-                {/* Title and Author */}
-                <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
-                  <h1 className="text-lg sm:text-xl font-bold truncate">
-                    {(currentData.name_ro || currentData.title || currentData.name_original || work.data?.name_ro || work.data?.title || work.data?.name_original) || 'Lucrare'}
-                  </h1>
-                  {(currentData.author_name || work.data?.author_name) && (
-                    <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">
-                      {currentData.author_name || work.data.author_name}
-                    </p>
-                  )}
-                </div>
-              </div>
-              
-              {/* Space for book icon */}
-              <div className="h-8 sm:h-12"></div>
-            </div>
-          </StandardCard>
+          <EntityHeader
+            title={(currentData.name_ro || currentData.title || currentData.name_original || work.data?.name_ro || work.data?.title || work.data?.name_original) || 'Lucrare'}
+            subtitle={currentData.author_name || work.data?.author_name}
+            image={null}
+            imageAlt="Work icon"
+            entityType="work"
+            imageShape="circle"
+            fallbackIcon="fas fa-book"
+          />
         )}
 
         {/* Work Details with Inline Editing */}

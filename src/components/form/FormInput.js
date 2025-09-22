@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import AutoResizeTextarea from './AutoResizeTextarea';
+import DateFieldsInput from './DateFieldsInput';
 
 // This component handles the rendering of various form field types with consistent styling
 // It also implements the auto-capitalization for title, name and first name fields
@@ -164,39 +165,59 @@ const FormInput = ({
             </select>
 
           </div>
-        );
-          case 'date':
-        return (
-          <div className="relative">
-            {iconLeft && (
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <i className={`${iconLeft} text-gray-400`}></i>
-              </div>
-            )}            <input
-              type="text"
-              id={name}
+        );        case 'date':
+        case 'date-fields':
+          // Use the new DateFieldsInput component for better date handling
+          return (
+            <DateFieldsInput
+              label={label}
               name={name}
-              value={value || ''}
+              value={value}
               onChange={onChange}
-              onClick={onClick}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              className={`input-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
-                iconLeft ? 'pl-10' : ''
-              } ${
-                error ? 'input-error' : ''
-              }`}
-              placeholder={placeholder || "ex: 2023, Martie 2023, 15 martie 2023"}
+              error={error}
               required={required}
+              textSizeOverride={textSizeOverride}
+              labelSizeOverride={labelSizeOverride}
+              compact={compact}
+              className={className}
               disabled={disabled}
             />
-            {iconRight && (
-              <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-                <i className={`${iconRight} text-gray-400`}></i>
-              </div>
-            )}
-          </div>
-        );
+          );
+        
+        case 'date-legacy':
+          // Legacy date input - kept for backward compatibility
+          return (
+            <div className="relative">
+              {iconLeft && (
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <i className={`${iconLeft} text-gray-400`}></i>
+                </div>
+              )}
+              <input
+                type="text"
+                id={name}
+                name={name}
+                value={value || ''}
+                onChange={onChange}
+                onClick={onClick}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                className={`input-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
+                  iconLeft ? 'pl-10' : ''
+                } ${
+                  error ? 'input-error' : ''
+                }`}
+                placeholder={placeholder || "ex: 2023, Martie 2023, 15 martie 2023"}
+                required={required}
+                disabled={disabled}
+              />
+              {iconRight && (
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+                  <i className={`${iconRight} text-gray-400`}></i>
+                </div>
+              )}
+            </div>
+          );
         
       case 'checkbox':
         return (
@@ -272,9 +293,9 @@ const FormInput = ({
         );
     }
   };
-
   return (
-    <div className={`${compact ? 'mb-2' : 'mb-4'} ${type === 'checkbox' ? 'flex items-center' : ''}`}>      {type !== 'checkbox' && !hideLabel && (
+    <div className={`${compact ? 'mb-2' : 'mb-4'} ${type === 'checkbox' ? 'flex items-center' : ''}`}>
+      {type !== 'checkbox' && !hideLabel && type !== 'date' && type !== 'date-fields' && (
         <div className="flex items-center mb-1">
           <label htmlFor={name} className={`form-label ${actualLabelSize}`}>
             {label}
@@ -302,9 +323,11 @@ const FormInput = ({
           <div className="flex-shrink-0">
             {append}
           </div>
-        )}
-      </div>
-      {error && <p className="mt-1 text-xs text-danger-500">{error}</p>}
+        )}      </div>
+      {/* Don't show error for date fields as they handle their own errors */}
+      {error && type !== 'date' && type !== 'date-fields' && (
+        <p className="mt-1 text-xs text-danger-500">{error}</p>
+      )}
     </div>
   );
 };

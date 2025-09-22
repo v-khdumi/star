@@ -4,11 +4,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import StandardCard from '../../components/common/StandardCard';
 import EditableTextSection from '../../components/common/EditableTextSection';
-import SafeImage from '../../components/common/SafeImage';
+import EditablePersonField from '../../components/common/EditablePersonField';
 import SocialShareButtons from '../../components/common/SocialShareButtons';
 import StandardAlert from '../../components/common/StandardAlert';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
+import DateFieldsInput from '../../components/form/DateFieldsInput';
+import ProductionRoleMapper from '../../components/productions/ProductionRoleMapper';
+import ProductionWorksManager from '../../components/productions/ProductionWorksManager';
 import { useAuth } from '../../context/AuthContext';
 import externalImageService from '../../services/externalImageService';
 import apiClient from '../../services/apiClient';
@@ -40,15 +43,14 @@ const InlineEditProductionPage = () => {
   // Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
-    
-    // Fields to compare for changes
+      // Fields to compare for changes
     const fieldsToCheck = [
       'title', 'slug', 'type', 'genre', 'status', 'premiere_date', 
       'closing_date', 'description', 'synopsis', 'program_notes', 
       'awards', 'bibliography', 'image_url', 'director', 'assistant_director',
       'scenographer', 'costume_designer', 'music_composer', 'choreographer',
       'sound_designer', 'lighting_designer', 'video_designer', 'dramaturg',
-      'producer', 'executive_producer'
+      'producer', 'executive_producer', 'performances_count', 'total_performances'
     ];
     
     for (const field of fieldsToCheck) {
@@ -165,8 +167,7 @@ const InlineEditProductionPage = () => {
     { value: 'Operetă', label: 'Operetă' },
     { value: 'Altele', label: 'Altele' }
   ];
-  
-  const languageOptions = [
+    const languageOptions = [
     { value: 'română', label: 'Română' },
     { value: 'engleză', label: 'Engleză' },
     { value: 'franceză', label: 'Franceză' },
@@ -175,7 +176,52 @@ const InlineEditProductionPage = () => {
     { value: 'spaniolă', label: 'Spaniolă' },
     { value: 'rusă', label: 'Rusă' },
     { value: 'maghiară', label: 'Maghiară' },
-    { value: 'altele', label: 'Altele' }  ];  // Handle content updates from EditableTextSection
+    { value: 'altele', label: 'Altele' }
+  ];
+
+  const countryOptions = [
+    { value: 'România', label: 'România' },
+    { value: 'Franța', label: 'Franța' },
+    { value: 'Germania', label: 'Germania' },
+    { value: 'Italia', label: 'Italia' },
+    { value: 'Spania', label: 'Spania' },
+    { value: 'Regatul Unit', label: 'Regatul Unit' },
+    { value: 'SUA', label: 'SUA' },
+    { value: 'Rusia', label: 'Rusia' },
+    { value: 'Ungaria', label: 'Ungaria' },
+    { value: 'Austria', label: 'Austria' },
+    { value: 'Cehia', label: 'Cehia' },
+    { value: 'Polonia', label: 'Polonia' },
+    { value: 'Bulgaria', label: 'Bulgaria' },
+    { value: 'Serbia', label: 'Serbia' },
+    { value: 'Ucraina', label: 'Ucraina' },
+    { value: 'Altele', label: 'Altele' }
+  ];
+
+  const ageRestrictionOptions = [
+    { value: 'G', label: 'G - Pentru toate vârstele' },
+    { value: '3+', label: '3+ - Pentru copii de 3 ani și peste' },
+    { value: '6+', label: '6+ - Pentru copii de 6 ani și peste' },
+    { value: '12+', label: '12+ - Pentru adolescenți de 12 ani și peste' },
+    { value: '16+', label: '16+ - Pentru adolescenți de 16 ani și peste' },
+    { value: '18+', label: '18+ - Doar pentru adulți' },
+    { value: 'Fără restricții', label: 'Fără restricții' }
+  ];
+
+  const durationOptions = [
+    { value: '30 min', label: '30 minute' },
+    { value: '45 min', label: '45 minute' },
+    { value: '60 min', label: '1 oră' },
+    { value: '75 min', label: '1 oră 15 minute' },
+    { value: '90 min', label: '1 oră 30 minute' },
+    { value: '105 min', label: '1 oră 45 minute' },
+    { value: '120 min', label: '2 ore' },
+    { value: '135 min', label: '2 ore 15 minute' },
+    { value: '150 min', label: '2 ore 30 minute' },
+    { value: '180 min', label: '3 ore' },
+    { value: '210 min', label: '3 ore 30 minute' },
+    { value: '240 min', label: '4 ore' }
+  ];// Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
       ...prev,
@@ -237,27 +283,42 @@ const InlineEditProductionPage = () => {
             setImageSourceType('url');
           }
         }
-        
-        // Fetch related data
+          // Fetch related data
         try {
           const personsResponse = await apiClient.get(`/productions/${id}/persons`);
           const payload = personsResponse?.data;
+          let persons = [];
           if (payload?.success && Array.isArray(payload.persons)) {
-            setRelatedPersons(payload.persons);
+            persons = payload.persons;
           } else if (Array.isArray(payload)) {
-            setRelatedPersons(payload);
+            persons = payload;
           } else if (Array.isArray(payload?.data)) {
-            setRelatedPersons(payload.data);
+            persons = payload.data;
           }
+          
+          // Remove duplicates based on person ID
+          const uniquePersons = persons.filter((person, index, array) => 
+            array.findIndex(p => p.id === person.id) === index
+          );
+          
+          setRelatedPersons(uniquePersons);
+          console.log('✅ InlineEditProductionPage: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
         } catch (error) {
           console.warn('Could not load related persons:', error);
-        }
-
-        try {
+        }        try {
           const worksResponse = await apiClient.get(`/productions/${id}/works`);
+          let works = [];
           if (worksResponse?.data && Array.isArray(worksResponse.data)) {
-            setRelatedWorks(worksResponse.data);
+            works = worksResponse.data;
           }
+          
+          // Remove duplicates based on work ID
+          const uniqueWorks = works.filter((work, index, array) => 
+            array.findIndex(w => w.id === work.id) === index
+          );
+          
+          setRelatedWorks(uniqueWorks);
+          console.log('✅ InlineEditProductionPage: Related works loaded, duplicates removed:', works.length, '->', uniqueWorks.length);
         } catch (error) {
           console.warn('Could not load related works:', error);
         }
@@ -280,6 +341,7 @@ const InlineEditProductionPage = () => {
         }        try {
           console.log('🖼️ InlineEditProductionPage: Loading gallery for production:', id);
           const galleryResponse = await apiClient.get(`/images/gallery/production/${id}`);
+          console.log('🖼️ InlineEditProductionPage: Raw gallery response:', galleryResponse);
           const g = galleryResponse?.data;
           let images = [];
           if (g?.success && Array.isArray(g.images)) {
@@ -288,7 +350,9 @@ const InlineEditProductionPage = () => {
             images = g;
           } else if (Array.isArray(g?.data)) {
             images = g.data;
-          }          console.log('🖼️ InlineEditProductionPage: Found', images.length, 'images');
+          }
+
+          console.log('🖼️ InlineEditProductionPage: Parsed', images.length, 'images for production', id, ':', images?.map(img => ({ id: img.id, url: img.url })));
           setGallery(images);
           
           // If production has a selected gallery image, find and set it
@@ -480,27 +544,17 @@ const InlineEditProductionPage = () => {
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
               }}></div>
-              
-              {/* Production Poster Image */}              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
-                {(() => {
-                  const imageSrc = editData.image_url || production.image_url || (production.images && production.images[0]?.url);
-                  console.log('🖼️ Header SafeImage src debug:', {
-                    editDataImageUrl: editData.image_url,
-                    productionImageUrl: production.image_url,
-                    finalSrc: imageSrc,
-                    editData: editData,
-                    production: production
-                  });                  return (
-                    <SafeImage 
-                      key={`header-image-${imageSrc || 'no-src'}-v${imageVersion}`}
-                      src={imageSrc} 
-                      alt={`Afiș pentru ${editData.title || production.title}`}
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
-                      fallbackSrc={externalImageService.getFallbackImage('production')}
-                      fallbackIcon={externalImageService.getFallbackIcon('production')}
-                    />
-                  );
-                })()}
+                {/* Production Poster Image */}              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
+                <img 
+                  key={`header-image-${editData.image_url || production.image_url || 'no-src'}-v${imageVersion}`}
+                  src={editData.image_url || production.image_url || (production.images && production.images[0]?.url) || externalImageService.getFallbackImage('production')} 
+                  alt={`Afiș pentru ${editData.title || production.title}`}
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = externalImageService.getFallbackImage('production');
+                  }}
+                />
               </div>
               
               {/* Title and Institution */}
@@ -574,19 +628,19 @@ const InlineEditProductionPage = () => {
                   type="production"
                   entityId={editData.id}
                   fieldName="country"
+                  options={countryOptions}
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Nu este înregistrată țara de origine."
                   compact={true}
-                />
-
-                <EditableTextSection
+                />                <EditableTextSection
                   title="Durată"
                   icon="fas fa-clock"
                   content={editData.duration}
                   type="production"
                   entityId={editData.id}
                   fieldName="duration"
+                  options={durationOptions}
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Nu este înregistrată durata spectacolului."
@@ -598,21 +652,17 @@ const InlineEditProductionPage = () => {
                   type="production"
                   entityId={editData.id}
                   fieldName="age_restriction"
+                  options={ageRestrictionOptions}
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Nu sunt restricții de vârstă înregistrate."
                   compact={true}
-                />
-
-                <EditableTextSection
+                />                <EditablePersonField
                   title="Regizor"
                   icon="fas fa-user-tie"
                   content={editData.director}
-                  type="production"
-                  entityId={editData.id}
                   fieldName="director"
                   onContentUpdate={handleContentUpdate}
-                  onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Nu este înregistrat regizorul."
                   compact={true}
                 />
@@ -626,31 +676,58 @@ const InlineEditProductionPage = () => {
                 Detalii premieră și reprezentări
               </h3>
               
-              <div className="space-y-3 text-sm">                <EditableTextSection
-                  title="Data premierei"
-                  icon="fas fa-calendar"
-                  content={editData.premiere_date}
+              <div className="space-y-3 text-sm">                {/* Data premierei */}
+                <DateFieldsInput
+                  label="Data premierei"
+                  name="premiere_date"
+                  value={editData.premiere_date || ''}
+                  onChange={handleChange}
+                  required={false}
+                  textSizeOverride="text-sm"
+                  labelSizeOverride="text-sm"
+                  compact={true}
+                />
+
+                {/* Data sfârșitului */}
+                <DateFieldsInput
+                  label="Data sfârșitului"
+                  name="end_date"
+                  value={editData.end_date || editData.closing_date || ''}
+                  onChange={handleChange}
+                  required={false}
+                  textSizeOverride="text-sm"
+                  labelSizeOverride="text-sm"
+                  compact={true}
+                />
+
+                {/* Numărul de reprezentații */}
+                <EditableTextSection
+                  title="Număr reprezentații din sezon"
+                  icon="fas fa-hashtag"
+                  content={editData.performances_count}
                   type="production"
                   entityId={editData.id}
-                  fieldName="premiere_date"
+                  fieldName="performances_count"
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Nu este înregistrată data premierei."
+                  placeholder="Nu este specificat numărul de reprezentații."
                   compact={true}
                 />
 
                 <EditableTextSection
-                  title="Data sfârșitului"
-                  icon="fas fa-calendar-times"
-                  content={editData.end_date || editData.closing_date}
+                  title="Total reprezentații"
+                  icon="fas fa-calculator"
+                  content={editData.total_performances}
                   type="production"
                   entityId={editData.id}
-                  fieldName="end_date"
+                  fieldName="total_performances"
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
-                  placeholder="Nu este înregistrată data sfârșitului."
+                  placeholder="Nu este specificat totalul reprezentațiilor."
                   compact={true}
-                />                <EditableTextSection
+                />
+
+                <EditableTextSection
                   title="Locul premierei"
                   icon="fas fa-map-marker-alt"
                   content={editData.premiere_venue}
@@ -778,7 +855,7 @@ const InlineEditProductionPage = () => {
             <StandardCard>
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 title={cleanText(editData.title || production.title)}
@@ -1012,9 +1089,7 @@ const InlineEditProductionPage = () => {
               </StandardCard>
             )}
           </div>
-        </div>
-
-        {/* Related Persons Section */}
+        </div>        {/* Related Persons Section */}
         {relatedPersons && relatedPersons.length > 0 && !isMultiPartProduction && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
@@ -1033,10 +1108,27 @@ const InlineEditProductionPage = () => {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-gray-900 truncate">
                       {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
-                    </p>
-                    {(person.role || person.cast_role || person.profession) && (
-                      <p className="text-xs text-gray-500 truncate">
-                        {cleanText(person.role || person.cast_role || person.profession)}
+                    </p>                    {/* Display role with filtering */}
+                    {(() => {
+                      // Filter out invalid values like 'M', 'None', etc.
+                      const invalidValues = ['M', 'None', 'null', '', null, undefined];
+                      let role = person.role || person.cast_role || person.profession;
+                      
+                      // If role is invalid, use profession or default
+                      if (!role || invalidValues.includes(role)) {
+                        role = person.profession || person.qualifier || null;
+                      }
+                      
+                      return role && (
+                        <p className="text-xs text-gray-500 truncate">
+                          {cleanText(role)}
+                        </p>
+                      );
+                    })()}
+                    {/* Show production-specific role if available and different from general profession */}
+                    {person.role && person.role !== person.profession && (
+                      <p className="text-xs text-blue-600 truncate font-medium">
+                        Rol în spectacol: {cleanText(person.role)}
                       </p>
                     )}
                   </div>
@@ -1044,6 +1136,39 @@ const InlineEditProductionPage = () => {
               ))}
             </div>
           </StandardCard>
+        )}
+
+        {/* Production Role Mapper */}
+        {canManageContent() && (
+          <ProductionRoleMapper
+            productionId={production.id}
+            relatedPersons={relatedPersons}
+            onRolesUpdated={() => {
+              // Refresh related persons data after role update
+              const fetchUpdatedPersons = async () => {
+                try {
+                  const personsResponse = await apiClient.get(`/productions/${id}/persons`);
+                  const payload = personsResponse?.data;
+                  let persons = [];
+                  if (payload?.success && Array.isArray(payload.persons)) {
+                    persons = payload.persons;
+                  } else if (Array.isArray(payload)) {
+                    persons = payload;
+                  }
+                  
+                  const uniquePersons = persons.filter((person, index, array) => 
+                    array.findIndex(p => p.id === person.id) === index
+                  );
+                  
+                  setRelatedPersons(uniquePersons);
+                  console.log('✅ Role mapper: Related persons refreshed after role update');
+                } catch (error) {
+                  console.warn('Could not refresh persons after role update:', error);
+                }
+              };
+              fetchUpdatedPersons();
+            }}
+          />
         )}
 
         {/* Multi-part Production Composition */}
@@ -1077,10 +1202,20 @@ const InlineEditProductionPage = () => {
               </div>
             </div>
           </StandardCard>
+        )}        {/* Production Works Manager */}
+        {canManageContent() && (
+          <ProductionWorksManager
+            productionId={production.id}
+            relatedWorks={relatedWorks}
+            onWorksUpdated={(updatedWorks) => {
+              setRelatedWorks(updatedWorks);
+              console.log('✅ Works updated in InlineEditProductionPage:', updatedWorks.length);
+            }}
+          />
         )}
 
-        {/* Related Works Section */}
-        {relatedWorks && relatedWorks.length > 0 && (
+        {/* Related Works Section - Read Only Display for non-editors */}
+        {!canManageContent() && relatedWorks && relatedWorks.length > 0 && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">

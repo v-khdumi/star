@@ -18,18 +18,23 @@ import TabsNavigation from './TabsNavigation';
 import ProductionBasicInfoTab from './ProductionBasicInfoTab';
 import ProductionDescriptionTab from './ProductionDescriptionTab';
 import ProductionTeamTab from './ProductionTeamTab';
-import ProductionGalleryTab from './ProductionGalleryTab';
+import UnifiedGallery from '../galleries/UnifiedGallery';
 import ProductionExternalLinksTab from './ProductionExternalLinksTab';
+import ProductionRoleMapper from './ProductionRoleMapper';
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
 
 const ProductionForm = ({ 
   production = null, 
   editMode = false, 
+  readOnlyMode = false,
+  showSubmitButton = true,
   onSubmit, 
   onCancel,
-  buttonText = 'Salvează' 
-}) => {  const { isAdmin, isEditor, getUserInstitution } = useAuth();
+  onRequestClose, // New prop for handling close requests with confirmation
+  buttonText = 'Salvează',
+  isFullPage = false
+}) => {const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [searchLoading, setSearchLoading] = useState(true);
   const { 
@@ -37,9 +42,10 @@ const ProductionForm = ({
     values: dynamicValues, 
     setValues: setDynamicValues, 
     validateFields,
-    loading: dynamicFieldsLoading 
-  } = useDynamicFields('production');
+    loading: dynamicFieldsLoading   } = useDynamicFields('production');
   const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();// Changed from 'productions' to 'production'
+  // Form change tracking
+  // (removed unused state variables)
 
   // Check AI search availability on component mount
   useEffect(() => {
@@ -84,17 +90,16 @@ const ProductionForm = ({
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);
-
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url');
-  const [uploadingToGallery, setUploadingToGallery] = useState(false);
-  const [galleryUploadProgress, setGalleryUploadProgress] = useState(0);
-  const [previewImage, setPreviewImage] = useState('/images/profile-placeholder.jpg');
-  // Institution selection state
+  const [previewImage, setPreviewImage] = useState('/images/profile-placeholder.jpg');  // Institution selection state
   const [availableInstitutions, setAvailableInstitutions] = useState([]);
-  const [loadingInstitutions, setLoadingInstitutions] = useState(false);  // Form data state
+  const [loadingInstitutions, setLoadingInstitutions] = useState(false);
+
+  // Related persons state for role mapping
+  const [relatedPersons, setRelatedPersons] = useState([]);// Form data state
   const [formData, setFormData] = useState({
     // Basic Information
     title: '',
@@ -169,7 +174,6 @@ const ProductionForm = ({
     isActive: true
   });
 
-
   // Production type options
   const productionTypeOptions = [
     { value: '', label: 'Selectează tipul' },
@@ -180,14 +184,17 @@ const ProductionForm = ({
     { value: 'musical', label: 'Musical' },
     { value: 'dans', label: 'Dans' },
     { value: 'concert', label: 'Concert' },
+    { value: 'spectacol_coupe', label: 'Spectacol coupé' },
     { value: 'film', label: 'Film' },
     { value: 'altele', label: 'Altele' }
-  ];
-  // Tabs configuration
+  ];  // Tabs configuration
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-theater-masks' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },    { id: 'team', label: 'Echipă', icon: 'fas fa-users' },
     { id: 'performance', label: 'Detalii spectacol', icon: 'fas fa-calendar-alt' },
+    ...(production && production.id ? [
+      { id: 'roles', label: 'Roluri specifice', icon: 'fas fa-users-cog' }
+    ] : []),
     { id: 'reception', label: 'Recepție & critică', icon: 'fas fa-comments' },
     { id: 'production', label: 'Note de producție', icon: 'fas fa-clipboard' },
     ...(isAdmin() || isEditor() ? [
@@ -274,14 +281,84 @@ const ProductionForm = ({
         institution_id: production.institution_id || '',
         works: production.works || [],
         isActive: production.isActive !== undefined ? production.isActive : true
-      });
-
-      // Set dynamic field values if available
+      });      // Set dynamic field values if available
+      if (production.dynamicFields) {
+        setDynamicValues(production.dynamicFields);
+      }      // Set dynamic field values if available
       if (production.dynamicFields) {
         setDynamicValues(production.dynamicFields);
       }
     }
-  }, [production, setDynamicValues]);  // Handle form field changes
+  }, [production, setDynamicValues]);
+  // Function to check if form has unsaved changes
+  const checkUnsavedChanges = useCallback(() => {
+    // For edit mode, check if current form differs from original production
+    if (production && production.id) {
+      const currentTitle = formData.title.trim();
+      const currentType = formData.production_type;
+      const currentDate = formData.premiere_date;
+      const currentSynopsis = formData.synopsis.trim();
+      const currentDirector = formData.director.trim();
+      const currentVenue = formData.venue.trim();
+      
+      const originalTitle = (production.title || production.name_ro || '').trim();
+      const originalType = production.production_type || production.type || '';
+      const originalDate = production.premiere_date || '';
+      const originalSynopsis = (production.synopsis || production.description || '').trim();
+      const originalDirector = (production.director || '').trim();
+      const originalVenue = (production.venue || production.theater || '').trim();
+      
+      return (currentTitle !== originalTitle ||
+              currentType !== originalType ||
+              currentDate !== originalDate ||
+              currentSynopsis !== originalSynopsis ||
+              currentDirector !== originalDirector ||
+              currentVenue !== originalVenue);
+    } else {
+      // For new productions, check if any field has been filled
+      return (formData.title.trim() !== '' ||
+              formData.production_type !== '' ||
+              formData.premiere_date !== '' ||
+              formData.synopsis.trim() !== '' ||
+              formData.director.trim() !== '' ||
+              formData.venue.trim() !== '');
+    }
+  }, [formData, production]);  // Function to handle form exit with confirmation
+  const handleFormExit = useCallback(() => {
+    if (checkUnsavedChanges()) {
+      const confirmExit = window.confirm('Ești sigur că ieși fără să salvezi?');
+      if (confirmExit) {
+        if (onCancel) {
+          onCancel();
+        } else if (onRequestClose) {
+          onRequestClose();
+        } else {
+          window.history.back();
+        }
+      }
+      // If user doesn't confirm, do nothing (stay in form)
+    } else {
+      // No unsaved changes, close immediately
+      if (onCancel) {
+        onCancel();
+      } else if (onRequestClose) {
+        onRequestClose();
+      } else {
+        window.history.back();
+      }
+    }
+  }, [checkUnsavedChanges, onCancel, onRequestClose]);
+
+  // Expose the exit handler for the parent component's X button
+  useEffect(() => {
+    // Store the exit handler globally so the X button can access it
+    window.productionFormExitHandler = handleFormExit;
+    
+    return () => {
+      // Cleanup when component unmounts
+      window.productionFormExitHandler = null;
+    };
+  }, [handleFormExit]);// Handle form field changes
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     const newValue = type === 'checkbox' ? checked : value;
@@ -293,66 +370,10 @@ const ProductionForm = ({
     
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
-    }
-  };
+    }  };
 
-  // Gallery image upload functionality
-  const handleGalleryImageUpload = async (files) => {
-    try {
-      if (!files || files.length === 0) return;
-      
-      setUploadingToGallery(true);
-      setGalleryUploadProgress(0);
-      
-      const formData = new FormData();
-      formData.append('entity_type', 'production');
-      
-      if (production?.id) {
-        formData.append('entity_id', production.id);
-      }
-      
-      Array.from(files).forEach(file => {
-        formData.append('images', file);
-      });
-      
-      // Simulate upload progress
-      const progressInterval = setInterval(() => {
-        setGalleryUploadProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
-      }, 300);
-      
-      // Simulate successful upload
-      setTimeout(() => {
-        clearInterval(progressInterval);
-        setGalleryUploadProgress(100);
-        
-        const newImages = Array.from(files).map((file, index) => ({
-          id: `temp-${Date.now()}-${index}`,
-          url: URL.createObjectURL(file),
-          name: file.name,
-          size: file.size,
-          type: file.type
-        }));
-        
-        setImageGallery(prev => [...prev, ...newImages]);
-        setUploadingToGallery(false);
-        
-        if (!selectedGalleryImage) {
-          setSelectedGalleryImage(newImages[0]);
-        }
-      }, 2000);
-      
-    } catch (error) {
-      console.error('Error uploading gallery images:', error);
-      setUploadingToGallery(false);
-    }
-  };
-
+  // Gallery management functions - now handled by UnifiedGallery
+  
   // Select image from gallery as poster
   const handleSelectFromGallery = (galleryImage) => {
     setSelectedGalleryImage(galleryImage);
@@ -376,23 +397,6 @@ const ProductionForm = ({
     }));
   };
 
-  // Delete image from gallery
-  const handleDeleteFromGallery = async (imageId) => {
-    try {
-      setImageGallery(prev => prev.filter(img => img.id !== imageId));
-      
-      if (selectedGalleryImage?.id === imageId) {
-        setSelectedGalleryImage(null);
-        setFormData(prev => ({
-          ...prev,
-          selectedGalleryImageId: null,
-          posterImageFromGallery: false
-        }));
-      }
-    } catch (error) {
-      console.error('Error deleting gallery image:', error);
-    }
-  };
   // Load existing gallery images
   const loadGalleryImages = useCallback(async (productionId) => {
     try {
@@ -588,11 +592,46 @@ const ProductionForm = ({
     } finally {
       setLoadingInstitutions(false);
     }
-  }, [isEditor, getUserInstitution, production]);
+  }, [isEditor, getUserInstitution, production]);  // Load related persons for role mapping (only for existing productions)
+  const loadRelatedPersons = useCallback(async (productionId) => {
+    if (!productionId) return;
+    
+    try {
+      const personsResponse = await apiAdapter.get(`/productions/${productionId}/persons`);
+      const payload = personsResponse?.data;
+      let persons = [];
+      if (payload?.success && Array.isArray(payload.persons)) {
+        persons = payload.persons;
+      } else if (Array.isArray(payload)) {
+        persons = payload;
+      } else if (Array.isArray(payload?.data)) {
+        persons = payload.data;
+      }
+      
+      // Remove duplicates based on person ID
+      const uniquePersons = persons.filter((person, index, array) => 
+        array.findIndex(p => p.id === person.id) === index
+      );
+      
+      setRelatedPersons(uniquePersons);
+      console.log('✅ ProductionForm: Related persons loaded for role mapping:', persons.length, '->', uniquePersons.length);
+    } catch (error) {
+      console.warn('Could not load related persons for role mapping:', error);
+      setRelatedPersons([]);
+    }
+  }, []);
+
   // Load institutions on component mount
   useEffect(() => {
     loadInstitutions();
-  }, [loadInstitutions]);// Handle form submission
+  }, [loadInstitutions]);
+
+  // Load related persons when production changes (only for existing productions)
+  useEffect(() => {
+    if (production && production.id) {
+      loadRelatedPersons(production.id);
+    }
+  }, [production, loadRelatedPersons]);// Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -685,17 +724,16 @@ const ProductionForm = ({
   };
 
   // Debug log to see what's happening with dynamic fields
+  
   return (
-    <div className="flex flex-col h-[85vh] max-h-[800px]">
+    <div className="flex flex-col h-[90vh] max-h-[900px]">
       {errors.form && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
         </div>
       )}
-        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
-
-        {/* AI Search Area */}
-        {!searchLoading && searchEnabled && (
+        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">        {/* AI Search Area */}
+        {!searchLoading && searchEnabled && !readOnlyMode && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
@@ -774,26 +812,84 @@ const ProductionForm = ({
               </div>
             )}
           </div>
-        )}        {/* Tabs Navigation with Size Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-          <div className="flex-1 min-w-0">
-            <TabsNavigation 
-              tabs={tabs} 
-              activeTab={activeTab} 
-              setActiveTab={setActiveTab} 
-            />
+        )}        {/* Tabs Navigation with Size Toggle - Only in edit mode */}
+        {!readOnlyMode && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div className="flex-1 min-w-0">
+              <TabsNavigation 
+                tabs={tabs} 
+                activeTab={activeTab} 
+                setActiveTab={setActiveTab} 
+              />
+            </div>
+            
+            {/* Size Toggle Button */}
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <SizeToggleButton 
+                isLargeSize={isLargeSize}
+                onToggle={toggleTextSize}
+                className="flex-shrink-0"
+              />
+            </div>
           </div>
-          
-          {/* Size Toggle Button */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+        )}
+
+        {/* In read-only mode, show size toggle at top */}
+        {readOnlyMode && (
+          <div className="flex justify-end mb-4">
             <SizeToggleButton 
               isLargeSize={isLargeSize}
               onToggle={toggleTextSize}
               className="flex-shrink-0"
             />
           </div>
-        </div>{/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (            <ProductionBasicInfoTab 
+        )}{/* Tab Content */}
+        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">
+          
+          {/* Read-only Header - Beautiful header with image and title */}
+          {readOnlyMode && (
+            <div className="mb-8 -mx-4 -mt-4">
+              <div className="relative">
+                <div className="relative h-24 sm:h-32 rounded-t-lg" style={{background: 'rgb(44, 82, 130)'}}>
+                  <div className="absolute inset-0 opacity-20 rounded-t-lg" style={{
+                    backgroundImage: 'url("/assets/images/pattern.png")', 
+                    backgroundRepeat: 'repeat', 
+                    backgroundSize: '120px'
+                  }}></div>
+                  
+                  {/* Production Image */}
+                  <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
+                    <img 
+                      src={formData.poster_url || '/images/profile-placeholder.jpg'} 
+                      alt={`Afiș pentru ${formData.title || 'Spectacol'}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
+                      onError={(e) => { 
+                        e.target.src = '/images/profile-placeholder.jpg';
+                      }}
+                    />
+                  </div>
+                  
+                  {/* Production Title */}
+                  <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
+                    <h1 className="text-lg sm:text-xl font-bold truncate">
+                      {formData.title || 'Spectacol fără titlu'}
+                    </h1>
+                    {formData.original_title && formData.original_title !== formData.title && (
+                      <p className="text-sm opacity-90 truncate mt-1">
+                        {formData.original_title}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                
+                {/* Spacer for the overlapping image */}
+                <div className="mt-20 sm:mt-24"></div>
+              </div>
+            </div>
+          )}
+          
+          {/* In read-only mode, show all sections */}
+          {activeTab === 'basic' && (            <ProductionBasicInfoTab 
               key={`basic-${formData.title || 'empty'}-${aiSearchResults ? 'ai' : 'manual'}`}
               formData={formData}
               setFormData={setFormData}
@@ -828,7 +924,34 @@ const ProductionForm = ({
               errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
-            />          )}
+            />
+          )}          {activeTab === 'roles' && production && production.id && (
+            <div className="space-y-4 bg-gray-50 rounded-lg p-4">
+              <div className="text-center py-4">
+                <div className="mb-4">
+                  <i className="fas fa-info-circle text-blue-500 text-2xl mb-2"></i>
+                  <h3 className="text-lg font-semibold text-gray-700 mb-2">
+                    Mapare roluri specifice producției
+                  </h3>
+                  <p className="text-sm text-gray-600 mb-4">
+                    Aici puteți specifica rolurile exacte pe care le joacă persoanele în acest spectacol, 
+                    diferit de profesiile lor generale.
+                  </p>
+                </div>
+                
+                <ProductionRoleMapper
+                  productionId={production.id}
+                  relatedPersons={relatedPersons}
+                  onRolesUpdated={() => {
+                    // Callback pentru actualizarea datelor când rolurile se modifică
+                    console.log('✅ Roles updated in ProductionForm');
+                    // Reîncarcă persoanele asociate pentru a reflecta noile roluri
+                    loadRelatedPersons(production.id);
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {activeTab === 'performance' && (
             <div className="space-y-4">
@@ -1139,29 +1262,29 @@ const ProductionForm = ({
                 />
               </div>
             </div>
-          )}
-
-          {activeTab === 'gallery' && (
-            <ProductionGalleryTab
-              imageGallery={imageGallery}
-              selectedGalleryImage={selectedGalleryImage}
-              uploadingToGallery={uploadingToGallery}
-              galleryUploadProgress={galleryUploadProgress}
-              handleGalleryImageUpload={handleGalleryImageUpload}
-              handleSelectFromGallery={handleSelectFromGallery}
-              handleDeleteFromGallery={handleDeleteFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
-              errors={errors}
-              // Image profile props
-              formData={formData}
-              handleChange={handleChange}
-              previewImage={previewImage}
+          )}          {activeTab === 'gallery' && (
+            <UnifiedGallery
+              entityType="production"
+              entityId={production?.id}
+              gallery={imageGallery}
+              onGalleryUpdate={setImageGallery}
+              formMode={true}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              previewImage={previewImage}
+              formData={formData}
+              handleChange={handleChange}
+              errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
+              showTitle={false}
+              showExtended={false}
+              showManagement="auto"
             />
-          )}          {activeTab === 'external' && (
+          )}{activeTab === 'external' && (
             <ProductionExternalLinksTab 
               formData={formData}
               handleChange={handleChange}
@@ -1198,10 +1321,9 @@ const ProductionForm = ({
         </div>
 
         {/* Submit Button - Fixed at bottom */}
-        <div className="flex justify-end space-x-4 pt-4 border-t bg-gray-50 px-4 py-3 flex-shrink-0">
-          <button
+        <div className="flex justify-end space-x-4 pt-4 border-t bg-gray-50 px-4 py-3 flex-shrink-0">          <button
             type="button"
-            onClick={() => window.history.back()}
+            onClick={handleFormExit}
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
@@ -1314,10 +1436,10 @@ const ProductionForm = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          </div>        </div>
       )}
-        <style>{`
+
+      <style>{`
         .custom-scrollbar {
           scrollbar-width: thin;
           scrollbar-color: #cbd5e0 #f7fafc;

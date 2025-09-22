@@ -125,7 +125,27 @@ class ApiAdapter {
       console.error('Error fetching productions:', error);
       throw error;
     }
-  }  // Works API adapter
+  }
+
+  // Get individual production by ID
+  async getProduction(id) {
+    try {
+      console.log('🎭 Getting production by ID:', id);
+      const response = await apiClient.get(`/productions/${id}`);
+      
+      // Backend returns production data directly (not wrapped in success object)
+      if (response.data) {
+        return response.data;
+      } else {
+        throw new Error('Production not found');
+      }
+    } catch (error) {
+      console.error('Error fetching production:', error);
+      throw error;
+    }
+  }
+
+  // Works API adapter
   async getWorks(params = {}) {
     try {
       // Transform frontend parameters

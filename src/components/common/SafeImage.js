@@ -25,12 +25,11 @@ const SafeImage = ({
     if (!srcUrl) return srcUrl;
     
     console.log('🔧 SafeImage transformSrc input:', srcUrl);
-    
-    // If it's a relative URL that starts with /api/
+      // If it's a relative URL that starts with /api/
     if (srcUrl.startsWith('/api/')) {
-      // In development, point to backend on port 3001
+      // In development, point to backend on port 3002
       if (process.env.NODE_ENV === 'development') {
-        const transformedUrl = `http://localhost:3001${srcUrl}`;
+        const transformedUrl = `http://localhost:3002${srcUrl}`;
         console.log('🔧 SafeImage transformed URL:', transformedUrl);
         return transformedUrl;
       }
@@ -39,9 +38,13 @@ const SafeImage = ({
     }
     
     return srcUrl;
-  };// Initialize and handle src changes
-  useEffect(() => {
-    console.log('SafeImage: useEffect triggered', { src, fallbackSrc });
+  };  // Initialize and handle src changes
+  useEffect(() => {    console.log('🖼️ SafeImage: useEffect triggered', { 
+      src, 
+      fallbackSrc, 
+      'src is falsy': !src,
+      'fallbackSrc exists': !!fallbackSrc 
+    });
     
     // Reset state for new src
     setHasTriedFallback(false);
@@ -49,7 +52,7 @@ const SafeImage = ({
     
     // If no src and no fallback, show error immediately
     if (!src && !fallbackSrc) {
-      console.log('SafeImage: No src and no fallback - setting error state');
+      console.log('🖼️ SafeImage: No src and no fallback - setting error state');
       setImageState('error');
       setCurrentSrc(null);
       return;
@@ -57,9 +60,11 @@ const SafeImage = ({
 
     // If no src but have fallback, use fallback immediately
     if (!src && fallbackSrc) {
-      console.log('SafeImage: No src but have fallback - using fallback immediately', fallbackSrc);
+      console.log('🖼️ SafeImage: No src but have fallback - using fallback immediately', fallbackSrc);
       setCurrentSrc(fallbackSrc);
       setHasTriedFallback(true);
+      // Set to loaded state immediately for fallback images (especially data URLs)
+      setImageState('loaded');
       return;
     }
 
@@ -80,7 +85,7 @@ const SafeImage = ({
     const transformedSrc = transformSrc(src);
     console.log('SafeImage: Using transformed src', { original: src, transformed: transformedSrc });
     setCurrentSrc(transformedSrc);
-  }, [src, fallbackSrc]);  // Add a timeout to force error state if image doesn't load within reasonable time
+  }, [src, fallbackSrc]); // Remove hasTriedFallback from logging  // Add a timeout to force error state if image doesn't load within reasonable time
   useEffect(() => {
     if (imageState === 'loading' && currentSrc) {
       // Shorter timeout for data URLs since they should load instantly

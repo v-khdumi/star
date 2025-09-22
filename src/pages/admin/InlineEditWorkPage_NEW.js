@@ -481,7 +481,7 @@ const InlineEditWorkPage = () => {
             <StandardCard>
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 title={cleanText(editData.title_ro || editData.title || editData.name_ro || 'Lucrare')}

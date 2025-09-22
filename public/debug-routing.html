@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Production Route</title>
+</head>
+<body>
+    <h1>Debug: Testing Production Route</h1>
+    <p>Current URL: <span id="currentUrl"></span></p>
+    <p>Window Location: <span id="windowLocation"></span></p>
+    <p>Test Links:</p>
+    <ul>
+        <li><a href="/" target="_blank">Home (should work)</a></li>
+        <li><a href="/spectacole" target="_blank">Productions List (should work)</a></li>
+        <li><a href="/spectacole/17473" target="_blank">Production 17473 (broken)</a></li>
+        <li><a href="/spectacole/29283" target="_blank">Production 29283 (broken)</a></li>
+    </ul>
+    
+    <div id="results"></div>
+    
+    <script>
+        document.getElementById('currentUrl').textContent = window.location.href;
+        document.getElementById('windowLocation').textContent = JSON.stringify({
+            pathname: window.location.pathname,
+            search: window.location.search,
+            hash: window.location.hash,
+            host: window.location.host
+        }, null, 2);
+        
+        // Test fetch requests
+        async function testRoutes() {
+            const routes = [
+                '/',
+                '/spectacole',
+                '/spectacole/17473',
+                '/spectacole/29283'
+            ];
+            
+            const results = document.getElementById('results');
+            results.innerHTML = '<h2>Fetch Test Results:</h2>';
+            
+            for (const route of routes) {
+                try {
+                    const response = await fetch(route);
+                    const text = await response.text();
+                    
+                    results.innerHTML += `
+                        <div style="border: 1px solid #ccc; margin: 10px 0; padding: 10px;">
+                            <h3>${route}</h3>
+                            <p><strong>Status:</strong> ${response.status} ${response.statusText}</p>
+                            <p><strong>Content-Type:</strong> ${response.headers.get('content-type')}</p>
+                            <p><strong>Contains React App:</strong> ${text.includes('id="root"') ? 'Yes' : 'No'}</p>
+                            <p><strong>Contains Title:</strong> ${text.includes('<title>') ? text.match(/<title[^>]*>([^<]*)<\/title>/)?.[1] || 'Unknown' : 'No'}</p>
+                        </div>
+                    `;
+                } catch (error) {
+                    results.innerHTML += `
+                        <div style="border: 1px solid red; margin: 10px 0; padding: 10px;">
+                            <h3>${route}</h3>
+                            <p><strong>Error:</strong> ${error.message}</p>
+                        </div>
+                    `;
+                }
+            }
+        }
+        
+        testRoutes();
+    </script>
+</body>
+</html>

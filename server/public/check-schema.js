@@ -2,7 +2,7 @@
 console.log('=== VERIFICARE SCHEMA BAZĂ DE DATE CURENTĂ ===\n');
 
 // Testează API-ul direct
-fetch('http://localhost:3001/api/productions?limit=1')
+fetch('http://localhost:3002/api/productions?limit=1')
   .then(response => response.json())
   .then(data => {
     if (data.success && data.data && data.data.length > 0) {
@@ -16,7 +16,7 @@ fetch('http://localhost:3001/api/productions?limit=1')
       console.log(`- Category ID: ${production.category_id}`);
       
       // Verifică o producție detaliată
-      return fetch(`http://localhost:3001/api/productions/${production.id}`);
+      return fetch(`http://localhost:3002/api/productions/${production.id}`);
     }
   })
   .then(response => response.json())
@@ -33,7 +33,7 @@ fetch('http://localhost:3001/api/productions?limit=1')
     console.log('\n=== REZUMAT ===');
     console.log('✅ Suntem conectați la SCHEMA ORIGINALĂ (tabelul __production)');
     console.log('✅ Datele din REDACTED.sql sunt importate');
-    console.log('✅ API-ul backend funcționează pe localhost:3001');
+    console.log('✅ API-ul backend funcționează pe localhost:3002');
     console.log('✅ Frontend-ul funcționează pe localhost:3003');
     console.log('✅ Funcția cleanDescription() este implementată pentru a rezolva HTML-ul gol');
   })

@@ -167,17 +167,36 @@ class AISettingsService {
    * Get AI settings (without caching)
    * Uses public endpoint for basic settings, admin endpoint only if authenticated and needed
    * Always fetches fresh data to ensure real-time updates
-   */
-  async getSettings() {    try {      // Always try to get fresh settings from public endpoint first
+   */  async getSettings() {
+    try {
+      console.log('⚡ [aiSettingsService] Temporarily returning default settings to avoid 404 issues');
+      
+      // Temporarily return default settings without calling the API
+      return {
+        success: true,
+        data: {
+          enabled: true,
+          chatEnabled: true,
+          pageEnabled: true,
+          searchEnabled: true
+        }
+      };
+      
+      // COMMENTED OUT API CALLS TO PREVENT 404s
+      /*
+      // Always try to get fresh settings from public endpoint first
       const publicResponse = await apiClient.get('/ai/status', {
         // Add cache-busting parameter to ensure fresh data
         params: { _t: Date.now() }
-      });if (publicResponse.data && publicResponse.data.success) {
+      });
+
+      if (publicResponse.data && publicResponse.data.success) {
         return {
           success: true,
           data: publicResponse.data.data
         };
       }
+      */
     } catch (publicError) {
       console.log('Public AI status endpoint failed, trying admin endpoint:', publicError.message);
     }

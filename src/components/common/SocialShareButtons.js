@@ -67,12 +67,9 @@ const SocialShareButtons = ({ type, id, title, description = '' }) => {
       document.execCommand('copy');
       document.body.removeChild(textArea);
     }
-  };
-  return (
+  };  return (
     <div className="border-t border-gray-200 pt-3 mt-4">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-gray-500 font-medium">Distribuie:</span>
-        
+      <div className="flex items-center justify-center">        
         <div className="flex items-center space-x-2">
           {/* Facebook */}
           <button

@@ -1,7 +1,8 @@
 import React from 'react';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 import FormInput from '../form/FormInput';
+import DateFieldsInput from '../form/DateFieldsInput';
 
 const BasicInfoTab = ({ 
   formData = {}, 
@@ -14,7 +15,7 @@ const BasicInfoTab = ({
   handleSwitchToUrl,
   selectedGalleryImage
 }) => {
-  const { isAdmin, isEditor } = useAuth();
+  // const { isAdmin, isEditor } = useAuth();
   
   return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
@@ -110,31 +111,18 @@ const BasicInfoTab = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <FormInput
+              <DateFieldsInput
                 label="An înființare"
-                name="founded_year"
-                type="number"
                 value={formData.founded_year || ''}
-                onChange={handleChange}
+                onChange={(value) => handleChange({ target: { name: 'founded_year', value } })}
                 error={errors.founded_year}
-                placeholder="ex: 1852"
-                min="1800"
-                max="2024"
-                className="text-base"
                 compact={false}
               />
-              
-              <FormInput
+              <DateFieldsInput
                 label="An închidere"
-                name="closed_year"
-                type="number"
                 value={formData.closed_year || ''}
-                onChange={handleChange}
+                onChange={(value) => handleChange({ target: { name: 'closed_year', value } })}
                 error={errors.closed_year}
-                placeholder="ex: 2010"
-                min="1800"
-                max="2024"
-                className="text-base"
                 compact={false}
               />
             </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import PersonForm from '../components/persons/PersonForm';
 import ProfileModal from '../components/persons/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
@@ -27,10 +28,12 @@ const normalizeText = (text) => {
 };
 
 const PersonsPage = () => {
-  console.log('🔍 PersonsPage component is rendering...');  
-  const navigate = useNavigate();
+  console.log('🔍 PersonsPage component is rendering...');    const navigate = useNavigate();
   const { user, canManageContent, canEditContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
   // const { handleFormSubmission } = useContentApproval();
+  
+  console.log('🔧 PersonsPage: useSeparatePages value:', useSeparatePages);
   
   // State for persons and filters
   const [persons, setPersons] = useState([]);
@@ -262,26 +265,19 @@ const PersonsPage = () => {
     setFilters({ name: '', profession: '', country: '' });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
-  
   // Admin functionality handlers
-  const handleAdd = async () => {
-    try {
-      // Check if separate pages are enabled
-      const response = await fetch('/api/homepage/settings');
-      const data = await response.json();
-      const useSeparatePages = data.data.use_separate_pages === true;
-      
-      if (useSeparatePages) {
-        // Navigate to add page instead of modal
-        navigate('/persoane/nou');
-        return;
-      }
-    } catch (error) {
-      console.error('Error checking settings:', error);
+  const handleAdd = () => {
+    console.log('🔧 PersonsPage handleAdd - useSeparatePages:', useSeparatePages);
+    
+    if (useSeparatePages) {
+      console.log('✅ PersonsPage - Navigating to separate page');
+      navigate('/persoane/nou');
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
-    setEditPerson(null);    setShowForm(true);
+    console.log('📱 PersonsPage - Showing modal form');
+    setEditPerson(null);
+    setShowForm(true);
   };
 
   const handleEdit = async (person) => {

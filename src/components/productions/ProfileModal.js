@@ -71,27 +71,47 @@ const ProfileModal = ({ production, open, onClose }) => {
             try {
               const personsResponse = await apiClient.get(`/productions/${production.id}/persons`);
               const payload = personsResponse?.data;
+              let persons = [];
               if (payload?.success && Array.isArray(payload.persons)) {
-                setRelatedPersons(payload.persons);
+                persons = payload.persons;
               } else if (Array.isArray(payload)) {
-                setRelatedPersons(payload);
+                persons = payload;
               } else if (Array.isArray(payload?.data)) {
-                setRelatedPersons(payload.data);
+                persons = payload.data;
               }
+              
+              // Remove duplicates based on person ID
+              const uniquePersons = persons.filter((person, index, array) => 
+                array.findIndex(p => p.id === person.id) === index
+              );
+              
+              setRelatedPersons(uniquePersons);
+              console.log('✅ ProductionProfileModal: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
             } catch (personsError) {
               console.warn('Could not load persons for production in modal:', personsError);
               setRelatedPersons([]);
-            }            // Load related works
+            }
+
+            // Load related works
             try {
               const worksResponse = await apiClient.get(`/productions/${production.id}/works`);
               const payload = worksResponse?.data;
+              let works = [];
               if (payload?.success && Array.isArray(payload.works)) {
-                setRelatedWorks(payload.works);
+                works = payload.works;
               } else if (Array.isArray(payload)) {
-                setRelatedWorks(payload);
+                works = payload;
               } else if (Array.isArray(payload?.data)) {
-                setRelatedWorks(payload.data);
+                works = payload.data;
               }
+              
+              // Remove duplicates based on work ID
+              const uniqueWorks = works.filter((work, index, array) => 
+                array.findIndex(w => w.id === work.id) === index
+              );
+              
+              setRelatedWorks(uniqueWorks);
+              console.log('✅ ProductionProfileModal: Related works loaded, duplicates removed:', works.length, '->', uniqueWorks.length);
             } catch (worksError) {
               console.warn('Could not load works for production in modal:', worksError);
               setRelatedWorks([]);
@@ -101,13 +121,22 @@ const ProfileModal = ({ production, open, onClose }) => {
             try {
               const institutionsResponse = await apiClient.get(`/productions/${production.id}/institutions`);
               const payload = institutionsResponse?.data;
+              let institutions = [];
               if (payload?.success && Array.isArray(payload.institutions)) {
-                setRelatedInstitutions(payload.institutions);
+                institutions = payload.institutions;
               } else if (Array.isArray(payload)) {
-                setRelatedInstitutions(payload);
+                institutions = payload;
               } else if (Array.isArray(payload?.data)) {
-                setRelatedInstitutions(payload.data);
+                institutions = payload.data;
               }
+              
+              // Remove duplicates based on institution ID
+              const uniqueInstitutions = institutions.filter((institution, index, array) => 
+                array.findIndex(i => i.id === institution.id) === index
+              );
+              
+              setRelatedInstitutions(uniqueInstitutions);
+              console.log('✅ ProductionProfileModal: Related institutions loaded, duplicates removed:', institutions.length, '->', uniqueInstitutions.length);
             } catch (institutionsError) {
               console.warn('Could not load institutions for production in modal:', institutionsError);
               setRelatedInstitutions([]);

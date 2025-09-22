@@ -7,6 +7,7 @@ import { cleanText } from '../utils/htmlUtils';
 import SocialShareButtons from '../components/common/SocialShareButtons';
 import DynamicFieldsDisplay from '../components/common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../hooks/useDynamicFields';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import externalImageService from '../services/externalImageService';
 import PerformanceHistory from '../components/performances/PerformanceHistory';
 import { useAuth } from '../context/AuthContext';
@@ -14,33 +15,43 @@ import { useAuth } from '../context/AuthContext';
 // Helper to normalize external URLs
 const normalizeUrl = (u) => (u ? (u.startsWith('http') ? u : `https://${u}`) : '');
 
-const WorkDetailPage = () => {
-  const { id } = useParams();
+const WorkDetailPage = () => {  const { id } = useParams();
   const navigate = useNavigate();
   const { canManageContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
   
   // Debug authentication
   console.log('🔍 WorkDetailPage - canManageContent:', canManageContent());
+  console.log('🔧 WorkDetailPage: useSeparatePages value:', useSeparatePages);
   
   const [work, setWork] = useState(null);
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);  const [gallery, setGallery] = useState([]);
+  const [error, setError] = useState(null);
+  const [gallery, setGallery] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
+  
+  // Edit modal state
+  const [showEditForm, setShowEditForm] = useState(false);
 
   // Expansion states for showing all items
   const [showAllPersons, setShowAllPersons] = useState(false);
   const [showAllProductions, setShowAllProductions] = useState(false);
   // Dynamic fields for works
   const { fields: dynamicFields } = useDynamicFields('work');
-
   // Edit handler
   const handleEdit = () => {
-    console.log('🔍 handleEdit called - navigating to inline edit page for work:', id);
-    navigate(`/lucrari/${id}/edit`);
+    console.log('🔍 handleEdit called - useSeparatePages:', useSeparatePages, 'for work:', id);
+    
+    if (useSeparatePages) {
+      // Navigate to separate edit page
+      navigate(`/lucrari/${id}/edit`);
+    } else {
+      // Show inline modal form
+      setShowEditForm(true);
+    }
   };
-
   useEffect(() => {
     const fetchWorkDetails = async () => {
       try {
@@ -49,7 +60,30 @@ const WorkDetailPage = () => {
         const workResponse = await apiClient.get(`/works/${id}`);
         const workObj = workResponse?.data?.data || workResponse?.data;
         if (workObj && typeof workObj === 'object') {
-          setWork(workObj);
+          // Fix image URLs to use correct backend URL
+          const fixImageUrl = (url) => {
+            if (!url) return url;
+            if (url.startsWith('/api/')) {
+              return `http://localhost:3002${url}`;
+            }
+            return url;
+          };
+
+          // Map and fix image URLs
+          const mappedWorkData = {
+            ...workObj,
+            image_url: fixImageUrl(workObj.imageUrl || workObj.image_url),
+            image: fixImageUrl(workObj.imageUrl || workObj.image_url || workObj.image),
+          };
+
+          console.log('🔍 WorkDetailPage - Image URL mapping:', {
+            'original_imageUrl': workObj.imageUrl,
+            'original_image_url': workObj.image_url,
+            'fixed_image_url': mappedWorkData.image_url,
+            'fixed_image': mappedWorkData.image
+          });
+
+          setWork(mappedWorkData);
         } else {
           setError('Lucrarea nu a fost găsită.');
         }
@@ -71,34 +105,48 @@ const WorkDetailPage = () => {
         } catch (galleryErr) {
           console.warn('WorkDetailPage: Could not load gallery for work:', galleryErr);
           setGallery([]);
-        }
-
-        // Fetch related persons using robust payload handling
+        }        // Fetch related persons using robust payload handling
         try {
           const personsResponse = await apiClient.get(`/works/${id}/persons`);
           const payload = personsResponse?.data;
+          let persons = [];
           if (payload?.success && Array.isArray(payload.persons)) {
-            setRelatedPersons(payload.persons);
+            persons = payload.persons;
           } else if (Array.isArray(payload)) {
-            setRelatedPersons(payload);
+            persons = payload;
           } else if (Array.isArray(payload?.data)) {
-            setRelatedPersons(payload.data);
+            persons = payload.data;
           }
+          
+          // Remove duplicates based on person ID
+          const uniquePersons = persons.filter((person, index, array) => 
+            array.findIndex(p => p.id === person.id) === index
+          );
+          
+          setRelatedPersons(uniquePersons);
+          console.log('✅ WorkDetailPage: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
         } catch (personsError) {
           console.warn('❌ WorkDetailPage: Could not load related persons:', personsError);
-        }
-
-        // Fetch related productions using robust payload handling
+        }        // Fetch related productions using robust payload handling
         try {
           const productionsResponse = await apiClient.get(`/works/${id}/productions`);
           const payload = productionsResponse?.data;
+          let productions = [];
           if (payload?.success && Array.isArray(payload.productions)) {
-            setRelatedProductions(payload.productions);
+            productions = payload.productions;
           } else if (Array.isArray(payload)) {
-            setRelatedProductions(payload);
+            productions = payload;
           } else if (Array.isArray(payload?.data)) {
-            setRelatedProductions(payload.data);
+            productions = payload.data;
           }
+          
+          // Remove duplicates based on production ID
+          const uniqueProductions = productions.filter((production, index, array) => 
+            array.findIndex(p => p.id === production.id) === index
+          );
+          
+          setRelatedProductions(uniqueProductions);
+          console.log('✅ WorkDetailPage: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
         } catch (productionsError) {
           console.warn('❌ WorkDetailPage: Could not load related productions:', productionsError);
         }
@@ -187,35 +235,33 @@ const WorkDetailPage = () => {
         }
         return null;
       })()}
-    >
-      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
-        {/* Profile Header Card */}
+    >      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">        {/* Profile Header Card */}
         <StandardCard>
-          <div className="relative">
-            {/* Header Background */}            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
-              background: 'rgb(44, 82, 130)'
-            }}>
-              <div className="absolute inset-0 opacity-20" style={{ 
-                backgroundImage: 'url(/assets/images/pattern.png)',
-                backgroundRepeat: 'repeat',
-                backgroundSize: '120px',
-              }}></div>
-              
-              {/* Book Icon */}
-              <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white flex items-center justify-center">
-                <i className="fas fa-book text-2xl sm:text-4xl text-indigo-600"></i>
-              </div>
-                {/* Title and Author */}
-              <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
-                <h1 className="text-lg sm:text-xl font-bold truncate">{cleanText(work.name_original || work.name_ro || work.title) || 'Lucrare'}</h1>
-                {work.author_name && (
-                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{work.author_name}</p>
-                )}
+          <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-6">
+            {/* Work image */}
+            <div className="flex-shrink-0">
+              <div className="w-24 h-32 rounded-lg overflow-hidden border-4 border-gray-200 bg-gray-100">
+                <img
+                  src={work.image_url || work.image || externalImageService.getFallbackImage('work')}
+                  alt={`Copertă pentru ${work.name_original || work.name_ro || work.title}`}
+                  className="w-full h-full object-cover"
+                  onError={(e) => { 
+                    e.target.src = externalImageService.getFallbackImage('work');
+                  }}
+                />
               </div>
             </div>
             
-            {/* Space for book icon */}
-            <div className="h-8 sm:h-12"></div>
+            {/* Work title and info */}
+            <div className="flex-1 text-center sm:text-left">
+              <h1 className="text-2xl font-bold text-gray-900">{cleanText(work.name_original || work.name_ro || work.title || 'Lucrare')}</h1>
+              {work.author_name && (
+                <p className="text-indigo-600 font-medium mt-1 text-lg">{cleanText(work.author_name)}</p>
+              )}
+              {work.year && (
+                <p className="text-gray-500 mt-2">{work.year}</p>
+              )}
+            </div>
           </div>
         </StandardCard>
 
@@ -975,7 +1021,7 @@ const WorkDetailPage = () => {
             <StandardCard>
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 type="work"
@@ -1016,7 +1062,63 @@ const WorkDetailPage = () => {
                   <p className="text-sm opacity-90">{selectedImage.description}</p>
                 )}
               </div>
-            )}
+            )}          </div>
+        </div>
+      )}
+
+      {/* Edit Form Modal - 80% Width to match admin layout */}
+      {showEditForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      Editează lucrarea
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Modifică informațiile despre {cleanText(work?.name_original || work?.name_ro || work?.title || 'lucrarea')}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowEditForm(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                  <div className="flex items-center">
+                    <i className="fas fa-info-circle text-yellow-600 mr-2"></i>
+                    <p className="text-yellow-800 text-sm">
+                      Pentru editarea lucrărilor, te rugăm să folosești pagina de administrare.
+                    </p>
+                  </div>
+                  <div className="mt-3">
+                    <StandardButton
+                      onClick={() => {
+                        setShowEditForm(false);
+                        navigate(`/lucrari/${id}/edit`);
+                      }}
+                      className="bg-yellow-600 hover:bg-yellow-700 text-white"
+                    >
+                      <i className="fas fa-external-link-alt mr-2"></i>
+                      Deschide pagina de editare
+                    </StandardButton>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

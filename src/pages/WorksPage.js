@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
@@ -17,10 +18,12 @@ import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const WorksPage = () => {
   console.log('WorksPage component loaded successfully');
-  
-  const navigate = useNavigate();
+    const navigate = useNavigate();
   const { user, canManageContent, canEditContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
   const { handleFormSubmission } = useContentApproval();
+  
+  console.log('🔧 WorksPage: useSeparatePages value:', useSeparatePages);
   
   // Helper function to normalize text for search (remove diacritics)
   const normalizeText = (text) => {
@@ -254,27 +257,20 @@ const WorksPage = () => {
     });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
-  
   // Admin functionality handlers
-  const handleAdd = async () => {
-    try {
-      // Check if separate pages are enabled
-      const response = await fetch('/api/homepage/settings');
-      const data = await response.json();
-      const useSeparatePages = data.data.use_separate_pages === true;
-      
-      if (useSeparatePages) {
-        // Navigate to add page instead of modal
-        navigate('/lucrari/nou');
-        return;
-      }
-    } catch (error) {
-      console.error('Error checking settings:', error);
+  const handleAdd = () => {
+    console.log('🔧 WorksPage handleAdd - useSeparatePages:', useSeparatePages);
+    
+    if (useSeparatePages) {
+      console.log('✅ WorksPage - Navigating to separate page');
+      navigate('/lucrari/nou');
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 WorksPage - Showing modal form');
     setEditWork(null);
-    setShowForm(true);  };
+    setShowForm(true);
+  };
   
   const handleEdit = (work) => {
     console.log('🔍 handleEdit called - navigating to inline edit page for work:', work.id);

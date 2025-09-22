@@ -1,5 +1,6 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
+import DateFieldsInput from '../form/DateFieldsInput';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 
 const BasicInfoTab = ({ 
@@ -158,26 +159,23 @@ const BasicInfoTab = ({
               compact={true}
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
-                  Sex
-                </label>
-                <select
-                  name="sex"
-                  value={formData.sex}
-                  onChange={handleChange}
-                  className={`w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'} disabled:bg-gray-50 disabled:text-gray-500`}
-                >
-                  <option value="">Selectează...</option>
-                  <option value="M">Masculin</option>
-                  <option value="F">Feminin</option>
-                  <option value="X">Alt/Nedefinit</option>
-                </select>
-                {errors.sex && (
-                  <p className="mt-1 text-xs text-red-600">{errors.sex}</p>
-                )}
-              </div>                <FormInput
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">              <FormInput
+                label="Sex"
+                name="sex"
+                type="select"
+                value={formData.sex}
+                onChange={handleChange}
+                options={[
+                  { value: "M", label: "Masculin" },
+                  { value: "F", label: "Feminin" },
+                  { value: "X", label: "Alt/Nedefinit" }
+                ]}
+                placeholder="Selectează..."
+                error={errors.sex}
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              /><FormInput
                 label="Naționalitate"
                 name="nationality"
                 value={formData.nationality}
@@ -245,29 +243,12 @@ const BasicInfoTab = ({
               <p className="mt-1 text-xs text-red-600">{errors.institution_id}</p>
             )}
           </div>
-        </div>
-
-        {/* Birth and death information - without header like in ProductionBasicInfoTab */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">            <div className="space-y-4">              <FormInput
+        </div>        {/* Birth and death information - without header like in ProductionBasicInfoTab */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">            <div className="space-y-4">              <DateFieldsInput
                 label="Data nașterii"
-                name="birth_date"
-                type="text"
                 value={formData.birth_date}
-                onChange={handleChange}
+                onChange={(value) => handleChange({ target: { name: 'birth_date', value } })}
                 error={errors.birth_date}
-                placeholder="ex: 1975, Martie 1975, 15 martie 1975"
-                textSizeOverride={textSizeOverride}
-                labelSizeOverride={labelSizeOverride}
-                compact={true}
-              />
-                
-              <FormInput
-                label="Anul nașterii"
-                name="birth_year"
-                value={formData.birth_year}
-                onChange={handleChange}
-                error={errors.birth_year}
-                placeholder="ex: 1975"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
@@ -285,26 +266,11 @@ const BasicInfoTab = ({
                 compact={true}
               />
             </div>
-              <div className="space-y-4">              <FormInput
+              <div className="space-y-4">              <DateFieldsInput
                 label="Data decesului"
-                name="death_date"
-                type="text"
                 value={formData.death_date}
-                onChange={handleChange}
+                onChange={(value) => handleChange({ target: { name: 'death_date', value } })}
                 error={errors.death_date}
-                placeholder="ex: 2020, Ianuarie 2020, 10 ianuarie 2020"
-                textSizeOverride={textSizeOverride}
-                labelSizeOverride={labelSizeOverride}
-                compact={true}
-              />
-                
-              <FormInput
-                label="Anul decesului"
-                name="death_year"
-                value={formData.death_year}
-                onChange={handleChange}
-                error={errors.death_year}
-                placeholder="ex: 2020"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}

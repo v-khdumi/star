@@ -72,13 +72,11 @@ const DynamicFields = ({
             {...fieldProps}
             type="number"
           />
-        );
-        case 'date':
+        );        case 'date':
         return (
           <FormInput
             {...fieldProps}
-            type="text"
-            placeholder="ex: 2023, Martie 2023, 15 martie 2023"
+            type="date"
           />
         );
       

@@ -547,1922 +547,63 @@ router.get('/productions/:id', async (req, res) => {  try {
   }
 });
 
-// ============= VOCABULARY REQUEST ENDPOINT =============
-
-// Submit vocabulary request - handles both admin direct addition and editor approval workflow
-router.post('/vocabulary-request', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    console.log('📝 Vocabulary request received:', req.body);
-    console.log('👤 User role:', req.user?.role);
-    console.log('👤 User ID:', req.user?.id);    // Note: vocabulary_requests table already exists with different structure
-    // Using existing columns: category, value, display_name, etc.
-    
-    // Ensure admin_notifications table exists 
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS admin_notifications (
-        id SERIAL PRIMARY KEY,
-        type VARCHAR(50) NOT NULL,
-        title VARCHAR(255) NOT NULL,
-        message TEXT,
-        related_entity_type VARCHAR(50),
-        related_entity_id INTEGER,
-        status VARCHAR(20) DEFAULT 'unread',
-        created_by UUID REFERENCES __users(id),
-        read_at TIMESTAMP,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);    const { entity_type, request_type, requested_value, description } = req.body;
-    const userId = req.user.id;
-    const userRole = req.user.role;
-
-    // Validate required fields
-    if (!entity_type || !request_type || !requested_value?.trim()) {
-      console.log('❌ Validation failed - missing required fields');
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required fields: entity_type, request_type, requested_value'
-      });
-    }    // Check for admin roles (case insensitive)
-    const adminRoles = ['Administrator', 'admin', 'Admin', 'ADMIN', 'administrator', 'ADMINISTRATOR'];
-    const isAdmin = adminRoles.includes(userRole);
-    
-    // Calculate category
-    const category = `${entity_type}_${request_type}`;
-    
-    // Check if the request already exists using existing table structure
-    const existingRequest = await pool.query(`
-      SELECT id, status FROM vocabulary_requests
-      WHERE category = $1 AND value ILIKE $2
-    `, [category, requested_value.trim()]);
-
-    if (existingRequest.rows.length > 0) {
-      const existing = existingRequest.rows[0];
-      let message = 'Acest element există deja';
-      
-      if (existing.status === 'pending') {
-        message = 'Acest element este deja în așteptarea aprobării';
-      } else if (existing.status === 'approved') {
-        message = 'Acest element a fost deja aprobat și este disponibil';
-      } else if (existing.status === 'rejected') {
-        message = 'Acest element a fost respins anterior';
-      }
-
-      return res.status(409).json({
-        success: false,
-        error: message,
-        existing_request_id: existing.id
-      });
-    }
-
-    if (isAdmin) {      // ADMIN FLOW: Add directly to the appropriate vocabulary table
-      console.log('🔧 Admin adding vocabulary directly...');
-      
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');        // Insert into vocabulary_requests table for tracking (with approved status)
-        // Using existing table structure: category, value, display_name
-        const requestResult = await client.query(`
-          INSERT INTO vocabulary_requests 
-          (category, value, display_name, description, requested_by, status, approved_at, reviewed_by, entity_type, request_type, requested_value)
-          VALUES ($1, $2, $3, $4, $5, 'approved', NOW(), $6, $7, $8, $9)
-          RETURNING id        `, [
-          category, // category
-          requested_value.trim(), // value
-          requested_value.trim(), // display_name
-          description?.trim() || '', // description
-          userId, // requested_by
-          userId, // reviewed_by (admin reviews own request)
-          entity_type, // entity_type
-          request_type, // request_type
-          requested_value.trim() // requested_value
-        ]);
-
-        console.log('✅ Admin vocabulary request created with ID:', requestResult.rows[0].id);
-
-        await client.query('COMMIT');
-        
-        console.log('✅ Admin successfully added vocabulary item directly');
-        
-        return res.json({
-          success: true,
-          message: `${requested_value} a fost adăugat cu succes în vocabular.`,
-          request_id: requestResult.rows[0].id,
-          status: 'approved',
-          added_directly: true
-        });
-        
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
-      
-    } else {      // EDITOR FLOW: Create request for admin approval
-      console.log('📋 Editor creating vocabulary request for approval...');
-      
-      const requestResult = await pool.query(`
-        INSERT INTO vocabulary_requests 
-        (category, value, display_name, description, requested_by, status, entity_type, request_type, requested_value)
-        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8)
-        RETURNING id      `, [
-        category, // category
-        requested_value.trim(), // value
-        requested_value.trim(), // display_name
-        description?.trim() || '', // description
-        userId, // requested_by
-        entity_type, // entity_type
-        request_type, // request_type
-        requested_value.trim() // requested_value
-      ]);
-
-      const requestId = requestResult.rows[0].id;
-      console.log('✅ Editor vocabulary request created with ID:', requestId);
-
-      // Create notification for admins
-      try {
-        await pool.query(`
-          INSERT INTO admin_notifications 
-          (type, title, message, related_entity_type, related_entity_id, created_by, status)
-          VALUES ($1, $2, $3, $4, $5, $6, 'unread')
-        `, [
-          'vocabulary_request',
-          'Cerere vocabular nou',
-          `${req.user.first_name || req.user.email} a solicitat adăugarea: "${requested_value}" pentru ${entity_type}/${request_type}`,
-          'vocabulary_request',
-          requestId,
-          userId
-        ]);
-        console.log('✅ Admin notification created for vocabulary request');
-      } catch (notificationError) {
-        console.log('⚠️ Could not create admin notification:', notificationError.message);
-        // Don't fail the request if notification fails
-      }
-
-      return res.json({
-        success: true,
-        message: `Cererea pentru "${requested_value}" a fost trimisă către administrator pentru aprobare.`,
-        request_id: requestId,
-        status: 'pending'
-      });
-    }
-
-  } catch (error) {
-    console.error('❌ Error processing vocabulary request:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Eroare la procesarea cererii de vocabular'
-    });
-  }
-});
-
-// ============= PRODUCTIONS API =============
-
-// Create Production API
-router.post('/productions', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    // Map form fields to database columns
-    const formData = req.body;
-    
-    console.log('🎭 Creating new production with data:', {
-      title: formData.title,
-      institution_id: formData.institution_id,
-      production_type: formData.production_type,
-      premiere_date: formData.premiere_date,
-      keys: Object.keys(formData),
-      user: req.user?.id
-    });
-    
-    // Extract and map fields to new columns
-    const mappedData = {
-      title: formData.title || formData.title_ro,
-      title_ro: formData.title_ro || formData.title,
-      title_en: formData.title_en || '',
-      name_original: formData.original_title || formData.name_original || '',
-      category_id: formData.category_id || 1,
-      genre_id: formData.genre_id,
-      type_id: formData.type_id,
-      premiere_date: formData.premiere_date,
-      premiere_year: formData.premiere_year,
-      premiere_month: formData.premiere_month,
-      show_date: formData.show_date !== false,
-      institution_id: formData.institution_id,
-      work_id: formData.work_id,
-      acts: formData.acts,
-      hours: formData.hours,
-      minutes: formData.minutes,
-      notes: formData.program_notes || formData.notes || '',
-      notes_en: formData.notes_en || '',
-      description: formData.synopsis || formData.description || '',
-      description_en: formData.synopsis_en || formData.description_en || '',
-      director: formData.director || '',
-      production_cast: JSON.stringify({
-        cast: formData.cast || '',
-        crew: formData.crew || '',
-        team_members: formData.team_members || ''
-      }),
-      venue: formData.venue || formData.premiere_venue || '',
-      end_date: formData.closing_date || formData.end_date,
-      awards: formData.awards || '',
-      budget: formData.budget,
-      box_office: formData.box_office,
-      wikipedia_url: formData.wikipedia_url || '',
-      imdb_url: formData.imdb_url || '',
-      cinemagia_url: formData.cinemagia_url || '',
-      trailer_url: formData.trailer_url || '',
-      official_site: formData.website || formData.official_site || '',
-      image_url: formData.poster_url || formData.image_url || '',
-      duration: formData.duration || '',
-      country: formData.country || 'România',
-      language_id: formData.language_id || 4,
-      // New columns
-      synopsis: formData.synopsis || '',
-      synopsis_en: formData.synopsis_en || '',
-      premiere_venue: formData.premiere_venue || '',
-      premiere_hall: formData.premiere_hall || '',
-      cast_members: formData.cast || '',
-      crew: formData.crew || '',
-      writer: formData.writer || '',
-      language: formData.language || '',
-      genre: formData.genre || '',
-      age_restriction: formData.age_restriction || '',
-      website: formData.website || '',
-      facebook: formData.facebook || '',
-      instagram: formData.instagram || '',
-      youtube: formData.youtube || '',
-      twitter: formData.twitter || '',
-      production_type: formData.production_type || '',
-      closing_date: formData.closing_date || '',
-      program_notes: formData.program_notes || '',
-      internal_notes: formData.internal_notes || '',
-      team_members: formData.team_members || '',
-      created_by: req.user?.id || null
-    };    // Validate required fields
-    console.log('🔍 Validating required fields:', {
-      title: mappedData.title,
-      institution_id: mappedData.institution_id,
-      formData_institution_id: formData.institution_id,
-      user_id: req.user?.id
-    });
-
-    if (!mappedData.title) {
-      console.log('❌ Validation failed: Missing title');
-      return res.status(400).json({
-        success: false,
-        error: 'Production title is required'
-      });
-    }
-
-    if (!mappedData.institution_id) {
-      console.log('❌ Validation failed: Missing institution_id');
-      return res.status(400).json({
-        success: false,
-        error: 'Institution is required'
-      });
-    }    console.log('✅ Validation passed');
-
-    // Check for duplicates unless forceDuplicateCreation is true
-    if (!formData.forceDuplicateCreation) {
-      console.log('🔍 Checking for production duplicates...');
-      
-      // Build duplicate detection query
-      let duplicateQuery = `
-        SELECT id, title, premiere_date, institution_id, director,
-               i.name as institution_name
-        FROM __production p
-        LEFT JOIN __institution i ON p.institution_id = i.id
-        WHERE 1=1
-      `;
-      const duplicateParams = [];
-      let paramIndex = 1;
-      
-      // Check for exact title match (case insensitive)
-      if (mappedData.title) {
-        duplicateQuery += ` AND LOWER(p.title) = LOWER($${paramIndex})`;
-        duplicateParams.push(mappedData.title);
-        paramIndex++;
-      }
-      
-      // Check for same premiere date if provided
-      if (mappedData.premiere_date) {
-        duplicateQuery += ` AND p.premiere_date = $${paramIndex}`;
-        duplicateParams.push(mappedData.premiere_date);
-        paramIndex++;
-      }
-      
-      // Check for same institution if provided
-      if (mappedData.institution_id) {
-        duplicateQuery += ` AND p.institution_id = $${paramIndex}`;
-        duplicateParams.push(mappedData.institution_id);
-        paramIndex++;
-      }
-      
-      duplicateQuery += ` LIMIT 5`; // Limit potential duplicates
-      
-      const duplicateResult = await pool.query(duplicateQuery, duplicateParams);
-      
-      if (duplicateResult.rows.length > 0) {
-        console.log('⚠️ Potential duplicates found:', duplicateResult.rows.length);
-        
-        // Calculate similarity scores and prepare response
-        const duplicates = duplicateResult.rows.map(duplicate => {
-          let score = 0;
-          let reasons = [];
-          
-          // Title match (already filtered by exact match)
-          score += 40;
-          reasons.push('Titlu identic');
-          
-          // Premiere date match
-          if (duplicate.premiere_date && mappedData.premiere_date && 
-              duplicate.premiere_date === mappedData.premiere_date) {
-            score += 30;
-            reasons.push('Dată premieră identică');
-          }
-          
-          // Institution match
-          if (duplicate.institution_id && mappedData.institution_id && 
-              duplicate.institution_id.toString() === mappedData.institution_id.toString()) {
-            score += 20;
-            reasons.push('Instituție identică');
-          }
-          
-          // Director match (if provided)
-          if (duplicate.director && mappedData.director && 
-              duplicate.director.toLowerCase().includes(mappedData.director.toLowerCase())) {
-            score += 10;
-            reasons.push('Regizor similar');
-          }
-          
-          return {
-            id: duplicate.id,
-            title: duplicate.title,
-            premiere_date: duplicate.premiere_date,
-            institution_name: duplicate.institution_name,
-            director: duplicate.director,
-            similarity_score: score,
-            reasons: reasons
-          };
-        });
-        
-        // Filter out low-score matches (below 50% similarity)
-        const significantDuplicates = duplicates.filter(d => d.similarity_score >= 50);
-        
-        if (significantDuplicates.length > 0) {
-          console.log('🚫 Significant duplicates detected, returning 409');
-          
-          // Prepare duplicate warning response
-          const duplicateResponse = {
-            message: `S-au găsit ${significantDuplicates.length} spectacol(e) similar(e) în baza de date. Verifică dacă nu cumva acestea există deja.`,
-            duplicates: significantDuplicates,
-            suggestion: significantDuplicates.length === 1 
-              ? 'Recomandăm să verifici spectacolul existent înainte de a adăuga unul nou.'
-              : 'Recomandăm să verifici spectacolele existente înainte de a adăuga unul nou.',
-            similarity_threshold: 50,
-            detected_matches: significantDuplicates.length
-          };
-          
-          return res.status(409).json({
-            success: false,
-            error: 'Duplicate production detected',
-            duplicate_warning: duplicateResponse,
-            ...duplicateResponse
-          });
-        }
-      }
-      
-      console.log('✅ No significant duplicates found, proceeding with creation');
-    } else {
-      console.log('⚠️ Duplicate creation forced by user, skipping duplicate check');
-    }
-
-    // Generate a unique reference for the production
-    const refQuery = 'SELECT MAX(CAST(SUBSTRING(reference FROM 2) AS BIGINT)) as max_ref FROM __production WHERE reference ~ \'^T[0-9]+$\'';
-    const refResult = await pool.query(refQuery);
-    const maxRef = refResult.rows[0].max_ref || 0;
-    const newReference = `T${String(maxRef + 1).padStart(12, '0')}`;    const query = `
-      INSERT INTO __production (
-        reference, title, title_ro, title_en, name_original, category_id, 
-        genre_id, type_id, premiere_date, premiere_year, premiere_month, 
-        show_date, institution_id, work_id, acts, hours, minutes, notes, 
-        notes_en, description, description_en, director, production_cast, 
-        venue, end_date, awards, budget, box_office, wikipedia_url, imdb_url, 
-        cinemagia_url, trailer_url, official_site, image_url, duration, 
-        country, language_id, synopsis, synopsis_en, premiere_venue, premiere_hall,
-        cast_members, crew, writer, language, genre, age_restriction, website,
-        facebook, instagram, youtube, twitter, production_type, closing_date,
-        program_notes, internal_notes, team_members, created_by, bibliography
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 
-        $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, 
-        $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41,
-        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54,
-        $55, $56, $57, $58, $59
-      ) RETURNING *
-    `;
-
-    const values = [
-      newReference, 
-      mappedData.title, 
-      mappedData.title_ro, 
-      mappedData.title_en, 
-      mappedData.name_original, 
-      mappedData.category_id, 
-      mappedData.genre_id, 
-      mappedData.type_id, 
-      mappedData.premiere_date, 
-      mappedData.premiere_year, 
-      mappedData.premiere_month, 
-      mappedData.show_date, 
-      mappedData.institution_id, 
-      mappedData.work_id, 
-      mappedData.acts, 
-      mappedData.hours, 
-      mappedData.minutes, 
-      mappedData.notes, 
-      mappedData.notes_en, 
-      mappedData.description, 
-      mappedData.description_en, 
-      mappedData.director, 
-      mappedData.production_cast, 
-      mappedData.venue, 
-      mappedData.end_date, 
-      mappedData.awards, 
-      mappedData.budget, 
-      mappedData.box_office, 
-      mappedData.wikipedia_url, 
-      mappedData.imdb_url, 
-      mappedData.cinemagia_url, 
-      mappedData.trailer_url, 
-      mappedData.official_site, 
-      mappedData.image_url, 
-      mappedData.duration, 
-      mappedData.country, 
-      mappedData.language_id,
-      // New columns values
-      mappedData.synopsis,
-      mappedData.synopsis_en,
-      mappedData.premiere_venue,
-      mappedData.premiere_hall,
-      mappedData.cast_members,
-      mappedData.crew,
-      mappedData.writer,
-      mappedData.language,
-      mappedData.genre,
-      mappedData.age_restriction,
-      mappedData.website,
-      mappedData.facebook,
-      mappedData.instagram,
-      mappedData.youtube,
-      mappedData.twitter,
-      mappedData.production_type,      mappedData.closing_date,
-      mappedData.program_notes,
-      mappedData.internal_notes,
-      mappedData.team_members,
-      mappedData.created_by,
-      mappedData.bibliography
-    ];console.log('🎭 Executing production insert with', values.length, 'parameters for', 58, 'columns');
-    console.log('📝 Production data being inserted:', {
-      reference: newReference,
-      title: mappedData.title,
-      institution_id: mappedData.institution_id,
-      created_by: mappedData.created_by
-    });
-
-    const result = await pool.query(query, values);
-    const newProduction = result.rows[0];
-
-    console.log('✅ Production created successfully:', newProduction.title);
-
-    res.status(201).json({
-      success: true,
-      data: newProduction,
-      message: 'Production created successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error creating production:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to create production',
-      details: error.message 
-    });
-  }
-});
-
-// Delete Production API
-router.delete('/productions/:id', authenticateToken, async (req, res) => {
+// PUT /productions/:id/cast - Update cast roles for a production
+router.put('/productions/:id/cast', async (req, res) => {
   try {
     const { id } = req.params;
-    
-    console.log('🗑️ Deleting production:', id);
-    
-    // Check if production exists
-    const checkQuery = 'SELECT * FROM __production WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({
+    const { cast } = req.body;
+
+    console.log(`🎭 Updating cast roles for production ${id}:`, cast);
+
+    if (!Array.isArray(cast)) {
+      return res.status(400).json({
         success: false,
-        error: 'Production not found'
+        error: 'Cast data must be an array'
       });
     }
+
+    // Start a transaction
+    const client = await pool.connect();
     
-    // Delete the production
-    const deleteQuery = 'DELETE FROM __production WHERE id = $1 RETURNING *';
-    const deleteResult = await pool.query(deleteQuery, [id]);
-    
-    console.log('✅ Production deleted successfully:', deleteResult.rows[0].title);
-    
-    res.json({
-      success: true,
-      message: 'Production deleted successfully',
-      data: deleteResult.rows[0]
-    });
-    
-  } catch (error) {
-    console.error('❌ Error deleting production:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to delete production',
-      details: error.message 
-    });
-  }
-});
-
-// Update Production API
-router.put('/productions/:id', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('📝 Updating production:', id, 'with data:', req.body);
-
-    // Check if production exists
-    const checkQuery = 'SELECT * FROM __production WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Production not found'
-      });
-    }    // Transform the data like in createProduction
-    const formData = req.body;
-    const existingProduction = checkResult.rows[0]; // Get existing production data
-    
-    const transformedData = {
-      title: formData.title || formData.title_ro || existingProduction.title,
-      title_ro: formData.title_ro || formData.title || existingProduction.title_ro,
-      title_en: formData.title_en || existingProduction.title_en || '',
-      name_original: formData.original_title || formData.originalTitle || formData.name_original || existingProduction.name_original || '',      premiere_date: formData.premiere_date || formData.premiereDate || existingProduction.premiere_date,
-      end_date: formData.closing_date || formData.endDate || formData.end_date || existingProduction.end_date,
-      hours: formData.hours || formData.durationHours || existingProduction.hours,
-      minutes: formData.minutes || formData.durationMinutes || existingProduction.minutes,
-      duration: formData.duration || existingProduction.duration,
-      acts: formData.acts || existingProduction.acts,
-      institution_id: formData.institution_id || existingProduction.institution_id,
-      type_id: formData.type_id || existingProduction.type_id,
-      genre_id: formData.genre_id || existingProduction.genre_id,
-      category_id: formData.category_id || existingProduction.category_id || 1,
-      description: formData.synopsis || formData.description || existingProduction.description || '',
-      description_en: formData.synopsis_en || formData.description_en || existingProduction.description_en || '',
-      notes: formData.program_notes || formData.notes || existingProduction.notes || '',
-      notes_en: formData.notes_en || existingProduction.notes_en || '',
-      venue: formData.venue || formData.premiere_venue || existingProduction.venue || '',
-      country: formData.country || existingProduction.country || 'România',
-      language_id: formData.language_id || existingProduction.language_id || 4,      director: formData.director || existingProduction.director || '',
-      production_cast: JSON.stringify({
-        cast: formData.cast || '',
-        crew: formData.crew || '',
-        team_members: formData.team_members || ''
-      }),
-      image_url: formData.poster_url || formData.image_url || existingProduction.image_url || '',
-      wikipedia_url: formData.wikipedia_url || existingProduction.wikipedia_url || '',
-      imdb_url: formData.imdb_url || existingProduction.imdb_url || '',
-      trailer_url: formData.trailer_url || existingProduction.trailer_url || '',
-      official_site: formData.website || formData.official_site || existingProduction.official_site || '',
-      awards: formData.awards || existingProduction.awards || '',
-      budget: formData.budget || existingProduction.budget,
-      box_office: formData.box_office || existingProduction.box_office
-    };    const query = `
-      UPDATE __production SET
-        title = $1, title_ro = $2, title_en = $3, name_original = $4, 
-        premiere_date = $5, end_date = $6, hours = $7, minutes = $8, 
-        duration = $9, acts = $10, institution_id = $11, type_id = $12, 
-        genre_id = $13, category_id = $14, description = $15, description_en = $16, 
-        notes = $17, notes_en = $18, venue = $19, country = $20, 
-        language_id = $21, director = $22, production_cast = $23, image_url = $24, 
-        wikipedia_url = $25, imdb_url = $26, trailer_url = $27, official_site = $28, 
-        awards = $29, budget = $30, box_office = $31, bibliography = $32, last_edit_date = NOW()
-      WHERE id = $33
-      RETURNING *
-    `;    const values = [
-      transformedData.title, transformedData.title_ro, transformedData.title_en, 
-      transformedData.name_original, transformedData.premiere_date, transformedData.end_date, 
-      transformedData.hours, transformedData.minutes, transformedData.duration, 
-      transformedData.acts, transformedData.institution_id, transformedData.type_id, 
-      transformedData.genre_id, transformedData.category_id, transformedData.description, 
-      transformedData.description_en, transformedData.notes, transformedData.notes_en, 
-      transformedData.venue, transformedData.country, transformedData.language_id, 
-      transformedData.director, transformedData.production_cast, transformedData.image_url, 
-      transformedData.wikipedia_url, transformedData.imdb_url, transformedData.trailer_url, 
-      transformedData.official_site, transformedData.awards, transformedData.budget, 
-      transformedData.box_office, formData.bibliography, id
-    ];
-
-    const result = await pool.query(query, values);
-    const updatedProduction = result.rows[0];
-
-    console.log('✅ Production updated successfully:', updatedProduction.title);
-
-    res.json({
-      success: true,
-      data: updatedProduction,
-      message: 'Production updated successfully'
-    });
-
-  } catch (error) {
-    console.error('❌ Error updating production:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to update production',
-      details: error.message 
-    });
-  }
-});
-
-// Note: Persons API moved to comprehensive version below (around line 500)
-
-// Institutions API
-router.get('/institutions', optionalAuth, async (req, res) => {
-  try {
-    // Apply editor filtering if user is authenticated as editor
-    const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
-    const userInstitutionId = req.user?.institution_id;
-    
-    console.log('🏛️ Institutions endpoint accessed:', {
-      hasUser: !!req.user,
-      userRole: req.user?.role,
-      isEditor,
-      userInstitutionId,
-      willApplyRestriction: isEditor && userInstitutionId
-    });
-    
-    const { 
-      page = 1, 
-      limit = 1000, 
-      search, 
-      sort = 'id',
-      order = 'desc',
-      institution_id // Support for filtering by institution_id 
-    } = req.query;
-
-    // Convert limit to number to ensure proper handling of large values
-    const limitNum = parseInt(limit);
-    const offset = (page - 1) * limitNum;
-    
-    let query = `
-      SELECT i.*, 
-             it.name as type_name,
-             it.name as type,
-             'România' as country
-      FROM __institution i 
-      LEFT JOIN __institution_type it ON i.type_id = it.id
-      WHERE 1=1
-    `;
-    const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
-      query += ` AND (
-        i.name ILIKE $${paramIndex} 
-        OR i.description ILIKE $${paramIndex}
-        OR i.city ILIKE $${paramIndex}`;
-      
-      params.push(`%${searchTerm}%`);
-      paramIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(i.name) ILIKE $${paramIndex}
-          OR normalize_text(i.description) ILIKE $${paramIndex}
-          OR normalize_text(i.city) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }      
-      query += `)`;
-    }
-
-    // Apply editor filtering - only show their institution
-    if (isEditor && userInstitutionId) {
-      console.log('🔒 Applying editor restriction for institution:', userInstitutionId);
-      query += ` AND i.id = $${paramIndex}`;
-      params.push(userInstitutionId);
-      paramIndex++;
-    }
-      // Apply institution_id filter if provided
-    if (institution_id && (!isEditor || institution_id === userInstitutionId)) {
-      query += ` AND i.id = $${paramIndex}`;
-      params.push(institution_id);
-      paramIndex++;
-    }
-
-    const validSorts = ['name', 'city', 'id'];
-    const validOrders = ['asc', 'desc'];
-    
-    if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY i.${sort} ${order.toUpperCase()}`;
-    } else {
-      query += ` ORDER BY i.name ASC`;
-    }
-
-    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    // Use limitNum instead of raw limit
-    params.push(limitNum, offset);
-      // Log query details for debugging    // Log query details for debugging
-    console.log(`📊 Institutions query with params:`, params);
-
-    const result = await pool.query(query, params);
-
-    // Get total count
-    let countQuery = `SELECT COUNT(*) FROM __institution i WHERE 1=1`;
-    const countParams = [];    // Add search filter with diacritics normalization for count query
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      countQuery += ` AND (
-        i.name ILIKE $1 
-        OR i.description ILIKE $1
-        OR i.city ILIKE $1`;
-      
-      countParams.push(`%${searchTerm}%`);
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          normalize_text(i.name) ILIKE $2
-          OR normalize_text(i.description) ILIKE $2
-          OR normalize_text(i.city) ILIKE $2
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-      }      
-      countQuery += `)`;
-    }
-
-    // Apply editor filtering to count query as well
-    let countParamIndex = countParams.length + 1;
-    if (isEditor && userInstitutionId) {
-      countQuery += ` AND i.id = $${countParamIndex}`;
-      countParams.push(userInstitutionId);
-      countParamIndex++;
-    }
-    
-    // Apply institution_id filter to count query if provided
-    if (institution_id && (!isEditor || institution_id === userInstitutionId)) {
-      countQuery += ` AND i.id = $${countParamIndex}`;
-      countParams.push(institution_id);
-      countParamIndex++;
-    }
-
-    const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total,
-        totalPages: Math.ceil(total / limit)
-      }
-    });  } catch (error) {
-    console.error('Institutions error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Get individual institution by ID
-router.get('/institutions/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('🏛️ Getting institution by ID:', id);    const result = await pool.query(`
-      SELECT * FROM __institution WHERE id = $1
-    `, [id]);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Institution not found' });
-    }
-
-    const institution = result.rows[0];
-    console.log('✅ Institution found:', institution.name);
-
-    res.json(institution);
-  } catch (error) {
-    console.error('Error getting institution:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Get filter options for institutions
-router.get('/filter-options/institutions', async (req, res) => {
-  try {
-    console.log('🔍 Getting institution filter options...');
-    
-    // Get cities from institutions
-    const citiesQuery = `
-      SELECT DISTINCT city 
-      FROM __institution 
-      WHERE city IS NOT NULL AND city != '' 
-      ORDER BY city
-    `;
-    const citiesResult = await pool.query(citiesQuery);
-    let cities = citiesResult.rows.map(row => row.city);
-    
-    // Add common Romanian cities if list is empty
-    if (cities.length === 0) {
-      cities = ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța', 'Craiova', 'Brașov', 'Galați'];
-    }
-    
-    // Get institution types dynamically from existing institutions
-    // Try multiple approaches to get type data
-    let types = [];
-    
-    // First try: get from type field directly if it exists
     try {
-      const typesDirectQuery = `
-        SELECT DISTINCT type 
-        FROM __institution 
-        WHERE type IS NOT NULL AND type != '' 
-        ORDER BY type
-      `;
-      const typesDirectResult = await pool.query(typesDirectQuery);
-      if (typesDirectResult.rows.length > 0) {
-        types = typesDirectResult.rows.map(row => row.type);
-        console.log('✅ Got types from type field:', types.length);
-      }
-    } catch (error) {
-      console.log('⚠️ Type field query failed, trying type_id approach:', error.message);
-    }
-    
-    // Second try: get from type_id joined with institution_type table
-    if (types.length === 0) {
-      try {
-        const typesJoinQuery = `
-          SELECT DISTINCT it.name 
-          FROM __institution i
-          JOIN __institution_type it ON i.type_id = it.id
-          WHERE it.name IS NOT NULL AND it.name != ''
-          ORDER BY it.name
-        `;
-        const typesJoinResult = await pool.query(typesJoinQuery);
-        if (typesJoinResult.rows.length > 0) {
-          types = typesJoinResult.rows.map(row => row.name);
-          console.log('✅ Got types from institution_type table:', types.length);
-        }
-      } catch (error) {
-        console.log('⚠️ Institution_type join query failed:', error.message);
-      }
-    }
-    
-    // Fallback to default types if nothing found
-    if (types.length === 0) {
-      types = ['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală', 'Conservator', 'Centru Cultural', 'Muzeu', 'Altele'];
-      console.log('⚠️ Using fallback types:', types.length);
-    }    // Get ALL countries from database without any restrictions
-    let countries = [];
-    
-    // First try to get countries actually used by institutions
-    try {
-      const countriesFromInstitutionsQuery = `
-        SELECT DISTINCT c.name 
-        FROM __institution i
-        LEFT JOIN __country c ON i.country_id = c.id
-        WHERE c.name IS NOT NULL AND c.name != ''
-        UNION
-        SELECT DISTINCT county as name
-        FROM __institution 
-        WHERE county IS NOT NULL AND county != ''
-        UNION
-        SELECT DISTINCT city as name
-        FROM __institution 
-        WHERE city IS NOT NULL AND city != '' AND city LIKE '%ia' OR city LIKE '%land' OR city LIKE '%stan'
-        ORDER BY name
-      `;
-      const countriesFromInstitutionsResult = await pool.query(countriesFromInstitutionsQuery);
-      const institutionCountries = countriesFromInstitutionsResult.rows.map(row => row.name);
-      
-      // Get ALL countries from __country table
-      const allCountriesQuery = `
-        SELECT DISTINCT name 
-        FROM __country 
-        WHERE name IS NOT NULL AND name != ''
-        ORDER BY name
-      `;
-      const allCountriesResult = await pool.query(allCountriesQuery);
-      const allDbCountries = allCountriesResult.rows.map(row => row.name);
-      
-      // Combine both sources
-      countries = [...new Set([...institutionCountries, ...allDbCountries])].sort();
-      console.log('✅ Got ALL countries from database (institutions + countries table):', countries.length);
-    } catch (error) {
-      console.log('⚠️ Countries query failed, using fallback:', error.message);
-      // Fallback with comprehensive list
-      countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Bulgaria', 'Serbia', 'Marea Britanie', 'SUA', 'Spania', 'Rusia', 'Polonia', 'Cehia', 'Slovacia', 'Croația', 'Slovenia', 'Grecia', 'Turcia', 'Portugalia', 'Olanda', 'Belgia', 'Danemarca', 'Suedia', 'Norvegia', 'Finlanda', 'Elveția', 'Canada', 'Australia', 'Japonia', 'China', 'India', 'Brazilia', 'Argentina', 'Mexic', 'Chile', 'Peru', 'Columbia', 'Venezuela', 'Ecuador', 'Uruguay', 'Bolivia', 'Paraguay', 'Guyana', 'Suriname', 'Republica Moldova', 'Ucraina', 'Belarus', 'Lituania', 'Letonia', 'Estonia'];
-    }
-    
-    console.log('✅ Institution filter options:', {
-      cities: cities.length,
-      types: types.length,
-      countries: countries.length
-    });
-    
-    res.json({
-      success: true,
-      data: {
-        cities,
-        types,
-        countries
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error getting institution filter options:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: 'Failed to get institution filter options'
-    });
-  }
-});
+      await client.query('BEGIN');
 
-// Create Institution API
-router.post('/institutions', authenticateToken, async (req, res) => {  try {
-    console.log('🏛️ Creating new institution with data:', req.body);
-    
-    const {
-      name,
-      name_en,
-      type_id,
-      county,
-      city,
-      postal_code,
-      address,
-      telephone,
-      fax,
-      email,
-      website,
-      narrative,
-      narrative_en,
-      founded_year,
-      description,
-      director,
-      capacity,
-      wikipedia_url,
-      image_url,
-      facebook_url,
-      instagram_url,
-      youtube_url,
-      awards,
-      history,
-      notable_productions,
-      activities,
-      achievements,
-      is_public, // Add support for public/private status
-      forceDuplicateCreation // Flag to force creation despite duplicates
-    } = req.body;
+      // First, delete all existing cast entries for this production
+      await client.query('DELETE FROM __cast WHERE production_id = $1', [id]);
 
-    // Validate required fields
-    if (!name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Institution name is required'
-      });
-    }
-
-    // Check for duplicates unless forceDuplicateCreation is true
-    if (!forceDuplicateCreation) {
-      console.log('🔍 Checking for institution duplicates...');
-      
-      // Build duplicate detection query
-      let duplicateQuery = `
-        SELECT i.id, i.name, i.name_en, i.city, i.county, i.address, 
-               i.email, i.telephone, i.founded_year,
-               it.name as type_name
-        FROM __institution i
-        LEFT JOIN __institution_type it ON i.type_id = it.id
-        WHERE 1=1
-      `;
-      const queryParams = [];
-      let paramIndex = 1;
-
-      // Check for exact name match
-      if (name) {
-        duplicateQuery += ` AND LOWER(i.name) = LOWER($${paramIndex})`;
-        queryParams.push(name.trim());
-        paramIndex++;
-      }
-
-      const duplicateResult = await pool.query(duplicateQuery, queryParams);
-      
-      if (duplicateResult.rows.length > 0) {
-        // Calculate similarity scores and build detailed duplicate information
-        const duplicates = duplicateResult.rows.map(duplicate => {
-          let score = 0;
-          let reasons = [];
-
-          // Exact name match (high score)
-          if (duplicate.name && name && 
-              duplicate.name.toLowerCase() === name.toLowerCase()) {
-            score += 40;
-            reasons.push('Nume identic');
-          }
-
-          // English name match
-          if (duplicate.name_en && name_en && 
-              duplicate.name_en.toLowerCase() === name_en.toLowerCase()) {
-            score += 30;
-            reasons.push('Nume în engleză identic');
-          }
-
-          // City match
-          if (duplicate.city && city && 
-              duplicate.city.toLowerCase() === city.toLowerCase()) {
-            score += 15;
-            reasons.push(`Același oraș (${duplicate.city})`);
-          }
-
-          // Address match
-          if (duplicate.address && address && 
-              duplicate.address.toLowerCase().includes(address.toLowerCase())) {
-            score += 15;
-            reasons.push('Adresă similară');
-          }
-
-          // Email match
-          if (duplicate.email && email && 
-              duplicate.email.toLowerCase() === email.toLowerCase()) {
-            score += 20;
-            reasons.push('Email identic');
-          }
-
-          return {
-            id: duplicate.id,
-            name: duplicate.name,
-            nameEn: duplicate.name_en,
-            city: duplicate.city,
-            county: duplicate.county,
-            address: duplicate.address,
-            email: duplicate.email,
-            foundedYear: duplicate.founded_year,
-            type: duplicate.type_name,
-            score,
-            reasons
-          };
-        }).filter(d => d.score >= 40); // Only show high-confidence duplicates
-
-        if (duplicates.length > 0) {
-          console.log('⚠️ Institution duplicates found:', duplicates);
-          
-          return res.status(409).json({
-            success: false,
-            error: 'duplicate_detected',
-            message: `S-au găsit ${duplicates.length} instituții similare în baza de date.`,
-            duplicates,
-            suggestion: duplicates.length === 1 
-              ? 'Verificați dacă instituția nu există deja înainte de a continua.'
-              : 'Verificați lista instituțiilor similare înainte de a continua.',
-            canProceed: true
-          });
+      // Insert new cast entries
+      for (const castMember of cast) {
+        const { performer_id, production_id, code } = castMember;
+        
+        if (performer_id && production_id) {
+          await client.query(`
+            INSERT INTO __cast (performer_id, production_id, code) 
+            VALUES ($1, $2, $3)
+          `, [performer_id, production_id, code]);
         }
       }
 
-      console.log('✅ No institution duplicates found, proceeding with creation');
-    } else {
-      console.log('🔄 Duplicate creation forced, skipping duplicate check');
-    }
-
-    // Generate a unique code for the institution
-    const codeQuery = 'SELECT MAX(CAST(SUBSTRING(code FROM 2) AS INTEGER)) as max_code FROM __institution WHERE code ~ \'^T[0-9]+$\'';
-    const codeResult = await pool.query(codeQuery);
-    const maxCode = codeResult.rows[0].max_code || 0;
-    const newCode = `T${String(maxCode + 1).padStart(6, '0')}`;    const query = `
-      INSERT INTO __institution (
-        code, name, name_en, type_id, county, city, postal_code, address, 
-        telephone, fax, email, website, narrative, narrative_en, 
-        founded_year, description, director, capacity, wikipedia_url, 
-        image_url, facebook_url, instagram_url, youtube_url, awards, 
-        history, notable_productions, activities, achievements, is_public,
-        last_edit_date
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 
-        $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29,
-        NOW()
-      ) RETURNING *
-    `;    const values = [
-      newCode, name, name_en, type_id || '1', county, city, postal_code, address,
-      telephone, fax, email, website, narrative, narrative_en,
-      founded_year, description, director, capacity, wikipedia_url,
-      image_url, facebook_url, instagram_url, youtube_url, awards,
-      history, notable_productions, activities, achievements, is_public
-    ];
-
-    console.log('🏛️ Executing institution insert with values:', values);
-
-    const result = await pool.query(query, values);
-    const newInstitution = result.rows[0];
-
-    console.log('✅ Institution created successfully:', newInstitution);
-
-    res.status(201).json({
-      success: true,
-      data: newInstitution,
-      message: 'Institution created successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error creating institution:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to create institution',
-      details: error.message 
-    });
-  }
-});
-
-// Update Institution API
-router.put('/institutions/:id', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('📝 Updating institution:', id, 'with data:', req.body);
-
-    // Check if institution exists
-    const checkQuery = 'SELECT * FROM __institution WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Institution not found'
-      });
-    }
-
-    // Validate required fields
-    if (!req.body.name) {
-      return res.status(400).json({
-        success: false,
-        error: 'Institution name is required'
-      });
-    }    const query = `
-      UPDATE __institution SET
-        name = $1, name_en = $2, type_id = $3, county = $4, city = $5, 
-        postal_code = $6, address = $7, telephone = $8, fax = $9, email = $10, 
-        website = $11, narrative = $12, narrative_en = $13, founded_year = $14, 
-        description = $15, director = $16, capacity = $17, wikipedia_url = $18, 
-        image_url = $19, facebook_url = $20, instagram_url = $21, youtube_url = $22, 
-        awards = $23, history = $24, notable_productions = $25, activities = $26, 
-        achievements = $27, last_edit_date = NOW()
-      WHERE id = $28
-      RETURNING *
-    `;    const values = [
-      req.body.name, req.body.name_en, req.body.type_id, req.body.county, req.body.city, 
-      req.body.postal_code, req.body.address, req.body.telephone, req.body.fax, req.body.email, 
-      req.body.website, req.body.narrative, req.body.narrative_en, req.body.founded_year, 
-      req.body.description, req.body.director, req.body.capacity, req.body.wikipedia_url, 
-      req.body.image_url, req.body.facebook_url, req.body.instagram_url, req.body.youtube_url, 
-      req.body.awards, req.body.history, req.body.notable_productions, req.body.activities, 
-      req.body.achievements, id
-    ];
-
-    const result = await pool.query(query, values);
-    const updatedInstitution = result.rows[0];
-
-    console.log('✅ Institution updated successfully:', updatedInstitution.name);
-
-    res.json({
-      success: true,
-      data: updatedInstitution,
-      message: 'Institution updated successfully'
-    });
-
-  } catch (error) {
-    console.error('❌ Error updating institution:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to update institution',
-      details: error.message 
-    });
-  }
-});
-
-// Delete Institution API
-router.delete('/institutions/:id', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    console.log('🗑️ Deleting institution:', id);
-    
-    // Check if institution exists
-    const checkQuery = 'SELECT * FROM __institution WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Institution not found'
-      });
-    }
-    
-    // Check if institution has any productions (prevent deletion if it has dependencies)
-    const productionsCheck = await pool.query('SELECT COUNT(*) FROM __production WHERE institution_id = $1', [id]);
-    const productionsCount = parseInt(productionsCheck.rows[0].count);
-    
-    if (productionsCount > 0) {
-      return res.status(409).json({
-        success: false,
-        error: `Cannot delete institution. It has ${productionsCount} production(s) associated with it.`
-      });
-    }
-    
-    // Delete the institution
-    const deleteQuery = 'DELETE FROM __institution WHERE id = $1 RETURNING *';
-    const deleteResult = await pool.query(deleteQuery, [id]);
-    
-    console.log('✅ Institution deleted successfully:', deleteResult.rows[0].name);
-    
-    res.json({
-      success: true,
-      message: 'Institution deleted successfully',
-      data: deleteResult.rows[0]
-    });
-    
-  } catch (error) {
-    console.error('❌ Error deleting institution:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to delete institution',
-      details: error.message 
-    });
-  }
-});
-
-// Statistics API
-router.get('/statistics', async (req, res) => {
-  try {
-    const [productionsResult, worksResult, personsResult, institutionsResult] = await Promise.all([
-      pool.query('SELECT COUNT(*) FROM __production'),
-      pool.query('SELECT COUNT(*) FROM __work'),
-      pool.query('SELECT COUNT(*) FROM __person'),
-      pool.query('SELECT COUNT(*) FROM __institution')
-    ]);
-
-    const statistics = {
-      productions: parseInt(productionsResult.rows[0].count),
-      works: parseInt(worksResult.rows[0].count),
-      persons: parseInt(personsResult.rows[0].count),
-      institutions: parseInt(institutionsResult.rows[0].count)
-    };
-
-    res.json({
-      success: true,
-      data: statistics
-    });
-  } catch (error) {
-    console.error('Statistics error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Public AI Status API - Check if AI features are enabled (no authentication required)
-router.get('/ai/status', async (req, res) => {
-  try {
-      // Create AI settings table if it doesn't exist
-    const createTableQuery = `
-      CREATE TABLE IF NOT EXISTS ai_settings (
-        id SERIAL PRIMARY KEY,
-        enabled BOOLEAN DEFAULT true,
-        max_tokens INTEGER DEFAULT 1500,
-        temperature DECIMAL(3,2) DEFAULT 0.7,
-        chat_enabled BOOLEAN DEFAULT true,
-        page_enabled BOOLEAN DEFAULT true,
-        search_enabled BOOLEAN DEFAULT true,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_by UUID REFERENCES __users(id)
-      )
-    `;
-    
-    await pool.query(createTableQuery);
-    
-    // Get current AI settings
-    let settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
-    
-    if (settingsResult.rows.length === 0) {      // Create default settings
-      await pool.query(`
-        INSERT INTO ai_settings (enabled, max_tokens, temperature, chat_enabled, page_enabled, search_enabled)
-        VALUES (true, 1500, 0.7, true, true, true)
-      `);
-      settingsResult = await pool.query('SELECT * FROM ai_settings ORDER BY id DESC LIMIT 1');
-    }
-    
-    const settings = settingsResult.rows[0];
+      await client.query('COMMIT');
+      
+      console.log(`✅ Cast roles updated successfully for production ${id}`);
+      
       res.json({
-      success: true,
-      data: {
-        enabled: settings.enabled,
-        chatEnabled: settings.chat_enabled,
-        pageEnabled: settings.page_enabled,
-        searchEnabled: settings.search_enabled
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error getting public AI status:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get AI status'
-    });
-  }
-});
-
-// Image upload endpoint - save to PostgreSQL database
-const multer = require('multer');
-
-// Configure multer for memory storage (we'll save to DB, not disk)
-const upload = multer({ 
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: 5 * 1024 * 1024 // 5MB limit
-  },
-  fileFilter: function (req, file, cb) {
-    // Check if file is an image
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed!'), false);
-    }
-  }
-});
-
-router.post('/images/upload', upload.single('image'), async (req, res) => {
-  try {
-    console.log('📸 Received image upload request');
-    
-    if (!req.file) {
-      return res.status(400).json({ success: false, error: 'No image file provided' });
-    }
-    
-    console.log('📸 Processing file:', req.file.originalname, 'Size:', req.file.size, 'Type:', req.file.mimetype);
-    
-    // Generate unique ID and filename
-    const fileId = uuidv4();
-    const timestamp = Date.now();
-    const extension = req.file.originalname.split('.').pop() || 'jpg';
-    const diskFilename = `${timestamp}-${Math.round(Math.random() * 1E9)}.${extension}`;
-      // Insert into directus_files table with binary data
-    const insertFileQuery = `
-      INSERT INTO directus_files (
-        id, storage, filename_disk, filename_download, title, type, 
-        filesize, width, height, data, created_on, modified_on, uploaded_on
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW(), NOW())
-      RETURNING id, filename_disk, filename_download, filesize, type
-    `;
-    
-    const fileResult = await pool.query(insertFileQuery, [
-      fileId,
-      'database', // storage type - indicating it's stored in database
-      diskFilename, // filename on disk
-      req.file.originalname, // original filename
-      req.file.originalname.split('.')[0], // title (filename without extension)
-      req.file.mimetype, // MIME type
-      req.file.size, // file size
-      null, // width (we could parse this from image if needed)
-      null, // height (we could parse this from image if needed)
-      req.file.buffer // binary data from multer memory storage
-    ]);
-    
-    console.log('✅ File saved to database:', fileResult.rows[0]);
-    
-    // Generate file info for response
-    const fileInfo = {
-      id: fileResult.rows[0].id,
-      filename: fileResult.rows[0].filename_disk,
-      originalname: fileResult.rows[0].filename_download,
-      size: fileResult.rows[0].filesize,
-      mimetype: fileResult.rows[0].type,
-      path: `/api/files/${fileResult.rows[0].id}`, // API endpoint to serve the file
-      url: `/api/files/${fileResult.rows[0].id}` // Same as path for compatibility
-    };
-    
-    console.log('✅ Image upload successful:', fileInfo);
-    
-    res.json({
-      success: true,
-      file: fileInfo,
-      message: 'Image uploaded successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Upload endpoint error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error',
-      details: error.message
-    });
-  }
-});
-
-// Associate image with person
-router.post('/person/:personId/images', async (req, res) => {
-  try {
-    const { personId } = req.params;
-    const { image_id, title = '', description = '' } = req.body;
-    
-    console.log('🔗 Associating image', image_id, 'with person', personId);
-    
-    // Insert into __person_image table
-    const insertQuery = `
-      INSERT INTO __person_image (person_id, image_id, title, description, position, rank)
-      VALUES ($1, $2, $3, $4, 0, 0)
-      RETURNING id
-    `;
-    
-    const result = await pool.query(insertQuery, [personId, image_id, title, description]);
-    
-    res.json({
-      success: true,
-      association_id: result.rows[0].id,
-      message: 'Image associated with person successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Image association error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to associate image with person',
-      details: error.message
-    });
-  }
-});
-
-// Associate image with production
-router.post('/production/:productionId/images', async (req, res) => {
-  try {
-    const { productionId } = req.params;
-    const { image_id, title = '', description = '' } = req.body;
-    
-    console.log('🔗 Associating image', image_id, 'with production', productionId);
-    
-    // Insert into __production_image table
-    const insertQuery = `
-      INSERT INTO __production_image (production_id, image_id, title, description, position, rank)
-      VALUES ($1, $2, $3, $4, 0, 0)
-      RETURNING id
-    `;
-    
-    const result = await pool.query(insertQuery, [productionId, image_id, title, description]);
-    
-    res.json({
-      success: true,
-      association_id: result.rows[0].id,
-      message: 'Image associated with production successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Production image association error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to associate image with production',
-      details: error.message
-    });
-  }
-});
-
-// Associate image with institution
-router.post('/institution/:institutionId/images', async (req, res) => {
-  try {
-    const { institutionId } = req.params;
-    const { image_id, title = '', description = '' } = req.body;
-    
-    console.log('🔗 Associating image', image_id, 'with institution', institutionId);
-    
-    // Insert into __institution_image table
-    const insertQuery = `
-      INSERT INTO __institution_image (institution_id, image_id, title, description, position, rank)
-      VALUES ($1, $2, $3, $4, 0, 0)
-      RETURNING id
-    `;
-    
-    const result = await pool.query(insertQuery, [institutionId, image_id, title, description]);
-    
-    res.json({
-      success: true,
-      association_id: result.rows[0].id,
-      message: 'Image associated with institution successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Institution image association error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to associate image with institution',
-      details: error.message
-    });
-  }
-});
-
-// Associate image with work
-router.post('/work/:workId/images', async (req, res) => {
-  try {
-    const { workId } = req.params;
-    const { image_id, title = '', description = '' } = req.body;
-    
-    console.log('🔗 Associating image', image_id, 'with work', workId);
-    
-    // Insert into __work_image table
-    const insertQuery = `
-      INSERT INTO __work_image (work_id, image_id, title, description)
-      VALUES ($1, $2, $3, $4)
-      RETURNING id
-    `;
-    
-    const result = await pool.query(insertQuery, [workId, image_id, title, description]);
-    
-    res.json({
-      success: true,
-      association_id: result.rows[0].id,
-      message: 'Image associated with work successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Work image association error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to associate image with work',
-      details: error.message
-    });
-  }
-});
-
-// Gallery endpoints
-router.get('/images/gallery/person/:personId', async (req, res) => {
-  try {
-    const { personId } = req.params;
-    console.log('📷 Getting gallery for person:', personId);    // Get images associated with person
-    const galleryQuery = `
-      SELECT 
-        pi.id as association_id,
-        pi.title,
-        pi.description,
-        pi.position,
-        f.id,
-        f.filename_disk,
-        f.filename_download,
-        f.filesize,
-        f.type,        f.created_on
-      FROM __person_image pi
-      JOIN directus_files f ON pi.image_id::text = f.id::text
-      WHERE pi.person_id = $1::bigint
-      ORDER BY pi.position ASC, pi.id DESC
-    `;
-    
-    const result = await pool.query(galleryQuery, [personId]);
-    
-    const images = result.rows.map(row => ({
-      id: row.id,
-      url: `/api/files/${row.id}`,
-      filename: row.filename_download,
-      size: row.filesize,
-      type: row.type,
-      title: row.title,
-      description: row.description,
-      uploadedAt: row.created_on,
-      association_id: row.association_id
-    }));
-    
-    res.json({
-      success: true,
-      images: images,
-      message: 'Gallery loaded successfully'
-    });
-      } catch (error) {
-    console.error('❌ Gallery load error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to load gallery',
-      details: error.message
-    });
-  }
-});
-
-// Gallery endpoint for productions (spectacole)
-router.get('/images/gallery/production/:productionId', async (req, res) => {
-  try {
-    const { productionId } = req.params;
-    const galleryQuery = `
-      SELECT 
-        pi.id as association_id,
-        pi.image_id,
-        pi.title,
-        pi.description,
-        pi.position,
-        pi.rank
-      FROM __production_image pi
-      WHERE pi.production_id = $1::bigint
-      ORDER BY pi.position ASC, pi.rank ASC, pi.id ASC
-    `;
-    
-    const result = await pool.query(galleryQuery, [productionId]);    const images = result.rows.map(row => ({
-      id: row.image_id,
-      url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
-      filename: row.title || `production_${productionId}_image_${row.position || row.association_id}`,
-      title: row.title,
-      description: row.description,
-      position: row.position,
-      rank: row.rank,
-      association_id: row.association_id
-    }));
-    
-    res.json({
-      success: true,
-      images: images,
-      message: 'Production gallery loaded successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Production gallery load error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to load production gallery',
-      details: error.message
-    });
-  }
-});
-
-// Gallery endpoint for institutions
-router.get('/images/gallery/institution/:institutionId', async (req, res) => {
-  try {
-    const { institutionId } = req.params;
-    console.log('📷 Getting gallery for institution:', institutionId);    // Get images associated with institution (without directus_files JOIN)
-    const galleryQuery = `
-      SELECT 
-        ii.id as association_id,
-        ii.image_id,
-        ii.title,
-        ii.description,
-        ii.position,
-        ii.rank
-      FROM __institution_image ii
-      WHERE ii.institution_id = $1::bigint
-      ORDER BY ii.position ASC, ii.rank ASC, ii.id ASC
-    `;
-    
-    const result = await pool.query(galleryQuery, [institutionId]);      const images = result.rows.map(row => ({
-        id: row.image_id,
-        url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
-        filename: row.title || `institution_${institutionId}_image_${row.position || row.association_id}`,
-        title: row.title,
-        description: row.description,
-        position: row.position,
-        rank: row.rank,
-        association_id: row.association_id
-      }));
-    
-    res.json({
-      success: true,
-      images: images,
-      message: 'Institution gallery loaded successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Institution gallery load error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to load institution gallery',
-      details: error.message
-    });
-  }
-});
-
-// Gallery endpoint for works (lucrări)
-router.get('/images/gallery/work/:workId', async (req, res) => {
-  try {
-    const { workId } = req.params;
-    console.log('📷 Getting gallery for work:', workId);    // Get images associated with work (without directus_files JOIN)
-    const galleryQuery = `
-      SELECT 
-        wi.id as association_id,
-        wi.image_id,
-        wi.title,
-        wi.description
-      FROM __work_image wi
-      WHERE wi.work_id = $1::bigint
-      ORDER BY wi.id ASC
-    `;
-    
-    const result = await pool.query(galleryQuery, [workId]);    const images = result.rows.map(row => ({
-        id: row.image_id,
-        url: `/api/files/${row.image_id}`, // Use /api/files/ for both UUID and MD5 format - files endpoint handles both
-        filename: row.title || `work_${workId}_image_${row.association_id}`,
-        title: row.title,
-        description: row.description,
-        association_id: row.association_id
-      }));
-    
-    res.json({
-      success: true,
-      images: images,
-      message: 'Work gallery loaded successfully'
-    });
-    
-  } catch (error) {
-    console.error('❌ Work gallery load error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to load work gallery',
-      details: error.message
-    });
-  }
-});
-
-router.delete('/images/gallery/:imageId', async (req, res) => {
-  try {
-    const { imageId } = req.params;
-    console.log('🗑️ Deleting image:', imageId);
-      // Delete from __person_image table (this will remove the association)
-    const deleteAssociationQuery = 'DELETE FROM __person_image WHERE image_id = $1';
-    await pool.query(deleteAssociationQuery, [imageId]);
-    
-    // Optionally delete from directus_files as well (be careful - this deletes the file permanently)
-    const deleteFileQuery = 'DELETE FROM directus_files WHERE id = $1';
-    await pool.query(deleteFileQuery, [imageId]);
-    
-    res.json({
-      success: true,
-      message: 'Image deleted successfully'
-    });
-      } catch (error) {
-    console.error('❌ Image delete error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete image',
-      details: error.message
-    });
-  }
-});
-
-// Serve image files from database
-router.get('/files/:fileId', async (req, res) => {
-  try {
-    const { fileId } = req.params;
-    console.log('📁 Serving file from database:', fileId);
-    
-    // First try to get the image from directus_files table
-    const fileQuery = `
-      SELECT id, filename_download, title, type, filesize, data
-      FROM directus_files
-      WHERE id = $1
-    `;
-    
-    const fileResult = await pool.query(fileQuery, [fileId]);
-    
-    if (fileResult.rows.length === 0) {
-      console.log('❌ File not found in database:', fileId);
-        // Check if fileId is MD5 hash format (32 hex chars) - redirect to images endpoint
-      if (/^[a-f0-9]{32}$/.test(fileId)) {
-        console.log('🔄 MD5 hash detected, redirecting to images endpoint:', fileId);
-        return res.redirect(`/api/images/${fileId}`);
-      }
-      
-      return res.status(404).json({ 
-        success: false, 
-        error: 'File not found' 
+        success: true,
+        message: 'Cast roles updated successfully'
       });
+
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-    
-    const file = fileResult.rows[0];
-    console.log('✅ Found file in database:', {
-      id: file.id,
-      filename: file.filename_download,
-      type: file.type,
-      size: file.filesize,
-      hasData: !!file.data
-    });
-    
-    // Check if file has binary data
-    if (!file.data) {
-      console.log('❌ File has no binary data:', fileId);
-      return res.status(404).json({ 
-        success: false, 
-        error: 'File data not found' 
-      });
-    }
-    
-    // Set appropriate headers
-    res.setHeader('Content-Type', file.type || 'image/jpeg');
-    res.setHeader('Content-Length', file.filesize || file.data.length);
-    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
-    res.setHeader('ETag', file.id);
-    
-    // Optional: Set content disposition for download
-    if (file.filename_download) {
-      res.setHeader('Content-Disposition', `inline; filename="${file.filename_download}"`);
-    }
-    
-    console.log('✅ Serving file data:', {
-      id: file.id,
-      type: file.type,
-      size: file.data.length
-    });
-    
-    // Send the binary data
-    res.send(file.data);
-    
+
   } catch (error) {
-    console.error('❌ File serving error:', error);
+    console.error('❌ Error updating production cast:', error);
     res.status(500).json({
       success: false,
-      error: 'Failed to serve file',
-      details: error.message
-    });
-  }
-});
-
-// Debug endpoint to investigate image ID mismatch
-router.get('/debug/images/:productionId', async (req, res) => {
-  try {
-    const { productionId } = req.params;
-    console.log('🔍 DEBUG: Investigating image IDs for production:', productionId);
-
-    // First check what database we're connected to
-    const dbInfoQuery = 'SELECT current_database() as db_name';
-    const dbInfo = await pool.query(dbInfoQuery);
-    console.log('📊 Connected to database:', dbInfo.rows[0].db_name);
-
-    // Get image IDs from __production_image
-    const productionImages = await pool.query(`
-      SELECT image_id, title, position, rank
-      FROM __production_image 
-      WHERE production_id = $1 
-      ORDER BY position ASC 
-      LIMIT 10
-    `, [productionId]);
-
-    console.log('📷 Production images found:', productionImages.rows.length);
-
-    // Check which ones exist in directus_files
-    const imageChecks = [];
-    for (const img of productionImages.rows) {
-      const fileCheck = await pool.query(`
-        SELECT id, filename_download, title as file_title 
-        FROM directus_files 
-        WHERE id = $1
-      `, [img.image_id]);
-      
-      imageChecks.push({
-        image_id: img.image_id,
-        title: img.title,
-        position: img.position,
-        rank: img.rank,
-        exists_in_directus: fileCheck.rows.length > 0,
-        filename: fileCheck.rows[0]?.filename_download || null,
-        file_title: fileCheck.rows[0]?.file_title || null
-      });
-    }
-
-    // Get sample actual files from directus_files
-    const actualFiles = await pool.query(`
-      SELECT id, filename_download, title 
-      FROM directus_files 
-      ORDER BY id 
-      LIMIT 10
-    `);
-
-    // Get total counts
-    const totalProductionImages = await pool.query(`
-      SELECT COUNT(*) as count 
-      FROM __production_image 
-      WHERE production_id = $1
-    `, [productionId]);
-
-    const totalDirectusFiles = await pool.query(`
-      SELECT COUNT(*) as count 
-      FROM directus_files
-    `);
-
-    res.json({
-      production_id: productionId,
-      total_production_images: totalProductionImages.rows[0].count,
-      total_directus_files: totalDirectusFiles.rows[0].count,
-      production_images: imageChecks,
-      sample_actual_files: actualFiles.rows,
-      message: 'Debug data retrieved successfully'
-    });
-
-  } catch (error) {
-    console.error('❌ DEBUG endpoint error:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: error.message 
+      error: 'Failed to update cast roles'
     });
   }
 });
@@ -4863,23 +3004,27 @@ router.get('/productions/:id/persons', async (req, res) => {  try {
         FROM __cast c
         LEFT JOIN __person p ON c.performer_id = p.id
         WHERE c.production_id = $1
-      ),
-      performance_data AS (
+      ),      performance_data AS (
         SELECT 
           p.id,
           p.first_name,
           p.last_name,
           p.qualifier,
           CASE 
-            WHEN pf.rank = 1 THEN 'Author'
-            WHEN pf.rank = 2 THEN 'Director'
-            ELSE CONCAT('Performance Role ', pf.rank)
+            WHEN pf.rank = 1 THEN 'Autor'
+            WHEN pf.rank = 2 THEN 'Regizor'
+            WHEN pf.rank = 3 THEN 'Actor principal'
+            WHEN pf.rank > 3 THEN 'Colaborator'
+            ELSE CONCAT('Rol ', pf.rank)
           END as role,
           CASE 
-            WHEN pf.rank = 1 THEN 'Author'
-            WHEN pf.rank = 2 THEN 'Director'
-            ELSE CONCAT('Performance Role ', pf.rank)
-          END as cast_role,          p.qualifier as profession,
+            WHEN pf.rank = 1 THEN 'Autor'
+            WHEN pf.rank = 2 THEN 'Regizor'
+            WHEN pf.rank = 3 THEN 'Actor principal'
+            WHEN pf.rank > 3 THEN 'Colaborator'
+            ELSE CONCAT('Rol ', pf.rank)
+          END as cast_role,
+          p.qualifier as profession,
           'performance' as source_type
         FROM __performance pf
         LEFT JOIN __person p ON pf.performer_id = p.id
@@ -4942,12 +3087,84 @@ router.get('/productions/:id/works', async (req, res) => {
     res.json({
       success: true,
       works: result.rows
-    });
-  } catch (error) {
+    });  } catch (error) {
     console.error('❌ Error getting works for production:', error);
     res.status(500).json({ 
       success: false,
       error: 'Failed to get works for production' 
+    });
+  }
+});
+
+// POST /productions/:id/works - Update works associated with a production
+router.post('/productions/:id/works', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { workIds = [] } = req.body;
+
+    console.log(`🔄 Updating works for production ${id}:`, workIds);
+
+    // Validate production exists
+    const productionCheck = await pool.query('SELECT id FROM __production WHERE id = $1', [id]);
+    if (productionCheck.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Production not found'
+      });
+    }
+
+    // For now, we'll only handle the primary work_id association
+    // If multiple works are provided, we'll use the first one as the primary work
+    let primaryWorkId = null;
+    if (Array.isArray(workIds) && workIds.length > 0) {
+      primaryWorkId = workIds[0];
+      
+      // Validate that the work exists
+      const workCheck = await pool.query('SELECT id FROM __work WHERE id = $1', [primaryWorkId]);
+      if (workCheck.rows.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: `Work with ID ${primaryWorkId} not found`
+        });
+      }
+    }
+
+    // Update the production's work_id
+    const updateQuery = `
+      UPDATE __production 
+      SET work_id = $2, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+    `;
+
+    await pool.query(updateQuery, [id, primaryWorkId]);
+
+    // If we have more works, we would need a separate junction table
+    // For now, we'll just handle the primary work association
+    if (workIds.length > 1) {
+      console.warn(`⚠️ Multiple works provided for production ${id}, but only primary work ${primaryWorkId} was associated. Additional junction table needed for multiple works.`);
+    }
+
+    // Return the updated works
+    const worksQuery = `
+      SELECT DISTINCT w.*
+      FROM __work w
+      JOIN __production p ON w.id = p.work_id
+      WHERE p.id = $1
+    `;
+
+    const result = await pool.query(worksQuery, [id]);
+
+    res.json({
+      success: true,
+      message: 'Works updated successfully',
+      works: result.rows
+    });
+
+  } catch (error) {
+    console.error('❌ Error updating works for production:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update works for production'
     });
   }
 });
@@ -5382,8 +3599,7 @@ router.get('/homepage/latest-items', async (req, res) => {
     
     // Get latest items from all entities
     const latestItemsQuery = `
-      (
-        SELECT 
+      (        SELECT 
           'person' as type,
           id,
           CONCAT(first_name, ' ', last_name) as title,
@@ -5391,15 +3607,14 @@ router.get('/homepage/latest-items', async (req, res) => {
           image_url,
           birth_year::text as date_info,
           'person' as entity_type,
-          COALESCE(updated_at, created_at, NOW()) as sort_date
+          COALESCE(updated_at, NOW()) as sort_date
         FROM __person 
         WHERE first_name IS NOT NULL AND last_name IS NOT NULL
-        ORDER BY COALESCE(updated_at, created_at, NOW()) DESC
+        ORDER BY COALESCE(updated_at, NOW()) DESC
         LIMIT ${Math.ceil(limit / 4)}
       )
       UNION ALL
-      (
-        SELECT 
+      (        SELECT 
           'production' as type,
           id,
           title,
@@ -5407,10 +3622,10 @@ router.get('/homepage/latest-items', async (req, res) => {
           image_url,
           premiere_date::text as date_info,
           'production' as entity_type,
-          COALESCE(updated_at, created_at, premiere_date::timestamp, NOW()) as sort_date
+          COALESCE(updated_at, premiere_date::timestamp, NOW()) as sort_date
         FROM __production 
         WHERE title IS NOT NULL
-        ORDER BY COALESCE(updated_at, created_at, premiere_date::timestamp, NOW()) DESC
+        ORDER BY COALESCE(updated_at, premiere_date::timestamp, NOW()) DESC
         LIMIT ${Math.ceil(limit / 4)}
       )
       UNION ALL
@@ -5430,8 +3645,7 @@ router.get('/homepage/latest-items', async (req, res) => {
         LIMIT ${Math.ceil(limit / 4)}
       )
       UNION ALL
-      (
-        SELECT 
+      (        SELECT 
           'institution' as type,
           id,
           name as title,
@@ -5439,10 +3653,10 @@ router.get('/homepage/latest-items', async (req, res) => {
           image_url,
           address as date_info,
           'institution' as entity_type,
-          COALESCE(updated_at, created_at, NOW()) as sort_date
+          COALESCE(updated_at, NOW()) as sort_date
         FROM __institution 
         WHERE name IS NOT NULL
-        ORDER BY COALESCE(updated_at, created_at, NOW()) DESC
+        ORDER BY COALESCE(updated_at, NOW()) DESC
         LIMIT ${Math.ceil(limit / 4)}
       )
       ORDER BY sort_date DESC

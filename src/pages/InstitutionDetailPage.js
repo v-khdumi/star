@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard, StandardButton } from '../components/common';
 import { useAuth } from '../context/AuthContext';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
 import SocialShareButtons from '../components/common/SocialShareButtons';
@@ -15,20 +16,26 @@ import externalImageService from '../services/externalImageService';
 
 // Import new integrated components
 import HallInformation from '../components/halls/HallInformation';
-import ExtendedGallery from '../components/galleries/ExtendedGallery';
 
-const InstitutionDetailPage = () => {  const { id } = useParams();
+const InstitutionDetailPage = () => {
+  const { id } = useParams();
   const navigate = useNavigate();
   const { canManageContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
   
   // Debug authentication
   console.log('🔍 InstitutionDetailPage - canManageContent:', canManageContent());
+  console.log('🔧 InstitutionDetailPage: useSeparatePages value:', useSeparatePages);
   
   const [institution, setInstitution] = useState(null);
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  
+  // Edit modal state
+  const [showEditForm, setShowEditForm] = useState(false);
+  
   // Added gallery state
   const [gallery, setGallery] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -41,11 +48,17 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
   const normalizeUrl = (u) => (u ? (u.startsWith('http') ? u : `https://${u}`) : '');
   // Dynamic fields for institutions
   const { fields: dynamicFields } = useDynamicFields('institution');
-
   // Edit handler
   const handleEdit = () => {
-    console.log('🔍 handleEdit called - navigating to inline edit page for institution:', id);
-    navigate(`/institutii/${id}/edit`);
+    console.log('🔍 handleEdit called - useSeparatePages:', useSeparatePages, 'for institution:', id);
+    
+    if (useSeparatePages) {
+      // Navigate to separate edit page
+      navigate(`/institutii/${id}/edit`);
+    } else {
+      // Show inline modal form
+      setShowEditForm(true);
+    }
   };
 
   useEffect(() => {
@@ -111,38 +124,52 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
           }
         } catch (galleryErr) {
           console.warn('InstitutionDetailPage: Could not load gallery images:', galleryErr);
-        }
-
-        // Related persons
+        }        // Related persons
         try {
           const personsResponse = await apiClient.get(`/institutions/${id}/persons`);
           const payload = personsResponse?.data;
+          let persons = [];
           if (payload?.success && Array.isArray(payload.persons)) {
-            setRelatedPersons(payload.persons);
+            persons = payload.persons;
           } else if (Array.isArray(payload)) {
-            setRelatedPersons(payload);
+            persons = payload;
           } else if (Array.isArray(payload?.data)) {
-            setRelatedPersons(payload.data);
+            persons = payload.data;
           } else {
             console.warn('InstitutionDetailPage: Unrecognized persons payload', payload);
           }
+          
+          // Remove duplicates based on person ID
+          const uniquePersons = persons.filter((person, index, array) => 
+            array.findIndex(p => p.id === person.id) === index
+          );
+          
+          setRelatedPersons(uniquePersons);
+          console.log('✅ InstitutionDetailPage: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
         } catch (personsError) {
           console.warn('❌ InstitutionDetailPage: Could not load related persons:', personsError);
-        }
-
-        // Related productions
+        }        // Related productions
         try {
           const productionsResponse = await apiClient.get(`/institutions/${id}/productions`);
           const payload = productionsResponse?.data;
+          let productions = [];
           if (payload?.success && Array.isArray(payload.productions)) {
-            setRelatedProductions(payload.productions);
+            productions = payload.productions;
           } else if (Array.isArray(payload)) {
-            setRelatedProductions(payload);
+            productions = payload;
           } else if (Array.isArray(payload?.data)) {
-            setRelatedProductions(payload.data);
+            productions = payload.data;
           } else {
             console.warn('InstitutionDetailPage: Unrecognized productions payload', payload);
           }
+          
+          // Remove duplicates based on production ID
+          const uniqueProductions = productions.filter((production, index, array) => 
+            array.findIndex(p => p.id === production.id) === index
+          );
+          
+          setRelatedProductions(uniqueProductions);
+          console.log('✅ InstitutionDetailPage: Related productions loaded, duplicates removed:', productions.length, '->', uniqueProductions.length);
         } catch (productionsError) {
           console.warn('❌ InstitutionDetailPage: Could not load related productions:', productionsError);
         }
@@ -232,12 +259,11 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
         }
         return null;
       })()}
-    >
-      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
-        {/* Profile Header Card */}
+    >      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">        {/* Profile Header Card */}
         <StandardCard>
           <div className="relative">
-            {/* Header Background */}            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+            {/* Header Background */}
+            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
               background: 'rgb(44, 82, 130)'
             }}>
               <div className="absolute inset-0 opacity-20" style={{ 
@@ -246,26 +272,21 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
                 backgroundSize: '120px',
               }}></div>
               
-              {/* Institution Icon or Image */}
-              <div className="absolute -bottom-8 sm:-bottom-12 left-4 sm:left-6 w-16 sm:w-24 h-16 sm:h-24 rounded-full overflow-hidden border-4 border-white shadow-lg bg-white">
-                {(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
-                  <img 
-                    src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
-                    alt={institution.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => { 
-                      e.target.onerror = null;
-                      e.target.src = externalImageService.getFallbackImage('institution');
-                    }}
-                  />
-                ) : null}
-                <div className={`w-full h-full ${(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? 'hidden' : 'flex'} items-center justify-center`}>
-                  <i className="fas fa-building text-2xl sm:text-4xl text-indigo-600"></i>
-                </div>
+              {/* Institution Image */}
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
+                <img 
+                  src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url) || externalImageService.getFallbackImage('institution')} 
+                  alt={institution.name}
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                  onError={(e) => { 
+                    e.target.onerror = null;
+                    e.target.src = externalImageService.getFallbackImage('institution');
+                  }}
+                />
               </div>
               
               {/* Name and Type */}
-              <div className="absolute bottom-2 sm:bottom-3 left-20 sm:left-32 right-4 sm:right-6 text-white">
+              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
                 <h1 className="text-lg sm:text-xl font-bold truncate">{institution.name || 'Instituție'}</h1>
                 {institution.type && (
                   <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{institution.type}</p>
@@ -273,8 +294,8 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
               </div>
             </div>
             
-            {/* Space for institution icon */}
-            <div className="h-8 sm:h-12"></div>
+            {/* Space for institution image */}
+            <div className="mt-20 sm:mt-24"></div>
           </div>
         </StandardCard>
 
@@ -813,16 +834,13 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
                   ))}
                 </div>
               </StandardCard>
-            )}
-
-            {/* Extended Gallery - Integrated Data */}
-            <ExtendedGallery institutionId={institution.id} />
+            )}            {/* Extended Gallery - Removed as requested */}
 
             {/* Share */}
             <StandardCard>
               <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 type="institution"
@@ -864,7 +882,63 @@ const InstitutionDetailPage = () => {  const { id } = useParams();
                   <p className="text-sm opacity-90">{selectedImage.description}</p>
                 )}
               </div>
-            )}
+            )}          </div>
+        </div>
+      )}
+
+      {/* Edit Form Modal - 80% Width to match admin layout */}
+      {showEditForm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
+          <div className="w-[80%] max-w-7xl h-[90vh] bg-white shadow-2xl rounded-lg">
+            <div className="w-full h-full flex flex-col">
+              {/* Header similar to AdminLayout */}
+              <div className="bg-white border-b border-gray-200 px-4 lg:px-6 xl:px-8 py-4 rounded-t-lg flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                      Editează instituția
+                    </h1>
+                    <p className="mt-1 text-sm text-gray-600">
+                      Modifică informațiile despre {cleanText(institution?.name || 'instituția')}
+                    </p>
+                  </div>
+                  <StandardButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowEditForm(false)}
+                    className="text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full"
+                    aria-label="Închide formularul"
+                  >
+                    <i className="fas fa-times" aria-hidden="true"></i>
+                    <span className="sr-only">Închide</span>
+                  </StandardButton>
+                </div>
+              </div>
+              
+              {/* Content area */}
+              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                  <div className="flex items-center">
+                    <i className="fas fa-info-circle text-yellow-600 mr-2"></i>
+                    <p className="text-yellow-800 text-sm">
+                      Pentru editarea instituțiilor, te rugăm să folosești pagina de administrare.
+                    </p>
+                  </div>
+                  <div className="mt-3">
+                    <StandardButton
+                      onClick={() => {
+                        setShowEditForm(false);
+                        navigate(`/institutii/${id}/edit`);
+                      }}
+                      className="bg-yellow-600 hover:bg-yellow-700 text-white"
+                    >
+                      <i className="fas fa-external-link-alt mr-2"></i>
+                      Deschide pagina de editare
+                    </StandardButton>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

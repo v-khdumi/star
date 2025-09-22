@@ -48,12 +48,10 @@ class ProductionService {
             // Separate dynamic fields from regular data
             const { dynamicFields, ...productionData } = data;
             
-            // Update production record
-            const updateFields = Object.keys(productionData);
+            // Update production record            const updateFields = Object.keys(productionData);
             const updateQuery = `
                 UPDATE __production 
-                SET ${updateFields.map((field, i) => `${field} = $${i + 1}`).join(', ')}, 
-                    updated_at = CURRENT_TIMESTAMP
+                SET ${updateFields.map((field, i) => `${field} = $${i + 1}`).join(', ')}
                 WHERE id = $${updateFields.length + 1}
                 RETURNING *
             `;
@@ -97,9 +95,8 @@ class ProductionService {
     }
     
     static async findAll(limit = 100, offset = 0) {
-        try {
-            const productionsResult = await pool.query(
-                'SELECT * FROM __production ORDER BY created_at DESC LIMIT $1 OFFSET $2', 
+        try {            const productionsResult = await pool.query(
+                'SELECT * FROM __production ORDER BY id DESC LIMIT $1 OFFSET $2', 
                 [limit, offset]
             );
             
@@ -140,14 +137,12 @@ class ProductionService {
                 
                 if (fieldResult.rows.length > 0) {
                     const fieldDbId = fieldResult.rows[0].id;
-                    
-                    // Upsert field value
+                      // Upsert field value
                     await pool.query(`
                         INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value)
                         VALUES ($1, $2, $3, $4)
                         ON CONFLICT (entity_type, entity_id, field_id) DO UPDATE SET
-                            field_value = EXCLUDED.field_value,
-                            updated_at = CURRENT_TIMESTAMP
+                            field_value = EXCLUDED.field_value
                     `, ['production', productionId, fieldDbId, value]);
                 }
             }

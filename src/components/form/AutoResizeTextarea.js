@@ -6,16 +6,17 @@ const AutoResizeTextarea = ({
   placeholder,
   className = '',
   minRows = 3,
-  maxRows = 15,
+  maxRows = 10,
+  rows = 3,
   disabled = false,
   name,
   id,
+  autoResize = true,
   ...props
 }) => {
   const textareaRef = useRef(null);
-
   // Auto-resize function
-  const autoResize = () => {
+  const resizeTextarea = () => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
@@ -36,23 +37,27 @@ const AutoResizeTextarea = ({
     newHeight = Math.min(maxHeight, newHeight);
     
     textarea.style.height = `${newHeight}px`;
-  };
-  // Auto-resize on value change
+  };  // Auto-resize on value change
   useEffect(() => {
-    autoResize();
-  }, [value, autoResize]);
+    if (autoResize) {
+      resizeTextarea();
+    }
+  }, [value, resizeTextarea, autoResize]);
 
   // Auto-resize on mount
   useEffect(() => {
-    autoResize();
-  }, [autoResize]);
-
+    if (autoResize) {
+      resizeTextarea();
+    }
+  }, [resizeTextarea, autoResize]);
   const handleChange = (e) => {
     if (onChange) {
       onChange(e);
     }
     // Delay auto-resize to ensure the value is updated
-    setTimeout(autoResize, 0);
+    if (autoResize) {
+      setTimeout(resizeTextarea, 0);
+    }
   };
   // Calculate if content exceeds maxRows to determine if we should enable scrolling
   const shouldScroll = useRef(false);

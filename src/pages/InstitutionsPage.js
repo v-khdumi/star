@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { useDesignSettings } from '../hooks/useDesignSettings';
 import InstitutionForm from '../components/institutions/InstitutionForm'
 import ProfileModal from '../components/institutions/ProfileModal'; 
 import apiAdapter from '../services/apiAdapter';
@@ -21,9 +22,11 @@ const normalizeText = (text) => {
 
 const InstitutionsPage = () => {
   console.log('InstitutionsPage component loaded successfully');
-  
-  const navigate = useNavigate();
+    const navigate = useNavigate();
   const { user, canManageContent, canEditContent } = useAuth();
+  const { useSeparatePages } = useDesignSettings();
+
+  console.log('🔧 InstitutionsPage: useSeparatePages value:', useSeparatePages);
 
   // State for institutions and filters
   const [institutions, setInstitutions] = useState([]);
@@ -224,25 +227,17 @@ const InstitutionsPage = () => {
     setFilters({ name: '', type: '', city: '', country: '' });
     setCurrentPage(1); // Reset to first page when filters are reset
   };
-  
   // Admin functionality handlers
-  const handleAdd = async () => {
-    try {
-      // Check if separate pages are enabled
-      const response = await fetch('/api/homepage/settings');
-      const data = await response.json();
-      const useSeparatePages = data.data.use_separate_pages === true;
-      
-      if (useSeparatePages) {
-        // Navigate to add page instead of modal
-        navigate('/institutii/nou');
-        return;
-      }
-    } catch (error) {
-      console.error('Error checking settings:', error);
+  const handleAdd = () => {
+    console.log('🔧 InstitutionsPage handleAdd - useSeparatePages:', useSeparatePages);
+    
+    if (useSeparatePages) {
+      console.log('✅ InstitutionsPage - Navigating to separate page');
+      navigate('/institutii/nou');
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
+    console.log('📱 InstitutionsPage - Showing modal form');
     setEditInstitution(null);
     setShowForm(true);
   };

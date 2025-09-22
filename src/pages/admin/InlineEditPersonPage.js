@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
 import StandardCard from '../../components/common/StandardCard';
 import EditableTextSection from '../../components/common/EditableTextSection';
-import SafeImage from '../../components/common/SafeImage';
+import DateFieldsInput from '../../components/form/DateFieldsInput';
 import SocialShareButtons from '../../components/common/SocialShareButtons';
 import StandardAlert from '../../components/common/StandardAlert';
 import EditableFooter from '../../components/common/EditableFooter';
@@ -26,9 +26,13 @@ const InlineEditPersonPage = () => {
     // State for tracking current data updates
   const [editData, setEditData] = useState({});
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
-  const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh// Better change detection - compare specific fields that matter
+  const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
+  const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
+  
+  // Gallery management states
+  const [gallery, setGallery] = useState([]);
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
+  const [imageSourceType, setImageSourceType] = useState('url');// Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
     
@@ -71,13 +75,65 @@ const InlineEditPersonPage = () => {
       [fieldName]: newContent
     }));
   };
-
   // Handle real-time updates during editing (for change detection)
   const handleRealTimeUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
       ...prev,
       [fieldName]: newContent
     }));
+  };
+
+  // Gallery management functions
+  const handleGalleryUpdate = (newGallery) => {
+    setGallery(newGallery);
+  };
+
+  const handleSelectFromGallery = (image) => {
+    console.log('📸 Selected image from gallery for profile:', image);
+    setSelectedGalleryImage(image);
+    setEditData(prev => ({
+      ...prev,
+      image_url: image.url,
+      image: image.url,
+      selectedGalleryImageId: image.id,
+      profileImageFromGallery: true
+    }));
+    // Force header image refresh
+    setImageVersion(prev => prev + 1);
+  };
+  const handleSwitchToUrl = () => {
+    console.log('🔄 Switching to URL input mode');
+    setSelectedGalleryImage(null);
+    setImageSourceType('url');
+    setEditData(prev => ({
+      ...prev,
+      profileImageFromGallery: false,
+      selectedGalleryImageId: null
+    }));
+  };
+  // Load gallery images
+  const loadGalleryImages = async (personId) => {
+    try {
+      if (!personId) return;
+      console.log('📸 InlineEditPersonPage: Loading gallery images for person:', personId);
+      const response = await apiClient.get(`/images/gallery/person/${personId}`);
+      console.log('📸 InlineEditPersonPage: Raw gallery response:', response);
+      
+      if (response.data?.success && Array.isArray(response.data.images)) {
+        console.log('✅ InlineEditPersonPage: Loaded gallery images (success format):', response.data.images.length, 'for person', personId, ':', response.data.images?.map(img => ({ id: img.id, url: img.url })));
+        setGallery(response.data.images);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ InlineEditPersonPage: Loaded gallery images (direct array):', response.data.length, 'for person', personId, ':', response.data?.map(img => ({ id: img.id, url: img.url })));
+        setGallery(response.data);
+      } else {
+        console.log('⚠️ InlineEditPersonPage: No gallery images found for person', personId);
+        setGallery([]);
+      }
+      
+    } catch (error) {
+      console.error('❌ InlineEditPersonPage: Error loading gallery images for person', personId, ':', error);
+      setGallery([]); // Set empty array on error to avoid undefined issues
+    }
   };// Data fetching
   useEffect(() => {
     const fetchPerson = async () => {
@@ -89,6 +145,9 @@ const InlineEditPersonPage = () => {
           setPerson(pers);
           setOriginalData({ ...pers }); // Store original data for change comparison
           setEditData({ ...pers }); // Initialize edit data with person data
+          
+          // Load gallery images
+          loadGalleryImages(pers.id);
         }
 
       } catch (err) {
@@ -261,13 +320,15 @@ const InlineEditPersonPage = () => {
                 backgroundSize: '120px',
               }}></div>              {/* Person Image */}
               <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
-                <SafeImage 
+                <img 
                   key={`header-image-${editData.image_url || editData.image || 'no-src'}-v${imageVersion}`}
-                  src={editData.image_url || editData.image} 
+                  src={editData.image_url || editData.image || externalImageService.getFallbackImage('person')} 
                   alt={`Foto pentru ${editData.first_name} ${editData.last_name}`}
-                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
-                  fallbackSrc={externalImageService.getFallbackImage('person')}
-                  fallbackIcon={externalImageService.getFallbackIcon('person')}
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = externalImageService.getFallbackImage('person');
+                  }}
                 />
               </div>
               
@@ -344,15 +405,14 @@ const InlineEditPersonPage = () => {
                     onRealTimeUpdate={handleRealTimeUpdate}
                     placeholder="Naționalitatea..."
                   />
-                </div>
-                
+                </div>                
                 <div>
                   <div className="text-gray-500 font-medium mb-1">Data nașterii:</div>
-                  <input
-                    type="date"
+                  <DateFieldsInput
+                    label=""
                     value={editData.birth_date || ''}
-                    onChange={(e) => handleContentUpdate('birth_date', e.target.value)}
-                    className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    onChange={(value) => handleContentUpdate('birth_date', value)}
+                    compact={true}
                   />
                 </div>
                 
@@ -370,11 +430,11 @@ const InlineEditPersonPage = () => {
                 
                 <div>
                   <div className="text-gray-500 font-medium mb-1">Data decesului:</div>
-                  <input
-                    type="date"
+                  <DateFieldsInput
+                    label=""
                     value={editData.death_date || ''}
-                    onChange={(e) => handleContentUpdate('death_date', e.target.value)}
-                    className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
+                    onChange={(value) => handleContentUpdate('death_date', value)}
+                    compact={true}
                   />
                 </div>
                 
@@ -500,7 +560,7 @@ const InlineEditPersonPage = () => {
             <StandardCard>
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Partajează
+                Distribuie
               </h3>
               <SocialShareButtons 
                 title={cleanText(`${editData.first_name || ''} ${editData.last_name || ''}`.trim())}
@@ -659,10 +719,9 @@ const InlineEditPersonPage = () => {
             </StandardCard>            {/* Gallery Management */}            <UnifiedGallery
               entityType="person"
               entityId={editData.id}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image } : null}
-              onGalleryUpdate={(newGallery) => {
-                // Gallery updates are handled internally by GalleryManager
-              }}
+              gallery={gallery}
+              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}
+              onGalleryUpdate={handleGalleryUpdate}
               onMainImageChange={(imageData) => {
                 // Update only the edit data for change detection
                 setEditData(prev => ({
@@ -674,9 +733,14 @@ const InlineEditPersonPage = () => {
                 // Force header image refresh
                 setImageVersion(prev => prev + 1);
               }}
-              showExtended={false}
+              showExtended={true}
               showManagement="always"
               formMode={true}
+              selectedGalleryImage={selectedGalleryImage}
+              handleSelectFromGallery={handleSelectFromGallery}
+              handleSwitchToUrl={handleSwitchToUrl}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
             />
 
             {/* Administrative Information - EDITABLE but only for admins */}
