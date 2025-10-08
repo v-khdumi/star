@@ -28,10 +28,16 @@ const InstitutionForm = ({
   onSubmit, 
   onCancel,
   buttonText = 'Salvează' 
-}) => {  const { isAdmin, iseditor } = useAuth();
-  const [searchEnabled, setSearchEnabled] = useState(false);
+}) => {  const { isAdmin, iseditor } = useAuth();  const [searchEnabled, setSearchEnabled] = useState(false);
   const [searchLoading, setSearchLoading] = useState(true);
-  const { fields: dynamicFields, loading: fieldsLoading, getInitialFormData, validateFields } = useDynamicFields('institution');
+  const { 
+    fields: dynamicFields, 
+    values: dynamicValues, 
+    setValues: setDynamicValues, 
+    loading: fieldsLoading, 
+    getInitialFormData, 
+    validateFields 
+  } = useDynamicFields('institution');
   const { isLargeSize, toggleTextSize, textSizeClass, labelSizeClass } = useTextSizeToggle();
 
   // Check AI search availability on component mount
@@ -65,8 +71,7 @@ const InstitutionForm = ({
   }, []);
   
   // State for active tab
-  const [activeTab, setActiveTab] = useState('basic');
-  // Tabs configuration - Include dynamic fields tab if there are custom fields
+  const [activeTab, setActiveTab] = useState('basic');  // Tabs configuration - Include dynamic fields tab if there are custom fields
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-building' },
     { id: 'address', label: 'Adresă & Contact', icon: 'fas fa-map-marker-alt' },
@@ -77,7 +82,7 @@ const InstitutionForm = ({
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
-    ...(dynamicFields.length > 0 ? [
+    ...(dynamicFields && dynamicFields.length > 0 ? [
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-plus-circle' }
     ] : [])
   ];
@@ -174,21 +179,6 @@ const InstitutionForm = ({
     ...getInitialFormData()
   });
 
-  // Handler for dynamic field changes
-  const handleDynamicFieldChange = (fieldId, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [fieldId]: value
-    }));
-    
-    // Clear error for this field if it exists
-    if (dynamicFieldsErrors[fieldId]) {
-      setDynamicFieldsErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[fieldId];
-        return newErrors;
-      });
-    }  };
 
   // Options for dropdowns
   const typeOptions = [
@@ -328,15 +318,20 @@ const InstitutionForm = ({
         ...initialData
       }));
     }
-  }, [editMode, initialData, institution]);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
-    }
-  };
+  }, [editMode, initialData, institution]);  // OPTIMIZED: Memoized handleChange to prevent re-renders
+  const handleChange = useCallback((e) => {
+    const { name, value, type, checked } = e.target;
+    const newValue = type === 'checkbox' ? checked : value;
+    setFormData(prev => ({ ...prev, [name]: newValue }));
+    setErrors(prev => {
+      if (prev[name]) {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      }
+      return prev;
+    });
+  }, []);
   // Select image from gallery as profile image
   const handleSelectFromGallery = (galleryImage) => {
     setSelectedGalleryImage(galleryImage);
@@ -797,10 +792,17 @@ const InstitutionForm = ({
           return obj;
         }, {})
     };
-  };
-  // Handle form submission with enhanced field validation and processing
+  };  // Handle form submission with enhanced field validation and processing
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // CRITICAL FIX: Prevent multiple submissions with enhanced protection
+    if (isLoading) {
+      console.log('🚫 Form is already submitting, ignoring duplicate submission');
+      return;
+    }
+    
+    // Set loading state IMMEDIATELY to prevent race conditions
     setIsLoading(true);
     setErrors({});
     setDynamicFieldsErrors({});
@@ -1471,7 +1473,7 @@ const InstitutionForm = ({
             />
           ) : null}
 
-          {/* Custom Fields Tab */}          {activeTab === 'custom' && dynamicFields.length > 0 ? (
+          {/* Custom Fields Tab */}          {activeTab === 'custom' && dynamicFields && dynamicFields.length > 0 ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-4">
                 <i className="fas fa-plus-circle text-blue-600"></i>
@@ -1482,12 +1484,11 @@ const InstitutionForm = ({
                 <div className="text-center py-8">
                   <i className="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
                   <p className="text-gray-600">Se încarcă câmpurile...</p>
-                </div>
-              ) : (
+                </div>              ) : (
                 <DynamicFields
                   fields={dynamicFields}
-                  formData={formData}
-                  onChange={handleDynamicFieldChange}
+                  values={dynamicValues}
+                  onChange={setDynamicValues}
                   errors={dynamicFieldsErrors}
                   disabled={false}
                 />
@@ -1504,14 +1505,23 @@ const InstitutionForm = ({
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
-          </button>
-          <button
+          </button>          <button
             type="submit"
             disabled={isLoading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            {buttonText}
-          </button>        </div>
+            {isLoading ? (
+              <>
+                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Se salvează...</span>
+              </>
+            ) : (
+              <span>{buttonText}</span>
+            )}
+          </button></div>
       </form>
       
       {/* Duplicate detection modal */}

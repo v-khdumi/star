@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import AutoResizeTextarea from './AutoResizeTextarea';
 import DateFieldsInput from './DateFieldsInput';
 
@@ -38,9 +38,8 @@ const FormInput = ({
   // Determine actual text size classes to use
   const actualTextSize = textSizeOverride || (compact ? 'text-xs' : className || 'text-base');
   const actualLabelSize = labelSizeOverride || (compact ? 'text-xs' : 'text-sm');
-  
-  // Handler for auto-capitalization of first letter
-  const handleChange = (e) => {
+    // OPTIMIZED: Memoized handler for auto-capitalization to prevent re-creation on every render
+  const handleChange = useCallback((e) => {
     let newValue = e.target.value;
     
     // Auto-capitalize first letter if needed (for titles, names, etc.)
@@ -54,7 +53,7 @@ const FormInput = ({
         value: newValue
       }
     });
-  };
+  }, [autoCapitalize, name, onChange]);
   // Debug logging for specific fields that should contain AI data
   if (['title', 'synopsis', 'program_notes', 'awards', 'bibliography'].includes(name)) {
     console.log(`🔧 FormInput [${name}] - Rendering:`, {

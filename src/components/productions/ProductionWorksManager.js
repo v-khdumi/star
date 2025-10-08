@@ -15,33 +15,63 @@ const ProductionWorksManager = ({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const [isWorkModalOpen, setIsWorkModalOpen] = useState(false);
-
   // Initialize current works from props
   useEffect(() => {
-    if (relatedWorks && relatedWorks.length > 0) {
-      setCurrentWorks(relatedWorks);
-      setSelectedWorks(relatedWorks.map(work => work.id));
+    console.log('🔍📚 ProductionWorksManager: useEffect triggered');
+    console.log('🔍📚 ProductionWorksManager: Received props:', { 
+      productionId, 
+      relatedWorksCount: relatedWorks?.length, 
+      relatedWorksType: typeof relatedWorks,
+      isArray: Array.isArray(relatedWorks),
+      relatedWorks: relatedWorks?.slice(0, 3) // Show first 3 for debugging
+    });
+    
+    if (!productionId) {
+      console.log('⚠️📚 ProductionWorksManager: No productionId provided, skipping initialization');
+      return;
     }
-  }, [relatedWorks]);
+
+    const safeRelatedWorks = Array.isArray(relatedWorks) ? relatedWorks : [];
+    console.log('✅📚 ProductionWorksManager: Initializing with related works:', safeRelatedWorks.length, 'works');
+    console.log('🎯📚 ProductionWorksManager: Setting component state...');
+    
+    // Always set the current state based on the provided related works
+    setCurrentWorks(safeRelatedWorks);
+    setSelectedWorks(safeRelatedWorks.map(work => work.id));
+    
+    if (safeRelatedWorks.length > 0) {
+      console.log('📋📚 ProductionWorksManager: Initialized with works:', safeRelatedWorks.map(w => `${w.name_ro || w.title || w.name} (${w.id})`));
+    } else {
+      console.log('📋📚 ProductionWorksManager: Initialized with empty works list');
+    }
+    console.log('✅📚 ProductionWorksManager: State initialization complete');
+  }, [productionId, relatedWorks]);
   const handleWorksChange = (e) => {
     const newWorkIds = Array.isArray(e.target.value) ? e.target.value : [];
     setSelectedWorks(newWorkIds);
   };
-
   const handleAddWork = (work) => {
-    if (!work || selectedWorks.includes(work.id)) {
+    const safeSelectedWorks = Array.isArray(selectedWorks) ? selectedWorks : [];
+    if (!work || safeSelectedWorks.includes(work.id)) {
       console.log('Work already exists or is null:', work);
       return; // Work already exists
     }
 
     console.log('Adding work to selection:', work);
 
-    setSelectedWorks(prev => [...prev, work.id]);
+    // Update selectedWorks
+    setSelectedWorks(prev => {
+      const safePrev = Array.isArray(prev) ? prev : [];
+      return [...safePrev, work.id];
+    });
+
+    // Add work to currentWorks if not already there
     setCurrentWorks(prev => {
-      if (prev.find(w => w.id === work.id)) {
-        return prev; // Already exists
+      const safePrev = Array.isArray(prev) ? prev : [];
+      if (safePrev.find(w => w.id === work.id)) {
+        return safePrev; // Already exists
       }
-      return [...prev, work];
+      return [...safePrev, work];
     });
   };
 
@@ -61,14 +91,14 @@ const ProductionWorksManager = ({
         setMessage({
           type: 'success',
           text: 'Lucrările asociate au fost actualizate cu succes!'
-        });
-
-        // Update current works state
-        // We need to fetch the updated works to get full details
+        });        // Update current works state by fetching the updated works
         try {
           const worksResponse = await apiClient.get(`/productions/${productionId}/works`);
           if (worksResponse.data && Array.isArray(worksResponse.data)) {
+            console.log('🔄📚 ProductionWorksManager: Updating state after save with', worksResponse.data.length, 'works');
             setCurrentWorks(worksResponse.data);
+            setSelectedWorks(worksResponse.data.map(work => work.id)); // Update selected works
+            
             if (onWorksUpdated) {
               onWorksUpdated(worksResponse.data);
             }
@@ -94,14 +124,18 @@ const ProductionWorksManager = ({
       }, 3000);
     }
   };
-
   const handleRemoveWork = (workId) => {
-    setSelectedWorks(prev => prev.filter(id => id !== workId));
+    // Only update selectedWorks - currentWorks represents the saved state
+    setSelectedWorks(prev => {
+      const safePrev = Array.isArray(prev) ? prev : [];
+      return safePrev.filter(id => id !== workId);
+    });
   };
-
   const hasChanges = () => {
-    const currentWorkIds = currentWorks.map(work => work.id).sort();
-    const selectedWorkIds = [...selectedWorks].sort();
+    const safeCurrentWorks = Array.isArray(currentWorks) ? currentWorks : [];
+    const safeSelectedWorks = Array.isArray(selectedWorks) ? selectedWorks : [];
+    const currentWorkIds = safeCurrentWorks.map(work => work.id).sort();
+    const selectedWorkIds = [...safeSelectedWorks].sort();
     
     return JSON.stringify(currentWorkIds) !== JSON.stringify(selectedWorkIds);
   };

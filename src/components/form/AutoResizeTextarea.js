@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 
 const AutoResizeTextarea = ({
   value,
@@ -16,7 +16,7 @@ const AutoResizeTextarea = ({
 }) => {
   const textareaRef = useRef(null);
   // Auto-resize function
-  const resizeTextarea = () => {
+  const resizeTextarea = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
@@ -37,7 +37,7 @@ const AutoResizeTextarea = ({
     newHeight = Math.min(maxHeight, newHeight);
     
     textarea.style.height = `${newHeight}px`;
-  };  // Auto-resize on value change
+  }, [minRows, maxRows]);  // Auto-resize on value change
   useEffect(() => {
     if (autoResize) {
       resizeTextarea();

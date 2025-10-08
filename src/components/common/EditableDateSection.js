@@ -107,9 +107,8 @@ const EditableDateSection = ({
   const handleSaveClick = () => {
     handleSave(tempValue);
   };
-
   const handleClear = async () => {
-    if (confirm('Sigur doriți să ștergeți această dată?')) {
+    if (window.confirm('Sigur doriți să ștergeți această dată?')) {
       await handleSave('');
     }
   };

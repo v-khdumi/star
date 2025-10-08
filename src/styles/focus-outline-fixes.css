@@ -1,0 +1,114 @@
+/* =========================================================================
+   FOCUS OUTLINE FIXES - Rezolvă problemele cu conturul întunecat
+   ========================================================================= */
+
+/* 
+  Acest fișier conține fix-uri specifice pentru problemele cu outline-ul 
+  întunecat care apare la focus pe diverse elemente din aplicație.
+*/
+
+/* Fix pentru Tailwind CSS outline transparent (#0000) care apare ca negru */
+*:focus, 
+*:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.5) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+}
+
+/* Fix pentru elementele specifice care primesc focus */
+button:focus, 
+a:focus, 
+input:focus, 
+textarea:focus, 
+select:focus,
+[tabindex]:focus,
+[role="button"]:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.4) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+}
+
+/* Fix pentru div-uri cu background gri (problema raportată de utilizator) */
+div.bg-gray-50:focus,
+div.bg-gray-100:focus,
+div.bg-gray-200:focus,
+.bg-gray-50:focus,
+.bg-gray-100:focus,
+.bg-gray-200:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.4) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+}
+
+/* Fix pentru componente informative cu clase multiple */
+.bg-gray-50.rounded:focus,
+.bg-gray-100.rounded:focus,
+div.bg-gray-50.p-2:focus,
+div.bg-gray-50.rounded.p-2:focus,
+.text-gray-600.bg-gray-50:focus,
+.text-xs.text-gray-600.bg-gray-50:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.6) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15) !important;
+}
+
+/* Fix pentru elemente cu background întunecat */
+.bg-gray-900 *:focus,
+.bg-black *:focus,
+[class*="bg-gray-9"] *:focus,
+[class*="bg-primary"] *:focus {
+  outline: 2px solid rgba(147, 197, 253, 0.8) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.2) !important;
+}
+
+/* Override pentru clase Tailwind problematice */
+.focus\:outline-none:focus,
+.outline-none:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.3) !important;
+  outline-offset: 1px !important;
+}
+
+/* Fix pentru hover states care primesc focus */
+.hover\:bg-gray-50:focus,
+.hover\:bg-primary-50:focus,
+.transition-colors:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.5) !important;
+  outline-offset: 1px !important;
+}
+
+/* Fix universal pentru orice element care poate primi focus */
+*[tabindex="0"]:focus,
+*[onclick]:focus,
+div:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.5) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+}
+
+/* Asigură că elementele cu focus ring sunt vizibile */
+.focus\:ring-2:focus,
+.focus\:ring-primary-500:focus,
+.focus\:ring-blue-500:focus {
+  outline: 2px solid rgba(59, 130, 246, 0.4) !important;
+  outline-offset: 1px !important;
+}
+
+/* Fix pentru Safari și Webkit browsers */
+@supports (-webkit-appearance: none) {
+  *:focus {
+    outline: 2px solid rgba(59, 130, 246, 0.5) !important;
+    outline-offset: 2px !important;
+    -webkit-box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+  }
+}
+
+/* Media query pentru high contrast mode */
+@media (prefers-contrast: high) {
+  *:focus {
+    outline: 3px solid #0066ff !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 5px rgba(0, 102, 255, 0.3) !important;
+  }
+}

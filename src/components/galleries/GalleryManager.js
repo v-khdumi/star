@@ -146,7 +146,7 @@ const GalleryManager = ({
     if (!window.confirm('Sunteți sigur că doriți să ștergeți această imagine?')) return;
 
     try {
-      await apiClient.delete(`/api/images/gallery/${imageId}`);
+      await apiClient.delete(`/images/gallery/${imageId}`);
       
       const updatedGallery = localGallery.filter(img => img.id !== imageId);
       setLocalGallery(updatedGallery);

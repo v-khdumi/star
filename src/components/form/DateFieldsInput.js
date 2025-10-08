@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * DateFieldsInput - Component pentru introducerea datelor cu 3 câmpuri separate (an, lună, zi)
- * Anul este obligatoriu, luna și ziua pot fi null
+ * Toate câmpurile sunt opționale - anul, luna și ziua pot fi null
  */
 const DateFieldsInput = ({
   label,
@@ -14,32 +14,33 @@ const DateFieldsInput = ({
   textSizeOverride,
   labelSizeOverride,
   compact = false,
-  className = '',
-  disabled = false
+  className = '',  disabled = false
 }) => {
-  
-  // Parse existing date value
+  // Parse existing date value - simplified to handle partial inputs
   const parseDate = (dateStr) => {
     if (!dateStr) return { year: '', month: '', day: '' };
     
-    // Handle different date formats
+    // Convert to string if it's not already a string
+    const dateString = typeof dateStr === 'string' ? dateStr : String(dateStr);    // Handle different date formats
     let year = '', month = '', day = '';
-    
-    if (dateStr.includes('-')) {
+    if (dateString.includes('-')) {
       // YYYY-MM-DD format
-      const parts = dateStr.split('-');
-      year = parts[0] || '';
+      const parts = dateString.split('-');
+      year = parts[0] === '0000' ? '' : parts[0] || '';
       month = parts[1] || '';
       day = parts[2] || '';
-    } else if (dateStr.includes('.')) {
+    } else if (dateString.includes('.')) {
       // YYYY.MM.DD format
-      const parts = dateStr.split('.');
+      const parts = dateString.split('.');
       year = parts[0] || '';
       month = parts[1] || '';
       day = parts[2] || '';
+    } else if (/^\d+$/.test(dateString)) {
+      // Pure numeric string - treat as year (for partial input support)
+      year = dateString;
     } else {
       // Try to extract year from text like "1975", "Martie 1975", "15 martie 1975"
-      const yearMatch = dateStr.match(/\b(19|20)\d{2}\b/);
+      const yearMatch = dateString.match(/\b(19|20)\d{2}\b/);
       if (yearMatch) {
         year = yearMatch[0];
         
@@ -59,7 +60,7 @@ const DateFieldsInput = ({
           'decembrie': '12', 'dec': '12'
         };
         
-        const lowerStr = dateStr.toLowerCase();
+        const lowerStr = dateString.toLowerCase();
         for (const [monthName, monthNum] of Object.entries(monthNames)) {
           if (lowerStr.includes(monthName)) {
             month = monthNum;
@@ -68,42 +69,103 @@ const DateFieldsInput = ({
         }
         
         // Try to extract day
-        const dayMatch = dateStr.match(/\b(\d{1,2})\b/);
+        const dayMatch = dateString.match(/\b(\d{1,2})\b/);
         if (dayMatch && parseInt(dayMatch[0]) <= 31) {
           day = dayMatch[0].padStart(2, '0');
         }
       }
     }
-    
-    return { year, month, day };
+      return { year, month, day };
   };
 
-  const dateComponents = parseDate(value);
-
-  // Handle field changes
-  const handleFieldChange = (fieldType, fieldValue) => {
-    const updated = { ...dateComponents, [fieldType]: fieldValue };
+  // Simple direct handlers that immediately call parent onChange
+  const handleYearChange = (e) => {
+    const inputValue = e.target.value;
+    console.log('🔧 Year onChange:', inputValue);
     
-    // Construct date string - only include non-empty components
-    let dateStr = '';
-    if (updated.year) {
-      dateStr = updated.year;
-      if (updated.month) {
-        dateStr += `-${updated.month.padStart(2, '0')}`;
-        if (updated.day) {
-          dateStr += `-${updated.day.padStart(2, '0')}`;
+    // Validate year (allow empty or 1-4 digits)
+    if (inputValue === '' || /^\d{1,4}$/.test(inputValue)) {
+      // Get other components
+      const { month, day } = parseDate(value);
+      
+      // Build new date string
+      let newValue = inputValue;
+      if (inputValue && month) {
+        newValue += `-${month.padStart(2, '0')}`;
+        if (day) {
+          newValue += `-${day.padStart(2, '0')}`;
         }
+      }
+      
+      // Call parent directly
+      onChange({
+        target: { name, value: newValue }      });
+    }
+  };  const handleMonthChange = (e) => {
+    const inputValue = e.target.value;
+    console.log('🔧 Month onChange:', inputValue);
+    
+    // Get other components
+    const { year, day } = parseDate(value);
+    
+    // Always build the new value - simple and direct like handleYearChange
+    let newValue = year || '';
+    if (inputValue) {
+      newValue += newValue ? `-${inputValue.padStart(2, '0')}` : `0000-${inputValue.padStart(2, '0')}`;
+      if (day) {
+        newValue += `-${day.padStart(2, '0')}`;
       }
     }
     
-    // Call parent onChange
+    console.log('🔧 Month newValue:', newValue);
+    
+    // Call parent directly
     onChange({
-      target: {
-        name,
-        value: dateStr
-      }
+      target: { name, value: newValue }
     });
   };
+  const handleDayChange = (e) => {
+    const inputValue = e.target.value;
+    console.log('🔧 Day onChange:', inputValue);
+    
+    // Validate day (allow empty or 1-2 digits)
+    if (inputValue === '' || /^\d{1,2}$/.test(inputValue)) {
+      // Get other components
+      const { year, month } = parseDate(value);
+      
+      // Build new value - simple and direct
+      let newValue = '';
+      if (year) {
+        newValue = year;
+        if (month) {
+          newValue += `-${month.padStart(2, '0')}`;
+        } else if (inputValue) {
+          // Day but no month - add default month
+          newValue += `-01`;
+        }
+        if (inputValue) {
+          newValue += `-${inputValue.padStart(2, '0')}`;
+        }
+      } else if (inputValue) {
+        // Only day - add placeholder year and month
+        newValue = `0000-01-${inputValue.padStart(2, '0')}`;
+      }
+      
+      console.log('🔧 Day newValue:', newValue);
+      
+      // Call parent directly
+      onChange({
+        target: { name, value: newValue }
+      });
+    }
+  };
+
+  // Calculate date components for rendering (recalculated on each render to reflect current value)
+  const dateComponents = parseDate(value);
+  // Debug only for specific cases
+  if (name && (name.includes('birth') || name.includes('death'))) {
+    console.log('🔧 DateFieldsInput render:', { name, value, dateComponents });
+  }
 
   // Style classes
   const labelClass = labelSizeOverride || (compact ? 'text-xs' : 'text-sm');
@@ -143,17 +205,13 @@ const DateFieldsInput = ({
       </div>
 
       {/* Date inputs in a row */}
-      <div className="flex space-x-2">
-        {/* Year - obligatoriu */}
+      <div className="flex space-x-2">        {/* Year - optional */}
         <div className="flex-1">
           <input
-            type="number"
-            value={dateComponents.year}
-            onChange={(e) => handleFieldChange('year', e.target.value)}
-            placeholder="An*"
-            min="1800"
-            max="2100"
-            required={required}
+            type="text"
+            value={dateComponents.year || ''}
+            onChange={handleYearChange}
+            placeholder="An"
             disabled={disabled}
             className={inputClass}
           />
@@ -162,8 +220,8 @@ const DateFieldsInput = ({
         {/* Month - optional */}
         <div className="flex-1">
           <select
-            value={dateComponents.month}
-            onChange={(e) => handleFieldChange('month', e.target.value)}
+            value={dateComponents.month || ''}
+            onChange={handleMonthChange}
             disabled={disabled}
             className={inputClass}
           >
@@ -178,21 +236,18 @@ const DateFieldsInput = ({
         {/* Day - optional */}
         <div className="flex-1">
           <input
-            type="number"
-            value={dateComponents.day}
-            onChange={(e) => handleFieldChange('day', e.target.value)}
+            type="text"
+            value={dateComponents.day || ''}
+            onChange={handleDayChange}
             placeholder="Zi"
-            min="1"
-            max="31"
             disabled={disabled}
             className={inputClass}
+            maxLength="2"
           />
         </div>
-      </div>
-
-      {/* Help text */}
+      </div>      {/* Help text */}
       <div className="mt-1 text-xs text-gray-500">
-        Anul este obligatoriu. Luna și ziua sunt opționale.
+        Toate câmpurile sunt opționale. Puteți completa doar informațiile disponibile.
       </div>
 
       {/* Error message */}

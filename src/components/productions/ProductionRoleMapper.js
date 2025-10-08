@@ -37,7 +37,6 @@ const ProductionRoleMapper = ({
     'Dramaturg',
     'Traducător'
   ];
-
   // Function to get display role for a person, filtering out invalid values
   const getDisplayRole = (person) => {
     // Filter out invalid or empty values
@@ -52,20 +51,58 @@ const ProductionRoleMapper = ({
     }
     
     return role;
-  };
-  useEffect(() => {
-    if (relatedPersons && relatedPersons.length > 0) {
+  };  useEffect(() => {
+    console.log('🔍👥🎭 ProductionRoleMapper: useEffect triggered');
+    console.log('🔍👥🎭 ProductionRoleMapper: Received props:', { 
+      productionId, 
+      relatedPersonsCount: relatedPersons?.length, 
+      relatedPersonsType: typeof relatedPersons,
+      isArray: Array.isArray(relatedPersons),
+      relatedPersons: relatedPersons?.slice(0, 3) // Show first 3 for debugging
+    });
+    
+    // More detailed logging of relatedPersons
+    if (relatedPersons && Array.isArray(relatedPersons)) {
+      console.log('🔍👥🎭 ProductionRoleMapper: Full relatedPersons data:', relatedPersons);
+      relatedPersons.forEach((person, index) => {
+        console.log(`🔍👥🎭 Person ${index + 1}:`, {
+          id: person.id,
+          first_name: person.first_name,
+          last_name: person.last_name,
+          role: person.role,
+          cast_role: person.cast_role,
+          profession: person.profession,
+          qualifier: person.qualifier,
+          displayRole: getDisplayRole(person)
+        });
+      });
+    }
+    
+    if (!productionId) {
+      console.log('⚠️👥🎭 ProductionRoleMapper: No productionId provided, skipping initialization');
+      return;
+    }
+
+    const safeRelatedPersons = Array.isArray(relatedPersons) ? relatedPersons : [];
+    console.log('✅👥🎭 ProductionRoleMapper: Initializing with related persons:', safeRelatedPersons.length, 'persons');
+    
+    if (safeRelatedPersons.length > 0) {
       // Initialize roles array with existing persons
-      const initialRoles = relatedPersons.map(person => ({
+      const initialRoles = safeRelatedPersons.map(person => ({
         personId: person.id,
         personName: `${person.first_name} ${person.last_name}`,
         currentRole: getDisplayRole(person),
         newRole: getDisplayRole(person),
         profession: person.profession || person.qualifier || ''
       }));
+      console.log('📋👥🎭 ProductionRoleMapper: Initialized with roles:', initialRoles.map(r => `${r.personName} - ${r.currentRole}`));
       setRoles(initialRoles);
+    } else {
+      console.log('📋👥🎭 ProductionRoleMapper: Initialized with empty roles list');
+      setRoles([]);
     }
-  }, [relatedPersons]);
+    console.log('✅👥🎭 ProductionRoleMapper: State initialization complete');
+  }, [productionId, relatedPersons]);
 
   const handleRoleChange = (personId, newRole) => {
     setRoles(prevRoles => 
@@ -75,25 +112,25 @@ const ProductionRoleMapper = ({
           : role
       )
     );
-  };
-  const handleAddPerson = (person) => {
-    if (!person || roles.find(r => r.personId === person.id)) {
+  };  const handleAddPerson = (person) => {
+    const safeRoles = Array.isArray(roles) ? roles : [];
+    if (!person || safeRoles.find(r => r.personId === person.id)) {
       console.log('Person already exists or is null:', person);
       return; // Person already exists
     }
 
-    console.log('Adding person to roles:', person);
-
-    const newRole = {
+    console.log('Adding person to roles:', person);    const newRole = {
       personId: person.id,
       personName: `${person.firstName || person.first_name} ${person.lastName || person.last_name}`,
-      currentRole: '',
-      newRole: '',
-      profession: person.profession || person.qualifier || ''
+      currentRole: '', // Empty for new persons - they don't have a role in this production yet
+      newRole: getDisplayRole(person), // Initialize with their general profession/role
+      profession: person.profession || person.qualifier || '',
+      isNewlyAdded: true // Flag to indicate this person was just added
     };
     
     setRoles(prevRoles => {
-      const updatedRoles = [...prevRoles, newRole];
+      const safePrevRoles = Array.isArray(prevRoles) ? prevRoles : [];
+      const updatedRoles = [...safePrevRoles, newRole];
       console.log('Updated roles:', updatedRoles);
       return updatedRoles;
     });
@@ -123,15 +160,19 @@ const ProductionRoleMapper = ({
       });
 
       if (response.data.success) {
-        setMessage({ type: 'success', text: 'Rolurile au fost actualizate cu succes!' });
-        
-        // Update current roles to match new roles
+        setMessage({ type: 'success', text: 'Rolurile au fost actualizate cu succes!' });        // Update current roles to match new roles and remove newly added flag
+        console.log('🔄👥🎭 ProductionRoleMapper: Updating roles after save');
         setRoles(prevRoles => 
-          prevRoles.map(role => ({ ...role, currentRole: role.newRole }))
+          prevRoles.map(role => ({ 
+            ...role, 
+            currentRole: role.newRole,
+            isNewlyAdded: false // Clear the newly added flag after save
+          }))
         );
 
         // Notify parent component
         if (onRolesUpdated) {
+          console.log('✅👥🎭 ProductionRoleMapper: Notifying parent of role updates');
           onRolesUpdated();
         }
 
@@ -154,9 +195,21 @@ const ProductionRoleMapper = ({
     } finally {
       setSaving(false);
     }
+  };  const hasChanges = () => {
+    const safeRoles = Array.isArray(roles) ? roles : [];
+    
+    // Show save button if there are roles (including newly added persons) or if there are role changes
+    return safeRoles.length > 0 || safeRoles.some(role => role.currentRole !== role.newRole);
   };
 
-  const hasChanges = roles.some(role => role.currentRole !== role.newRole);
+  // Debug logging before render
+  console.log('🔍👥🎭 ProductionRoleMapper RENDER: Current state:', {
+    roles: roles,
+    rolesLength: roles?.length,
+    isArray: Array.isArray(roles),
+    relatedPersonsLength: relatedPersons?.length,
+    productionId: productionId
+  });
 
   return (
     <StandardCard>
@@ -164,8 +217,14 @@ const ProductionRoleMapper = ({
         <h3 className="text-lg font-semibold text-gray-700 flex items-center">
           <i className="fas fa-users-cog text-indigo-500 mr-2"></i>
           Mapare roluri specifice producției
-        </h3>
-        {hasChanges && (
+        </h3>        {/* Debug info */}
+        <div className="text-xs text-gray-500">
+          Debug: {relatedPersons?.length || 0} persons, {roles?.length || 0} roles
+          {relatedPersons?.length > 0 && roles?.length === 0 && (
+            <span className="text-red-500 ml-2">⚠️ Persons not converted to roles!</span>
+          )}
+        </div>
+        {hasChanges() && (
           <StandardButton
             onClick={handleSaveRoles}
             disabled={saving}
@@ -173,7 +232,7 @@ const ProductionRoleMapper = ({
             size="sm"
             icon={saving ? "fas fa-spinner fa-spin" : "fas fa-save"}
           >
-            {saving ? 'Salvez...' : 'Salvează rolurile'}
+            {saving ? 'Salvez...' : 'Salvează modificările'}
           </StandardButton>
         )}
       </div>
@@ -199,13 +258,9 @@ const ProductionRoleMapper = ({
         </label>
         <PersonDropdown
           name="add_person"
-          value=""
-          onPersonSelect={(person) => {
+          value=""          onPersonSelect={(person) => {
             handleAddPerson(person);
-            // Clear the dropdown after adding
-            if (window[`personDropdownRefresh_add_person`]) {
-              window[`personDropdownRefresh_add_person`]();
-            }
+            // Don't call refresh here - let the dropdown handle its own state
           }}
           placeholder="Caută și adaugă o persoană..."
           compact={true}
@@ -214,12 +269,9 @@ const ProductionRoleMapper = ({
           createButtonText="Adaugă persoană nouă"          onCreateNew={(personData) => {
             console.log('Create new person requested:', personData);
             setIsPersonModalOpen(true);
-          }}
-          onRefreshOptions={() => {
-            // Refresh the dropdown data after person creation
-            if (window[`personDropdownRefresh_add_person`]) {
-              window[`personDropdownRefresh_add_person`]();
-            }
+          }}          onRefreshOptions={() => {
+            // Don't call the refresh function here to avoid infinite loops
+            // The dropdown will refresh itself when needed
           }}
         />
       </div>
@@ -244,9 +296,7 @@ const ProductionRoleMapper = ({
             setMessage(null);
           }, 5000);
         }}
-      />
-
-      {/* Roles mapping */}
+      />      {/* Roles mapping */}
       {roles.length > 0 ? (
         <div className="space-y-4">
           {roles.map((role, index) => (
@@ -261,23 +311,31 @@ const ProductionRoleMapper = ({
                       Profesie: {cleanText(role.profession)}
                     </p>
                   )}
+                </div>                <div className="flex items-center gap-2">
+                  {role.isNewlyAdded && (
+                    <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">
+                      Nou adăugat
+                    </span>
+                  )}
+                  <button
+                    onClick={() => handleRemovePerson(role.personId)}
+                    className="text-red-500 hover:text-red-700 p-1"
+                    title="Elimină din spectacol"
+                  >
+                    <i className="fas fa-trash-alt text-sm"></i>
+                  </button>
                 </div>
-                <button
-                  onClick={() => handleRemovePerson(role.personId)}
-                  className="text-red-500 hover:text-red-700 ml-2 p-1"
-                  title="Elimină din spectacol"
-                >
-                  <i className="fas fa-trash-alt text-sm"></i>
-                </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">
                     Rol actual în spectacol
-                  </label>
-                  <div className="text-sm text-gray-600 p-2 bg-gray-50 rounded border">
-                    {role.currentRole || 'Niciun rol specific'}
+                  </label>                  <div className="text-sm text-gray-600 p-2 bg-gray-50 rounded border">
+                    {role.isNewlyAdded 
+                      ? 'Persoană nou adăugată (fără rol încă)' 
+                      : (role.currentRole || 'Niciun rol specific')
+                    }
                   </div>
                 </div>
 
@@ -314,11 +372,10 @@ const ProductionRoleMapper = ({
                         ))}
                       </select>
                     </div>
-                  </div>
-                  {role.currentRole !== role.newRole && role.newRole && (
+                  </div>                  {((role.currentRole !== role.newRole && role.newRole) || role.isNewlyAdded) && (
                     <p className="text-xs text-blue-600 mt-1">
-                      <i className="fas fa-edit mr-1"></i>
-                      Modificat
+                      <i className={`fas ${role.isNewlyAdded ? 'fa-plus' : 'fa-edit'} mr-1`}></i>
+                      {role.isNewlyAdded ? 'Nou adăugat' : 'Modificat'}
                     </p>
                   )}
                 </div>

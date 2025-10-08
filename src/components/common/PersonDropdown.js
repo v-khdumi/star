@@ -39,15 +39,14 @@ const PersonDropdown = ({
   const inputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
   const blurTimeoutRef = useRef(null);
-
   // Load all persons when component mounts
   useEffect(() => {
     if (!value) {
       loadAllPersons();
     }
-  }, []);
-  
-  // Find selected person based on value and update display
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run on mount
+    // Find selected person based on value and update display
   useEffect(() => {
     if (value && persons.length > 0) {
       const person = persons.find(p => 
@@ -64,7 +63,8 @@ const PersonDropdown = ({
       setSelectedPerson(null);
       setSearchQuery('');
     }
-  }, [value, persons]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, persons]); // isOpen and searchQuery intentionally excluded to prevent loops
 
   // Load all persons (first 50) when dropdown opens without search
   const loadAllPersons = useCallback(async () => {
@@ -317,23 +317,21 @@ const PersonDropdown = ({
       onCreateNew(personData);
     }
   };
-
   // Refresh options when callback is provided
   const handleRefreshOptions = useCallback(() => {
-    if (onRefreshOptions) {
-      onRefreshOptions();
-    }
+    // Don't call onRefreshOptions here to avoid infinite loops
+    // The parent should handle its own refresh logic
     
     if (searchQuery.trim() && searchQuery.length >= 2) {
       searchPersons(searchQuery.trim());
     } else {
       loadAllPersons();
     }
-  }, [onRefreshOptions, searchQuery, searchPersons, loadAllPersons]);
+  }, [searchQuery, searchPersons, loadAllPersons]);
 
   // Expose refresh function to parent
   useEffect(() => {
-    if (onRefreshOptions) {
+    if (name) {
       window[`personDropdownRefresh_${name}`] = handleRefreshOptions;
     }
     
@@ -342,7 +340,7 @@ const PersonDropdown = ({
         delete window[`personDropdownRefresh_${name}`];
       }
     };
-  }, [name, handleRefreshOptions, onRefreshOptions]);
+  }, [name, handleRefreshOptions]);
 
   // Click outside handler
   useEffect(() => {

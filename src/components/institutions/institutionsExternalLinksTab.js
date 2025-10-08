@@ -7,11 +7,9 @@ const ExternalLinksTab = ({
   errors,
   textSizeOverride,
   labelSizeOverride
-}) => {
-  return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
-        {/* Two-column layout for external links */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">          <div className="space-y-4">            <FormInput
+}) => {  return (
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">      <div className="space-y-8 bg-white rounded-xl shadow-sm border border-gray-200 p-8">        {/* Two-column layout for external links */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">          <div className="space-y-6"><FormInput
               label="Website oficial"
               name="website"
               value={formData.website || ''}
@@ -44,10 +42,9 @@ const ExternalLinksTab = ({
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
-            />
-          </div>
+            />          </div>
           
-          <div className="space-y-4">            <FormInput
+          <div className="space-y-6"><FormInput
               label="X (Twitter)"
               name="twitter"
               value={formData.twitter || ''}

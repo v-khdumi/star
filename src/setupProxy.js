@@ -12,8 +12,7 @@ module.exports = function(app) {
   });
   
   // Main API proxy - handles all /api requests
-  app.use(
-    '/api',
+  app.use(    '/api',
     createProxyMiddleware({
       target: 'http://localhost:3002',
       changeOrigin: true,
@@ -44,7 +43,7 @@ module.exports = function(app) {
   app.use(
     '/health',
     createProxyMiddleware({
-      target: 'http://localhost:3002',
+      target: 'http://localhost:3001',
       changeOrigin: true,
       secure: false,
       logLevel: 'debug'

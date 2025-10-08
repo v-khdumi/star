@@ -188,10 +188,15 @@ class TableAutoCreator {
                 throw new Error(`Unknown entity type: ${entityType}`);
         }
     }
-    
-    // Auto-add missing columns when saving
-    static async ensureColumnsExist(entityType, data) {
+      // Auto-add missing columns when saving (ONLY for explicitly allowed columns)
+    static async ensureColumnsExist(entityType, data, options = {}) {
         try {
+            // If this is a search operation, skip auto-creation entirely
+            if (options.isSearchOperation) {
+                console.log(`🔍 Skipping auto-column creation for search operation on ${entityType}`);
+                return false;
+            }
+            
             const tableName = `__${entityType}`;
             
             // Get existing columns
@@ -204,16 +209,32 @@ class TableAutoCreator {
             const existingColumnNames = existingColumns.rows.map(col => col.column_name);
             const dataKeys = Object.keys(data);
             
-            // Find missing columns
+            // Define allowed columns for each entity type to prevent unwanted auto-creation
+            const allowedColumns = this.getAllowedColumns(entityType);
+            
+            // Find missing columns (only from allowed list)
             const missingColumns = dataKeys.filter(key => 
                 !existingColumnNames.includes(key) && 
                 key !== 'dynamicFields' && 
-                key !== 'id'
+                key !== 'id' &&
+                allowedColumns.includes(key) // Only allow pre-approved columns
             );
             
-            // Add missing columns
+            // Log filtered columns that were rejected
+            const rejectedColumns = dataKeys.filter(key => 
+                !existingColumnNames.includes(key) && 
+                key !== 'dynamicFields' && 
+                key !== 'id' &&
+                !allowedColumns.includes(key)
+            );
+            
+            if (rejectedColumns.length > 0) {
+                console.log(`⚠️ Rejected auto-creation of columns for ${tableName}: ${rejectedColumns.join(', ')}`);
+            }
+            
+            // Add missing columns (only approved ones)
             for (const column of missingColumns) {
-                console.log(`🔧 Adding missing column: ${tableName}.${column}`);
+                console.log(`🔧 Adding approved missing column: ${tableName}.${column}`);
                 
                 // Determine column type based on data
                 const value = data[column];
@@ -229,10 +250,10 @@ class TableAutoCreator {
                 
                 await pool.query(`
                     ALTER TABLE ${tableName} 
-                    ADD COLUMN ${column} ${columnType}
+                    ADD COLUMN "${column}" ${columnType}
                 `);
                 
-                console.log(`✅ Column added: ${column} (${columnType})`);
+                console.log(`✅ Approved column added: ${column} (${columnType})`);
             }
             
             return missingColumns.length > 0;
@@ -240,6 +261,60 @@ class TableAutoCreator {
         } catch (error) {
             console.error(`❌ Error ensuring columns exist for ${entityType}:`, error);
             throw error;
+        }
+    }
+    
+    // Define allowed columns for each entity type to prevent auto-creation of unwanted fields
+    static getAllowedColumns(entityType) {
+        const commonColumns = [
+            'created_at', 'updated_at', 'last_edit_user_id', 'last_edit_date', 'is_active'
+        ];
+        
+        switch (entityType) {
+            case 'person':
+                return [
+                    ...commonColumns,
+                    'first_name', 'last_name', 'other_names', 'birth_date', 'death_date',
+                    'birth_place', 'death_place', 'birth_year', 'death_year', 'nationality',
+                    'profession', 'qualification', 'qualifier', 'dates', 'biography', 'description',
+                    'description_en', 'awards', 'education', 'career_highlights',
+                    'image_url', 'wikipedia_url', 'imdb_url', 'cinemagia_url', 'digital_library_url',
+                    'countries_of_activity', 'actor', 'achievements', 'bibliography', 'code',
+                    'institution_id', 'sex'
+                ];
+            
+            case 'work':
+                return [
+                    ...commonColumns,
+                    'title', 'title_ro', 'title_en', 'name_ro', 'name_original', 'slug',
+                    'description', 'synopsis', 'genre', 'category_id', 'language', 'original_language',
+                    'author', 'translator', 'is_translation', 'original_title',
+                    'year_written', 'publication_year', 'publication_place', 'premiere_year',
+                    'first_performed_date', 'acts_count', 'number_of_acts', 'actsCount', 'acts',
+                    'awards', 'bibliography', 'program_notes', 'adaptations', 'critical_analysis',
+                    'image_url', 'image', 'wikipedia_url', 'website_url', 'jstor_url', 'youtube_url',
+                    'podcast_url', 'academia_url', 'institution_id'
+                ];
+            
+            case 'production':
+                return [
+                    ...commonColumns,
+                    'title', 'name_ro', 'production_type', 'genre', 'premiere_date', 'end_date',
+                    'venue', 'director', 'synopsis', 'description', 'season', 'status',
+                    'image_url', 'image', 'institution_id', 'works'
+                ];
+            
+            case 'institution':
+                return [
+                    ...commonColumns,
+                    'name', 'short_name', 'type', 'country', 'city', 'address', 'phone', 'email',
+                    'website', 'description', 'description_en', 'founding_year', 'founding_date',
+                    'image_url', 'image', 'wikipedia_url', 'special_programs'
+                ];
+            
+            default:
+                console.log(`⚠️ Unknown entity type: ${entityType}, using common columns only`);
+                return commonColumns;
         }
     }
 }

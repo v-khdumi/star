@@ -22,7 +22,7 @@ const ProfileModal = ({ production, open, onClose }) => {
           // Load gallery images for this production
           if (production.id) {
             try {
-              const galleryResponse = await axios.get(`/api/images/gallery/production/${production.id}`);
+              const galleryResponse = await axios.get(`/images/gallery/production/${production.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }

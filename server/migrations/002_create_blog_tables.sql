@@ -57,6 +57,18 @@ CREATE TABLE IF NOT EXISTS blog_posts_tags (
     PRIMARY KEY (post_id, tag_id)
 );
 
+-- Table: blog_post_images (for gallery images)
+CREATE TABLE IF NOT EXISTS blog_post_images (
+    id SERIAL PRIMARY KEY,
+    blog_post_id INTEGER REFERENCES blog_posts(id) ON DELETE CASCADE,
+    image_id VARCHAR(255) NOT NULL, -- references directus_files.id
+    title VARCHAR(255),
+    description TEXT,
+    rank INTEGER DEFAULT 0, -- order of images in gallery
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Table: blog_comments (optional - for future implementation)
 CREATE TABLE IF NOT EXISTS blog_comments (
     id SERIAL PRIMARY KEY,
@@ -100,6 +112,11 @@ CREATE TRIGGER update_blog_authors_modtime
 
 CREATE TRIGGER update_blog_posts_modtime
     BEFORE UPDATE ON blog_posts
+    FOR EACH ROW
+    EXECUTE PROCEDURE update_modified_column();
+
+CREATE TRIGGER update_blog_post_images_modtime
+    BEFORE UPDATE ON blog_post_images
     FOR EACH ROW
     EXECUTE PROCEDURE update_modified_column();
 

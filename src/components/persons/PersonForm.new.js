@@ -31,7 +31,13 @@ const PersonForm = ({
   const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const { getAvailableInstitutions, getDefaultInstitution, addUserContext } = useContentAccess();
   const [searchEnabled, setSearchEnabled] = useState(false);
-  const { fields: dynamicFields, loading: fieldsLoading, validateDynamicFields } = useDynamicFields('person');
+  const { 
+    fields: dynamicFields, 
+    values: dynamicValues, 
+    setValues: setDynamicValues, 
+    loading: fieldsLoading, 
+    validateDynamicFields 
+  } = useDynamicFields('person');
   const { textSizeClass, labelSizeClass } = useTextSizeToggle();
   // Check AI search availability on component mount
   useEffect(() => {
@@ -62,7 +68,6 @@ const PersonForm = ({
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
-
   // Tabs configuration - Include dynamic fields tab if there are custom fields
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-user' },
@@ -70,10 +75,10 @@ const PersonForm = ({
     ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
-    ...(dynamicFields.length > 0 ? [
+    ...(dynamicFields && dynamicFields.length > 0 ? [
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-plus-circle' }
     ] : [])
-  ];  // **NEW**: Gallery management state
+  ];// **NEW**: Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url'); // 'url' or 'gallery'
@@ -174,22 +179,6 @@ const PersonForm = ({
     return `https://www.cinemagia.ro/actor/${profilePath}`;
   };
 
-  // Handler for dynamic field changes
-  const handleDynamicFieldChange = (fieldId, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [fieldId]: value
-    }));
-    
-    // Clear error for this field if it exists
-    if (dynamicFieldsErrors[fieldId]) {
-      setDynamicFieldsErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[fieldId];
-        return newErrors;
-      });
-    }
-  };
   // **NEW**: Select image from gallery as profile image
   const handleSelectFromGallery = (galleryImage) => {
     if (!isAdmin() && !isEditor()) return;
@@ -213,13 +202,12 @@ const PersonForm = ({
       imageSourceType: 'url',
       selectedGalleryImageId: null,
       profileImageFromGallery: null
-    }));  };
-  // **NEW**: Load existing gallery images
+    }));  };  // **NEW**: Load existing gallery images - OPTIMIZED: Memoized to prevent re-creation
   const loadGalleryImages = useCallback(async (personId) => {
     if (!personId) return;
 
     try {
-      const response = await apiClient.get(`/api/images/gallery/person/${personId}`);
+      const response = await apiClient.get(`/images/gallery/person/${personId}`);
       if (response.data.success) {
         setImageGallery(response.data.images || []);
       }
@@ -546,9 +534,7 @@ const PersonForm = ({
       // Set variants if available
       if (person.variants && Array.isArray(person.variants)) {
         setPersonVariants(person.variants);
-      }
-
-      // Load gallery images for existing person
+      }      // Load gallery images for existing person
       if (person.id) {
         loadGalleryImages(person.id);
       }
@@ -559,14 +545,20 @@ const PersonForm = ({
         setPreviewImage(imageUrl);
       }
     }
-  }, [person, loadGalleryImages]);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
-    }  };
+  }, [person, loadGalleryImages]); // Keep necessary dependencies but memoize loadGalleryImages  // OPTIMIZED: Memoized handleChange to prevent re-renders
+  const handleChange = useCallback((e) => {
+    const { name, value, type, checked } = e.target;
+    const newValue = type === 'checkbox' ? checked : value;
+    setFormData(prev => ({ ...prev, [name]: newValue }));
+    setErrors(prev => {
+      if (prev[name]) {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      }
+      return prev;
+    });
+  }, []);
   
   // Handle adding and removing countries
   const handleAddCountry = () => {
@@ -745,9 +737,16 @@ const PersonForm = ({
       });
     }
   };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // CRITICAL FIX: Prevent multiple submissions with enhanced protection
+    if (isLoading) {
+      console.log('🚫 Form is already submitting, ignoring duplicate submission');
+      return;
+    }
+    
+    // Set loading state IMMEDIATELY to prevent race conditions
     setIsLoading(true);
     setErrors({});
     setDynamicFieldsErrors({});
@@ -1015,11 +1014,10 @@ const PersonForm = ({
                   <i className="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
                   <p className="text-gray-600">Se încarcă câmpurile...</p>
                 </div>
-              ) : (
-                <DynamicFields
+              ) : (                <DynamicFields
                   fields={dynamicFields}
-                  formData={formData}
-                  onChange={handleDynamicFieldChange}
+                  values={dynamicValues}
+                  onChange={setDynamicValues}
                   errors={dynamicFieldsErrors}
                   disabled={false}
                 />
@@ -1168,13 +1166,22 @@ const PersonForm = ({
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
-          </button>
-          <button
+          </button>          <button
             type="submit"
             disabled={isLoading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            {buttonText}
+            {isLoading ? (
+              <>
+                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Se salvează...</span>
+              </>
+            ) : (
+              <span>{buttonText}</span>
+            )}
           </button>
         </div>
       </form>

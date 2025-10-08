@@ -15,7 +15,6 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
   // Standard state variables for all ProfileModals
   const [loading, setLoading] = useState(false);
   const [gallery, setGallery] = useState([]);
-  const [selectedImage, setSelectedImage] = useState(null);
   const [relatedData, setRelatedData] = useState({
     persons: [],
     productions: [],
@@ -35,7 +34,7 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
           // Load gallery images
           if (entity.id) {
             try {
-              const galleryResponse = await axios.get(`/api/images/gallery/${entityType}/${entity.id}`);
+              const galleryResponse = await axios.get(`/images/gallery/${entityType}/${entity.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }
@@ -72,48 +71,6 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
     fetchRelatedData();
   }, [entity, open, entityType]);
 
-  // Standard URL formatting function
-  const formatExternalUrl = (url, baseUrl, path = '') => {
-    if (!url) return null;
-    if (url.startsWith('http')) return url;
-    
-    // Special handling for Wikipedia URLs
-    if (baseUrl.includes('wikipedia.org')) {
-      let pageName = url;
-      
-      // Remove any Wikipedia base URL if partially provided
-      if (pageName.includes('wikipedia.org/wiki/')) {
-        pageName = pageName.split('wikipedia.org/wiki/')[1];
-      }
-      
-      // Clean and format the page name
-      pageName = pageName
-        .replace(/\s+/g, '_')           // Replace spaces with underscores
-        .replace(/[^\w\u0080-\uFFFF_.-]/g, '') // Remove invalid characters, keep Unicode
-        .replace(/_+/g, '_');           // Remove duplicate underscores
-      
-      return `${baseUrl}${pageName}`;
-    }
-    
-    // For other URLs (IMDb, Cinemagia, etc.)
-    return `${baseUrl}${path}${url}`;
-  };
-
-  // Standard date formatting function
-  const formatDate = (dateString) => {
-    if (!dateString) return null;
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString('ro-RO', { 
-        day: 'numeric', 
-        month: 'long', 
-        year: 'numeric' 
-      });
-    } catch (e) {
-      return dateString;
-    }
-  };
-
   // Helper function to get related endpoints based on entity type
   const getRelatedEndpoints = (type, id) => {
     const endpoints = {};
@@ -134,6 +91,9 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
       case 'institution':
         endpoints.persons = `/api/institutions/${id}/persons`;
         endpoints.productions = `/api/institutions/${id}/productions`;
+        break;
+      default:
+        // Return empty endpoints object for unknown entity types
         break;
     }
     
@@ -246,7 +206,93 @@ const StandardProfileModal = ({ entity, entityType, open, onClose }) => {
         <div className="space-y-4">
           {/* Basic Information Section */}
           {/* Related Entities Section */}
+          {relatedData && Object.keys(relatedData).some(key => relatedData[key].length > 0) && (
+            <div className="space-y-4">
+              {relatedData.persons?.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold text-gray-900">Persoane asociate</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {relatedData.persons.map((person) => (
+                      <button
+                        key={person.id}
+                        onClick={() => handleViewProfile(person, 'person')}
+                        className="px-3 py-1.5 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200 transition-colors"
+                      >
+                        {person.first_name} {person.last_name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {relatedData.productions?.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold text-gray-900">Producții asociate</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {relatedData.productions.map((production) => (
+                      <button
+                        key={production.id}
+                        onClick={() => handleViewProfile(production, 'production')}
+                        className="px-3 py-1.5 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200 transition-colors"
+                      >
+                        {production.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {relatedData.works?.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold text-gray-900">Opere asociate</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {relatedData.works.map((work) => (
+                      <button
+                        key={work.id}
+                        onClick={() => handleViewProfile(work, 'work')}
+                        className="px-3 py-1.5 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200 transition-colors"
+                      >
+                        {work.name_ro || work.title || work.name_original}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {relatedData.institutions?.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold text-gray-900">Instituții asociate</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {relatedData.institutions.map((institution) => (
+                      <button
+                        key={institution.id}
+                        onClick={() => handleViewProfile(institution, 'institution')}
+                        className="px-3 py-1.5 bg-gray-100 text-gray-700 text-sm rounded-lg hover:bg-gray-200 transition-colors"
+                      >
+                        {institution.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          
           {/* Gallery Section */}
+          {gallery.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-lg font-semibold text-gray-900">Galerie foto</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {gallery.map((image, index) => (
+                  <div key={index} className="aspect-square rounded-lg overflow-hidden bg-gray-100">
+                    <img
+                      src={image.url || image}
+                      alt={`${title} - imagine ${index + 1}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          
           {/* Dynamic Fields */}
           <DynamicFieldsDisplay 
             fields={dynamicFields} 

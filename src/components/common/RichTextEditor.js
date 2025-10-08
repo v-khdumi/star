@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import '../../styles/rich-text-content.css';
 
 const RichTextEditor = ({ 
   value = '', 
@@ -161,9 +162,8 @@ const RichTextEditor = ({
               </button>
             )}
           </h3>
-        )}
-        <div 
-          className="text-gray-700 text-sm leading-relaxed"
+        )}        <div 
+          className="text-gray-700 text-sm leading-relaxed rich-text-content"
           dangerouslySetInnerHTML={{ __html: content || placeholder }}
         />
         {!content && isAdmin() && (

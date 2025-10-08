@@ -9,7 +9,7 @@ const WorkDescriptionTab = ({
   labelSizeOverride
 }) => {  return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
-      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+      <div className="space-y-8 bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         {/* Main descriptions - full width */}
       <div className="w-full">        <FormInput
           label="Descriere scurtă"

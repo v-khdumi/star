@@ -42,10 +42,10 @@ const DynamicFields = ({
       [fieldId]: value
     });
   };
-
   const renderField = (field) => {
+    const fieldLabel = field.label || field.display_name || field.field_id;
     const fieldProps = {
-      label: field.label + (field.required ? ' *' : ''),
+      label: fieldLabel + (field.required ? ' *' : ''),
       name: field.field_id,
       value: values[field.field_id] || '',
       onChange: (e) => handleFieldChange(field.field_id, e.target.value),
@@ -99,9 +99,8 @@ const DynamicFields = ({
               checked={values[field.field_id] === true || values[field.field_id] === 'true'}
               onChange={(e) => handleFieldChange(field.field_id, e.target.checked)}
               className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-            />
-            <label htmlFor={field.field_id} className="ml-2 block text-sm text-gray-900">
-              {field.label}
+            />            <label htmlFor={field.field_id} className="ml-2 block text-sm text-gray-900">
+              {field.label || field.display_name || field.field_id}
               {field.required && <span className="text-red-500 ml-1">*</span>}
             </label>
             {errors[field.field_id] && (

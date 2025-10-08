@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import aiSettingsService from '../../services/aiSettingsService';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
@@ -66,8 +66,11 @@ const WorkForm = ({
   
   // State for active tab
   const [activeTab, setActiveTab] = useState('basic');
-    // State for errors
+  // State for errors
   const [errors, setErrors] = useState({});
+  
+  // State for loading
+  const [isLoading, setIsLoading] = useState(false);
   
   // Duplicate detection state
   const [duplicateWarning, setDuplicateWarning] = useState(null);
@@ -349,17 +352,25 @@ const WorkForm = ({
       loadInstitutions();
     }
   }, [isAdmin, isEditor, getUserInstitution, work]);
-
-  // Handle input changes
-  const handleChange = (e) => {
+  // OPTIMIZED: Memoized handleChange to prevent re-renders
+  const handleChange = useCallback((e) => {
     const { name, value, type, checked } = e.target;
     setFormData(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
-  };  // Handle form submission
+  }, []);// Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // CRITICAL FIX: Prevent multiple submissions with enhanced protection
+    if (isLoading) {
+      console.log('🚫 Form is already submitting, ignoring duplicate submission');
+      return;
+    }
+    
+    // Set loading state IMMEDIATELY to prevent race conditions
+    setIsLoading(true);
     
     try {
       // Basic validation
@@ -378,6 +389,7 @@ const WorkForm = ({
       
       if (Object.keys(validationErrors).length > 0) {
         setErrors(validationErrors);
+        setIsLoading(false);
         return;
       }
       
@@ -400,10 +412,12 @@ const WorkForm = ({
         console.log('🔍 Duplicate detected:', error.data);
         setDuplicateWarning(error.data);
         setShowDuplicateModal(true);
+        setIsLoading(false);
         return; // Don't show other errors when duplicate is detected
       }
       
       setErrors({ form: 'A apărut o eroare la salvarea datelor.' });
+      setIsLoading(false);
     }
   };
 
@@ -1097,12 +1111,23 @@ const WorkForm = ({
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
-          </button>
-          <button
+          </button>          <button
             type="submit"
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
+            disabled={isLoading}
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            {buttonText}          </button>
+            {isLoading ? (
+              <>
+                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Se salvează...</span>
+              </>
+            ) : (
+              <span>{buttonText}</span>
+            )}
+          </button>
         </div>
       </form>
       

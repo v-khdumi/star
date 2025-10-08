@@ -111,41 +111,45 @@ class ApiAdapter {
           transformedParams.sort = 'id';
           transformedParams.order = 'desc';
         }
-      }
-      
-      console.log('🔄 Productions - Transformed params:', transformedParams);
+      }      console.log('🔄 Productions - Transformed params:', transformedParams);
+      console.log('🔗 Productions - Making request to:', '/productions');
       
       const response = await apiClient.get('/productions', { params: transformedParams });
+      console.log('✅ Productions - API response received:', {
+        status: response.status,
+        hasData: !!response.data,
+        dataLength: response.data?.data?.length,
+        hasPagination: !!response.data?.pagination,
+        success: response.data?.success
+      });
+      
       return {
         success: true,
         data: response.data.data,
         pagination: response.data.pagination
       };
     } catch (error) {
-      console.error('Error fetching productions:', error);
-      throw error;
-    }
-  }
-
-  // Get individual production by ID
-  async getProduction(id) {
-    try {
-      console.log('🎭 Getting production by ID:', id);
-      const response = await apiClient.get(`/productions/${id}`);
+      console.error('❌ Productions - API error:', error);
+      console.error('❌ Productions - Error details:', {
+        message: error.message,
+        status: error.response?.status,
+        statusText: error.response?.statusText,
+        url: error.config?.url,
+        params: error.config?.params
+      });
       
-      // Backend returns production data directly (not wrapped in success object)
-      if (response.data) {
-        return response.data;
-      } else {
-        throw new Error('Production not found');
-      }
-    } catch (error) {
-      console.error('Error fetching production:', error);
-      throw error;
+      // Create a more descriptive error
+      const enhancedError = new Error(
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare necunoscută la căutarea producțiilor'
+      );
+      enhancedError.originalError = error;
+      enhancedError.status = error.response?.status;
+      
+      throw enhancedError;
     }
-  }
-
-  // Works API adapter
+  }  // Works API adapter
   async getWorks(params = {}) {
     try {
       // Transform frontend parameters
@@ -194,16 +198,31 @@ class ApiAdapter {
           transformedParams.sort = 'id';
           transformedParams.order = 'desc';
         }
-      }
-        const response = await apiClient.get('/works', { params: transformedParams });
+      }        const response = await apiClient.get('/works', { params: transformedParams });
+      console.log('✅ Works - API response received:', {
+        hasData: !!response.data,
+        dataLength: response.data?.data?.length,
+        hasPagination: !!response.data?.pagination
+      });
+      
       return {
         success: true,
         data: response.data.data, // Use 'data' from backend response
         pagination: response.data.pagination
       };
     } catch (error) {
-      console.error('Error fetching works:', error);
-      throw error;
+      console.error('❌ Works - API error:', error);
+      
+      // Create a more descriptive error
+      const enhancedError = new Error(
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare necunoscută la căutarea lucrărilor'
+      );
+      enhancedError.originalError = error;
+      enhancedError.status = error.response?.status;
+      
+      throw enhancedError;
     }
   }// Persons API adapter
   async getPersons(params = {}) {
@@ -255,20 +274,34 @@ class ApiAdapter {
           transformedParams.sort = 'last_name';
           transformedParams.order = 'asc';
         }
-      }
-        console.log('🔄 Transformed params for persons API:', transformedParams);
+      }      console.log('🔄 Transformed params for persons API:', transformedParams);
       console.log('📨 Sending request to /persons with params:', transformedParams);
       
       const response = await apiClient.get('/persons', { params: transformedParams });
-      console.log('📨 Response from /persons API:', response.data);
+      console.log('✅ Persons - API response received:', {
+        hasData: !!response.data,
+        dataLength: response.data?.data?.length,
+        hasPagination: !!response.data?.pagination
+      });
+      
       return {
         success: true,
         data: response.data.data,
         pagination: response.data.pagination
       };
     } catch (error) {
-      console.error('Error fetching persons:', error);
-      throw error;
+      console.error('❌ Persons - API error:', error);
+      
+      // Create a more descriptive error
+      const enhancedError = new Error(
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare necunoscută la căutarea persoanelor'
+      );
+      enhancedError.originalError = error;
+      enhancedError.status = error.response?.status;
+      
+      throw enhancedError;
     }
   }  // Institutions API adapter
   async getInstitutions(params = {}) {
@@ -322,14 +355,13 @@ class ApiAdapter {
       console.log('🔄 Institutions - Transformed params:', transformedParams);
       
       console.log('🌐 About to make API request to /institutions with params:', transformedParams);
+        const response = await apiClient.get('/institutions', { params: transformedParams });
       
-      const response = await apiClient.get('/institutions', { params: transformedParams });
-      
-      console.log('📡 API response received:', {
+      console.log('✅ Institutions - API response received:', {
         status: response.status,
-        dataExists: !!response.data,
+        hasData: !!response.data,
         dataLength: response.data?.data?.length,
-        success: response.data?.success
+        hasPagination: !!response.data?.pagination
       });
       
       return {
@@ -338,8 +370,18 @@ class ApiAdapter {
         pagination: response.data.pagination
       };
     } catch (error) {
-      console.error('Error fetching institutions:', error);
-      throw error;
+      console.error('❌ Institutions - API error:', error);
+      
+      // Create a more descriptive error
+      const enhancedError = new Error(
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare necunoscută la căutarea instituțiilor'
+      );
+      enhancedError.originalError = error;
+      enhancedError.status = error.response?.status;
+      
+      throw enhancedError;
     }
   }
 
@@ -499,11 +541,10 @@ class ApiAdapter {
         // Dates
         premiere_date: data.premiereDate || data.premiere_date,
         end_date: data.endDate || data.end_date || null,
-        
-        // Duration
+          // Duration - only include fields that exist in database
         hours: data.durationHours || data.hours || null,
         minutes: data.durationMinutes || data.minutes || null,
-        duration: data.duration || null,
+        // duration: data.duration || null,  // REMOVED - column doesn't exist
         acts: data.acts || null,
         
         // Institution - use the resolved ID
@@ -519,27 +560,24 @@ class ApiAdapter {
         description_en: data.synopsis_en || data.description_en || '',
         notes: data.program_notes || data.programNotes || data.internal_notes || data.internalNotes || '',
         notes_en: data.notes_en || '',
-        
-        // Location
+          // Location
         venue: data.venue || data.salaPremierei || '',
-        country: data.country || 'România',
+        // country: data.country || 'România',  // REMOVED - column doesn't exist
         language_id: 4, // Default Romanian
-        
-        // Team
+          // Team
         director: data.director || '',
-        production_cast: JSON.stringify(data.team || []),
-        
-        // URLs
+        // production_cast: JSON.stringify(data.team || []),  // REMOVED - column doesn't exist
+          // URLs
         image_url: data.posterUrl || data.imageUrl || data.image_url || '',
-        wikipedia_url: data.wikipedia_url || data.wikipediaUrl || '',
-        imdb_url: data.imdb_url || '',
-        trailer_url: data.trailer_url || '',
-        official_site: data.website_url || '',
+        // wikipedia_url: data.wikipedia_url || data.wikipediaUrl || '',  // REMOVED - column doesn't exist  
+        // imdb_url: data.imdb_url || '',  // REMOVED - column doesn't exist
+        // trailer_url: data.trailer_url || '',  // REMOVED - column doesn't exist
+        // official_site: data.website_url || '',  // REMOVED - column doesn't exist
         
         // Other
-        awards: data.awards || '',
-        budget: data.budget || null,
-        box_office: data.box_office || null
+        // awards: data.awards || '',  // REMOVED - column doesn't exist
+        // budget: data.budget || null,  // REMOVED - column doesn't exist
+        // box_office: data.box_office || null  // REMOVED - column doesn't exist
       };
       
       console.log('🎭 Transformed production data:', transformedData);
@@ -734,16 +772,14 @@ class ApiAdapter {
   }  // Admin API Methods
   async getAdminStats() {
     try {
-      console.log('🔍 Testing admin stats API call...');
-      
-      // First, let's test if we can reach a simple endpoint
-      const testResponse = await apiClient.get('/auth/me');
-      console.log('🔍 Auth test response:', testResponse.data);
+      console.log('🔍 Fetching admin dashboard stats...');
       
       const response = await apiClient.get('/admin/dashboard/stats');
       
-      // Transform backend response to match frontend expectations
+      // The backend response already has the correct structure
       const backendData = response.data.data;
+      
+      // Map the backend data to match frontend expectations exactly
       const transformedData = {
         users: {
           total: backendData.users?.total || 0,
@@ -758,27 +794,35 @@ class ApiAdapter {
           works: backendData.content?.works || 0
         },
         completeness: {
-          personsWithMissingInfo: 0, // TODO: Implement in backend
-          institutionsWithMissingInfo: 0, // TODO: Implement in backend
-          productionsWithMissingInfo: 0, // TODO: Implement in backend
-          worksWithMissingInfo: 0 // TODO: Implement in backend
+          personsWithMissingInfo: backendData.completeness?.personsWithMissingInfo || 0,
+          institutionsWithMissingInfo: backendData.completeness?.institutionsWithMissingInfo || 0,
+          productionsWithMissingInfo: backendData.completeness?.productionsWithMissingInfo || 0,
+          worksWithMissingInfo: backendData.completeness?.worksWithMissingInfo || 0
         },
         recent: {
-          newUsers: 0, // TODO: Implement in backend
-          newContent: 0, // TODO: Implement in backend
-          pendingApprovals: backendData.users?.pending || 0
+          newUsers: backendData.recent?.newUsers || 0,
+          newContent: backendData.recent?.newContent || 0,
+          newPersons: backendData.recent?.newPersons || 0,
+          newInstitutions: backendData.recent?.newInstitutions || 0,
+          newProductions: backendData.recent?.newProductions || 0,
+          newWorks: backendData.recent?.newWorks || 0
         }
       };
 
-      console.log('🔄 Admin stats - Backend response:', backendData);
-      console.log('🔄 Admin stats - Transformed data:', transformedData);
+      console.log('📊 Admin stats - Backend response:', backendData);
+      console.log('📊 Admin stats - Transformed data:', transformedData);
       
       return {
         success: true,
         data: transformedData
       };
     } catch (error) {
-      console.error('Error fetching admin stats:', error);
+      console.error('❌ Error fetching admin stats:', error);
+      console.error('❌ Error details:', {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status
+      });
       throw error;
     }
   }

@@ -13,6 +13,9 @@ import DynamicFieldsDisplay from '../components/common/DynamicFieldsDisplay';
 import { useDynamicFields } from '../hooks/useDynamicFields';
 import externalImageService from '../services/externalImageService';
 
+// Import rich text CSS for proper formatting
+import '../styles/rich-text-content.css';
+
 // Import new integrated components
 import UnifiedGallery from '../components/galleries/UnifiedGallery';
 
@@ -54,7 +57,7 @@ const ProductionDetailPage = () => {
   const [gallery, setGallery] = useState([]);
     // Expansion states for showing all items
   const [showAllPersons, setShowAllPersons] = useState(false);
-  const [showAllWorks, setShowAllWorks] = useState(false);  
+  const [showAllWorks, setShowAllWorks] = useState(false);
   const [showAllInstitutions, setShowAllInstitutions] = useState(false);
   
   // Collapse states for creative team and cast sections
@@ -68,7 +71,7 @@ const ProductionDetailPage = () => {
   const [workTitleMatches, setWorkTitleMatches] = useState({});
   
   // Computed values
-  const isMultiPartProduction = production && production.title && production.title.includes(';');
+
     // Drag and drop state for admin users
   const [draggedSection, setDraggedSection] = useState(null);
   const [sectionOrder, setSectionOrder] = useState(['authors', 'directors', 'technical', 'principal-actors', 'cast']);
@@ -364,8 +367,8 @@ const ProductionDetailPage = () => {
       setShowEditForm(true);
     }
   };
-
   const handleFormSubmit = async (data) => {
+    console.log('🔥 handleFormSubmit called with data:', data);
     if (!canManageContent()) return;
     
     try {
@@ -547,11 +550,16 @@ const ProductionDetailPage = () => {
                       <div className="text-gray-500 font-medium">Durată:</div>
                       <div className="text-gray-900">{cleanText(production.duration)}</div>
                     </div>
-                  )}
-                  {production.age_restriction && (
+                  )}                  {production.age_restriction && (
                     <div>
                       <div className="text-gray-500 font-medium">Restricție vârstă:</div>
                       <div className="text-gray-900">{cleanText(production.age_restriction)}</div>
+                    </div>
+                  )}
+                  {production.season && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Stagiune:</div>
+                      <div className="text-gray-900">{cleanText(production.season)}</div>
                     </div>
                   )}
                   {production.authors && (
@@ -574,24 +582,21 @@ const ProductionDetailPage = () => {
                   )}
                   {production.crew && (
                     <div>
-                      <div className="text-gray-500 font-medium">Echipa tehnică:</div>
-                      <div className="prose prose-gray prose-sm max-w-none">
+                      <div className="text-gray-500 font-medium">Echipa tehnică:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.crew, true) }} />
                       </div>
                     </div>
                   )}
                   {production.cast_members && (
                     <div>
-                      <div className="text-gray-500 font-medium">Distribuția:</div>
-                      <div className="prose prose-gray prose-sm max-w-none">
+                      <div className="text-gray-500 font-medium">Distribuția:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.cast_members, true) }} />
                       </div>
                     </div>
                   )}
                   {production.team_members && (
                     <div>
-                      <div className="text-gray-500 font-medium">Membri echipă:</div>
-                      <div className="prose prose-gray prose-sm max-w-none">
+                      <div className="text-gray-500 font-medium">Membri echipă:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.team_members, true) }} />
                       </div>
                     </div>
@@ -676,16 +681,27 @@ const ProductionDetailPage = () => {
                       <div className="text-gray-500 font-medium">Locul spectacolului:</div>
                       <div className="text-gray-900">{cleanText(production.venue_name)}</div>
                     </div>
-                  )}
-                  {production.hall_name && (
+                  )}                  {production.hall_name && (
                     <div>
                       <div className="text-gray-500 font-medium">Sală:</div>
                       <div className="text-gray-900">{cleanText(production.hall_name)}</div>
                     </div>
                   )}
+                  {production.performances_count && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Număr reprezentații din sezon:</div>
+                      <div className="text-gray-900">{cleanText(production.performances_count)}</div>
+                    </div>
+                  )}
+                  {production.total_performances && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Total reprezentații:</div>
+                      <div className="text-gray-900">{cleanText(production.total_performances)}</div>
+                    </div>
+                  )}
                 </div>
               </StandardCard>
-            )}            
+            )}
             {/* External Links */}
             {(production.website_url || production.wikipedia_url || production.facebook_url || 
               production.instagram_url || production.youtube_url || production.ticket_url ||
@@ -846,42 +862,94 @@ const ProductionDetailPage = () => {
               <SocialShareButtons 
                 title={cleanText(production.title)}
                 subtitle={production.institution?.name}
-              />            </StandardCard>          {/* Detailed Information Column - wider sections that span multiple columns */}
-            {/* Title Variations - spans across columns if it exists */}
-          {(production.title_en || production.original_title || production.name_original || production.name_ro) && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-center min-w-0">
-                  <i className="fas fa-globe text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Variații ale titlului</span>
+              />            </StandardCard>
+
+          {/* Related Institutions Section */}
+          {relatedInstitutions && relatedInstitutions.length > 0 && (
+            <StandardCard>
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-lg font-semibold text-gray-700 flex items-center min-w-0">
+                  <i className="fas fa-building text-indigo-500 mr-2 flex-shrink-0"></i>
+                  <span className="break-words">Instituții asociate ({relatedInstitutions.length})</span>
                 </h3>
-                
-                <div className="space-y-2 text-sm">
-                  {production.title_en && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Titlu în engleză:</div>
-                      <div className="text-gray-900 italic">{cleanText(production.title_en)}</div>
+              </div>              <div className="space-y-3">
+                {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 6)).map((institution, index) => (
+                  <Link
+                    key={`institution-${institution.id}-${index}`}
+                    to={`/institutii/${institution.id}`}
+                    className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group"
+                  >
+                    <i className="fas fa-building text-indigo-500 w-5 mr-3"></i>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-gray-900 break-words group-hover:text-blue-600">
+                        {cleanText(institution.name)}
+                      </p>
+                      {institution.city && (
+                        <p className="text-xs text-gray-500 break-words">
+                          {cleanText(institution.city)}
+                        </p>
+                      )}
                     </div>
-                  )}
-                  {(production.original_title || production.name_original) && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Titlu original:</div>
-                      <div className="text-gray-900 italic">{cleanText(production.original_title || production.name_original)}</div>
-                    </div>
-                  )}
-                  {production.name_ro && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Denumire românească:</div>
-                      <div className="text-gray-900">{cleanText(production.name_ro)}</div>
-                    </div>
+                  </Link>
+                ))}
+              </div>
+              {relatedInstitutions.length > 6 && (
+                <div className="text-center pt-4">
+                  {!showAllInstitutions ? (
+                    <button
+                      onClick={() => setShowAllInstitutions(true)}
+                      className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                    >
+                      Vezi toate cele {relatedInstitutions.length} instituții
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setShowAllInstitutions(false)}
+                      className="text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      Afișează mai puțin
+                    </button>
                   )}
                 </div>
-              </StandardCard>
-            </div>
-          )}          {/* Synopsis Section - spans across columns for better readability */}
+              )}
+            </StandardCard>
+          )}{/* Detailed Information Column - wider sections that span multiple columns */}          {/* Title Variations - more compact layout */}
+          {(production.title_en || production.original_title || production.name_original || production.name_ro) && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-globe text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Variații ale titlului</span>
+              </h3>
+              
+              <div className="space-y-2 text-sm">
+                {production.title_en && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Titlu în engleză:</div>
+                    <div className="text-gray-900 italic">{cleanText(production.title_en)}</div>
+                  </div>
+                )}
+                {(production.original_title || production.name_original) && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Titlu original:</div>
+                    <div className="text-gray-900 italic">{cleanText(production.original_title || production.name_original)}</div>
+                  </div>
+                )}
+                {production.name_ro && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Denumire românească:</div>
+                    <div className="text-gray-900">{cleanText(production.name_ro)}</div>
+                  </div>
+                )}
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Synopsis Section - spans across columns for better readability */}
           {production.synopsis && production.synopsis.trim() && (
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-center min-w-0">
                   <i className="fas fa-file-alt text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Sinopsis</span>
-                </h3>
-                <div className="prose prose-gray max-w-none">
+                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.synopsis, true) }} />
                 </div>
               </StandardCard>
@@ -893,8 +961,7 @@ const ProductionDetailPage = () => {
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-center min-w-0">
                   <i className="fas fa-file-text text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Descriere scurtă</span>
-                </h3>
-                <div className="prose prose-gray max-w-none">
+                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.short_description, true) }} />
                 </div>
               </StandardCard>
@@ -904,8 +971,7 @@ const ProductionDetailPage = () => {
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                   <i className="fas fa-align-left text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Descriere</span>
-                </h3>
-                <div className="prose prose-gray max-w-none">
+                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.description, true) }} />
                 </div>
               </StandardCard>
@@ -947,8 +1013,7 @@ const ProductionDetailPage = () => {
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                   <i className="fas fa-file-alt text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Note de program</span>
-                </h3>
-                <div className="prose prose-gray max-w-none">
+                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.program_notes, true) }} />
                 </div>
               </StandardCard>
@@ -959,8 +1024,7 @@ const ProductionDetailPage = () => {
           {production.historical_context && production.historical_context.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                 <i className="fas fa-history text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Context istoric</span>
-              </h3>
-              <div className="prose prose-gray max-w-none">
+              </h3>              <div className="prose prose-gray max-w-none rich-text-content">
                 <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.historical_context, true) }} />
               </div>
             </StandardCard>
@@ -971,21 +1035,56 @@ const ProductionDetailPage = () => {
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                   <i className="fas fa-search text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Analiză critică</span>
-                </h3>
-                <div className="prose prose-gray max-w-none">
+                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.critical_analysis, true) }} />
                 </div>
               </StandardCard>
             </div>
-          )}
-
-          {/* Reception Impact Section */}
+          )}          {/* Reception Impact Section */}
           {production.reception_impact && production.reception_impact.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                 <i className="fas fa-chart-line text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Recepție și impact</span>
-              </h3>
-              <div className="prose prose-gray max-w-none">
+              </h3>              <div className="prose prose-gray max-w-none rich-text-content">
                 <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.reception_impact, true) }} />
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Critical Reception Section */}
+          {production.critical_reception && production.critical_reception.trim() && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-star text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Recepția critică</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
+                <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.critical_reception, true) }} />
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Press Coverage Section */}
+          {production.press_coverage && production.press_coverage.trim() && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-newspaper text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Acoperire media</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
+                <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.press_coverage, true) }} />
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Audience Reception Section */}
+          {production.audience_reception && production.audience_reception.trim() && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-users text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Recepția publicului</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
+                <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.audience_reception, true) }} />
               </div>
             </StandardCard>
           )}
@@ -994,11 +1093,64 @@ const ProductionDetailPage = () => {
           {production.awards && production.awards.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                 <i className="fas fa-trophy text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Premii și recunoașteri</span>
-              </h3>
-              <div className="prose prose-gray max-w-none">
+              </h3>              <div className="prose prose-gray max-w-none rich-text-content">
                 <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.awards, true) }} />
               </div>
             </StandardCard>
+          )}          {/* Production Notes Section */}
+          {production.production_notes && production.production_notes.trim() && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                  <i className="fas fa-clipboard text-indigo-500 mr-2 flex-shrink-0"></i>
+                  <span className="break-words">Note de producție</span>
+                </h3>
+                <div className="prose prose-gray max-w-none rich-text-content">
+                  <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.production_notes, true) }} />
+                </div>
+              </StandardCard>
+            </div>
+          )}
+
+          {/* Artistic Concept Section */}
+          {production.artistic_concept && production.artistic_concept.trim() && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-palette text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Concept artistic</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
+                <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.artistic_concept, true) }} />
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Technical Requirements Section */}
+          {production.technical_requirements && production.technical_requirements.trim() && (
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                <i className="fas fa-cogs text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Cerințe tehnice</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
+                <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.technical_requirements, true) }} />
+              </div>
+            </StandardCard>
+          )}
+
+          {/* Tour History Section */}
+          {production.tour_history && production.tour_history.trim() && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+                  <i className="fas fa-route text-indigo-500 mr-2 flex-shrink-0"></i>
+                  <span className="break-words">Istoric turnee</span>
+                </h3>
+                <div className="prose prose-gray max-w-none rich-text-content">
+                  <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.tour_history, true) }} />
+                </div>
+              </StandardCard>
+            </div>
           )}
 
           {/* Dynamic Fields Section */}
@@ -1012,9 +1164,8 @@ const ProductionDetailPage = () => {
                 entityType="production"
               />
             </StandardCard>
-          )}          {/* Administrative Information - doar pentru admini și editori */}
-          {canManageContent() && (production.reference || production.work_ids || production.hours || production.minutes || 
-            production.acts || production.budget || production.box_office || production.notes) && (
+          )}          {/* Administrative Information - doar pentru admini și editori */}          {canManageContent() && (production.reference || production.work_ids || production.hours || production.minutes || 
+            production.acts || production.budget || production.box_office || production.notes || production.internal_notes) && (
             <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
                   <i className="fas fa-cog text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Informații administrative</span>
                 </h3>
@@ -1063,11 +1214,18 @@ const ProductionDetailPage = () => {
                       <div className="text-gray-500 font-medium">Box office:</div>
                       <div className="text-gray-900">{cleanText(production.box_office)}</div>
                     </div>
-                  )}
-                  {production.notes && (
+                  )}                  {production.notes && (
                     <div>
                       <div className="text-gray-500 font-medium">Note:</div>
                       <div className="text-gray-900">{cleanText(production.notes)}</div>
+                    </div>
+                  )}
+                  {production.internal_notes && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Note interne:</div>
+                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                        <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.internal_notes, true) }} />
+                      </div>
                     </div>
                   )}
                   {production.updated_at && (
@@ -1091,8 +1249,7 @@ const ProductionDetailPage = () => {
               <div className="space-y-2 text-sm">
                 {production.bibliography && (
                   <div>
-                    <div className="text-gray-500 font-medium">Bibliografie:</div>
-                    <div className="prose prose-gray prose-sm max-w-none">
+                    <div className="text-gray-500 font-medium">Bibliografie:</div>                    <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                       <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.bibliography, true) }} />
                     </div>
                   </div>
@@ -1156,8 +1313,7 @@ const ProductionDetailPage = () => {
                   <i className="fas fa-book text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Lucrari asociate ({relatedWorks.length})</span>
                 </h3>
-              </div>
-              <div className="space-y-3">
+              </div>              <div className="space-y-3">
                 {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 6)).map((work, index) => (
                   <Link
                     key={`work-${work.id}-${index}`}
@@ -1178,46 +1334,126 @@ const ProductionDetailPage = () => {
                   </Link>
                 ))}
               </div>
-            </StandardCard>
+              {relatedWorks.length > 6 && (
+                <div className="text-center pt-4">
+                  {!showAllWorks ? (
+                    <button
+                      onClick={() => setShowAllWorks(true)}
+                      className="text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                    >
+                      Vezi toate cele {relatedWorks.length} lucrări
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setShowAllWorks(false)}
+                      className="text-sm text-gray-500 hover:text-gray-700"
+                    >
+                      Afișează mai puțin
+                    </button>
+                  )}
+                </div>
+              )}</StandardCard>
           )}
 
-          {/* Related Institutions Section */}
-          {relatedInstitutions && relatedInstitutions.length > 0 && (
-            <StandardCard>
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-gray-700 flex items-center min-w-0">
-                  <i className="fas fa-building text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Instituții asociate ({relatedInstitutions.length})</span>
-                </h3>
-              </div>
-              <div className="space-y-3">
-                {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 6)).map((institution, index) => (
-                  <Link
-                    key={`institution-${institution.id}-${index}`}
-                    to={`/institutii/${institution.id}`}
-                    className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group"
-                  >
-                    <i className="fas fa-building text-indigo-500 w-5 mr-3"></i>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium text-gray-900 break-words group-hover:text-blue-600">
-                        {cleanText(institution.name)}
-                      </p>
-                      {institution.city && (
-                        <p className="text-xs text-gray-500 break-words">
-                          {cleanText(institution.city)}
-                        </p>
-                      )}
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </StandardCard>
-          )}
         </div>
           {/* Large sections that need full width - outside of the adaptive grid */}
-        
-        {/* Enhanced Creative Team and Cast Sections with Design System Colors */}
-        {relatedPersons && relatedPersons.length > 0 && !isMultiPartProduction && (
+
+        {/* Multi-part Production Composition */}
+        {production.title && production.title.includes(';') && (
+          <StandardCard>
+            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
+              <i className="fas fa-list text-indigo-500 mr-2 flex-shrink-0"></i>
+              <span className="break-words">Compoziția spectacolului</span>
+            </h3>
+          
+          <div className="space-y-6">
+            {production.title.split(';').map((piece, index) => {
+              const titleRoParts = production.title_ro ? production.title_ro.split(';') : [];
+              const titleEnParts = production.title_en ? production.title_en.split(';') : [];
+              const originalTitle = piece.trim();
+              const roTitle = titleRoParts[index]?.trim();
+              const enTitle = titleEnParts[index]?.trim();
+              const workMatch = workTitleMatches[`original_${index}`] || workTitleMatches[`ro_${index}`] || workTitleMatches[`en_${index}`];
+
+              return (
+                <div key={`piece-${index}`} className="border border-gray-200 rounded-lg p-4 bg-slate-50">
+                  <h4 className="font-semibold text-gray-800 mb-2">
+                    Partea {index + 1}: {cleanText(roTitle || originalTitle)}
+                  </h4>                  <div className="text-sm space-y-2">
+                    {originalTitle && roTitle && originalTitle !== roTitle && (
+                      <p><span className="font-medium text-gray-500">Titlu original:</span> {cleanText(originalTitle)}</p>
+                    )}
+                    {enTitle && (
+                      <p><span className="font-medium text-gray-500">Titlu în engleză:</span> {cleanText(enTitle)}</p>
+                    )}
+                    {workMatch && (
+                      <div className="mt-2">
+                        <Link to={`/lucrari/${workMatch.id}`} className="text-blue-600 hover:text-blue-800 font-medium text-xs">
+                          <i className="fas fa-book mr-1"></i>
+                          Vezi lucrarea asociată: {cleanText(workMatch.title)}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+              {/* Combined distribution for all parts */}
+            {relatedPersons && relatedPersons.length > 0 && (
+              <div className="mt-6 pt-4 border-t border-gray-300">
+                <h4 className="font-semibold text-gray-800 mb-3 flex items-center">
+                  <i className="fas fa-users text-indigo-600 mr-2"></i>
+                  Distribuția spectacolului compus
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {relatedPersons.map((person, personIndex) => (
+                    <Link
+                      key={`combined-${person.id}-${personIndex}`}
+                      to={`/persoane/${person.id}`}
+                      className="flex items-center space-x-3 p-3 bg-white rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-colors group"
+                    >
+                      <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0">
+                        <i className="fas fa-user text-indigo-600 text-sm"></i>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-gray-900 truncate group-hover:text-indigo-700">
+                          {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
+                        </p>
+                        {person.role && person.role !== 'M' && (
+                          <p className="text-xs text-indigo-600 truncate font-medium">
+                            {cleanText(person.role)}
+                          </p>
+                        )}
+                        {person.profession && person.profession !== person.role && (
+                          <p className="text-xs text-gray-500 truncate">
+                            {cleanText(person.profession)}
+                          </p>
+                        )}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+                <div className="mt-3 text-xs text-gray-600 bg-gray-50 rounded p-2">
+                  <i className="fas fa-info-circle mr-1"></i>
+                  Distribuția este comună pentru toate părțile spectacolului compus.
+                </div>
+              </div>
+            )}
+
+            <div className="bg-indigo-50 rounded-lg p-4">
+              <h4 className="font-semibold text-indigo-800 mb-2 flex items-center">
+                <i className="fas fa-theater-masks text-indigo-600 mr-2"></i>
+                Spectacol teatral compus
+              </h4>
+              <div className="text-sm text-indigo-700 mb-2">
+                Acest spectacol este compus din {production.title.split(';').length} piese de teatru prezentate împreună.
+              </div>
+            </div>
+          </div>
+        </StandardCard>
+        )}
+          {/* Enhanced Creative Team and Cast Sections with Design System Colors */}
+        {relatedPersons && relatedPersons.length > 0 && (
           <>
             {/* Creative Team Section */}
             {(() => {
@@ -1642,56 +1878,6 @@ const ProductionDetailPage = () => {
         )}
 
         {/* Multi-part Production Details */}
-        {production.title && production.title.includes(';') && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center min-w-0">
-                <i className="fas fa-list text-indigo-500 mr-2 flex-shrink-0"></i>
-                <span className="break-words">Compoziția spectacolului</span>
-              </h3>
-            
-            <div className="space-y-6">
-              {production.title.split(';').map((piece, index) => {
-                const titleRoParts = production.title_ro ? production.title_ro.split(';') : [];
-                const titleEnParts = production.title_en ? production.title_en.split(';') : [];
-                const originalTitle = piece.trim();
-                const roTitle = titleRoParts[index]?.trim();
-                const enTitle = titleEnParts[index]?.trim();
-                const workMatch = workTitleMatches[`original_${index}`] || workTitleMatches[`ro_${index}`] || workTitleMatches[`en_${index}`];
-
-                return (
-                  <div key={`piece-${index}`} className="border border-gray-200 rounded-lg p-4 bg-slate-50">
-                    <h4 className="font-semibold text-gray-800 mb-2">
-                      Partea {index + 1}: {cleanText(roTitle || originalTitle)}
-                    </h4>
-                    <div className="text-sm space-y-2">
-                      {originalTitle && roTitle && originalTitle !== roTitle && (
-                        <p><span className="font-medium text-gray-500">Titlu original:</span> {cleanText(originalTitle)}</p>
-                      )}
-                      {enTitle && (
-                        <p><span className="font-medium text-gray-500">Titlu în engleză:</span> {cleanText(enTitle)}</p>
-                      )}
-                      {workMatch && (
-                        <div className="mt-2">
-                          <Link to={`/lucrari/${workMatch.id}`} className="text-blue-600 hover:text-blue-800 font-medium text-xs">
-                            <i className="fas fa-book mr-1"></i>
-                            Vezi lucrarea asociată: {cleanText(workMatch.title)}
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-              
-              <div className="bg-indigo-50 rounded-lg p-4">
-                <h4 className="font-semibold text-indigo-800 mb-2 flex items-center">
-                  <i className="fas fa-theater-masks text-indigo-600 mr-2"></i>
-                  Spectacol teatral compus
-                </h4>
-                <div className="text-sm text-indigo-700 mb-2">
-                  Acest spectacol este compus din {production.title.split(';').length} piese de teatru prezentate împreună.
-                </div>
-              </div>
-            </div>
-          </StandardCard>        )}
 
         {/* Unified Gallery - Combines display and management in one elegant solution */}
         <UnifiedGallery
@@ -1734,11 +1920,17 @@ const ProductionDetailPage = () => {
                 </div>
               </div>
               
-              {/* Modal Body */}
-              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+              {/* Modal Body */}              <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
+                {console.log('🔍 ProductionDetailPage - Passing handleFormSubmit:', { 
+                  handleFormSubmit, 
+                  type: typeof handleFormSubmit, 
+                  isFunction: typeof handleFormSubmit === 'function',
+                  constructorName: handleFormSubmit?.constructor?.name,
+                  stringified: handleFormSubmit.toString().substring(0, 100) + '...'
+                })}
                 <ProductionForm 
                   production={production} 
-                  onSubmit={handleFormSubmit} 
+                  onSubmit={handleFormSubmit}
                   onCancel={() => setShowEditForm(false)}
                   buttonText="Salvează modificările" 
                 />

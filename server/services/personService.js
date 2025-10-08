@@ -2,16 +2,77 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class PersonService {
-    
-    static async create(data) {
+      static async create(data, options = {}) {
         try {
             // Ensure __person table exists
             await TableAutoCreator.ensureTableExists('person');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('person', data);
-              // Separate dynamic fields from regular data and exclude id
-            const { dynamicFields, id, ...personData } = data;
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('person', data, options);
+            
+            // Check for duplicates unless forceDuplicateCreation is true
+            if (!data.forceDuplicateCreation && data.first_name && data.last_name) {
+                console.log('🔍 Checking for person duplicates...');
+                
+                const duplicateQuery = `
+                    SELECT p.*, c.name as country_name
+                    FROM __person p
+                    LEFT JOIN __country c ON p.country_id = c.id
+                    WHERE p.first_name ILIKE $1 AND p.last_name ILIKE $2
+                `;
+                
+                const duplicateResult = await pool.query(duplicateQuery, [data.first_name, data.last_name]);
+                
+                if (duplicateResult.rows.length > 0) {
+                    // Build dates string for comparison
+                    let datesStringForCheck = '';
+                    if (data.birth_year && data.death_year) {
+                        datesStringForCheck = `${data.birth_year} - ${data.death_year}`;
+                    } else if (data.birth_year) {
+                        datesStringForCheck = `${data.birth_year} - `;
+                    } else if (data.birth_date && data.death_date) {
+                        const birthYear = new Date(data.birth_date).getFullYear();
+                        const deathYear = new Date(data.death_date).getFullYear();
+                        datesStringForCheck = `${birthYear} - ${deathYear}`;
+                    } else if (data.birth_date) {
+                        const birthYear = new Date(data.birth_date).getFullYear();
+                        datesStringForCheck = `${birthYear} - `;
+                    }
+                    
+                    // Check for contextual matches
+                    const potentialDuplicates = duplicateResult.rows.filter(existing => {
+                        const sameOrSimilarDates = existing.dates && datesStringForCheck && 
+                            (existing.dates === datesStringForCheck || 
+                             existing.dates.includes(data.birth_year) || 
+                             datesStringForCheck.includes(existing.dates.split(' - ')[0]));
+                        
+                        const sameProfession = existing.qualifier && (data.profession || data.qualification) &&
+                            existing.qualifier.toLowerCase().includes((data.profession || data.qualification).toLowerCase());
+                        
+                        const sameCountry = existing.country_id && data.country_id &&
+                            existing.country_id === data.country_id;
+                        
+                        return sameOrSimilarDates || sameProfession || sameCountry;
+                    });
+                    
+                    if (potentialDuplicates.length > 0) {
+                        const error = new Error('Possible duplicate person detected');
+                        error.duplicates = potentialDuplicates.map(dup => ({
+                            id: dup.id,
+                            name: `${dup.first_name} ${dup.last_name}`,
+                            dates: dup.dates,
+                            profession: dup.qualifier,
+                            country: dup.country_name,
+                            biography: dup.biography ? dup.biography.substring(0, 100) + '...' : null
+                        }));
+                        throw error;
+                    }
+                }
+            }
+              
+            // Separate dynamic fields from regular data and exclude id
+            const { dynamicFields, id, forceDuplicateCreation, ...personData } = data;
             
             // Insert person record (without ID to let PostgreSQL auto-generate)
             const personQuery = `
@@ -36,14 +97,14 @@ class PersonService {
             throw error;
         }
     }
-    
-    static async update(id, data) {
+      static async update(id, data, options = {}) {
         try {
             // Ensure table exists
             await TableAutoCreator.ensureTableExists('person');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('person', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('person', data, options);
             
             // Separate dynamic fields from regular data
             const { dynamicFields, ...personData } = data;

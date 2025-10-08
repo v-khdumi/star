@@ -237,32 +237,33 @@ const WorkDetailPage = () => {  const { id } = useParams();
       })()}
     >      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">        {/* Profile Header Card */}
         <StandardCard>
-          <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-6">
-            {/* Work image */}
-            <div className="flex-shrink-0">
-              <div className="w-24 h-32 rounded-lg overflow-hidden border-4 border-gray-200 bg-gray-100">
+          <div className="relative">
+            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{background: 'rgb(44, 82, 130)'}}>
+              <div className="absolute inset-0 opacity-20" style={{backgroundImage: 'url("/assets/images/pattern.png")', backgroundRepeat: 'repeat', backgroundSize: '120px'}}></div>
+              
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
                 <img
                   src={work.image_url || work.image || externalImageService.getFallbackImage('work')}
                   alt={`Copertă pentru ${work.name_original || work.name_ro || work.title}`}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                   onError={(e) => { 
                     e.target.src = externalImageService.getFallbackImage('work');
                   }}
                 />
               </div>
-            </div>
-            
-            {/* Work title and info */}
-            <div className="flex-1 text-center sm:text-left">
-              <h1 className="text-2xl font-bold text-gray-900">{cleanText(work.name_original || work.name_ro || work.title || 'Lucrare')}</h1>
-              {work.author_name && (
-                <p className="text-indigo-600 font-medium mt-1 text-lg">{cleanText(work.author_name)}</p>
-              )}
-              {work.year && (
-                <p className="text-gray-500 mt-2">{work.year}</p>
-              )}
+
+              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold truncate">{cleanText(work.name_original || work.name_ro || work.title || 'Lucrare')}</h1>
+                {work.author_name && (
+                  <p className="text-sm opacity-90 truncate">{cleanText(work.author_name)}</p>
+                )}
+                {work.year && (
+                  <p className="text-xs opacity-75">{work.year}</p>
+                )}
+              </div>
             </div>
           </div>
+          <div className="mt-20 sm:mt-24"></div>
         </StandardCard>
 
         {/* Main Content Grid */}
@@ -287,12 +288,17 @@ const WorkDetailPage = () => {  const { id } = useParams();
                     <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Titlu englez:</div>
                     <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.name_en || work.english_title}</div>
                   </div>
-                )}
-
-                {(work.subtitle || work.subtitle_ro) && (
+                )}                {(work.subtitle || work.subtitle_ro) && (
                   <div className="flex flex-col sm:flex-row sm:items-start">
                     <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Subtitlu:</div>
                     <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.subtitle || work.subtitle_ro}</div>
+                  </div>
+                )}
+
+                {work.author && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">Autor:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.author}</div>
                   </div>
                 )}
 
@@ -314,6 +320,13 @@ const WorkDetailPage = () => {  const { id } = useParams();
                   <div className="flex flex-col sm:flex-row sm:items-start">
                     <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">An creație:</div>
                     <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.yearWritten || work.year_written || work.creation_year}</div>
+                  </div>
+                )}
+
+                {(work.publication_year || work.publicationYear) && (
+                  <div className="flex flex-col sm:flex-row sm:items-start">
+                    <div className="text-gray-500 sm:w-28 sm:flex-shrink-0 font-medium">An publicare:</div>
+                    <div className="text-gray-900 font-medium sm:flex-1 mt-1 sm:mt-0">{work.publication_year || work.publicationYear}</div>
                   </div>
                 )}
 
@@ -391,12 +404,18 @@ const WorkDetailPage = () => {  const { id } = useParams();
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Detalii publicare
                 </h3>
-                
-                <div className="space-y-3 text-sm">
+                  <div className="space-y-3 text-sm">
                   {work.publisher && (
                     <div className="flex items-start">
                       <div className="text-gray-500 w-28 flex-shrink-0">Editura:</div>
                       <div className="text-gray-900 font-medium flex-1">{work.publisher}</div>
+                    </div>
+                  )}
+
+                  {(work.publication_place || work.publicationPlace) && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0">Loc publicare:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.publication_place || work.publicationPlace}</div>
                     </div>
                   )}
                   
@@ -420,15 +439,92 @@ const WorkDetailPage = () => {  const { id } = useParams();
                       <div className="text-gray-900 font-medium flex-1">{work.pages}</div>
                     </div>
                   )}
-                  
-                  {work.isbn && (
+                      {work.isbn && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0 font-medium">ISBN:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.isbn}</div>
+                  </div>
+                )}
+              </div>
+            </StandardCard>            )}
+
+            {/* Manuscript and Source Information */}
+            {(work.manuscript || work.source_text || work.stage_directions || work.legacy_data) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-scroll text-indigo-500 mr-2"></i>
+                  Informații manuscris și sursă
+                </h3>
+                <div className="space-y-3 text-sm">
+                  {work.manuscript && (
                     <div className="flex items-start">
-                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">ISBN:</div>
-                      <div className="text-gray-900 font-medium flex-1">{work.isbn}</div>
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Manuscris:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.manuscript}</div>
+                    </div>
+                  )}
+
+                  {work.source_text && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Text sursă:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.source_text}</div>
+                    </div>
+                  )}
+
+                  {work.stage_directions && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Indicații scenice:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.stage_directions}</div>
+                    </div>
+                  )}
+
+                  {work.legacy_data && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Date legacy:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.legacy_data}</div>
                     </div>
                   )}
                 </div>
-              </StandardCard>            )}
+              </StandardCard>
+            )}
+
+            {/* Translation and Location Information */}
+            {(work.translation_status || work.premiere_location || work.premiere_institution || work.revival_history) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-globe text-indigo-500 mr-2"></i>
+                  Informații traducere și locație
+                </h3>
+                <div className="space-y-3 text-sm">
+                  {work.translation_status && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Status traducere:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.translation_status}</div>
+                    </div>
+                  )}
+
+                  {work.premiere_location && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Loc premieră:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.premiere_location}</div>
+                    </div>
+                  )}
+
+                  {work.premiere_institution && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Instituție premieră:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.premiere_institution}</div>
+                    </div>
+                  )}
+
+                  {work.revival_history && (
+                    <div className="flex items-start">
+                      <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Istoric reluări:</div>
+                      <div className="text-gray-900 font-medium flex-1">{work.revival_history}</div>
+                    </div>
+                  )}
+                </div>
+              </StandardCard>
+            )}
 
             {/* External References */}
             {(work.wikipedia_url || work.imdb_url || work.goodreads_url || work.official_website || work.digital_library_url || work.library_url || work.academia_url || work.jstor_url || work.youtube_url || work.podcast_url || work.amazon_url || work.cinemagia_url) && (
@@ -848,9 +944,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
                   {cleanText(work.description_en)}
                 </div>
               </StandardCard>
-            )}
-
-            {/* English Short Description */}
+            )}            {/* English Short Description */}
             {work.short_desc_en && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
@@ -860,6 +954,43 @@ const WorkDetailPage = () => {  const { id } = useParams();
                   {cleanText(work.short_desc_en)}
                 </div>
               </StandardCard>            )}
+
+            {/* Administrative Information - Only for admins */}
+            {canManageContent() && (work.internal_notes || work.admin_notes || work.editorial_notes) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-shield-alt text-indigo-500 mr-2"></i>
+                  Informații administrative
+                </h3>
+                
+                {work.internal_notes && (
+                  <div className="mb-4">
+                    <h4 className="text-xs font-medium text-gray-600 mb-2">Note interne:</h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded">
+                      {cleanText(work.internal_notes)}
+                    </div>
+                  </div>
+                )}
+
+                {work.admin_notes && (
+                  <div className="mb-4">
+                    <h4 className="text-xs font-medium text-gray-600 mb-2">Note administrative:</h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded">
+                      {cleanText(work.admin_notes)}
+                    </div>
+                  </div>
+                )}
+
+                {work.editorial_notes && (
+                  <div className="mb-4">
+                    <h4 className="text-xs font-medium text-gray-600 mb-2">Note editoriale:</h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded">
+                      {cleanText(work.editorial_notes)}
+                    </div>
+                  </div>
+                )}
+              </StandardCard>
+            )}
 
             {/* Related Persons */}
             {relatedPersons.length > 0 && (

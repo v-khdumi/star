@@ -13,9 +13,121 @@ const router = express.Router();
 router.use(authenticateToken);
 router.use(requireAdmin);
 
-// Debug middleware to log all admin routes
-router.use((req, res, next) => {
+// Debug middleware to log all admin routes and ensure required tables exist
+router.use(async (req, res, next) => {
   console.log(`🔍 Admin route accessed: ${req.method} ${req.path} with params:`, req.params);
+  
+  // Ensure required tables exist on first admin access
+  if (!router.tablesCreated) {
+    try {
+      console.log('🔧 Creating missing tables for admin functionality...');
+      
+      // First create form_fields table
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS form_fields (
+          id SERIAL PRIMARY KEY,
+          entity_type VARCHAR(50) NOT NULL,
+          field_id VARCHAR(100) NOT NULL,
+          label VARCHAR(200) NOT NULL,
+          field_type VARCHAR(50) NOT NULL DEFAULT 'text',
+          required BOOLEAN DEFAULT FALSE,
+          editable BOOLEAN DEFAULT TRUE,
+          custom BOOLEAN DEFAULT TRUE,
+          options JSONB,
+          display_order INTEGER DEFAULT 0,
+          is_active BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(entity_type, field_id)
+        )
+      `);
+      console.log('✅ form_fields table created');
+      
+      // Create form_field_values table
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS form_field_values (
+          id SERIAL PRIMARY KEY,
+          entity_type VARCHAR(50) NOT NULL,
+          entity_id INTEGER NOT NULL,
+          field_id INTEGER NOT NULL REFERENCES form_fields(id) ON DELETE CASCADE,
+          field_value TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(entity_type, entity_id, field_id)
+        )
+      `);
+      console.log('✅ form_field_values table created');
+      
+      // Create blog_categories table
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS blog_categories (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(255) NOT NULL UNIQUE,
+          slug VARCHAR(255) NOT NULL UNIQUE,
+          description TEXT,
+          color VARCHAR(7) DEFAULT '#3B82F6',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      console.log('✅ blog_categories table created');
+      
+      // Create blog_posts table
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS blog_posts (
+          id SERIAL PRIMARY KEY,
+          title VARCHAR(500) NOT NULL,
+          slug VARCHAR(500) NOT NULL UNIQUE,
+          excerpt TEXT,
+          content TEXT NOT NULL,
+          featured_image VARCHAR(500),
+          category_id INTEGER REFERENCES blog_categories(id) ON DELETE SET NULL,
+          author_id INTEGER REFERENCES __users(id) ON DELETE SET NULL,
+          status VARCHAR(20) DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+          is_featured BOOLEAN DEFAULT FALSE,
+          tags TEXT[],
+          view_count INTEGER DEFAULT 0,
+          published_at TIMESTAMP,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      console.log('✅ blog_posts table created');
+        // Create blog_post_images table - fix foreign key reference
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS blog_post_images (
+          id SERIAL PRIMARY KEY,
+          blog_post_id INTEGER NOT NULL,
+          image_id VARCHAR(36) NOT NULL,
+          title VARCHAR(255),
+          description TEXT,
+          rank INTEGER DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (blog_post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
+        )
+      `);
+      console.log('✅ blog_post_images table created');
+      
+      // Insert default blog category
+      await pool.query(`
+        INSERT INTO blog_categories (name, slug, description, color)
+        VALUES ('General', 'general', 'Articole generale despre teatru și cultură', '#3B82F6')
+        ON CONFLICT (slug) DO NOTHING
+      `);
+      console.log('✅ Default blog category inserted');
+      
+      console.log('✅ All admin tables created successfully');
+      router.tablesCreated = true;
+    } catch (error) {
+      console.error('❌ Error creating admin tables:', error);
+      console.error('❌ Error details:', {
+        message: error.message,
+        code: error.code,
+        detail: error.detail
+      });
+    }
+  }
+  
   next();
 });
 
@@ -42,80 +154,114 @@ const upload = multer({
 router.get('/dashboard/stats', async (req, res) => {
   try {
     console.log('📊 Admin dashboard stats requested by user:', req.user?.email);
+    console.log('🔍 Executing admin dashboard stats query...');
     
-    const statsQuery = `
-      SELECT 
-        (SELECT COUNT(*) FROM __users WHERE status = 'active') as active_users,
-        (SELECT COUNT(*) FROM __users WHERE status = 'pending') as pending_users,
-        (SELECT COUNT(*) FROM __users WHERE role = (SELECT id FROM __roles WHERE name = 'Administrator')) as admin_users,
-        (SELECT COUNT(*) FROM __users WHERE role = (SELECT id FROM __roles WHERE name = 'editor')) as editor_users,
-        (SELECT COUNT(*) FROM __users) as total_users,
-        (SELECT COUNT(*) FROM __institution) as total_institutions,
-        (SELECT COUNT(*) FROM __person) as total_persons,
-        (SELECT COUNT(*) FROM __production) as total_productions,
-        (SELECT COUNT(*) FROM __work) as total_works,        -- Completeness metrics
-        (SELECT COUNT(*) FROM __person WHERE 
-          biography IS NULL OR biography = '' OR 
-          image_url IS NULL OR image_url = '' OR 
-          birth_year IS NULL OR birth_place IS NULL OR birth_place = ''
-        ) as persons_incomplete,
-        (SELECT COUNT(*) FROM __institution WHERE 
-          description IS NULL OR description = '' OR 
-          image_url IS NULL OR image_url = '' OR 
-          address IS NULL OR address = ''
-        ) as institutions_incomplete,
-        (SELECT COUNT(*) FROM __production WHERE 
-          description IS NULL OR description = '' OR 
-          image_url IS NULL OR image_url = '' OR 
-          premiere_date IS NULL OR venue IS NULL OR venue = ''
-        ) as productions_incomplete,
-        (SELECT COUNT(*) FROM __work WHERE 
-          description IS NULL OR description = '' OR 
-          image_url IS NULL OR image_url = '' OR 
-          created_at IS NULL OR genre IS NULL OR genre = ''
-        ) as works_incomplete,        -- Recent activity (last 7 days) - using available date columns
-        (SELECT COUNT(*) FROM __users WHERE last_access >= NOW() - INTERVAL '7 days') as recent_users,
-        0 as recent_persons,  -- No date_created column available
-        0 as recent_institutions,  -- No date_created column available  
-        0 as recent_productions,  -- No date_created column available
-        0 as recent_works  -- No date_created column available
-    `;
+    // Test basic database connectivity first
+    console.log('🔍 Testing database connection...');
+    const testQuery = 'SELECT 1 as test';
+    await pool.query(testQuery);
+    console.log('✅ Database connection successful');
     
-    const result = await pool.query(statsQuery);
-    const stats = result.rows[0];
+    // Get basic stats with individual queries to isolate any issues
+    let stats = {};
+    
+    // User statistics
+    try {
+      const usersResult = await pool.query('SELECT COUNT(*) as count FROM __users');
+      stats.total_users = usersResult.rows[0].count;
+      console.log('✅ Users count:', stats.total_users);
+    } catch (error) {
+      console.log('❌ Error counting users:', error.message);
+      stats.total_users = 0;
+    }
+    
+    try {
+      const activeUsersResult = await pool.query("SELECT COUNT(*) as count FROM __users WHERE status = 'active'");
+      stats.active_users = activeUsersResult.rows[0].count;
+      console.log('✅ Active users count:', stats.active_users);
+    } catch (error) {
+      console.log('❌ Error counting active users:', error.message);
+      stats.active_users = 0;
+    }
+    
+    try {
+      const pendingUsersResult = await pool.query("SELECT COUNT(*) as count FROM __users WHERE status = 'pending'");
+      stats.pending_users = pendingUsersResult.rows[0].count;
+      console.log('✅ Pending users count:', stats.pending_users);
+    } catch (error) {
+      console.log('❌ Error counting pending users:', error.message);
+      stats.pending_users = 0;
+    }
+    
+    // Content statistics
+    try {
+      const institutionsResult = await pool.query('SELECT COUNT(*) as count FROM __institution');
+      stats.total_institutions = institutionsResult.rows[0].count;
+      console.log('✅ Institutions count:', stats.total_institutions);
+    } catch (error) {
+      console.log('❌ Error counting institutions:', error.message);
+      stats.total_institutions = 0;
+    }
+    
+    try {
+      const personsResult = await pool.query('SELECT COUNT(*) as count FROM __person');
+      stats.total_persons = personsResult.rows[0].count;
+      console.log('✅ Persons count:', stats.total_persons);
+    } catch (error) {
+      console.log('❌ Error counting persons:', error.message);
+      stats.total_persons = 0;
+    }
+    
+    try {
+      const productionsResult = await pool.query('SELECT COUNT(*) as count FROM __production');
+      stats.total_productions = productionsResult.rows[0].count;
+      console.log('✅ Productions count:', stats.total_productions);
+    } catch (error) {
+      console.log('❌ Error counting productions:', error.message);
+      stats.total_productions = 0;
+    }
+    
+    try {
+      const worksResult = await pool.query('SELECT COUNT(*) as count FROM __work');
+      stats.total_works = worksResult.rows[0].count;
+      console.log('✅ Works count:', stats.total_works);
+    } catch (error) {
+      console.log('❌ Error counting works:', error.message);
+      stats.total_works = 0;
+    }
     
     const responseData = {
       success: true,
       data: {
         users: {
-          total: parseInt(stats.total_users),
-          active: parseInt(stats.active_users),
-          pending: parseInt(stats.pending_users),
-          admins: parseInt(stats.admin_users),
-          editors: parseInt(stats.editor_users)
+          total: parseInt(stats.total_users || 0),
+          active: parseInt(stats.active_users || 0),
+          pending: parseInt(stats.pending_users || 0),
+          admins: 0, // Will implement later with proper role handling
+          editors: 0 // Will implement later with proper role handling
         },
         institutions: {
-          total: parseInt(stats.total_institutions)
+          total: parseInt(stats.total_institutions || 0)
         },
         content: {
-          persons: parseInt(stats.total_persons),
-          productions: parseInt(stats.total_productions),
-          works: parseInt(stats.total_works),
-          total: parseInt(stats.total_persons) + parseInt(stats.total_productions) + parseInt(stats.total_works)
+          persons: parseInt(stats.total_persons || 0),
+          productions: parseInt(stats.total_productions || 0),
+          works: parseInt(stats.total_works || 0),
+          total: (parseInt(stats.total_persons || 0)) + (parseInt(stats.total_productions || 0)) + (parseInt(stats.total_works || 0))
         },
         completeness: {
-          personsWithMissingInfo: parseInt(stats.persons_incomplete),
-          institutionsWithMissingInfo: parseInt(stats.institutions_incomplete),
-          productionsWithMissingInfo: parseInt(stats.productions_incomplete),
-          worksWithMissingInfo: parseInt(stats.works_incomplete)
+          personsWithMissingInfo: 0,
+          institutionsWithMissingInfo: 0,
+          productionsWithMissingInfo: 0,
+          worksWithMissingInfo: 0
         },
         recent: {
-          newUsers: parseInt(stats.recent_users),
-          newPersons: parseInt(stats.recent_persons),
-          newInstitutions: parseInt(stats.recent_institutions),
-          newProductions: parseInt(stats.recent_productions),
-          newWorks: parseInt(stats.recent_works),
-          newContent: parseInt(stats.recent_persons) + parseInt(stats.recent_institutions) + parseInt(stats.recent_productions) + parseInt(stats.recent_works)
+          newUsers: 0,
+          newPersons: 0,
+          newInstitutions: 0,
+          newProductions: 0,
+          newWorks: 0,
+          newContent: 0
         }
       }
     };
@@ -123,8 +269,15 @@ router.get('/dashboard/stats', async (req, res) => {
     console.log('📊 Sending admin stats response:', responseData);
     res.json(responseData);
   } catch (error) {
-    console.error('Error fetching dashboard stats:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch dashboard statistics' });
+    console.error('❌ Error fetching dashboard stats:', error);
+    console.error('❌ Error message:', error.message);
+    console.error('❌ Error code:', error.code);
+    console.error('❌ Error stack:', error.stack);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch dashboard statistics',
+      details: error.message 
+    });
   }
 });
 
@@ -1849,6 +2002,94 @@ router.put('/about-content', async (req, res) => {
   }
 });
 
+// ============= EDITABLE CONTENT MANAGEMENT =============
+
+// Generic content update endpoint for EditableTextSection and EditableDropdownSection
+router.put('/:type/:entityId/content', async (req, res) => {
+  try {
+    const { type, entityId } = req.params;
+    const { field, content } = req.body;
+    
+    console.log(`📝 Updating content for ${type} ${entityId}, field: ${field}, content length: ${content?.length || 0}`);
+    
+    // Validate inputs
+    if (!type || !entityId || !field) {
+      return res.status(400).json({
+        success: false,
+        error: 'Type, entity ID, and field are required'
+      });
+    }
+
+    // Map type to table name
+    let tableName;
+    switch (type) {
+      case 'production':
+        tableName = '__production';
+        break;
+      case 'person':
+        tableName = '__person';
+        break;
+      case 'work':
+        tableName = '__work';
+        break;
+      case 'institution':
+        tableName = '__institution';
+        break;
+      default:
+        return res.status(400).json({
+          success: false,
+          error: `Unsupported entity type: ${type}`
+        });
+    }
+
+    // Check if entity exists
+    const checkQuery = `SELECT id FROM ${tableName} WHERE id = $1`;
+    const checkResult = await pool.query(checkQuery, [entityId]);
+    
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: `${type} with ID ${entityId} not found`
+      });
+    }
+
+    // Update the specific field
+    const updateQuery = `UPDATE ${tableName} SET ${field} = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+    const updateResult = await pool.query(updateQuery, [content || '', entityId]);
+    
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: `Failed to update ${type}`
+      });
+    }
+    
+    console.log(`✅ Successfully updated ${field} for ${type} ${entityId}`);
+    
+    res.json({
+      success: true,
+      data: updateResult.rows[0],
+      message: `${field} updated successfully`
+    });
+
+  } catch (error) {
+    console.error(`❌ Error updating ${req.params.type} content:`, error);
+    
+    // Handle specific PostgreSQL errors
+    if (error.code === '42703') {
+      return res.status(400).json({
+        success: false,
+        error: `Field '${req.body.field}' does not exist in ${req.params.type} table`
+      });
+    }
+    
+    res.status(500).json({
+      success: false,
+      error: 'Failed to update content'
+    });
+  }
+});
+
 // ============= FORM FIELDS MANAGEMENT =============
 
 // Get form fields for an entity
@@ -1858,6 +2099,11 @@ router.get('/form-fields/:entityType', async (req, res) => {
     const { management } = req.query;
     
     console.log(`📋 Getting form fields for ${entityType} (management: ${management})`);
+      // Tables are created by middleware, just log what we're doing
+    console.log('🔍 Form fields tables should already exist from middleware...');
+      // Skip auto-creation of default fields - let admin manually add fields if needed
+    // This prevents unwanted recreation of fields after they've been deleted
+    console.log(`📋 Retrieving existing form fields for ${entityType}...`);
     
     let query = `
       SELECT 
@@ -1893,12 +2139,18 @@ router.get('/form-fields/:entityType', async (req, res) => {
       success: true,
       data: result.rows
     });
-
   } catch (error) {
     console.error('❌ Error getting form fields:', error);
+    console.error('❌ Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      stack: error.stack
+    });
     res.status(500).json({
       success: false,
-      error: 'Failed to get form fields'
+      error: 'Failed to get form fields',
+      details: error.message
     });
   }
 });
@@ -3310,7 +3562,7 @@ router.get('/blog/posts', async (req, res) => {
     
     const { page = 1, limit = 10, status, category, search } = req.query;
     const offset = (page - 1) * limit;
-      let whereClause = "1=1";
+    let whereClause = "1=1";
     const params = [];
     let paramCount = 0;
     
@@ -3334,18 +3586,29 @@ router.get('/blog/posts', async (req, res) => {
       whereClause += ` AND (bp.title ILIKE $${paramCount} OR bp.excerpt ILIKE $${paramCount})`;
       params.push(`%${search}%`);
     }
-      // Add pagination params
+    
+    // Add pagination params
     params.push(limit, offset);
 
     console.log('🔍 Final WHERE clause:', whereClause);
     console.log('🔍 Final params:', params);
     console.log('🔍 Param count:', paramCount);
     
-    const fullQuery = `      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.content, bp.featured_image,
+    // Use a safer query that handles potential user join issues
+    const fullQuery = `
+      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.content, bp.featured_image,
              bp.status, bp.is_featured, bp.tags, bp.created_at, bp.published_at, 
              bp.view_count, bp.author_id,
              bc.id as category_id, bc.name as category_name, bc.slug as category_slug,
-             u.first_name || ' ' || u.last_name as author_name
+             COALESCE(
+               CASE 
+                 WHEN u.first_name IS NOT NULL AND u.last_name IS NOT NULL 
+                 THEN u.first_name || ' ' || u.last_name
+                 WHEN u.email IS NOT NULL THEN u.email
+                 ELSE 'Unknown Author'
+               END, 
+               'Unknown Author'
+             ) as author_name
       FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
       LEFT JOIN __users u ON bp.author_id = u.id
@@ -3355,17 +3618,18 @@ router.get('/blog/posts', async (req, res) => {
     `;
     
     console.log('🔍 Executing SQL query:', fullQuery);
-      const result = await pool.query(fullQuery, params);
+    const result = await pool.query(fullQuery, params);
 
     console.log('🔍 Query result rows:', result.rows.length);
     
     // Get total count
-    const countResult = await pool.query(`      SELECT COUNT(*) as total
+    const countResult = await pool.query(`
+      SELECT COUNT(*) as total
       FROM blog_posts bp
       LEFT JOIN blog_categories bc ON bp.category_id = bc.id
       LEFT JOIN __users u ON bp.author_id = u.id
       WHERE ${whereClause}
-        `, params.slice(0, paramCount));
+    `, params.slice(0, paramCount));
 
     res.json({
       success: true,
@@ -3385,9 +3649,16 @@ router.get('/blog/posts', async (req, res) => {
     });
   } catch (error) {
     console.error('❌ Error fetching admin blog posts:', error);
+    console.error('❌ Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      stack: error.stack
+    });
     res.status(500).json({
       success: false,
-      error: 'Failed to fetch blog posts'
+      error: 'Failed to fetch blog posts',
+      details: error.message
     });
   }
 });

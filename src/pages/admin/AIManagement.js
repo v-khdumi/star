@@ -137,25 +137,31 @@ const AIManagement = () => {
   };
   const handleToggleAI = async () => {
     try {
-      setLoading(true);
-        const newSettings = {
+      setLoading(true);      // Când dezactivăm AI-ul complet, dezactivăm și toate funcționalitățile granulare
+      // Când activăm AI-ul, reactivăm toate funcționalitățile granulare
+      const newEnabledState = !aiSettings.enabled;
+      
+      const newSettings = {
         ...aiSettings,
-        enabled: !aiSettings.enabled,
+        enabled: newEnabledState,
         maxTokens: parseInt(aiSettings.maxTokens) || 1500,
         temperature: parseFloat(aiSettings.temperature) || 0.7,
-        chatEnabled: Boolean(aiSettings.chatEnabled),
-        pageEnabled: Boolean(aiSettings.pageEnabled),
-        searchEnabled: Boolean(aiSettings.searchEnabled)
+        // Când dezactivăm AI complet, dezactivăm toate funcționalitățile
+        // Când activăm AI complet, activăm toate funcționalitățile
+        chatEnabled: newEnabledState,
+        pageEnabled: newEnabledState,
+        searchEnabled: newEnabledState
       };
-      
-      console.log('🔄 Toggling AI from', aiSettings.enabled, 'to', newSettings.enabled);
-      console.log('🔍 Settings being sent:', newSettings);
+        console.log('🔄 Toggling AI from', aiSettings.enabled, 'to', newSettings.enabled);
+      console.log('🔍 Complete settings being sent:', newSettings);
       
       const response = await updateAISettings(newSettings);
-        if (response.success) {
-        // Only update state after successful server response
+        if (response.success) {        // Only update state after successful server response
         setAiSettings(newSettings);
-        setSuccess('Setări AI actualizate cu succes');
+        setSuccess(newEnabledState 
+          ? 'Toate funcționalitățile AI au fost activate cu succes' 
+          : 'Toate funcționalitățile AI au fost dezactivate cu succes'
+        );
         
         // Clear cache and notify listeners for real-time updates
         aiSettingsService.clearCache();
@@ -169,11 +175,15 @@ const AIManagement = () => {
             }
           });
         }
-        
-        // Update AI settings service cache
+          // Update AI settings service cache
         aiSettingsService.updateCache(newSettings.enabled);
         
         console.log('✅ AI toggle successful, new state:', newSettings.enabled);
+        console.log('✅ All granular controls updated:', {
+          chat: newSettings.chatEnabled,
+          page: newSettings.pageEnabled,
+          search: newSettings.searchEnabled
+        });
       } else {
         setError('Eroare la actualizarea setărilor');
         console.error('❌ AI toggle failed:', response.error);
@@ -426,10 +436,9 @@ const AIManagement = () => {
                       <p className="text-sm text-gray-600">
                         Controlează chat-ul AI din colțul din dreapta jos al paginii. Utilizatorii pot pune întrebări și primi răspunsuri AI.
                       </p>
-                    </div>
-                    <StandardButton
+                    </div>                    <StandardButton
                       onClick={handleToggleChatAI}
-                      disabled={loading}
+                      disabled={loading || !aiSettings.enabled}
                       variant={aiSettings.chatEnabled ? "danger" : "success"}
                       size="sm"
                       className="ml-4"
@@ -465,10 +474,9 @@ const AIManagement = () => {
                       <p className="text-sm text-gray-600">
                         Controlează accesul la pagina dedicată AI din meniul principal. Utilizatorii pot avea conversații extinse cu AI-ul.
                       </p>
-                    </div>
-                    <StandardButton
+                    </div>                    <StandardButton
                       onClick={handleTogglePageAI}
-                      disabled={loading}
+                      disabled={loading || !aiSettings.enabled}
                       variant={aiSettings.pageEnabled ? "danger" : "success"}
                       size="sm"
                       className="ml-4"
@@ -504,10 +512,9 @@ const AIManagement = () => {
                       <p className="text-sm text-gray-600">
                         Controlează butoanele de "Căutare AI" din toate formularele aplicației (persoane, instituții, producții, opere).
                       </p>
-                    </div>
-                    <StandardButton
+                    </div>                    <StandardButton
                       onClick={handleToggleSearchAI}
-                      disabled={loading}
+                      disabled={loading || !aiSettings.enabled}
                       variant={aiSettings.searchEnabled ? "danger" : "success"}
                       size="sm"
                       className="ml-4"

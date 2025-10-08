@@ -8,11 +8,9 @@ const ProductionDescriptionTab = ({
   textSizeOverride,
   labelSizeOverride
 }) => {  // No forced re-renders needed - React will handle updates naturally
-
   return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
-      <div className="space-y-4 bg-gray-50 rounded-lg p-4">
-          <div className="space-y-6">          <FormInput
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">      <div className="space-y-8 bg-white rounded-xl shadow-sm border border-gray-200 p-8">
+          <div className="space-y-8"><FormInput
             label="Sinopsis"
             name="synopsis"
             type="textarea"

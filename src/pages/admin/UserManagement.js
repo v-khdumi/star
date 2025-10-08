@@ -352,14 +352,13 @@ const UserManagement = () => {
           <span className="text-sm text-gray-400">-</span>
         );
       }
-    },
-    {
+    },    {
       key: 'actions',
       header: 'Acțiuni',
       render: (value, user) => (
-        <div className="flex space-x-2">
+        <div className="flex flex-col space-y-1 min-w-0">
           {user.status === 'pending' && (
-            <>
+            <div className="flex space-x-1">
               <StandardButton
                 size="sm"
                 variant="success"
@@ -367,56 +366,102 @@ const UserManagement = () => {
                   setSelectedUser(user);
                   setShowApprovalModal(true);
                 }}
+                className="px-2 py-1 text-xs"
               >
                 <i className="fas fa-check mr-1"></i>
-                Aprobă
+                <span className="hidden xl:inline">Aprobă</span>
+                <span className="xl:hidden">✓</span>
               </StandardButton>
               <StandardButton
                 size="sm"
                 variant="danger"
                 onClick={() => handleRejectUser(user.id)}
+                className="px-2 py-1 text-xs"
               >
                 <i className="fas fa-times mr-1"></i>
-                Respinge
+                <span className="hidden xl:inline">Respinge</span>
+                <span className="xl:hidden">✕</span>
               </StandardButton>
-            </>
+            </div>
           )}
+          
           {user.status === 'active' && user.role !== 'admin' && (
-            <StandardButton
-              size="sm"
-              variant="warning"
-              onClick={() => handleDeactivateUser(user.id)}
-            >
-              <i className="fas fa-pause mr-1"></i>
-              Dezactivează
-            </StandardButton>
-          )}          {user.status === 'inactive' && (
-            <StandardButton
-              size="sm"
-              variant="success"
-              onClick={() => handleActivateUser(user.id)}
-            >
-              <i className="fas fa-play mr-1"></i>
-              Activează
-            </StandardButton>
-          )}          {(user.status === 'active' || user.status === 'inactive') && canResetPassword(user) && (
+            <div className="flex space-x-1">
+              <StandardButton
+                size="sm"
+                variant="warning"
+                onClick={() => handleDeactivateUser(user.id)}
+                className="px-2 py-1 text-xs"
+              >
+                <i className="fas fa-pause mr-1"></i>
+                <span className="hidden xl:inline">Dezactivează</span>
+                <span className="xl:hidden">⏸</span>
+              </StandardButton>
+              {canResetPassword(user) && (
+                <StandardButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleResetUserPassword(user.id, user.email, user)}
+                  className="px-2 py-1 text-xs"
+                >
+                  <i className="fas fa-key mr-1"></i>
+                  <span className="hidden xl:inline">Reset</span>
+                  <span className="xl:hidden">🔑</span>
+                </StandardButton>
+              )}
+            </div>
+          )}
+          
+          {user.status === 'inactive' && (
+            <div className="flex flex-col space-y-1">
+              <StandardButton
+                size="sm"
+                variant="success"
+                onClick={() => handleActivateUser(user.id)}
+                className="px-2 py-1 text-xs w-full"
+              >
+                <i className="fas fa-play mr-1"></i>
+                <span className="hidden xl:inline">Activează</span>
+                <span className="xl:hidden">▶</span>
+              </StandardButton>
+              {canResetPassword(user) && (
+                <StandardButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleResetUserPassword(user.id, user.email, user)}
+                  className="px-2 py-1 text-xs w-full"
+                >
+                  <i className="fas fa-key mr-1"></i>
+                  <span className="hidden xl:inline">Reset parolă</span>
+                  <span className="xl:hidden">🔑</span>
+                </StandardButton>
+              )}
+            </div>
+          )}
+          
+          {user.status === 'active' && user.role === 'admin' && canResetPassword(user) && (
             <StandardButton
               size="sm"
               variant="secondary"
               onClick={() => handleResetUserPassword(user.id, user.email, user)}
+              className="px-2 py-1 text-xs w-full"
             >
               <i className="fas fa-key mr-1"></i>
-              Resetează parola
+              <span className="hidden xl:inline">Reset parolă</span>
+              <span className="xl:hidden">🔑</span>
             </StandardButton>
           )}
+          
           {(user.status === 'active' || user.status === 'inactive' || user.status === 'rejected') && canDeleteUser(user) && (
             <StandardButton
               size="sm"
               variant="danger"
               onClick={() => handleDeleteUser(user.id, user.email, user)}
+              className="px-2 py-1 text-xs w-full"
             >
               <i className="fas fa-trash mr-1"></i>
-              Șterge
+              <span className="hidden xl:inline">Șterge</span>
+              <span className="xl:hidden">🗑</span>
             </StandardButton>
           )}
         </div>

@@ -21,7 +21,7 @@ const app = express();
 // Configure port based on environment
 const PORT = process.env.NODE_ENV === 'production' 
   ? (process.env.PORT || 8080)  // Production: use Azure's PORT or fallback to 8080
-  : (process.env.BACKEND_PORT || 3001);  // Development: use 3001 for backend
+  : (process.env.BACKEND_PORT || 3002);  // Development: use 3002 for backend
 
 console.log(`🔧 Environment: ${process.env.NODE_ENV || 'development'}`);
 console.log(`🔧 Configured port: ${PORT}`);

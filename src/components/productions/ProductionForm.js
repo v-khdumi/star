@@ -29,12 +29,22 @@ const ProductionForm = ({
   editMode = false, 
   readOnlyMode = false,
   showSubmitButton = true,
-  onSubmit, 
+  onSubmit = null, 
   onCancel,
   onRequestClose, // New prop for handling close requests with confirmation
   buttonText = 'Salvează',
   isFullPage = false
-}) => {const { isAdmin, isEditor, getUserInstitution } = useAuth();
+}) => {
+  console.log('🎯 ProductionForm component rendered with props:', { 
+    onSubmit, 
+    production, 
+    editMode, 
+    readOnlyMode,
+    hasOnSubmit: !!onSubmit,
+    onSubmitType: typeof onSubmit
+  });
+
+  const { isAdmin, isEditor, getUserInstitution } = useAuth();
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [searchLoading, setSearchLoading] = useState(true);
   const { 
@@ -176,7 +186,6 @@ const ProductionForm = ({
 
   // Production type options
   const productionTypeOptions = [
-    { value: '', label: 'Selectează tipul' },
     { value: 'teatru', label: 'Teatru' },
     { value: 'opera', label: 'Operă' },
     { value: 'balet', label: 'Balet' },
@@ -289,8 +298,7 @@ const ProductionForm = ({
         setDynamicValues(production.dynamicFields);
       }
     }
-  }, [production, setDynamicValues]);
-  // Function to check if form has unsaved changes
+  }, [production, setDynamicValues]); // Keep required dependencies  // OPTIMIZED: Memoized function to check if form has unsaved changes
   const checkUnsavedChanges = useCallback(() => {
     // For edit mode, check if current form differs from original production
     if (production && production.id) {
@@ -358,8 +366,8 @@ const ProductionForm = ({
       // Cleanup when component unmounts
       window.productionFormExitHandler = null;
     };
-  }, [handleFormExit]);// Handle form field changes
-  const handleChange = (e) => {
+  }, [handleFormExit]);  // Handle form field changes - OPTIMIZED: Memoized with useCallback
+  const handleChange = useCallback((e) => {
     const { name, value, type, checked } = e.target;
     const newValue = type === 'checkbox' ? checked : value;
     
@@ -368,9 +376,15 @@ const ProductionForm = ({
       [name]: newValue
     }));
     
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
-    }  };
+    setErrors(prev => {
+      if (prev[name]) {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      }
+      return prev;
+    });
+  }, []);
 
   // Gallery management functions - now handled by UnifiedGallery
   
@@ -631,24 +645,53 @@ const ProductionForm = ({
     if (production && production.id) {
       loadRelatedPersons(production.id);
     }
-  }, [production, loadRelatedPersons]);// Handle form submission
+  }, [production, loadRelatedPersons]);
+  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    // CRITICAL FIX: Prevent multiple submissions with enhanced protection
+    if (isLoading) {
+      console.log('🚫 Form is already submitting, ignoring duplicate submission');
+      return;
+    }
+    
+    // Set loading state IMMEDIATELY to prevent race conditions
     setIsLoading(true);
+    
+    // Enhanced debugging for onSubmit function
+    console.log('🔥 handleSubmit called - detailed onSubmit analysis:', {
+      onSubmit,
+      typeofOnSubmit: typeof onSubmit,
+      isFunction: typeof onSubmit === 'function',
+      truthyCheck: !!onSubmit,
+      constructorName: onSubmit?.constructor?.name
+    });
+    
+    // Validate onSubmit function exists and is callable
+    if (!onSubmit) {
+      console.error('❌ onSubmit is null or undefined');
+      setErrors({ form: 'Funcția de salvare nu este disponibilă. Contactați administratorul.' });
+      setIsLoading(false);
+      return;
+    } else if (typeof onSubmit !== 'function') {
+      console.error('❌ onSubmit is not a function, received:', typeof onSubmit, onSubmit);
+      setErrors({ form: 'Funcția de salvare este invalidă. Contactați administratorul.' });
+      setIsLoading(false);
+      return;
+    } else {
+      console.log('✅ onSubmit validation passed');
+    }
     setErrors({});
     
     // Validation
     const validationErrors = {};
     if (!formData.title.trim()) {
       validationErrors.title = 'Titlul este obligatoriu';
-    }
-    if (!formData.production_type) {
+    }    if (!formData.production_type) {
       validationErrors.production_type = 'Tipul spectacolului este obligatoriu';
     }
-    if (!formData.premiere_date) {
-      validationErrors.premiere_date = 'Data premierei este obligatorie';
-    }    if (!formData.institution_id) {
+    if (!formData.institution_id) {
       validationErrors.institution_id = 'Instituția este obligatorie';
     }
       // Validate dynamic fields
@@ -664,25 +707,24 @@ const ProductionForm = ({
       if (validationErrors.title || validationErrors.production_type || validationErrors.premiere_date || validationErrors.institution_id) {
         setActiveTab('basic');
       }
-      return;
-    }      try {
+      return;    }    try {
       const submissionData = {
         ...formData,
         dynamicFields: dynamicValues,
         // Add force flag if user chose to proceed with duplicate
         forceDuplicateCreation: proceedWithDuplicate
-      };
+      };      console.log('✅ Validation passed, submitting data:', {
+        title: submissionData.title,
+        type: submissionData.production_type,
+        institution_id: submissionData.institution_id,
+        hasDynamicFields: !!submissionData.dynamicFields
+      });
       
-      console.log('✅ Validation passed, calling onSubmit with:', submissionData);
-      console.log('🏛️ Institution ID being submitted:', submissionData.institution_id);
-      
-      if (typeof onSubmit !== 'function') {
-        throw new Error('onSubmit function is not defined');
-      }
-      
+      // Call onSubmit function (already validated earlier)
+      console.log('🚀 Calling onSubmit function...');
       const result = await onSubmit(submissionData);
-      console.log('✅ onSubmit completed successfully:', result);
-        } catch (error) {
+      console.log('✅ Production saved successfully:', result);
+    } catch (error) {
       console.error('❌ Error submitting form:', error);
       
       // Handle duplicate detection errors (HTTP 409)
@@ -887,10 +929,8 @@ const ProductionForm = ({
               </div>
             </div>
           )}
-          
-          {/* In read-only mode, show all sections */}
+            {/* In read-only mode, show all sections */}
           {activeTab === 'basic' && (            <ProductionBasicInfoTab 
-              key={`basic-${formData.title || 'empty'}-${aiSearchResults ? 'ai' : 'manual'}`}
               formData={formData}
               setFormData={setFormData}
               handleChange={handleChange}
@@ -1318,22 +1358,29 @@ const ProductionForm = ({
               )}
             </div>
           )}
-        </div>
-
-        {/* Submit Button - Fixed at bottom */}
+        </div>        {/* Submit Button - Fixed at bottom */}
         <div className="flex justify-end space-x-4 pt-4 border-t bg-gray-50 px-4 py-3 flex-shrink-0">          <button
             type="button"
             onClick={handleFormExit}
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
             Anulează
-          </button>
-          <button
+          </button>          <button
             type="submit"
             disabled={isLoading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm"
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
-            {buttonText}
+            {isLoading ? (
+              <>
+                <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Se salvează...</span>
+              </>
+            ) : (
+              <span>{buttonText}</span>
+            )}
           </button>
         </div>
       </form>

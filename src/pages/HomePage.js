@@ -7,10 +7,8 @@ import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
 
 const HomePage = () => {
-  const [latestItems, setLatestItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [latestItems, setLatestItems] = useState([]);  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchCategory, setSearchCategory] = useState('all');
   const [homepageSettings, setHomepageSettings] = useState(null);
   const navigate = useNavigate();
   const [stats, setStats] = useState({
@@ -52,15 +50,13 @@ const HomePage = () => {
     
     fetchData();
   }, [hasInitialized]);
-
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
     const query = formData.get('query');
-    const category = formData.get('category') || 'all';
     
     if (query && query.trim()) {
-      navigate(`/search?q=${encodeURIComponent(query.trim())}&category=${category}`);
+      navigate(`/search?q=${encodeURIComponent(query.trim())}&category=all`);
     }
   };
 
@@ -147,40 +143,29 @@ const HomePage = () => {
                   Caută în arhivă
                 </h3>
                 
-                <form onSubmit={handleSearchSubmit} className="space-y-3 sm:space-y-4">                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <i className="fas fa-search text-gray-400 text-sm"></i>
+                <form onSubmit={handleSearchSubmit} className="space-y-3 sm:space-y-4">                  <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="relative flex-1">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i className="fas fa-search text-gray-400 text-sm"></i>
+                      </div>
+                      <input 
+                        type="text"
+                        name="query"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="block w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
+                        placeholder="Nume, titlu, instituție..."
+                      />
                     </div>
-                    <input 
-                      type="text"
-                      name="query"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="block w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
-                      placeholder="Nume, titlu, instituție..."
-                    />
-                  </div>
-                    <div className="flex flex-col sm:grid sm:grid-cols-2 gap-3">
-                    <select
-                      name="category"
-                      value={searchCategory}
-                      onChange={(e) => setSearchCategory(e.target.value)}
-                      className="w-full py-3 px-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent"
+                    <StandardButton 
+                      type="submit"
+                      size="sm"
+                      variant="primary"
+                      className="px-6 py-3 justify-center whitespace-nowrap"
                     >
-                      <option value="all">🔍 Toate categoriile</option>
-                      <option value="productions">🎭 Spectacole</option>
-                      <option value="works">📚 Lucrări</option>
-                      <option value="persons">👥 Persoane</option>
-                      <option value="institutions">🏛️ Instituții</option>
-                    </select>                      <StandardButton 
-                        type="submit"
-                        size="sm"
-                        variant="primary"
-                        className="w-full justify-center"
-                      >
-                        <i className="fas fa-search mr-2"></i>
-                        Caută
-                      </StandardButton>
+                      <i className="fas fa-search mr-2"></i>
+                      Caută
+                    </StandardButton>
                   </div>
                 </form>                  {/* Quick stats */}
                 <div className="mt-4 sm:mt-6">
@@ -307,7 +292,56 @@ const HomePage = () => {
             <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>
           </div>
         </div>
-      </section>          {/* Recent Productions - modernized */}      {/* Latest items section - Date noi introduse */}
+      </section>
+
+      {/* Latest items section - Date noi introduse */}
+      {latestItems.length > 0 && (
+        <section className="mb-12">
+          <div className="text-center mb-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-gray-800 mb-3">Ultimele adăugări</h2>
+            <p className="max-w-2xl mx-auto text-gray-600">
+              Cele mai recente spectacole, lucrări și informații adăugate în baza noastră de date
+            </p>
+          </div>
+          
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {latestItems.map((item, index) => (
+              <Link 
+                to={`/${item.type}/${item.id}`} 
+                key={index}
+                className="block group"
+              >
+                <StandardCard className="h-full hover:shadow-modern-xl transition-all duration-300 transform group-hover:-translate-y-1">
+                  <div className="flex items-start space-x-3 mb-3">
+                    <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center text-primary-600">
+                      <i className={`fas ${
+                        item.type === 'spectacole' ? 'fa-theater-masks' :
+                        item.type === 'lucrari' ? 'fa-book' :
+                        item.type === 'persoane' ? 'fa-user' :
+                        'fa-building'
+                      }`}></i>
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="font-semibold text-gray-800 group-hover:text-primary-600 transition-colors">
+                        {item.title || item.name}
+                      </h3>
+                      <p className="text-sm text-gray-500 mt-1">
+                        {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                      </p>
+                    </div>
+                  </div>
+                  {item.description && (
+                    <p className="text-sm text-gray-600 line-clamp-2">{item.description}</p>
+                  )}
+                  <div className="mt-3 text-xs text-gray-400">
+                    Adăugat recent
+                  </div>
+                </StandardCard>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Call to action - modernized */}
       <StandardCard className="text-center bg-gradient-to-r from-gray-800 to-gray-900 border-0 text-white shadow-modern-2xl rounded-xl mb-16 cta-enhanced-shadow">

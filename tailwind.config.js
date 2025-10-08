@@ -2,8 +2,53 @@
 module.exports = {
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
-    "./public/index.html"
-  ],  theme: {
+    "./public/index.html",
+    "./build/**/*.{js,html}",
+    "./server/public/**/*.{js,html}"
+  ],
+  safelist: [
+    // Core layout classes
+    'container', 'mx-auto', 'px-4', 'py-2', 'py-4', 'py-6', 'py-8',
+    'flex', 'flex-col', 'flex-row', 'items-center', 'justify-center', 'justify-between',
+    'grid', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4',
+    'w-full', 'h-full', 'min-h-screen',
+    
+    // Typography
+    'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-3xl',
+    'font-normal', 'font-medium', 'font-semibold', 'font-bold',
+    'text-gray-500', 'text-gray-600', 'text-gray-700', 'text-gray-800', 'text-gray-900',
+    'text-white', 'text-primary-600', 'text-blue-600',
+    
+    // Background colors
+    'bg-white', 'bg-gray-50', 'bg-gray-100', 'bg-gray-900',
+    'bg-primary-600', 'bg-blue-600', 'bg-indigo-600',
+    
+    // Borders and shadows
+    'border', 'border-gray-200', 'border-gray-300',
+    'rounded', 'rounded-lg', 'rounded-xl',
+    'shadow', 'shadow-sm', 'shadow-md', 'shadow-lg',
+    
+    // Spacing
+    'p-2', 'p-4', 'p-6', 'px-2', 'px-4', 'px-6', 'py-2', 'py-4', 'py-6',
+    'm-2', 'm-4', 'mx-2', 'mx-4', 'my-2', 'my-4',
+    'mb-2', 'mb-4', 'mb-6', 'mt-2', 'mt-4', 'mt-6',
+    
+    // Interactive states
+    'hover:bg-gray-100', 'hover:text-blue-600', 'hover:shadow-md',
+    'focus:outline-none', 'focus:ring-2', 'focus:ring-blue-500',
+    'transition-all', 'duration-200', 'duration-300',
+    
+    // Responsive classes
+    {
+      pattern: /^(sm|md|lg|xl|2xl):(.*)/,
+    },
+    
+    // Dynamic classes that might be generated
+    {
+      pattern: /^(text|bg|border)-(primary|secondary|success|danger|warning|info)-(50|100|200|300|400|500|600|700|800|900)$/,
+    }
+  ],
+  theme: {
     screens: {
       'xs': '480px',
       'sm': '640px',

@@ -6,7 +6,6 @@ import EditableTextSection from '../../components/common/EditableTextSection';
 import DateFieldsInput from '../../components/form/DateFieldsInput';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
-import PublicStyleGallery from '../../components/galleries/PublicStyleGallery';
 import apiAdapter from '../../services/apiAdapter';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
@@ -90,7 +89,6 @@ const InlineEditInstitutionPage = () => {
       setGallery([]); // Set empty array on error to avoid undefined issues
     }
   };
-
   // Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
@@ -106,14 +104,20 @@ const InlineEditInstitutionPage = () => {
     }));
   };
 
+  // Handle change for DateFieldsInput components (expects e.target.name and e.target.value)
+  const handleDateChange = (e) => {
+    const { name, value } = e.target;
+    setEditData(prev => ({ ...prev, [name]: value }));
+  };
   // Handle gallery image selection as profile image
   const handleSelectFromGallery = (image) => {
     console.log('📸 Selected image from gallery for profile:', image);
     setSelectedGalleryImage(image);
     setEditData(prev => ({
       ...prev,
-      image_url: image.url,
       image: image.url,
+      image_url: image.url,
+      imageUrl: image.url,
       selectedGalleryImageId: image.id,
       profileImageFromGallery: true
     }));
@@ -131,14 +135,41 @@ const InlineEditInstitutionPage = () => {
       selectedGalleryImageId: null
     }));
   };
-
   // Save changes
   const handleSave = async () => {
     try {
       setSaving(true);
       setError(null);
+        // Log the data being sent for debugging
+      console.log('💾 Saving institution data:', editData);
+      console.log('💾 Data keys:', Object.keys(editData));
+      console.log('💾 Sample values:', {
+        name: editData.name,
+        type: editData.type,
+        founded_year: editData.founded_year,
+        phone: editData.phone,
+        telephone: editData.telephone
+      });      // Transform data to match backend expectations
+      const transformedData = {
+        ...editData,
+        // Map phone to telephone if telephone doesn't exist
+        telephone: editData.telephone || editData.phone,
+        // Ensure type_id is mapped correctly
+        type_id: editData.type_id || editData.type,
+        // Map founded_year to founded (backend expects founded for founded_year column)
+        founded: editData.founded || editData.founded_year,
+        // Map closed_year to dissolved (backend expects dissolved for closed_year column)
+        dissolved: editData.dissolved || editData.closed_year,
+        // Keep social media fields as-is since backend now expects facebook, instagram, etc.
+        facebook: editData.facebook || editData.facebook_url || '',
+        instagram: editData.instagram || editData.instagram_url || '',
+        youtube: editData.youtube || editData.youtube_url || '',
+        twitter: editData.twitter || editData.twitter_url || ''
+      };
       
-      await apiAdapter.updateInstitution(id, editData);
+      console.log('💾 Transformed data for backend:', transformedData);
+      
+      await apiAdapter.updateInstitution(id, transformedData);
       
       setSuccess('Instituția a fost actualizată cu succes!');
       setOriginalData(editData);
@@ -148,8 +179,14 @@ const InlineEditInstitutionPage = () => {
         setSuccess('');
       }, 3000);
     } catch (err) {
-      console.error('Error saving institution:', err);
-      setError(err.response?.data?.message || 'Eroare la salvarea modificărilor.');
+      console.error('❌ Error saving institution:', err);
+      console.error('❌ Error details:', {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status,
+        statusText: err.response?.statusText
+      });
+      setError(`Eroare la salvarea modificărilor: ${err.response?.data?.error || err.response?.data?.message || err.message}`);
     } finally {
       setSaving(false);
     }
@@ -161,26 +198,27 @@ const InlineEditInstitutionPage = () => {
     setError(null);
     navigate('/institutii');  };
   // Better change detection - compare specific fields that matter
-  const hasChanges = useMemo(() => {
-    if (!editData || !originalData) return false;
+  const hasChanges = useMemo(() => {    if (!editData || !originalData) return false;
     
     // Fields to compare for changes
     const fieldsToCheck = [
-      'name', 'slug', 'full_name', 'abbreviation', 'type', 'established_date',
-      'closed_date', 'status', 'description', 'history', 'address', 'city',
-      'county', 'country', 'website', 'phone', 'email', 'facebook',
-      'instagram', 'twitter', 'youtube', 'image_url'
+      'name', 'type', 'founded_year', 'closed_year', 'description', 'history', 
+      'address', 'city', 'county', 'website', 'telephone', 'email', 'facebook', 
+      'instagram', 'twitter', 'youtube', 'image_url', 'narrative', 'director',
+      'capacity', 'activities', 'achievements', 'awards', 'notable_productions',
+      'is_public', 'latitude', 'longitude'
     ];
     
     for (const field of fieldsToCheck) {
       const editValue = editData[field];
       const originalValue = originalData[field];
-      
-      // Handle null/undefined values
+        // Handle null/undefined values
       if ((editValue || '') !== (originalValue || '')) {
+        console.log(`🔄 Institution change detected in field "${field}": "${originalValue}" -> "${editValue}"`);
         return true;
       }
     }
+    console.log('📝 No changes detected in institution edit data');
     return false;
   }, [editData, originalData]);
 
@@ -260,10 +298,9 @@ const InlineEditInstitutionPage = () => {
                 backgroundSize: '120px',
               }}></div>
                 {/* Institution Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
-                <img 
-                  key={`header-image-${editData?.image_url || editData?.image || 'no-src'}-v${imageVersion}`}
-                  src={editData?.image_url || editData?.image || (editData?.images && editData?.images[0]?.url) || externalImageService.getFallbackImage('institution')} 
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
+                  key={`header-image-${editData?.image || editData?.image_url || editData?.imageUrl || 'no-src'}-v${imageVersion}`}
+                  src={editData?.image || editData?.image_url || editData?.imageUrl || (editData?.images && editData?.images[0]?.url) || externalImageService.getFallbackImage('institution')} 
                   alt={editData?.name}
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                   onError={(e) => { 
@@ -349,13 +386,13 @@ const InlineEditInstitutionPage = () => {
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Introduceți codul instituției"
-                  compact={true}                />
-                  <div>
+                  compact={true}                />                  <div>
                     <div className="text-gray-500 font-medium mb-1">Anul înființării:</div>
                     <DateFieldsInput
                       label=""
+                      name="founded_year"
                       value={editData?.founded_year || editData?.foundedYear || editData?.yearFounded || ''}
-                      onChange={(value) => handleContentUpdate('founded_year', value)}
+                      onChange={handleDateChange}
                       compact={true}
                     />
                   </div>
@@ -363,8 +400,9 @@ const InlineEditInstitutionPage = () => {
                     <div className="text-gray-500 font-medium mb-1">Anul închiderii:</div>
                     <DateFieldsInput
                       label=""
+                      name="closed_year"
                       value={editData?.dissolved_year || editData?.closed_year || ''}
-                      onChange={(value) => handleContentUpdate('closed_year', value)}
+                      onChange={handleDateChange}
                       compact={true}
                     />
                   </div>
@@ -1017,27 +1055,29 @@ const InlineEditInstitutionPage = () => {
               entityType="institution"
               entityId={editData.id}
               gallery={gallery}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}              onGalleryUpdate={(newGallery) => {
+              currentMainImage={editData.image || editData.image_url || editData.imageUrl ? { url: editData.image || editData.image_url || editData.imageUrl, id: editData.selectedGalleryImageId } : null}              onGalleryUpdate={(newGallery) => {
                 // Update gallery state - don't reload from backend to avoid overwriting changes
                 console.log('🔄 Gallery updated, new count:', newGallery.length);
                 setGallery(newGallery);
-              }}onMainImageChange={(imageData) => {
+              }}              onMainImageChange={(imageData) => {
                 // Update the institution's main image
                 setEditData(prev => ({
                   ...prev,
-                  image_url: imageData.image_url,
                   image: imageData.image_url,
+                  image_url: imageData.image_url,
+                  imageUrl: imageData.image_url,
                   selectedGalleryImageId: imageData.selectedGalleryImageId
                 }));
                 // Force header image refresh
                 setImageVersion(prev => prev + 1);
-              }}
-              showExtended={true}
+              }}              showExtended={true}
               showManagement="always"
               formMode={true}
               selectedGalleryImage={selectedGalleryImage}
               handleSelectFromGallery={handleSelectFromGallery}
               handleSwitchToUrl={handleSwitchToUrl}
+              imageSourceType={imageSourceType}
+              setImageSourceType={setImageSourceType}
             /></div>
         </div>
       </div>

@@ -76,7 +76,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
           // Load gallery images for this institution
           if (institution.id) {
             try {
-              const galleryResponse = await apiClient.get(`/api/images/gallery/institution/${institution.id}`);
+              const galleryResponse = await apiClient.get(`/images/gallery/institution/${institution.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }

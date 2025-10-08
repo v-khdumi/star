@@ -111,42 +111,68 @@ const SearchPage = () => {
           searchQuery.toLowerCase().includes('casa') ||
           searchQuery.toLowerCase().includes('centrul') ||
           searchQuery.toLowerCase().includes('teatrul');
-        
-        // Fetch data based on the selected category or all categories
+          // Fetch data based on the selected category or all categories
         if (category === 'all' || category === 'productions') {
-          const productionsData = await apiAdapter.getProductions({ 
-            title: searchQuery, 
-            limit: 20 
-          });
-          searchResults.productions = productionsData.data || [];
-        }
-          if (category === 'all' || category === 'works') {          const worksData = await apiAdapter.getWorks({ 
-            title: searchQuery, 
-            limit: 20 
-          });
-          // Filter out invalid works IDs for "Baltagul" search
-          let works = worksData.data || [];
-          if (searchQuery.toLowerCase() === 'baltagul') {
-            works = works.filter(work => work.id === 3 || work.id === '3');
+          console.log('🔍 SearchPage - About to search productions with query:', searchQuery);
+          try {
+            const productionsData = await apiAdapter.getProductions({ 
+              title: searchQuery, 
+              limit: 20 
+            });
+            console.log('✅ SearchPage - Productions data received:', productionsData);
+            searchResults.productions = productionsData.data || [];
+          } catch (productionError) {
+            console.error('❌ SearchPage - Error fetching productions:', productionError);
+            searchResults.productions = [];
           }
-          searchResults.works = deduplicateById(works);
         }
-        
-        if (category === 'all' || category === 'persons') {
-          const personsData = await apiAdapter.getPersons({ 
-            name: searchQuery, 
-            limit: 20 
-          });
-          searchResults.persons = personsData.data || [];
+          if (category === 'all' || category === 'works') {
+          console.log('🔍 SearchPage - About to search works with query:', searchQuery);
+          try {
+            const worksData = await apiAdapter.getWorks({ 
+              title: searchQuery, 
+              limit: 20 
+            });
+            console.log('✅ SearchPage - Works data received:', worksData);
+            // Filter out invalid works IDs for "Baltagul" search
+            let works = worksData.data || [];
+            if (searchQuery.toLowerCase() === 'baltagul') {
+              works = works.filter(work => work.id === 3 || work.id === '3');
+            }
+            searchResults.works = deduplicateById(works);
+          } catch (worksError) {
+            console.error('❌ SearchPage - Error fetching works:', worksError);
+            searchResults.works = [];
+          }
         }
-        
-        if (category === 'all' || category === 'institutions') {
-          const institutionsData = await apiAdapter.getInstitutions({ 
-            name: searchQuery, 
-            limit: 20 
-          });
-          searchResults.institutions = institutionsData.data || [];
-        }        // Verifică cât de exact se potrivesc rezultatele persoanelor
+          if (category === 'all' || category === 'persons') {
+          console.log('🔍 SearchPage - About to search persons with query:', searchQuery);
+          try {
+            const personsData = await apiAdapter.getPersons({ 
+              name: searchQuery, 
+              limit: 20 
+            });
+            console.log('✅ SearchPage - Persons data received:', personsData);
+            searchResults.persons = personsData.data || [];
+          } catch (personsError) {
+            console.error('❌ SearchPage - Error fetching persons:', personsError);
+            searchResults.persons = [];
+          }
+        }
+          if (category === 'all' || category === 'institutions') {
+          console.log('🔍 SearchPage - About to search institutions with query:', searchQuery);
+          try {
+            const institutionsData = await apiAdapter.getInstitutions({ 
+              name: searchQuery, 
+              limit: 20 
+            });
+            console.log('✅ SearchPage - Institutions data received:', institutionsData);
+            searchResults.institutions = institutionsData.data || [];
+          } catch (institutionsError) {
+            console.error('❌ SearchPage - Error fetching institutions:', institutionsError);
+            searchResults.institutions = [];
+          }
+        }// Verifică cât de exact se potrivesc rezultatele persoanelor
         let exactPersonMatches = [];
         if (searchResults.persons && searchResults.persons.length > 0) {
           exactPersonMatches = searchResults.persons.filter(person => {
@@ -323,10 +349,35 @@ const SearchPage = () => {
               });
             }
           });
-        }        setResults(searchResults);
+        }        console.log('✅ SearchPage - Final search results:', searchResults);
+        console.log('🔢 SearchPage - Results count:', {
+          productions: searchResults.productions?.length || 0,
+          works: searchResults.works?.length || 0,
+          persons: searchResults.persons?.length || 0,
+          institutions: searchResults.institutions?.length || 0
+        });
+        setResults(searchResults);
       } catch (err) {
-        console.error('Error performing search:', err);
-        setError('A apărut o eroare în timpul căutării. Vă rugăm să încercați din nou.');
+        console.error('❌ SearchPage - Global search error:', err);
+        console.error('❌ SearchPage - Error details:', {
+          message: err.message,
+          stack: err.stack,
+          response: err.response?.data,
+          status: err.response?.status,
+          config: err.config?.url
+        });
+        
+        // Provide more specific error messages
+        let errorMessage = 'A apărut o eroare în timpul căutării.';
+        if (err.message?.includes('Network Error')) {
+          errorMessage = 'Problemă de conexiune cu serverul. Verificați dacă serverul rulează.';
+        } else if (err.response?.status === 500) {
+          errorMessage = 'Eroare de server. Verificați logs-urile serverului.';
+        } else if (err.message) {
+          errorMessage = `Eroare: ${err.message}`;
+        }
+        
+        setError(`${errorMessage} Vă rugăm să încercați din nou.`);
       } finally {
         setLoading(false);
       }
@@ -496,7 +547,7 @@ const SearchPage = () => {
         case 'productions':
           return item.title || item.name;
         case 'works':
-          return item.name_ro || item.title || item.name;
+          return item.title || item.name_ro || item.name_original || item.originalTitle || item.name || 'Lucrare fără titlu';
         case 'persons':
           return `${item.first_name || item.firstName || ''} ${item.last_name || item.lastName || ''}`.trim();
         case 'institutions':

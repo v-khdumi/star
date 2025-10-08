@@ -277,43 +277,19 @@ const WorksPage = () => {
     // Navigate to inline edit page instead of showing modal
     navigate(`/lucrari/${work.id}/edit`);
   };
-    const handleViewWork = async (work, e) => {
+  const handleViewWork = (work, e) => {
     e.preventDefault();
     
     console.log('📚 [WorksPage] handleViewWork called for:', work.id);
+    console.log('🔧 [WorksPage] useSeparatePages value:', useSeparatePages);
     
-    try {
-      // Try direct backend call first
-      const backendUrl = 'http://localhost:3002/api/homepage/settings';
-      console.log('🔍 [WorksPage] Trying direct backend call:', backendUrl);
-      
-      let response = await fetch(backendUrl);
-      let data = await response.json();
-      
-      console.log('📊 [WorksPage] Direct backend response:', data);
-      
-      // Fallback to proxy if direct call fails
-      if (!response.ok) {
-        console.log('🔄 [WorksPage] Direct call failed, trying proxy...');
-        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
-        data = await response.json();
-        console.log('📊 [WorksPage] Proxy response:', data);
-      }
-      
-      console.log('📊 [WorksPage] use_separate_pages value:', data.data?.use_separate_pages);
-      const useSeparatePages = data.data?.use_separate_pages === true;
-      console.log('📊 [WorksPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
-      
-      if (useSeparatePages) {
-        console.log('✅ [WorksPage] Navigating to detail page...');
-        navigate(`/lucrari/${work.id}`);
-        return;
-      }
-    } catch (error) {
-      console.error('❌ [WorksPage] Error checking settings:', error);
+    if (useSeparatePages) {
+      console.log('✅ [WorksPage] Navigating to detail page...');
+      navigate(`/lucrari/${work.id}`);
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
+    // Show modal if separate pages are disabled
     console.log('📱 [WorksPage] Showing modal...');
     setSelectedWork(work);
     setShowProfileModal(true);

@@ -90,7 +90,7 @@ const ProfileModal = ({ work, open, onClose }) => {
           // Load gallery images for this work
           if (work.id) {
             try {
-              const galleryResponse = await apiClient.get(`/api/images/gallery/work/${work.id}`);
+              const galleryResponse = await apiClient.get(`/images/gallery/work/${work.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }

@@ -9,6 +9,9 @@ import SocialShareButtons from '../../components/common/SocialShareButtons';
 import StandardAlert from '../../components/common/StandardAlert';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
+import PersonWorksManager from '../../components/persons/PersonWorksManager';
+import PersonProductionsManager from '../../components/persons/PersonProductionsManager';
+import PersonInstitutionsManager from '../../components/persons/PersonInstitutionsManager';
 import { useAuth } from '../../context/AuthContext';
 import externalImageService from '../../services/externalImageService';
 import apiClient from '../../services/apiClient';
@@ -28,30 +31,34 @@ const InlineEditPersonPage = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
   const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
-  
-  // Gallery management states
+    // Gallery management states
   const [gallery, setGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
-  const [imageSourceType, setImageSourceType] = useState('url');// Better change detection - compare specific fields that matter
+  const [imageSourceType, setImageSourceType] = useState('url');
+
+  // Relationship management states
+  const [relatedWorks, setRelatedWorks] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
+  const [relatedInstitutions, setRelatedInstitutions] = useState([]);// Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
-    
-    // Fields to compare for changes
+      // Fields to compare for changes
     const fieldsToCheck = [
       'first_name', 'last_name', 'birth_date', 'death_date', 'birthplace', 
       'nationality', 'profession', 'qualification', 'sex', 'biography',
-      'notes', 'isActive', 'image_url'
+      'notes', 'isActive', 'image_url', 'image'
     ];
     
     for (const field of fieldsToCheck) {
       const editValue = editData[field];
       const originalValue = originalData[field];
-      
-      // Handle null/undefined values
+        // Handle null/undefined values
       if ((editValue || '') !== (originalValue || '')) {
+        console.log(`🔄 Person change detected in field "${field}": "${originalValue}" -> "${editValue}"`);
         return true;
       }
     }
+    console.log('📝 No changes detected in person edit data');
     return false;
   }, [editData, originalData]);
   
@@ -68,12 +75,18 @@ const InlineEditPersonPage = () => {
       first_name: originalData.first_name, 
       last_name: originalData.last_name 
     } : null
-  });// Handle content updates from EditableTextSection
+  });  // Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
       ...prev,
       [fieldName]: newContent
     }));
+  };
+
+  // Handle change for DateFieldsInput components (expects e.target.name and e.target.value)
+  const handleDateChange = (e) => {
+    const { name, value } = e.target;
+    setEditData(prev => ({ ...prev, [name]: value }));
   };
   // Handle real-time updates during editing (for change detection)
   const handleRealTimeUpdate = (fieldName, newContent) => {
@@ -87,14 +100,14 @@ const InlineEditPersonPage = () => {
   const handleGalleryUpdate = (newGallery) => {
     setGallery(newGallery);
   };
-
   const handleSelectFromGallery = (image) => {
     console.log('📸 Selected image from gallery for profile:', image);
     setSelectedGalleryImage(image);
     setEditData(prev => ({
       ...prev,
-      image_url: image.url,
       image: image.url,
+      image_url: image.url,
+      imageUrl: image.url,
       selectedGalleryImageId: image.id,
       profileImageFromGallery: true
     }));
@@ -131,10 +144,80 @@ const InlineEditPersonPage = () => {
       }
       
     } catch (error) {
-      console.error('❌ InlineEditPersonPage: Error loading gallery images for person', personId, ':', error);
-      setGallery([]); // Set empty array on error to avoid undefined issues
+      console.error('❌ InlineEditPersonPage: Error loading gallery images for person', personId, ':', error);      setGallery([]); // Set empty array on error to avoid undefined issues
     }
-  };// Data fetching
+  };
+
+  // Load related works for person
+  const loadRelatedWorks = async (personId) => {
+    try {
+      if (!personId) return;
+      console.log('📚 Loading related works for person:', personId);
+      const response = await apiClient.get(`/persons/${personId}/works`);
+      
+      if (response.data?.success && Array.isArray(response.data.works)) {
+        console.log('✅ Loaded related works (success format):', response.data.works.length);
+        setRelatedWorks(response.data.works);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded related works (direct array):', response.data.length);
+        setRelatedWorks(response.data);
+      } else {
+        console.log('⚠️ No related works found');
+        setRelatedWorks([]);
+      }
+    } catch (error) {
+      console.error('❌ Error loading related works:', error);
+      setRelatedWorks([]);
+    }
+  };
+
+  // Load related productions for person
+  const loadRelatedProductions = async (personId) => {
+    try {
+      if (!personId) return;
+      console.log('🎭 Loading related productions for person:', personId);
+      const response = await apiClient.get(`/persons/${personId}/productions`);
+      
+      if (response.data?.success && Array.isArray(response.data.productions)) {
+        console.log('✅ Loaded related productions (success format):', response.data.productions.length);
+        setRelatedProductions(response.data.productions);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded related productions (direct array):', response.data.length);
+        setRelatedProductions(response.data);
+      } else {
+        console.log('⚠️ No related productions found');
+        setRelatedProductions([]);
+      }
+    } catch (error) {
+      console.error('❌ Error loading related productions:', error);
+      setRelatedProductions([]);
+    }
+  };
+
+  // Load related institutions for person
+  const loadRelatedInstitutions = async (personId) => {
+    try {
+      if (!personId) return;
+      console.log('🏛️ Loading related institutions for person:', personId);
+      const response = await apiClient.get(`/persons/${personId}/institutions`);
+      
+      if (response.data?.success && Array.isArray(response.data.institutions)) {
+        console.log('✅ Loaded related institutions (success format):', response.data.institutions.length);
+        setRelatedInstitutions(response.data.institutions);
+      } else if (Array.isArray(response.data)) {
+        console.log('✅ Loaded related institutions (direct array):', response.data.length);
+        setRelatedInstitutions(response.data);
+      } else {
+        console.log('⚠️ No related institutions found');
+        setRelatedInstitutions([]);
+      }
+    } catch (error) {
+      console.error('❌ Error loading related institutions:', error);
+      setRelatedInstitutions([]);
+    }
+  };
+
+// Data fetching
   useEffect(() => {
     const fetchPerson = async () => {
       try {
@@ -145,9 +228,13 @@ const InlineEditPersonPage = () => {
           setPerson(pers);
           setOriginalData({ ...pers }); // Store original data for change comparison
           setEditData({ ...pers }); // Initialize edit data with person data
-          
-          // Load gallery images
+            // Load gallery images
           loadGalleryImages(pers.id);
+          
+          // Load related entities
+          loadRelatedWorks(pers.id);
+          loadRelatedProductions(pers.id);
+          loadRelatedInstitutions(pers.id);
         }
 
       } catch (err) {
@@ -193,10 +280,25 @@ const InlineEditPersonPage = () => {
       }, 3000);
     }
     setSaving(false);
-  };
-  // Cancel changes
+  };  // Cancel changes
   const handleCancel = () => {
     setEditData({ ...originalData }); // Reset to original data
+  };
+
+  // Handle updates from relationship managers
+  const handleWorksUpdated = (updatedWorks) => {
+    console.log('📚 Works updated:', updatedWorks);
+    setRelatedWorks(updatedWorks);
+  };
+
+  const handleProductionsUpdated = (updatedProductions) => {
+    console.log('🎭 Productions updated:', updatedProductions);
+    setRelatedProductions(updatedProductions);
+  };
+
+  const handleInstitutionsUpdated = (updatedInstitutions) => {
+    console.log('🏛️ Institutions updated:', updatedInstitutions);
+    setRelatedInstitutions(updatedInstitutions);
   };
 
   if (loading) {
@@ -319,10 +421,9 @@ const InlineEditPersonPage = () => {
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
               }}></div>              {/* Person Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
-                <img 
-                  key={`header-image-${editData.image_url || editData.image || 'no-src'}-v${imageVersion}`}
-                  src={editData.image_url || editData.image || externalImageService.getFallbackImage('person')} 
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
+                  key={`header-image-${editData.image || editData.image_url || editData.imageUrl || 'no-src'}-v${imageVersion}`}
+                  src={editData.image || editData.image_url || editData.imageUrl || externalImageService.getFallbackImage('person')} 
                   alt={`Foto pentru ${editData.first_name} ${editData.last_name}`}
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
                   onError={(e) => {
@@ -405,13 +506,13 @@ const InlineEditPersonPage = () => {
                     onRealTimeUpdate={handleRealTimeUpdate}
                     placeholder="Naționalitatea..."
                   />
-                </div>                
-                <div>
+                </div>                  <div>
                   <div className="text-gray-500 font-medium mb-1">Data nașterii:</div>
                   <DateFieldsInput
                     label=""
+                    name="birth_date"
                     value={editData.birth_date || ''}
-                    onChange={(value) => handleContentUpdate('birth_date', value)}
+                    onChange={handleDateChange}
                     compact={true}
                   />
                 </div>
@@ -427,13 +528,13 @@ const InlineEditPersonPage = () => {
                     placeholder="Locul nașterii..."
                   />
                 </div>
-                
-                <div>
+                  <div>
                   <div className="text-gray-500 font-medium mb-1">Data decesului:</div>
                   <DateFieldsInput
                     label=""
+                    name="death_date"
                     value={editData.death_date || ''}
-                    onChange={(value) => handleContentUpdate('death_date', value)}
+                    onChange={handleDateChange}
                     compact={true}
                   />
                 </div>
@@ -716,18 +817,39 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>            {/* Gallery Management */}            <UnifiedGallery
+            </StandardCard>            {/* Relationship Management Sections - moved to right column */}
+            {canManageContent() && (
+              <>
+                <PersonWorksManager 
+                  personId={editData.id} 
+                  relatedWorks={relatedWorks}
+                  onWorksUpdated={handleWorksUpdated}
+                />
+                <PersonProductionsManager 
+                  personId={editData.id} 
+                  relatedProductions={relatedProductions}
+                  onProductionsUpdated={handleProductionsUpdated}
+                />
+                <PersonInstitutionsManager 
+                  personId={editData.id} 
+                  relatedInstitutions={relatedInstitutions}
+                  onInstitutionsUpdated={handleInstitutionsUpdated}
+                />
+              </>
+            )}
+
+            {/* Gallery Management */}            <UnifiedGallery
               entityType="person"
               entityId={editData.id}
               gallery={gallery}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}
-              onGalleryUpdate={handleGalleryUpdate}
-              onMainImageChange={(imageData) => {
+              currentMainImage={editData.image || editData.image_url || editData.imageUrl ? { url: editData.image || editData.image_url || editData.imageUrl, id: editData.selectedGalleryImageId } : null}
+              onGalleryUpdate={handleGalleryUpdate}              onMainImageChange={(imageData) => {
                 // Update only the edit data for change detection
                 setEditData(prev => ({
                   ...prev,
-                  image_url: imageData.image_url,
                   image: imageData.image_url,
+                  image_url: imageData.image_url,
+                  imageUrl: imageData.image_url,
                   selectedGalleryImageId: imageData.selectedGalleryImageId
                 }));
                 // Force header image refresh
@@ -739,9 +861,7 @@ const InlineEditPersonPage = () => {
               selectedGalleryImage={selectedGalleryImage}
               handleSelectFromGallery={handleSelectFromGallery}
               handleSwitchToUrl={handleSwitchToUrl}
-              imageSourceType={imageSourceType}
-              setImageSourceType={setImageSourceType}
-            />
+              imageSourceType={imageSourceType}              setImageSourceType={setImageSourceType}            />
 
             {/* Administrative Information - EDITABLE but only for admins */}
             {canManageContent() && (

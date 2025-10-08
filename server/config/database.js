@@ -2,17 +2,17 @@ const { Pool } = require('pg');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
-// PostgreSQL connection configuration for Azure Database
+// PostgreSQL connection configuration - Auto-detect SSL based on environment
 const dbConfig = {
   host: process.env.DB_HOST || 'kha.postgres.database.azure.com',
   user: process.env.DB_USER || 'aadmin',
   password: process.env.DB_PASSWORD || 'REDACTED',
-  database: process.env.DB_NAME || 'REDACTED',
+  database: process.env.DB_NAME || 'REDACTED_v2',
   port: process.env.DB_PORT || 5432,
-  ssl: {
+  ssl: process.env.DB_SSL === 'true' ? {
     rejectUnauthorized: false,
     require: true
-  },
+  } : false,
   max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 60000,

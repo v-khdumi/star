@@ -2,17 +2,61 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class InstitutionService {
-    
-    static async create(data) {
+      static async create(data, options = {}) {
         try {
             // Ensure __institution table exists
             await TableAutoCreator.ensureTableExists('institution');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('institution', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('institution', data, options);
+            
+            // Check for duplicates unless forceDuplicateCreation is true
+            if (!data.forceDuplicateCreation && data.name) {
+                console.log('🔍 Checking for institution duplicates...');
+                
+                const duplicateQuery = `
+                    SELECT i.*, it.name as type_name
+                    FROM __institution i
+                    LEFT JOIN __institution_type it ON i.type_id = it.id
+                    WHERE LOWER(i.name) = LOWER($1)
+                `;
+                
+                const duplicateResult = await pool.query(duplicateQuery, [data.name.trim()]);
+                
+                if (duplicateResult.rows.length > 0) {
+                    // Check for contextual matches
+                    const potentialDuplicates = duplicateResult.rows.filter(existing => {
+                        const sameCity = existing.city && data.city && 
+                            existing.city.toLowerCase() === data.city.toLowerCase();
+                        
+                        const sameCounty = existing.county && data.county && 
+                            existing.county.toLowerCase() === data.county.toLowerCase();
+                        
+                        const sameAddress = existing.address && data.address && 
+                            existing.address.toLowerCase().includes(data.address.toLowerCase());
+                        
+                        return sameCity || sameCounty || sameAddress;
+                    });
+                    
+                    if (potentialDuplicates.length > 0) {
+                        const error = new Error('Possible duplicate institution detected');
+                        error.duplicates = potentialDuplicates.map(dup => ({
+                            id: dup.id,
+                            name: dup.name,
+                            type: dup.type_name,
+                            city: dup.city,
+                            county: dup.county,
+                            address: dup.address,
+                            description: dup.description ? dup.description.substring(0, 100) + '...' : null
+                        }));
+                        throw error;
+                    }
+                }
+            }
             
             // Separate dynamic fields from regular data and exclude id
-            const { dynamicFields, id, ...institutionData } = data;
+            const { dynamicFields, id, forceDuplicateCreation, ...institutionData } = data;
             
             // Insert institution record (without ID to let PostgreSQL auto-generate)
             const institutionQuery = `
@@ -37,11 +81,11 @@ class InstitutionService {
             throw error;
         }
     }
-    
-    static async update(id, data) {
+      static async update(id, data, options = {}) {
         try {
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('institution', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('institution', data, options);
             
             // Separate dynamic fields from regular data
             const { dynamicFields, id: _, ...institutionData } = data;
@@ -146,42 +190,27 @@ class InstitutionService {
             throw error;
         }
     }
-    
-    static async saveDynamicFields(institutionId, dynamicFields) {        try {
-            for (const [fieldName, value] of Object.entries(dynamicFields)) {
-                // Check if field exists in form_fields for institution entity
-                const fieldQuery = 'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2';
-                let fieldResult = await pool.query(fieldQuery, ['institution', fieldName]);
+      static async saveDynamicFields(institutionId, dynamicFields) {
+        try {
+            for (const [fieldId, value] of Object.entries(dynamicFields)) {
+                // Get field definition
+                const fieldResult = await pool.query(
+                    'SELECT id FROM form_fields WHERE entity_type = $1 AND field_id = $2',
+                    ['institution', fieldId]
+                );
                 
-                let fieldId;
-                if (fieldResult.rows.length === 0) {
-                    // Create the field if it doesn't exist
-                    const createFieldQuery = `
-                        INSERT INTO form_fields (entity_type, field_id, label, field_type, is_required, display_order)
-                        VALUES ($1, $2, $3, $4, $5, $6)
-                        RETURNING id
-                    `;
-                    const newFieldResult = await pool.query(createFieldQuery, [
-                        'institution',
-                        fieldName,
-                        fieldName.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                        'text',
-                        false,
-                        999
-                    ]);
-                    fieldId = newFieldResult.rows[0].id;
-                } else {
-                    fieldId = fieldResult.rows[0].id;
+                if (fieldResult.rows.length > 0) {
+                    const fieldDbId = fieldResult.rows[0].id;
+                    
+                    // Upsert field value
+                    await pool.query(`
+                        INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value)
+                        VALUES ($1, $2, $3, $4)
+                        ON CONFLICT (entity_type, entity_id, field_id) DO UPDATE SET
+                            field_value = EXCLUDED.field_value,
+                            updated_at = CURRENT_TIMESTAMP
+                    `, ['institution', institutionId, fieldDbId, value]);
                 }
-                
-                // Save or update the field value
-                const valueQuery = `
-                    INSERT INTO form_field_values (entity_type, entity_id, field_id, field_value)
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (entity_type, entity_id, field_id) 
-                    DO UPDATE SET field_value = EXCLUDED.field_value, updated_at = CURRENT_TIMESTAMP
-                `;
-                await pool.query(valueQuery, ['institution', institutionId, fieldId, value]);
             }
         } catch (error) {
             console.error('❌ Error saving dynamic fields:', error);

@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "Backend server for Star CEMEC performing arts application",
   "main": "index.js",
-  "type": "commonjs",  "scripts": {
+  "type": "commonjs",
+  "scripts": {
     "start": "node index.js",
     "dev": "BACKEND_PORT=3002 nodemon index.js",
     "dev:win": "set BACKEND_PORT=3002 && nodemon index.js"
@@ -19,6 +20,7 @@
     "multer": "^2.0.2",
     "node-fetch": "^3.3.2",
     "pg": "^8.8.0",
+    "ssh2": "^1.17.0",
     "uuid": "^11.1.0"
   },
   "devDependencies": {

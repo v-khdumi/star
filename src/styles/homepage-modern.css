@@ -177,11 +177,12 @@
   transform: translateY(-0.5rem);
 }
 
-/* Enhanced focus states for accessibility */
+/* Enhanced focus states for accessibility - Fixed pentru a evita conturul închis */
 .btn-primary-shadow:focus,
 .btn-shadow-hover:focus {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
+  outline: 2px solid rgba(59, 130, 246, 0.6) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
 }
 
 /* Subtle animations for loading states */

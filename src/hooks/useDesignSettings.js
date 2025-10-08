@@ -6,39 +6,31 @@ import homepageService from '../services/homepageService';
  * pentru editarea entităților
  */
 export const useDesignSettings = () => {
-  const [useSeparatePages, setUseSeparatePages] = useState(false);
-  const [loading, setLoading] = useState(true);  useEffect(() => {
-    const loadSettings = async () => {
-      try {
-        // Check if user has admin token first
-        const token = localStorage.getItem('token');
-        let settings;
+  const [useSeparatePages, setUseSeparatePages] = useState(true);
+  const [loading, setLoading] = useState(true);useEffect(() => {
+    const loadSettings = async () => {      try {
+        console.log('🔧 useDesignSettings: Loading settings directly from API...');
         
-        console.log('🔧 useDesignSettings: Loading settings, has token:', !!token);
+        // Make direct API call to avoid service layer issues
+        const response = await fetch('/api/homepage/settings');
+        const data = await response.json();
         
-        if (token) {
-          // Try to get admin settings first for real-time updates
-          try {
-            settings = await homepageService.getAdminSettings();
-            console.log('🔧 useDesignSettings: Admin settings loaded:', settings);
-          } catch (adminError) {
-            // Fall back to public settings if admin fails
-            console.log('🔧 useDesignSettings: Admin settings failed, falling back to public:', adminError.message);
-            settings = await homepageService.getSettings();
-          }
+        console.log('🔧 useDesignSettings: Direct API response:', data);
+        console.log('🔧 useDesignSettings: use_separate_pages RAW value:', data.data?.use_separate_pages);
+        console.log('🔧 useDesignSettings: use_separate_pages TYPE:', typeof data.data?.use_separate_pages);
+        
+        if (data.success && data.data) {
+          const finalValue = data.data.use_separate_pages ?? true;
+          console.log('🔧 useDesignSettings: Final computed value:', finalValue);
+          setUseSeparatePages(finalValue);
+          console.log('🔧 useDesignSettings: Set useSeparatePages to:', finalValue);
         } else {
-          // Use public settings if no token
-          settings = await homepageService.getSettings();
+          console.log('🔧 useDesignSettings: API response invalid, using default');
+          setUseSeparatePages(true);
         }
-        
-        console.log('🔧 useDesignSettings: Final settings:', settings);
-        console.log('🔧 useDesignSettings: use_separate_pages value:', settings.use_separate_pages);
-        
-        setUseSeparatePages(settings.use_separate_pages || false);
-        console.log('🔧 useDesignSettings: Set useSeparatePages to:', settings.use_separate_pages || false);
       } catch (error) {
         console.error('🔧 useDesignSettings: Error loading design settings:', error);
-        setUseSeparatePages(false); // fallback to modals
+        setUseSeparatePages(true); // fallback to separate pages
       } finally {
         setLoading(false);
       }

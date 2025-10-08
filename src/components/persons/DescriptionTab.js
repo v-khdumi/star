@@ -7,10 +7,9 @@ const DescriptionTab = ({
   errors,
   textSizeOverride,
   labelSizeOverride
-}) => {
-  return (
+}) => {  return (
     <div className="h-full">
-      <div className="space-y-6 bg-gray-50 rounded-lg p-4">
+      <div className="space-y-8 bg-white rounded-xl shadow-sm border border-gray-200 p-8">
         <div className="w-full">          
           <FormInput
             label="Descriere scurtă"

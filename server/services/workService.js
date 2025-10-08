@@ -2,17 +2,95 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class WorkService {
-    
-    static async create(data) {
+      static async create(data, options = {}) {
         try {
             // Ensure __work table exists
             await TableAutoCreator.ensureTableExists('work');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('work', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('work', data, options);
+            
+            // Check for duplicates unless forceDuplicateCreation is true
+            if (!data.forceDuplicateCreation && data.name_ro) {
+                console.log('🔍 Checking for work duplicates...');
+                
+                let duplicateQuery = `
+                    SELECT w.id, w.name_ro, w.name_original, w.genre, w.language, 
+                           w.year_written, w.publication_year, w.publication_place,
+                           wc.name as category_name
+                    FROM __work w
+                    LEFT JOIN __work_category wc ON w.category_id = wc.id
+                    WHERE LOWER(w.name_ro) = LOWER($1)
+                `;
+                
+                const queryParams = [data.name_ro.trim()];
+                let paramIndex = 2;
+                
+                if (data.name_original) {
+                    duplicateQuery += ` OR LOWER(w.name_original) = LOWER($${paramIndex})`;
+                    queryParams.push(data.name_original.trim());
+                    paramIndex++;
+                }
+                
+                duplicateQuery += ` LIMIT 5`;
+                
+                const duplicateResult = await pool.query(duplicateQuery, queryParams);
+                
+                if (duplicateResult.rows.length > 0) {
+                    const duplicates = duplicateResult.rows.map(duplicate => {
+                        let score = 40; // Base score for title match
+                        let reasons = ['Titlu identic'];
+                        
+                        if (duplicate.name_original && data.name_original && 
+                            duplicate.name_original.toLowerCase() === data.name_original.toLowerCase()) {
+                            score += 35;
+                            reasons.push('Titlu original identic');
+                        }
+                        
+                        const duplicateYear = duplicate.year_written || duplicate.publication_year;
+                        const newYear = data.year_written || data.publication_year;
+                        if (duplicateYear && newYear && duplicateYear === newYear) {
+                            score += 15;
+                            reasons.push(`An identic (${duplicateYear})`);
+                        }
+                        
+                        if (duplicate.genre && data.genre && 
+                            duplicate.genre.toLowerCase() === data.genre.toLowerCase()) {
+                            score += 10;
+                            reasons.push(`Gen identic (${duplicate.genre})`);
+                        }
+                        
+                        return {
+                            id: duplicate.id,
+                            title: duplicate.name_ro,
+                            originalTitle: duplicate.name_original,
+                            genre: duplicate.genre,
+                            year: duplicateYear,
+                            category: duplicate.category_name,
+                            score,
+                            reasons,
+                            similarity_score: score
+                        };
+                    });
+                    
+                    const significantDuplicates = duplicates.filter(d => d.similarity_score >= 50);
+                    
+                    if (significantDuplicates.length > 0) {
+                        const error = new Error('Duplicate work detected');
+                        error.duplicates = significantDuplicates;
+                        error.duplicate_warning = {
+                            message: `S-au găsit ${significantDuplicates.length} lucrări similare în baza de date.`,
+                            duplicates: significantDuplicates,
+                            similarity_threshold: 50
+                        };
+                        throw error;
+                    }
+                }
+            }
             
             // Separate dynamic fields from regular data and exclude id
-            const { dynamicFields, id, ...workData } = data;
+            const { dynamicFields, id, forceDuplicateCreation, ...workData } = data;
             
             // Insert work record (without ID to let PostgreSQL auto-generate)
             const workQuery = `
@@ -37,11 +115,11 @@ class WorkService {
             throw error;
         }
     }
-    
-    static async update(id, data) {
+      static async update(id, data, options = {}) {
         try {
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('work', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('work', data, options);
             
             // Separate dynamic fields from regular data
             const { dynamicFields, id: _, ...workData } = data;

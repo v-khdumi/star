@@ -97,11 +97,10 @@ const DynamicFieldsDisplay = ({ fields = [], data = {}, title = "Informații sup
           const value = data[field.field_id];
           const formattedValue = formatValue(field, value);
           
-          return (
-            <div key={field.field_id} className="border-b border-gray-100 pb-3 last:border-b-0">
+          return (            <div key={field.field_id} className="border-b border-gray-100 pb-3 last:border-b-0">
               <div className="flex flex-col sm:flex-row sm:justify-between">
                 <dt className="text-sm font-medium text-gray-600 mb-1 sm:mb-0 flex items-center">
-                  {field.label}
+                  {field.label || field.display_name || field.field_id}
                   {field.required && <span className="text-red-500 ml-1">*</span>}
                 </dt>
                 <dd className="text-sm text-gray-900 sm:text-right sm:max-w-xs">

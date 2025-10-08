@@ -210,7 +210,7 @@ const BasicInfoTab = ({
               type="checkbox"
               name="actor"
               checked={formData.actor}
-              onChange={(e) => setFormData(prev => ({ ...prev, actor: e.target.checked }))}
+              onChange={handleChange}
               className="h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
             />
             <label htmlFor="actor" className={`ml-1.5 block text-gray-700 ${labelSizeOverride || 'text-xs'}`}>

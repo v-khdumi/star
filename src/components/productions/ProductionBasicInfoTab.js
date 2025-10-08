@@ -1,5 +1,5 @@
 // Productions Basic Info Tab Component
-import React from 'react';
+import React, { useCallback } from 'react';
 import FormInput from '../form/FormInput';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 import WorksDropdown from '../common/WorksDropdown';
@@ -21,16 +21,15 @@ const BasicInfoTab = ({
   handleSwitchToUrl = () => {},
   textSizeOverride,
   labelSizeOverride
-}) => {  // No forced re-renders needed - React will handle updates naturally
-  // Handle form field changes
-  const onChange = (e) => {
+}) => {  // No forced re-renders needed - React will handle updates naturally  // OPTIMIZED: Memoized handler to prevent component re-mounting and focus loss
+  const onChange = useCallback((e) => {
     if (handleChange) {
       handleChange(e);
     } else {
       const { name, value } = e.target;
       setFormData(prev => ({ ...prev, [name]: value }));
     }
-  };
+  }, [handleChange, setFormData]);
     return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
@@ -217,8 +216,8 @@ const BasicInfoTab = ({
             compact={true}
           />
         </div>
-        
-        {/* Dates - 2 columns equal width */}        <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+          {/* Dates - 2 columns */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <FormInput
             label="Data premierei"
             name="premiere_date"
@@ -242,6 +241,10 @@ const BasicInfoTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
+        </div>
+
+        {/* Location - 2 columns */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <FormInput
             label="Oraș"
             name="city"
@@ -252,7 +255,7 @@ const BasicInfoTab = ({
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
-                  <FormInput
+          <FormInput
             label="Țară"
             name="country"
             value={formData.country || ''}

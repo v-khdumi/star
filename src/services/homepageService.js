@@ -36,15 +36,15 @@ class HomepageService {
         return this.settings;
       }
       throw new Error('Failed to fetch homepage settings');    } catch (error) {
-      console.error('❌ Error fetching homepage settings:', error);
-      // Return default settings on error
+      console.error('❌ Error fetching homepage settings:', error);      // Return default settings on error
       this.settings = {
         id: 1,
         hero_background_image: '/assets/images/production.png',
         recent_section_title: 'Date noi introduse',
         show_latest_items: true,
         header_title: 'Repertoriul Digital',
-        header_subtitle: 'Spectacole teatrale și muzicale'
+        header_subtitle: 'Spectacole teatrale și muzicale',
+        use_separate_pages: true // Default to true for separate pages
       };
       return this.settings;
     }

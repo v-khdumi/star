@@ -1,0 +1,93 @@
+/* Rich text content styling to ensure formatting is preserved */
+.rich-text-content {
+  /* Ensure basic text rendering */
+  line-height: 1.6;
+  word-wrap: break-word;
+}
+
+/* Bold text formatting - multiple selectors to ensure coverage */
+.rich-text-content b,
+.rich-text-content strong,
+.rich-text-content [style*="font-weight: bold"],
+.rich-text-content [style*="font-weight:bold"],
+.rich-text-content [style*="font-weight: 700"],
+.rich-text-content [style*="font-weight:700"] {
+  font-weight: bold !important;
+}
+
+/* Italic text formatting */
+.rich-text-content i,
+.rich-text-content em,
+.rich-text-content [style*="font-style: italic"],
+.rich-text-content [style*="font-style:italic"] {
+  font-style: italic !important;
+}
+
+/* Underlined text formatting */
+.rich-text-content u,
+.rich-text-content [style*="text-decoration: underline"],
+.rich-text-content [style*="text-decoration:underline"] {
+  text-decoration: underline !important;
+}
+
+/* Color formatting - cover various color formats */
+.rich-text-content [style*="color: red"],
+.rich-text-content [style*="color:red"],
+.rich-text-content [style*="color: #FF0000"],
+.rich-text-content [style*="color:#FF0000"],
+.rich-text-content [style*="color: #ff0000"],
+.rich-text-content [style*="color:#ff0000"],
+.rich-text-content [style*="color: rgb(255, 0, 0)"],
+.rich-text-content [style*="color:rgb(255, 0, 0)"] {
+  color: red !important;
+}
+
+.rich-text-content [style*="color: blue"],
+.rich-text-content [style*="color:blue"],
+.rich-text-content [style*="color: #0000FF"],
+.rich-text-content [style*="color:#0000FF"] {
+  color: blue !important;
+}
+
+.rich-text-content [style*="color: green"],
+.rich-text-content [style*="color:green"],
+.rich-text-content [style*="color: #008000"],
+.rich-text-content [style*="color:#008000"] {
+  color: green !important;
+}
+
+/* Generic color preservation */
+.rich-text-content [style*="color:"] {
+  /* Preserve all inline color styles with high specificity */
+}
+
+/* Font size preservation */
+.rich-text-content [style*="font-size"] {
+  /* Preserve font sizes */
+}
+
+/* Override potential Tailwind prose conflicts */
+.prose.rich-text-content b,
+.prose.rich-text-content strong,
+.prose .rich-text-content b,
+.prose .rich-text-content strong {
+  font-weight: bold !important;
+}
+
+.prose.rich-text-content i,
+.prose.rich-text-content em,
+.prose .rich-text-content i,
+.prose .rich-text-content em {
+  font-style: italic !important;
+}
+
+.prose.rich-text-content u,
+.prose .rich-text-content u {
+  text-decoration: underline !important;
+}
+
+/* Ensure colors work even with prose */
+.prose.rich-text-content [style*="color"],
+.prose .rich-text-content [style*="color"] {
+  color: inherit !important;
+}

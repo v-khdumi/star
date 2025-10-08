@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import RichTextEditor from './RichTextEditor';
+import '../../styles/rich-text-content.css';
 
 /**
  * Editable text section that shows rich text editor for admins
@@ -142,12 +143,11 @@ const EditableTextSection = ({
               </div>
             )}
           </h3>
-          
-          {content ? (
+            {content ? (
             <div 
-              className="text-gray-700 text-sm leading-relaxed"
+              className="text-gray-700 text-sm leading-relaxed rich-text-content"
               dangerouslySetInnerHTML={{ __html: content }}
-            />          ) : (            <div className="text-gray-500 text-xs italic">
+            />) : (            <div className="text-gray-500 text-xs italic">
               {isAdmin() ? (
                 <button
                   onClick={handleEdit}

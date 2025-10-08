@@ -54,7 +54,7 @@ const ProfileModal = ({ production, open, onClose }) => {
           // Load gallery images for this production
           if (production.id) {
             try {
-              const galleryResponse = await apiClient.get(`/api/images/gallery/production/${production.id}`);
+              const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
               // Tolerant parsing across payload shapes
               const payload = galleryResponse?.data;
               if (payload?.success && Array.isArray(payload.images)) {

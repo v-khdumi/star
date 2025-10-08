@@ -6,7 +6,6 @@ import { useDynamicFields } from '../../hooks/useDynamicFields';
 import SocialShareButtons from './SocialShareButtons';
 import externalImageService from '../../services/externalImageService';
 import EditableTextSection from './EditableTextSection';
-import { useAuth } from '../../context/AuthContext';
 
 const ProfileModal = ({ type, data, onClose, onEdit }) => {
   const [activeTab, setActiveTab] = useState('general');
@@ -48,7 +47,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
         try {
           // Load gallery images
           try {
-            const galleryResponse = await axios.get(`/api/images/gallery/${type}/${data.id}`);
+            const galleryResponse = await axios.get(`/images/gallery/${type}/${data.id}`);
             console.log('Gallery API response:', galleryResponse.data);
             if (galleryResponse.data.success) {
               setGallery(galleryResponse.data.images || []);
@@ -1166,7 +1165,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
         {/* Modal */}
         <div className="flex items-center justify-center min-h-screen p-4">
           <div 
-            className={`relative bg-white rounded-lg shadow-xl w-[90%] max-w-7xl w-full max-h-[90vh] overflow-hidden transform transition-all duration-200 ${
+            className={`relative bg-white rounded-lg shadow-xl w-[90%] max-w-7xl max-h-[90vh] overflow-hidden transform transition-all duration-200 ${
               isVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
             }`}
             onClick={(e) => e.stopPropagation()}

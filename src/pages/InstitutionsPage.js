@@ -246,44 +246,19 @@ const InstitutionsPage = () => {
     console.log('🔍 handleEdit called - navigating to inline edit page for institution:', institution.id);
     // Navigate to inline edit page instead of showing modal
     navigate(`/institutii/${institution.id}/edit`);
-  };
-    const handleViewInstitution = async (institution, e) => {
+  };    const handleViewInstitution = (institution, e) => {
     e.preventDefault();
     
     console.log('🏛️ [InstitutionsPage] handleViewInstitution called for:', institution.id);
+    console.log('🔧 [InstitutionsPage] useSeparatePages value:', useSeparatePages);
     
-    try {
-      // Try direct backend call first
-      const backendUrl = 'http://localhost:3002/api/homepage/settings';
-      console.log('🔍 [InstitutionsPage] Trying direct backend call:', backendUrl);
-      
-      let response = await fetch(backendUrl);
-      let data = await response.json();
-      
-      console.log('📊 [InstitutionsPage] Direct backend response:', data);
-      
-      // Fallback to proxy if direct call fails
-      if (!response.ok) {
-        console.log('🔄 [InstitutionsPage] Direct call failed, trying proxy...');
-        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
-        data = await response.json();
-        console.log('📊 [InstitutionsPage] Proxy response:', data);
-      }
-      
-      console.log('📊 [InstitutionsPage] use_separate_pages value:', data.data?.use_separate_pages);
-      const useSeparatePages = data.data?.use_separate_pages === true;
-      console.log('📊 [InstitutionsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
-      
-      if (useSeparatePages) {
-        console.log('✅ [InstitutionsPage] Navigating to detail page...');
-        navigate(`/institutii/${institution.id}`);
-        return;
-      }
-    } catch (error) {
-      console.error('❌ [InstitutionsPage] Error checking settings:', error);
+    if (useSeparatePages) {
+      console.log('✅ [InstitutionsPage] Navigating to detail page...');
+      navigate(`/institutii/${institution.id}`);
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
+    // Show modal if separate pages are disabled
     console.log('📱 [InstitutionsPage] Showing modal...');
     setSelectedInstitution(institution);
     setShowProfileModal(true);

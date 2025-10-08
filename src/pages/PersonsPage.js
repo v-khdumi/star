@@ -396,44 +396,19 @@ const PersonsPage = () => {
         // Re-throw error for PersonForm to handle
       throw err;
     }
-  };
-  const handleViewPerson = async (person, e) => {
+  };  const handleViewPerson = (person, e) => {
     e.preventDefault();
     
     console.log('👤 [PersonsPage] handleViewPerson called for:', person.id);
+    console.log('🔧 [PersonsPage] useSeparatePages value:', useSeparatePages);
     
-    try {
-      // Try direct backend call first
-      const backendUrl = 'http://localhost:3002/api/homepage/settings';
-      console.log('🔍 [PersonsPage] Trying direct backend call:', backendUrl);
-      
-      let response = await fetch(backendUrl);
-      let data = await response.json();
-      
-      console.log('📊 [PersonsPage] Direct backend response:', data);
-      
-      // Fallback to proxy if direct call fails
-      if (!response.ok) {
-        console.log('🔄 [PersonsPage] Direct call failed, trying proxy...');
-        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
-        data = await response.json();
-        console.log('📊 [PersonsPage] Proxy response:', data);
-      }
-      
-      console.log('📊 [PersonsPage] use_separate_pages value:', data.data?.use_separate_pages);
-      const useSeparatePages = data.data?.use_separate_pages === true;
-      console.log('📊 [PersonsPage] Navigation decision:', useSeparatePages ? 'NAVIGATE' : 'MODAL');
-      
-      if (useSeparatePages) {
-        console.log('✅ [PersonsPage] Navigating to detail page...');
-        navigate(`/persoane/${person.id}`);
-        return;
-      }
-    } catch (error) {
-      console.error('❌ [PersonsPage] Error checking settings:', error);
+    if (useSeparatePages) {
+      console.log('✅ [PersonsPage] Navigating to detail page...');
+      navigate(`/persoane/${person.id}`);
+      return;
     }
     
-    // Show modal if separate pages are disabled or error occurred
+    // Show modal if separate pages are disabled
     console.log('📱 [PersonsPage] Showing modal...');
     setSelectedPerson(person);
     setShowProfileModal(true);
@@ -443,8 +418,7 @@ const PersonsPage = () => {
     { label: 'Persoane', to: '/persoane' }
   ];
 
-  return (
-    <StandardPageLayout 
+  return (    <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Persoane"
       subtitle="Descoperă personalitățile din arta teatrală română"      icon="fas fa-users"
@@ -459,8 +433,7 @@ const PersonsPage = () => {
           >
             Adaugă persoană          </StandardButton>
         </div>
-      ) : null}
-    >
+      ) : null}    >
       <div className="pb-6">
         {/* Simple search bar consistent with other pages */}
         <div className="mb-3">

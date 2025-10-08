@@ -114,7 +114,7 @@ const ProfileModal = ({ person, open, onClose }) => {  const navigate = useNavig
           // Load gallery images for this person
           if (person.id) {
             try {
-              const galleryResponse = await apiClient.get(`/api/images/gallery/person/${person.id}`);
+              const galleryResponse = await apiClient.get(`/images/gallery/person/${person.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }

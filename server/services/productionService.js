@@ -2,14 +2,14 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class ProductionService {
-    
-    static async create(data) {
+      static async create(data, options = {}) {
         try {
             // Ensure __production table exists
             await TableAutoCreator.ensureTableExists('production');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('production', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('production', data, options);
               // Separate dynamic fields from regular data and exclude id
             const { dynamicFields, id, ...productionData } = data;
             
@@ -35,24 +35,54 @@ class ProductionService {
             console.error('❌ Error creating production:', error);
             throw error;
         }
-    }
-    
-    static async update(id, data) {
+    }      static async update(id, data, options = {}) {
         try {
+            // Input validation
+            if (!id) {
+                throw new Error('Production ID is required');
+            }
+            if (!data || typeof data !== 'object') {
+                throw new Error('Production data is required and must be an object');
+            }
+            
+            console.log('🔍 ProductionService.update called with:', { id, dataKeys: Object.keys(data) });
+            
             // Ensure table exists
             await TableAutoCreator.ensureTableExists('production');
             
             // Ensure all columns exist for the data we're about to save
-            await TableAutoCreator.ensureColumnsExist('production', data);
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('production', data, options);// Separate dynamic fields from regular data - with defensive handling
+            const { dynamicFields = null, ...productionData } = data || {};
             
-            // Separate dynamic fields from regular data
-            const { dynamicFields, ...productionData } = data;
+            // Debug logging
+            console.log('🔍 Debug - original data:', data);
+            console.log('🔍 Debug - productionData keys:', Object.keys(productionData || {}));
+            console.log('🔍 Debug - dynamicFields:', dynamicFields);
+            console.log('🔍 Debug - dynamicFields keys:', dynamicFields ? Object.keys(dynamicFields) : 'none');
             
-            // Update production record            const updateFields = Object.keys(productionData);
+            // Create updateFields array with defensive check
+            const fieldsToUpdate = Object.keys(productionData || {});
+            console.log('🔍 Debug - fieldsToUpdate:', fieldsToUpdate);
+            
+            // Check if there are fields to update
+            if (fieldsToUpdate.length === 0) {
+                console.log('⚠️ No regular fields to update, only handling dynamic fields');
+                // Only handle dynamic fields if any exist
+                if (dynamicFields && Object.keys(dynamicFields).length > 0) {
+                    await this.saveDynamicFields(id, dynamicFields);
+                }
+                
+                // Return the existing production record
+                const existingResult = await pool.query('SELECT * FROM __production WHERE id = $1', [id]);
+                return existingResult.rows[0];
+            }
+            
+            // Update production record
             const updateQuery = `
                 UPDATE __production 
-                SET ${updateFields.map((field, i) => `${field} = $${i + 1}`).join(', ')}
-                WHERE id = $${updateFields.length + 1}
+                SET ${fieldsToUpdate.map((field, i) => `${field} = $${i + 1}`).join(', ')}
+                WHERE id = $${fieldsToUpdate.length + 1}
                 RETURNING *
             `;
             

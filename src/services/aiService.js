@@ -414,83 +414,8 @@ const aiService = {  // Search for person data using AI
         error: errorInfo.userMessage,
         details: errorInfo.technicalDetails
       };
-    }
-  },  // Helper to map production data from API to form fields
-  // WARNING: This method is deprecated, use productionMapper.js instead
-  _mapProductionDataToFormFields(data) {
-    console.log('📊 Deprecated: Using internal mapper, please switch to productionMapper.js');
-    
-    // Import the mapper dynamically if possible
-    try {
-      // Note: Dynamic imports don't work here in this context, using fallback mapping
-      console.log('⚠️ Using fallback mapping - productionMapper not available in this context');
-    } catch (error) {
-      console.error('❌ Could not import productionMapper.js, using fallback mapping');
-    }
-    
-    // Convert any array fields to string format for form fields
-    const castString = Array.isArray(data.cast) 
-      ? data.cast.map(item => typeof item === 'object' ? `${item.name}: ${item.role}` : item).join('\n')
-      : data.cast || '';
-      
-    const crewString = Array.isArray(data.team) || Array.isArray(data.crew)
-      ? (data.team || data.crew).map(item => typeof item === 'object' ? `${item.name}: ${item.role}` : item).join('\n')
-      : data.crew || data.team || '';
-    
-    return {
-      // Basic Info Tab
-      title: data.title || data.name || data.title_ro || '',
-      title_en: data.title_en || data.english_title || '',
-      original_title: data.originalTitle || data.original_title || '',
-      production_type: (() => {
-        const typeValue = data.type || data.production_type || '';
-        const typeMapping = {
-          'teatru': 'teatru', 'theatre': 'teatru', 'theater': 'teatru',
-          'operă': 'opera', 'opera': 'opera',
-          'balet': 'balet', 'ballet': 'balet',
-          'operetă': 'opereta', 'operetta': 'opereta',
-          'musical': 'musical',
-          'dans': 'dans', 'dance': 'dans',
-          'concert': 'concert',
-          'film': 'film', 'movie': 'film'
-        };
-        const normalizedType = typeValue.toLowerCase();
-        return typeMapping[normalizedType] || typeValue || '';
-      })(),
-      premiere_date: data.premiere_date || data.premiereDate || data.first_performance || '',
-      closing_date: data.closing_date || data.end_date || data.endDate || data.last_performance || '',
-      venue: data.venue || data.theater || data.theatre || data.location || '',
-      premiere_venue: data.premiere_venue || data.premiereVenue || data.venue || '',
-      premiere_hall: data.premiere_hall || data.sala_premierei || data.salaPremierei || data.hall || '',
-      city: data.city || data.venue_city || '',
-      country: data.country || data.venue_country || 'România',
-      synopsis: data.synopsis || data.description || data.summary || '',
-      synopsis_en: data.synopsis_en || data.english_synopsis || '',
-      program_notes: data.program_notes || data.programNotes || data.notes || '',
-      internal_notes: data.internal_notes || data.internalNotes || '',
-      director: data.director || data.regizor || '',
-      writer: data.writer || data.dramaturg || data.playwright || data.autor || '',
-      duration: data.duration || 
-               (data.durationHours && data.durationMinutes ? 
-                `${data.durationHours}h ${data.durationMinutes}min` : '') || '',
-      language: data.language || 'română',
-      genre: data.genre || (Array.isArray(data.genres) ? data.genres.join(', ') : data.genres) || '',
-      cast: castString,
-      crew: crewString,
-      team_members: data.team_members || crewString || '',
-      poster_url: data.poster_url || data.posterUrl || data.imageUrl || data.image_url || data.image || '',
-      awards: data.awards || data.premii || '',
-      website: data.website || data.website_url || data.websiteUrl || '',
-      facebook: data.facebook || data.facebook_url || '',
-      instagram: data.instagram || data.instagram_url || '',
-      twitter: data.twitter || data.twitter_url || '',
-      youtube: data.youtube || data.youtube_url || '',
-      wikipedia_url: data.wikipedia_url || data.wikipediaUrl || '',
-      imdb_url: data.imdb_url || data.imdbUrl || '',
-      trailer_url: data.trailer_url || data.trailerUrl || '',
-      isActive: data.is_active !== undefined ? data.is_active : true
-    };
-  },
+    }  },
+
   // Auto-complete institution form using AI
   async autoCompleteInstitutionForm(name, currentFormData = {}) {
     try {

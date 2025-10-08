@@ -2,16 +2,12 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import Modal from '../Modal';
 import DynamicFieldsDisplay from '../common/DynamicFieldsDisplay';
-import { useDynamicFields } from '../../hooks/useDynamicFields';
 
 const ProfileModal = ({ work, open, onClose }) => {
   // State pentru informații suplimentare
   const [loading, setLoading] = useState(false);
   const [gallery, setGallery] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
-  
-  // Dynamic fields for work entity
-  const { fields: dynamicFields } = useDynamicFields('work');
     
   // Încărcarea informațiilor suplimentare când se deschide modalul
   useEffect(() => {
@@ -20,9 +16,8 @@ const ProfileModal = ({ work, open, onClose }) => {
         setLoading(true);
         try {
           // Load gallery images for this work
-          if (work.id) {
-            try {
-              const galleryResponse = await axios.get(`/api/images/gallery/work/${work.id}`);
+          if (work.id) {            try {
+              const galleryResponse = await axios.get(`/images/gallery/work/${work.id}`);
               if (galleryResponse.data.success) {
                 setGallery(galleryResponse.data.images || []);
               }

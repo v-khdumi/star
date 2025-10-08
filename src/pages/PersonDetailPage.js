@@ -447,33 +447,34 @@ const PersonDetailPage = () => {
         return null;
       })()}
     >
-      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
-        {/* Header cu imaginea și numele */}
+      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">        {/* Header cu imaginea și numele */}
         <StandardCard>
-          <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-6">
-            {/* Imagine de profil */}
-            <div className="flex-shrink-0">
-              <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-gray-200 bg-gray-100">
+          <div className="relative">            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{background: 'rgb(44, 82, 130)'}}>
+              <div className="absolute inset-0 opacity-20" style={{backgroundImage: 'url("/assets/images/pattern.png")', backgroundRepeat: 'repeat', backgroundSize: '120px'}}></div>
+              
+              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
                 <img
                   src={imageUrl}
                   alt={fullName}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                   onError={(e) => { 
                     e.target.src = externalImageService.getFallbackImage('person');
                   }}
                 />
               </div>
-            </div>            {/* Nume și informații de bază */}
-            <div className="flex-1 text-center sm:text-left">
-              <h1 className="text-2xl font-bold text-gray-900">{cleanText(fullName)}</h1>
-              {qualification && (
-                <p className="text-indigo-600 font-medium mt-1 text-lg">{cleanText(qualification)}</p>
-              )}
-              {getAgeInfo() && (
-                <p className="text-gray-500 mt-2">{getAgeInfo()}</p>
-              )}
+
+              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold truncate">{cleanText(fullName)}</h1>
+                {qualification && (
+                  <p className="text-sm opacity-90 truncate">{cleanText(qualification)}</p>
+                )}
+                {getAgeInfo() && (
+                  <p className="text-xs opacity-75">{getAgeInfo()}</p>
+                )}
+              </div>
             </div>
           </div>
+          <div className="mt-20 sm:mt-24"></div>
         </StandardCard>
 
         {/* Conținutul principal - Grid cu două coloane */}
@@ -688,9 +689,7 @@ const PersonDetailPage = () => {
                   {cleanText(mainActivity)}
                 </div>
               </StandardCard>
-            )}
-
-            {/* Alte nume */}
+            )}            {/* Alte nume */}
             {otherNames && (
               <StandardCard>
                 <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
@@ -699,6 +698,19 @@ const PersonDetailPage = () => {
                 </h3>
                 <div className="text-gray-700 leading-relaxed whitespace-pre-line">
                   {cleanText(otherNames)}
+                </div>
+              </StandardCard>
+            )}
+
+            {/* Activitate principală */}
+            {mainActivity && (
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                  <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
+                  Activitate principală
+                </h3>
+                <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                  {cleanText(mainActivity)}
                 </div>
               </StandardCard>
             )}
@@ -767,8 +779,7 @@ const PersonDetailPage = () => {
                       <div className="text-gray-500 font-medium mb-2">Atribute fizice:</div>
                       <div className="text-gray-700">{cleanText(physicalAttributes)}</div>
                     </div>
-                  )}
-                  {workingRoles && (
+                  )}                  {workingRoles && (
                     <div>
                       <div className="text-gray-500 font-medium mb-2">Roluri profesionale:</div>
                       <div className="text-gray-700">{cleanText(workingRoles)}</div>

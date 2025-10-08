@@ -6,6 +6,8 @@ import EditableTextSection from '../../components/common/EditableTextSection';
 import DateFieldsInput from '../../components/form/DateFieldsInput';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
+import WorkPersonsManager from '../../components/works/WorkPersonsManager';
+import WorkProductionsManager from '../../components/works/WorkProductionsManager';
 import apiAdapter from '../../services/apiAdapter';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
@@ -25,6 +27,10 @@ const InlineEditWorkPage = () => {
   const [gallery, setGallery] = useState([]);
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url');
+
+  // Relationship management states
+  const [relatedPersons, setRelatedPersons] = useState([]);
+  const [relatedProductions, setRelatedProductions] = useState([]);
 
   // Load work data
   useEffect(() => {
@@ -69,10 +75,13 @@ const InlineEditWorkPage = () => {
         });
         
         setEditData(mappedWorkData);
-        setOriginalData(mappedWorkData);
-        
+        setOriginalData(mappedWorkData);        
         // Load gallery images
         loadGalleryImages(workData.id);
+        
+        // Load related entities
+        loadRelatedPersons(workData.id);
+        loadRelatedProductions(workData.id);
       } catch (err) {
         console.error('Error fetching work:', err);
         setError('Eroare la încărcarea datelor lucrării.');
@@ -126,7 +135,92 @@ const InlineEditWorkPage = () => {
       ...prev,
       profileImageFromGallery: false,
       selectedGalleryImageId: null
-    }));
+    }));  };
+
+  // Relationship update handlers
+  const handlePersonsUpdated = (updatedPersons) => {
+    console.log('🔄👥 handlePersonsUpdated called with:', updatedPersons);
+    console.log('🔄👥 Previous relatedPersons state:', relatedPersons);
+    setRelatedPersons(updatedPersons);
+    console.log('✅👥 relatedPersons state updated');
+  };
+
+  const handleProductionsUpdated = (updatedProductions) => {
+    console.log('🔄🎭 handleProductionsUpdated called with:', updatedProductions);
+    console.log('🔄🎭 Previous relatedProductions state:', relatedProductions);
+    setRelatedProductions(updatedProductions);
+    console.log('✅🎭 relatedProductions state updated');
+  };
+  // Load related persons
+  const loadRelatedPersons = async (workId) => {
+    try {
+      if (!workId) {
+        console.log('⚠️👥 loadRelatedPersons: No workId provided');
+        return;
+      }
+      console.log('👥 Loading related persons for work:', workId);
+      console.log('📍👥 API endpoint:', `/works/${workId}/persons`);
+      
+      const response = await apiClient.get(`/works/${workId}/persons`);
+      console.log('📡👥 Raw API response:', response);
+        if (response.data && Array.isArray(response.data)) {
+        console.log('✅👥 Loaded related persons successfully (direct array):', response.data.length);
+        console.log('📋👥 Related persons data:', response.data);
+        console.log('🎯👥 Setting relatedPersons state with:', response.data);
+        setRelatedPersons(response.data);
+        console.log('✅👥 State updated successfully');
+      } else if (response.data && response.data.success && Array.isArray(response.data.persons)) {
+        console.log('✅👥 Loaded related persons successfully (from persons field):', response.data.persons.length);
+        console.log('📋👥 Related persons data:', response.data.persons);
+        console.log('🎯👥 Setting relatedPersons state with:', response.data.persons);
+        setRelatedPersons(response.data.persons);
+        console.log('✅👥 State updated successfully');
+      } else {
+        console.log('⚠️👥 No related persons found or invalid response format');
+        console.log('📊👥 Response structure:', { hasData: !!response.data, isArray: Array.isArray(response.data), data: response.data, persons: response.data?.persons });
+        setRelatedPersons([]);
+      }
+    } catch (error) {
+      console.error('❌👥 Error loading related persons:', error);
+      console.error('🔍👥 Error details:', error.response?.data || error.message);
+      setRelatedPersons([]);
+    }
+  };
+  // Load related productions
+  const loadRelatedProductions = async (workId) => {
+    try {
+      if (!workId) {
+        console.log('⚠️🎭 loadRelatedProductions: No workId provided');
+        return;
+      }
+      console.log('🎭 Loading related productions for work:', workId);
+      console.log('📍🎭 API endpoint:', `/works/${workId}/productions`);
+      
+      const response = await apiClient.get(`/works/${workId}/productions`);
+      console.log('📡🎭 Raw API response:', response);
+      
+      if (response.data && Array.isArray(response.data)) {
+        console.log('✅🎭 Loaded related productions successfully:', response.data.length);
+        console.log('📋🎭 Related productions data:', response.data);
+        console.log('🎯🎭 Setting relatedProductions state with:', response.data);
+        setRelatedProductions(response.data);
+        console.log('✅🎭 State updated successfully');
+      } else if (response.data && response.data.productions && Array.isArray(response.data.productions)) {
+        console.log('✅🎭 Loaded related productions from nested structure:', response.data.productions.length);
+        console.log('📋🎭 Related productions data:', response.data.productions);
+        console.log('🎯🎭 Setting relatedProductions state with:', response.data.productions);
+        setRelatedProductions(response.data.productions);
+        console.log('✅🎭 State updated successfully');
+      } else {
+        console.log('⚠️🎭 No related productions found or invalid response format');
+        console.log('📊🎭 Response structure:', { hasData: !!response.data, isArray: Array.isArray(response.data), data: response.data });
+        setRelatedProductions([]);
+      }
+    } catch (error) {
+      console.error('❌🎭 Error loading related productions:', error);
+      console.error('🔍🎭 Error details:', error.response?.data || error.message);
+      setRelatedProductions([]);
+    }
   };
 
   // Load gallery images
@@ -152,11 +246,20 @@ const InlineEditWorkPage = () => {
       setGallery([]); // Set empty array on error to avoid undefined issues
     }
   };
-
   // Handle change for DateFieldsInput components
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setEditData(prev => ({ ...prev, [name]: value }));
+    
+    // For year fields, extract only the year part (before the first dash)
+    let processedValue = value;
+    if (name === 'publication_year' || name === 'year_written' || name === 'premiere_year') {
+      if (value && value.includes('-')) {
+        processedValue = value.split('-')[0]; // Extract only the year part
+      }
+      console.log(`🗓️ Year field ${name}: "${value}" -> "${processedValue}"`);
+    }
+    
+    setEditData(prev => ({ ...prev, [name]: processedValue }));
   };
   // Save changes
   const handleSave = async () => {
@@ -196,12 +299,11 @@ const InlineEditWorkPage = () => {
   };  // Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
-    
-    // Fields to compare for changes
+      // Fields to compare for changes
     const fieldsToCheck = [
       'title', 'slug', 'description', 'synopsis', 'genre', 'language',
-      'original_language', 'year_written', 'first_performed_date',
-      'category_id', 'author', 'translator', 'is_translation', 
+      'original_language', 'year_written', 'publication_year', 'premiere_year',
+      'first_performed_date', 'category_id', 'author', 'translator', 'is_translation', 
       'original_title', 'awards', 'bibliography', 'program_notes',
       'image_url', 'image' // Add image fields for profile image change detection
     ];
@@ -209,12 +311,13 @@ const InlineEditWorkPage = () => {
     for (const field of fieldsToCheck) {
       const editValue = editData[field];
       const originalValue = originalData[field];
-      
-      // Handle null/undefined values
+        // Handle null/undefined values
       if ((editValue || '') !== (originalValue || '')) {
+        console.log(`🔄 Work change detected in field "${field}": "${originalValue}" -> "${editValue}"`);
         return true;
       }
     }
+    console.log('📝 No changes detected in work edit data');
     return false;
   }, [editData, originalData]);
 
@@ -737,9 +840,8 @@ const InlineEditWorkPage = () => {
                   onContentUpdate={handleContentUpdate}
                   placeholder="https://..."
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>            </StandardCard>
+
           </div>
 
           {/* Right Column - Detailed Information */}
@@ -1026,11 +1128,27 @@ const InlineEditWorkPage = () => {
               showManagement="always"
               formMode={true}
               selectedGalleryImage={selectedGalleryImage}
-              handleSelectFromGallery={handleSelectFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
+              handleSelectFromGallery={handleSelectFromGallery}              handleSwitchToUrl={handleSwitchToUrl}
               imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
-            /></div>
+            />
+
+            {/* Relationship Management - moved to right column */}
+            {/* Debug logging for props being passed */}
+            {console.log('🔍 WorkPersonsManager props:', { workId: editData.id, relatedPersonsCount: relatedPersons?.length, relatedPersons: relatedPersons?.slice(0, 3) })}
+            <WorkPersonsManager
+              workId={editData.id}
+              relatedPersons={relatedPersons}
+              onPersonsUpdated={handlePersonsUpdated}
+            />
+
+            {console.log('🔍 WorkProductionsManager props:', { workId: editData.id, relatedProductionsCount: relatedProductions?.length, relatedProductions: relatedProductions?.slice(0, 3) })}
+            <WorkProductionsManager
+              workId={editData.id}
+              relatedProductions={relatedProductions}
+              onProductionsUpdated={handleProductionsUpdated}
+            />
+          </div>
         </div>
       </div>
 

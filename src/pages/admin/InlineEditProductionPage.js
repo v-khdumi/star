@@ -42,26 +42,26 @@ const InlineEditProductionPage = () => {
   const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
   // Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
-    if (!editData || !originalData) return false;
-      // Fields to compare for changes
+    if (!editData || !originalData) return false;    // Fields to compare for changes
     const fieldsToCheck = [
       'title', 'slug', 'type', 'genre', 'status', 'premiere_date', 
-      'closing_date', 'description', 'synopsis', 'program_notes', 
+      'end_date', 'closing_date', 'description', 'synopsis', 'program_notes', 
       'awards', 'bibliography', 'image_url', 'director', 'assistant_director',
       'scenographer', 'costume_designer', 'music_composer', 'choreographer',
       'sound_designer', 'lighting_designer', 'video_designer', 'dramaturg',
       'producer', 'executive_producer', 'performances_count', 'total_performances'
     ];
-    
-    for (const field of fieldsToCheck) {
+      for (const field of fieldsToCheck) {
       const editValue = (editData && editData[field]) || '';
       const originalValue = (originalData && originalData[field]) || '';
       
       // Handle null/undefined values
       if (editValue !== originalValue) {
+        console.log(`🔄 Change detected in field "${field}": "${originalValue}" -> "${editValue}"`);
         return true;
       }
     }
+    console.log('📝 No changes detected in production edit data');
     return false;
   }, [editData, originalData]);
   
@@ -243,8 +243,6 @@ const InlineEditProductionPage = () => {
     }));
   };
 
-  // Check if multi-part production
-  const isMultiPartProduction = production && production.title && production.title.includes(';');
 
   // Data fetching
   useEffect(() => {
@@ -300,9 +298,9 @@ const InlineEditProductionPage = () => {
           const uniquePersons = persons.filter((person, index, array) => 
             array.findIndex(p => p.id === person.id) === index
           );
-          
-          setRelatedPersons(uniquePersons);
+            setRelatedPersons(uniquePersons);
           console.log('✅ InlineEditProductionPage: Related persons loaded, duplicates removed:', persons.length, '->', uniquePersons.length);
+          console.log('🔍👥 InlineEditProductionPage: Related persons sample:', uniquePersons.slice(0, 2));
         } catch (error) {
           console.warn('Could not load related persons:', error);
         }        try {
@@ -316,9 +314,9 @@ const InlineEditProductionPage = () => {
           const uniqueWorks = works.filter((work, index, array) => 
             array.findIndex(w => w.id === work.id) === index
           );
-          
-          setRelatedWorks(uniqueWorks);
+            setRelatedWorks(uniqueWorks);
           console.log('✅ InlineEditProductionPage: Related works loaded, duplicates removed:', works.length, '->', uniqueWorks.length);
+          console.log('🔍📚 InlineEditProductionPage: Related works sample:', uniqueWorks.slice(0, 2));
         } catch (error) {
           console.warn('Could not load related works:', error);
         }
@@ -391,14 +389,16 @@ const InlineEditProductionPage = () => {
       editDataKeys: Object.keys(editData),
       fullEditData: editData
     });
-  }, [editData]); // Include full editData as dependency// Save changes
+  }, [editData]); // Include full editData as dependency
+  
+  // Save changes
   const handleSave = async () => {
     if (!canManageContent() || !production || !production.id) return;
     
     setSaving(true);
     setError(null);
     try {
-      await apiClient.put(`/productions/${production.id}`, editData);
+      await apiClient.put(`/entities/productions/${production.id}`, editData);
       setSuccess('Spectacolul a fost actualizat cu succes.');
       
       // Update production state with edited data
@@ -849,9 +849,7 @@ const InlineEditProductionPage = () => {
                   compact={true}
                 />
               </div>
-            </StandardCard>
-
-            {/* Social Share Section */}
+            </StandardCard>            {/* Social Share Section */}
             <StandardCard>
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
@@ -1084,13 +1082,54 @@ const InlineEditProductionPage = () => {
                     placeholder="Nu există note interne pentru acest spectacol."
                     isRichText={true}
                     compact={false}
-                  />
-                </div>
+                  />                </div>
               </StandardCard>
+            )}            {/* Relationship Management - in right column like person/work edit pages */}
+            {canManageContent() && (
+              <>
+                <ProductionRoleMapper
+                  productionId={production.id}
+                  relatedPersons={relatedPersons}
+                  onRolesUpdated={() => {
+                    // Refresh related persons data after role update
+                    const fetchUpdatedPersons = async () => {
+                      try {
+                        const personsResponse = await apiClient.get(`/productions/${id}/persons`);
+                        const payload = personsResponse?.data;
+                        let persons = [];
+                        if (payload?.success && Array.isArray(payload.persons)) {
+                          persons = payload.persons;
+                        } else if (Array.isArray(payload)) {
+                          persons = payload;
+                        }
+                        
+                        const uniquePersons = persons.filter((person, index, array) => 
+                          array.findIndex(p => p.id === person.id) === index
+                        );
+                        
+                        setRelatedPersons(uniquePersons);
+                        console.log('✅ Role mapper: Related persons refreshed after role update');
+                      } catch (error) {
+                        console.warn('Could not refresh persons after role update:', error);
+                      }
+                    };
+                    fetchUpdatedPersons();
+                  }}
+                />
+
+                <ProductionWorksManager
+                  productionId={production.id}
+                  relatedWorks={relatedWorks}
+                  onWorksUpdated={(updatedWorks) => {
+                    setRelatedWorks(updatedWorks);
+                    console.log('✅ Works updated in InlineEditProductionPage:', updatedWorks.length);
+                  }}
+                />
+              </>
             )}
           </div>
         </div>        {/* Related Persons Section */}
-        {relatedPersons && relatedPersons.length > 0 && !isMultiPartProduction && (
+        {relatedPersons && relatedPersons.length > 0 && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
@@ -1136,42 +1175,7 @@ const InlineEditProductionPage = () => {
               ))}
             </div>
           </StandardCard>
-        )}
-
-        {/* Production Role Mapper */}
-        {canManageContent() && (
-          <ProductionRoleMapper
-            productionId={production.id}
-            relatedPersons={relatedPersons}
-            onRolesUpdated={() => {
-              // Refresh related persons data after role update
-              const fetchUpdatedPersons = async () => {
-                try {
-                  const personsResponse = await apiClient.get(`/productions/${id}/persons`);
-                  const payload = personsResponse?.data;
-                  let persons = [];
-                  if (payload?.success && Array.isArray(payload.persons)) {
-                    persons = payload.persons;
-                  } else if (Array.isArray(payload)) {
-                    persons = payload;
-                  }
-                  
-                  const uniquePersons = persons.filter((person, index, array) => 
-                    array.findIndex(p => p.id === person.id) === index
-                  );
-                  
-                  setRelatedPersons(uniquePersons);
-                  console.log('✅ Role mapper: Related persons refreshed after role update');
-                } catch (error) {
-                  console.warn('Could not refresh persons after role update:', error);
-                }
-              };
-              fetchUpdatedPersons();
-            }}
-          />
-        )}
-
-        {/* Multi-part Production Composition */}
+        )}        {/* Multi-part Production Composition */}
         {production.title && production.title.includes(';') && (
           <StandardCard>
             <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
@@ -1202,16 +1206,6 @@ const InlineEditProductionPage = () => {
               </div>
             </div>
           </StandardCard>
-        )}        {/* Production Works Manager */}
-        {canManageContent() && (
-          <ProductionWorksManager
-            productionId={production.id}
-            relatedWorks={relatedWorks}
-            onWorksUpdated={(updatedWorks) => {
-              setRelatedWorks(updatedWorks);
-              console.log('✅ Works updated in InlineEditProductionPage:', updatedWorks.length);
-            }}
-          />
         )}
 
         {/* Related Works Section - Read Only Display for non-editors */}

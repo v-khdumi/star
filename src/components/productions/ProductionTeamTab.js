@@ -136,17 +136,8 @@ const ProductionTeamTab = ({
           setPersonModalCallback(null);
         }, 500); // Give some time for the person to be created
       }
-      
-      // Also trigger a global refresh of all person dropdowns in this form
-      setTimeout(() => {
-        // Refresh all dropdown instances
-        const refreshEvents = ['director', 'writer', 'cast_search', 'crew_search'];
-        refreshEvents.forEach(name => {
-          if (window[`personDropdownRefresh_${name}`]) {
-            window[`personDropdownRefresh_${name}`]();
-          }
-        });
-      }, 1000);
+        // Don't call global refresh here to avoid infinite loops
+      // Dropdowns will refresh themselves when they receive focus or when needed
       
       // Opțional: Selectează automat persoana nou creata în dropdown-ul care a inițiat acțiunea
       if (result && result.data && result.data.id) {
