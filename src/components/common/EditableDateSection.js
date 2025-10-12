@@ -188,7 +188,7 @@ const EditableDateSection = ({
     <div className={className}>
       {isEditing ? (
         <div>
-          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
             {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
             {title}
             {saving && (
@@ -226,7 +226,7 @@ const EditableDateSection = ({
         </div>
       ) : (
         <>
-          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-between group">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start justify-between group">
             <span className="flex items-center">
               {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
               {title}

@@ -275,7 +275,18 @@ class ApiAdapter {
           transformedParams.order = 'asc';
         }
       }      console.log('🔄 Transformed params for persons API:', transformedParams);
+      console.log('🔍🔍🔍 === API ADAPTER DEBUG ===');
+      console.log('📨 Original params received:', params);
+      console.log('📨 Transformed params to send:', transformedParams);
+      console.log('🎯 hasImages in original params:', params.hasImages, 'type:', typeof params.hasImages);
+      console.log('🎯 hasImages in transformed params:', transformedParams.hasImages, 'type:', typeof transformedParams.hasImages);
+      console.log('🔍🔍🔍 ==========================');
       console.log('📨 Sending request to /persons with params:', transformedParams);
+      console.log('🖼️ hasImages param check:', {
+        hasImages: transformedParams.hasImages,
+        type: typeof transformedParams.hasImages,
+        stringified: JSON.stringify({ hasImages: transformedParams.hasImages })
+      });
       
       const response = await apiClient.get('/persons', { params: transformedParams });
       console.log('✅ Persons - API response received:', {

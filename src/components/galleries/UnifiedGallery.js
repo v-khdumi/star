@@ -230,7 +230,7 @@ const UnifiedGallery = ({
       {(hasImages || formMode) && (
         <StandardCard className={className}>
           {console.log('✅ UnifiedGallery - Rendering main gallery with', mainGalleryCount, 'images', 'formMode:', formMode)}
-          {showTitle && (            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-between">
+          {showTitle && (            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start justify-between">
               <span className="flex items-center">                <i className="fas fa-images text-indigo-500 mr-2"></i>
                 Galerie imagini ({allImages.length})
               </span>

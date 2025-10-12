@@ -50,24 +50,18 @@ const ProfileModal = ({ production, open, onClose }) => {
     const fetchRelatedData = async () => {
       if (production && open) {
         setLoading(true);
-        try {
-          // Load gallery images for this production
+        try {          // Load gallery images for this production
           if (production.id) {
             try {
               const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
-              // Tolerant parsing across payload shapes
-              const payload = galleryResponse?.data;
-              if (payload?.success && Array.isArray(payload.images)) {
-                setGallery(payload.images || []);
-              } else if (Array.isArray(payload)) {
-                setGallery(payload);
-              } else if (Array.isArray(payload?.data)) {
-                setGallery(payload.data);
+              if (galleryResponse.data.success) {
+                setGallery(galleryResponse.data.images || []);
+                console.log('✅ ProductionProfileModal: Gallery loaded:', galleryResponse.data.images?.length || 0, 'images');
               }
             } catch (galleryError) {
               console.warn('Could not load gallery for production in modal:', galleryError);
               // Gallery loading failure should not break the modal
-            }            // Load related persons
+            }// Load related persons
             try {
               const personsResponse = await apiClient.get(`/productions/${production.id}/persons`);
               const payload = personsResponse?.data;
@@ -158,11 +152,14 @@ const ProfileModal = ({ production, open, onClose }) => {
   // DEBUG: Log production data to console
   console.log('🎭 ProfileModal - Production data:', production);
   console.log('🎭 ProfileModal - Production ID:', production?.id);
-  console.log('🎭 ProfileModal - Production keys:', Object.keys(production || {}));
-  // Extrage valorile din producție, luând în considerare ambele formate posibile
+  console.log('🎭 ProfileModal - Production keys:', Object.keys(production || {}));  // Extrage valorile din producție, luând în considerare ambele formate posibile
   const title = production.title || '';
   const subtitle = production.subtitle || '';
-  const imageUrl = production.image || production.image_url || production.imageUrl || '';
+  
+  // Use gallery image as primary if no image in production
+  const productionImage = production.image || production.image_url || production.imageUrl || '';
+  const imageUrl = productionImage || (gallery && gallery.length > 0 ? gallery[0].url : '');
+  
   const authors = production.authors || '';
   const director = production.director || '';
   const premiereDate = production.premiere_date || production.premiereDate || '';
@@ -333,7 +330,7 @@ const ProfileModal = ({ production, open, onClose }) => {
           <div className="md:col-span-1 space-y-4">
               {/* Date de spectacol */}
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                   Date de spectacol
                 </h3>
@@ -549,7 +546,7 @@ const ProfileModal = ({ production, open, onClose }) => {
 
               {/* Detalii premieră */}
               {(premiereDate || production.premiere_year || production.year || production.salaPremierei || production.premiere_venue || production.season || production.performances_count || production.total_performances) && (
-                <div className="bg-gray-50 rounded-lg p-3">                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <div className="bg-gray-50 rounded-lg p-3">                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
                     Detalii premieră
                   </h3>
@@ -596,7 +593,7 @@ const ProfileModal = ({ production, open, onClose }) => {
               {/* Locul spectacolului */}
               {(venueName || venueCity || venueCountry || hallName) && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-map-marker-alt text-indigo-500 mr-2"></i>
                     Locul spectacolului
                   </h3>
@@ -635,7 +632,7 @@ const ProfileModal = ({ production, open, onClose }) => {
               {/* Echipa artistică */}
               {(director || production.author || production.composer || production.choreographer || production.conductor || production.scenographer || production.costume_designer || production.lighting_designer || production.sound_designer) && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-users-cog text-indigo-500 mr-2"></i>
                     Echipa artistică
                   </h3>
@@ -710,7 +707,7 @@ const ProfileModal = ({ production, open, onClose }) => {
               {/* Referințe externe */}
               {(formattedWebsiteUrl || formattedWikipediaUrl || formattedFacebookUrl || formattedInstagramUrl || formattedYoutubeUrl || formattedTicketUrl) && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-link text-indigo-500 mr-2"></i>
                     Referințe externe
                   </h3>
@@ -802,7 +799,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Sinopsis */}
             {cleanDescription(synopsis) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Sinopsis
                 </h3>
@@ -814,7 +811,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Note de program */}
             {cleanDescription(programNotes) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
                   Note de program
                 </h3>
@@ -825,7 +822,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             )}            {/* Context istoric */}
             {cleanDescription(historicalContext) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-history text-indigo-500 mr-2"></i>
                   Context istoric
                 </h3>
@@ -836,7 +833,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             )}            {/* Analiză critică */}
             {cleanDescription(criticalAnalysis) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-search text-indigo-500 mr-2"></i>
                   Analiză critică
                 </h3>
@@ -847,7 +844,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             )}            {/* Recepție și impact */}
             {cleanDescription(receptionImpact) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Recepție și impact
                 </h3>
@@ -858,7 +855,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             )}            {/* Premii și distincții */}
             {cleanDescription(awards) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
@@ -1065,7 +1062,7 @@ const ProfileModal = ({ production, open, onClose }) => {
 
             {/* Team Information */}
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-users text-indigo-500 mr-2"></i>
                 Echipa de producție
               </h3>
@@ -1194,7 +1191,7 @@ const ProfileModal = ({ production, open, onClose }) => {
 
             {/* External Links Section */}
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Linkuri externe (editabile)
               </h3>
@@ -1299,7 +1296,7 @@ const ProfileModal = ({ production, open, onClose }) => {
 
             {/* Critical Reception */}
             {production.critical_reception && (
-              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-comments text-indigo-500 mr-2"></i>
                   Recepție critică
                 </h3>
@@ -1312,7 +1309,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Press Coverage */}
             {production.press_coverage && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-newspaper text-indigo-500 mr-2"></i>
                   Acoperire în presă
                 </h3>
@@ -1325,7 +1322,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Audience Reception */}
             {production.audience_reception && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-heart text-indigo-500 mr-2"></i>
                   Recepția publicului
                 </h3>
@@ -1338,7 +1335,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Technical Requirements */}
             {production.technical_requirements && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-cogs text-indigo-500 mr-2"></i>
                   Cerințe tehnice
                 </h3>
@@ -1351,7 +1348,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Tour History */}
             {production.tour_history && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-route text-indigo-500 mr-2"></i>
                   Istoric turnee
                 </h3>
@@ -1362,7 +1359,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             )}            {/* English Description */}
             {cleanDescription(production.description_en) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Descriere în engleză
                 </h3>
@@ -1375,7 +1372,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Team Members */}
             {production.team_members && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Membri echipă
                 </h3>
@@ -1388,7 +1385,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Writer */}
             {production.writer && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-pen text-indigo-500 mr-2"></i>
                   Dramaturg/Scriitor
                 </h3>
@@ -1401,7 +1398,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Crew */}
             {production.crew && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-tools text-indigo-500 mr-2"></i>
                   Echipă tehnică
                 </h3>
@@ -1410,7 +1407,7 @@ const ProfileModal = ({ production, open, onClose }) => {
                 </div>
               </div>            )}            {/* Persoane asociate */}
             {relatedPersons && relatedPersons.length > 0 && (
-              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
                 </h3><div className="space-y-2">
@@ -1464,7 +1461,7 @@ const ProfileModal = ({ production, open, onClose }) => {
               </div>
             )}            {/* Opere asociate */}
             {relatedWorks && relatedWorks.length > 0 && (
-              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <div className="bg-gray-50 rounded-lg p-3">                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
                   Opere asociate ({relatedWorks.length})
                 </h3><div className="space-y-2">
@@ -1519,7 +1516,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Instituții asociate */}
             {relatedInstitutions && relatedInstitutions.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-building text-indigo-500 mr-2"></i>
                   Instituții asociate ({relatedInstitutions.length})
                 </h3>
@@ -1588,7 +1585,7 @@ const ProfileModal = ({ production, open, onClose }) => {
             {/* Galeria de imagini */}
             {gallery && gallery.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-images text-indigo-500 mr-2"></i>
                   Galeria imaginilor ({gallery.length})
                 </h3>

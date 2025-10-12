@@ -594,7 +594,7 @@ const ProfileModal = ({ person, open, onClose }) => {
           {/* Lucrări asociate */}
           {relatedWorks && relatedWorks.length > 0 && (
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-book text-indigo-500 mr-2"></i>
                 Lucrări ({relatedWorks.length})
               </h3>
@@ -646,7 +646,7 @@ const ProfileModal = ({ person, open, onClose }) => {
           {/* Spectacole asociate */}
           {relatedProductions && relatedProductions.length > 0 && (
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                 Spectacole ({relatedProductions.length})
               </h3>
@@ -698,7 +698,7 @@ const ProfileModal = ({ person, open, onClose }) => {
           {/* Galeria de imagini */}
           {gallery && gallery.length > 0 && (
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-images text-indigo-500 mr-2"></i>
                 Galeria imaginilor ({gallery.length})
               </h3>

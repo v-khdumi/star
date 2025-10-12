@@ -258,7 +258,7 @@ const InlineEditWorkPage = () => {
             
             {/* Basic Information - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>
@@ -364,7 +364,7 @@ const InlineEditWorkPage = () => {
             
             {/* Publication Details - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                 Detalii publicare
               </h3>
@@ -421,7 +421,7 @@ const InlineEditWorkPage = () => {
             
             {/* External Links - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Link-uri externe
               </h3>
@@ -479,7 +479,7 @@ const InlineEditWorkPage = () => {
 
             {/* Social Share Section - NOT EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                 Distribuie
               </h3>
@@ -495,7 +495,7 @@ const InlineEditWorkPage = () => {
 
             {/* Description Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Descriere
               </h3>
@@ -513,7 +513,7 @@ const InlineEditWorkPage = () => {
 
             {/* Synopsis Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-scroll text-indigo-500 mr-2"></i>
                 Sinopsis
               </h3>
@@ -531,7 +531,7 @@ const InlineEditWorkPage = () => {
 
             {/* Characters Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-users text-indigo-500 mr-2"></i>
                 Personaje
               </h3>
@@ -549,7 +549,7 @@ const InlineEditWorkPage = () => {
 
             {/* Themes Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-lightbulb text-indigo-500 mr-2"></i>
                 Teme și motive
               </h3>
@@ -567,7 +567,7 @@ const InlineEditWorkPage = () => {
 
             {/* Analysis Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-microscope text-indigo-500 mr-2"></i>
                 Analiză literară
               </h3>
@@ -585,7 +585,7 @@ const InlineEditWorkPage = () => {
 
             {/* Historical Context Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-history text-indigo-500 mr-2"></i>
                 Context istoric
               </h3>
@@ -603,7 +603,7 @@ const InlineEditWorkPage = () => {
 
             {/* Cultural Impact Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-globe text-indigo-500 mr-2"></i>
                 Impact cultural
               </h3>
@@ -621,7 +621,7 @@ const InlineEditWorkPage = () => {
 
             {/* Awards Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                 Premii și recunoașteri
               </h3>
@@ -639,7 +639,7 @@ const InlineEditWorkPage = () => {
 
             {/* Performance Details Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                 Detalii de reprezentare
               </h3>
@@ -705,7 +705,7 @@ const InlineEditWorkPage = () => {
 
             {/* Bibliography Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book text-indigo-500 mr-2"></i>
                 Bibliografie
               </h3>
@@ -724,7 +724,7 @@ const InlineEditWorkPage = () => {
             {/* Administrative Information - EDITABLE but only for admins */}
             {canManageContent() && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-cog text-indigo-500 mr-2"></i>
                   Informații administrative
                 </h3>

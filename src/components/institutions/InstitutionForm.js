@@ -1081,7 +1081,7 @@ const InstitutionForm = ({
               <div className="space-y-6 bg-gray-50 rounded-lg p-6">
                 {/* Address section */}
                 <div>
-                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-center gap-2">
+                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-start gap-2">
                   </h3>
                   
                   {/* Two-column layout for address fields */}
@@ -1171,7 +1171,7 @@ const InstitutionForm = ({
 
                 {/* Contact section */}
                 <div>
-                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-center gap-2">
+                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-start gap-2">
                   </h3>
                   
                   {/* Two-column layout for contact fields */}

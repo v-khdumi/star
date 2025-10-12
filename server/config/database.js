@@ -22,8 +22,28 @@ const dbConfig = {
 const pool = new Pool(dbConfig);
 
 // PostgreSQL pool is ready to use
-pool.on('connect', () => {
+pool.on('connect', (client) => {
   console.log('✅ Connected to PostgreSQL database:', process.env.DB_NAME);
+  
+  // Test query to verify connection and schema
+  client.query('SELECT current_database(), current_schema(), version()', (err, result) => {
+    if (!err && result.rows.length > 0) {
+      console.log('📊 Database context:', {
+        database: result.rows[0].current_database,
+        schema: result.rows[0].current_schema,
+        version: result.rows[0].version.split(' ')[0] + ' ' + result.rows[0].version.split(' ')[1]
+      });
+    }
+  });
+  
+  // Test if production table exists
+  client.query('SELECT COUNT(*) as count FROM __production', (err, result) => {
+    if (!err && result.rows.length > 0) {
+      console.log('✅ __production table accessible, total rows:', result.rows[0].count);
+    } else if (err) {
+      console.error('❌ Cannot access __production table:', err.message);
+    }
+  });
 });
 
 // Handle pool errors

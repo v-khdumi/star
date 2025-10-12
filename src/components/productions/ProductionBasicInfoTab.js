@@ -33,7 +33,7 @@ const BasicInfoTab = ({
     return (
     <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
-        <h3 className="text-base font-medium text-gray-700 flex items-center gap-2">
+        <h3 className="text-base font-medium text-gray-700 flex items-start gap-2">
         </h3>
         
         {/* Two-column layout for basic info fields */}

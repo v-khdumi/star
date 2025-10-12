@@ -330,7 +330,7 @@ const InlineEditInstitutionPage = () => {
           <div className="xl:col-span-1 space-y-4 sm:space-y-6">
             {/* Basic Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>              <div className="space-y-4">                <EditableTextSection
@@ -458,7 +458,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Location Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-map-marker-alt text-indigo-500 mr-2"></i>
                 Locație
               </h3>              <div className="space-y-4">
@@ -548,7 +548,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Contact Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-address-card text-indigo-500 mr-2"></i>
                 Informații de contact
               </h3>              <div className="space-y-4">
@@ -602,7 +602,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Social Media & External Links */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Social media și linkuri externe
               </h3>              <div className="space-y-4">
@@ -694,7 +694,7 @@ const InlineEditInstitutionPage = () => {
           <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Content and Description */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Descriere și informații detaliate
               </h3>              <div className="space-y-6">
@@ -834,7 +834,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Management and Personnel */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-user-tie text-indigo-500 mr-2"></i>
                 Management și personal
               </h3>              <div className="space-y-4">
@@ -908,7 +908,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Structure and Facilities */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-building text-indigo-500 mr-2"></i>
                 Structură și facilități
               </h3>              <div className="space-y-4">
@@ -1004,7 +1004,7 @@ const InlineEditInstitutionPage = () => {
 
             {/* Operations */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-cogs text-indigo-500 mr-2"></i>
                 Operațiuni și program
               </h3>              <div className="space-y-4">

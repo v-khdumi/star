@@ -5,6 +5,7 @@ import { useDesignSettings } from '../hooks/useDesignSettings';
 import PersonForm from '../components/persons/PersonForm';
 import ProfileModal from '../components/persons/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
+import apiClient from '../services/apiClient';
 // import { useContentApproval } from '../services/contentApprovalService';
 import externalImageService from '../services/externalImageService';
 import { 
@@ -37,7 +38,7 @@ const PersonsPage = () => {
   
   // State for persons and filters
   const [persons, setPersons] = useState([]);
-  const [filters, setFilters] = useState({ name: '', profession: '', country: '' });
+  const [filters, setFilters] = useState({ name: '', profession: '', country: '', hasImages: false });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -58,6 +59,7 @@ const PersonsPage = () => {
   const [countries, setCountries] = useState([]);
   const [countriesForForm, setCountriesForForm] = useState([]);  const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState('list');
+  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
   // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
@@ -195,16 +197,33 @@ const PersonsPage = () => {
         limit: itemsPerPage,
         sort,
         ...editorFilters
-      };
-      
-      console.log('📡 API call parameters:', searchParams);
+      };      console.log('📡 API call parameters:', searchParams);
+        // 🚀 OPTIMIZED: When hasImages filter is active, fetch ALL persons
+      if (filters.hasImages) {
+        searchParams.limit = 40000; // Fetch all persons (database has 36,732)
+        searchParams.page = 1; // Always get from first page
+        delete searchParams.hasImages; // Remove from API params, we'll filter client-side
+        console.log('🖼️ hasImages active: Fetching all persons for client-side filtering');
+      }
       
       const apiData = await apiAdapter.getPersons(searchParams);
-      
-      if (apiData && apiData.success && apiData.data) {
+        if (apiData && apiData.success && apiData.data) {
         let filteredPersons = [...apiData.data];
         
         console.log(`📊 Received ${filteredPersons.length} persons from API`);
+        
+        // Debug: Log first 3 persons image data
+        if (filteredPersons.length > 0) {
+          console.log('🖼️ PERSONS LIST - First 3 persons image data:');
+          filteredPersons.slice(0, 3).forEach((person, index) => {
+            console.log(`  ${index + 1}. Person ${person.id} (${person.first_name} ${person.last_name}):`, {
+              image: person.image,
+              image_url: person.image_url,
+              gallery: person.gallery,
+              finalImageUrl: person.image || person.image_url || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url) || 'fallback'
+            });
+          });
+        }
         
         // Apply client-side filtering for search with diacritics
         if (filters.name && filters.name.trim()) {
@@ -226,18 +245,141 @@ const PersonsPage = () => {
             (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
           );
           console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
-        }
-
-        if (filters.country && filters.country.trim()) {
+        }        if (filters.country && filters.country.trim()) {
           filteredPersons = filteredPersons.filter(person => 
             (person.country || person.birth_country || person.nationality || '')?.toLowerCase().includes(filters.country.toLowerCase())
           );
           console.log(`🌍 After country filtering: ${filteredPersons.length} persons`);
+        }        // 🚀 OPTIMIZED: Show persons immediately, load images progressively in batches
+        console.log('🖼️ Starting progressive image loading for persons...');
+        
+        // First, show persons without waiting for images
+        let personsWithImages = [...filteredPersons];
+        
+        // Apply "Has Images" filter logic with progressive display
+        let finalPersons = personsWithImages;
+        if (filters.hasImages) {
+          console.log('🖼️ hasImages filter active - using optimized progressive approach...');
+          console.log(`🔍 Will check images for ${filteredPersons.length} persons (after other filters)`);
+          
+          // Initialize progress tracking
+          setImageFilterProgress({ loading: true, processed: 0, total: filteredPersons.length });
+          
+          // First: Show loading state immediately
+          setPersons([]);
+          setTotal(0);
+          setLoading(false); // Allow UI to show progress
+          
+          // Second: Load images progressively in optimized batches
+          const personsWithImagesFound = [];
+          const imagesBatchSize = 20; // Process 20 persons at a time for better throughput
+          const timeoutMs = 5000; // 5 second timeout per request
+          
+          for (let i = 0; i < filteredPersons.length; i += imagesBatchSize) {
+            const batch = filteredPersons.slice(i, i + imagesBatchSize);
+            
+            // Add timeout protection for each batch
+            const batchPromises = batch.map(async (person) => {
+              const timeoutPromise = new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('timeout')), timeoutMs)
+              );
+              
+              const imagePromise = apiClient.get(`/images/gallery/person/${person.id}`)
+                .then(galleryResponse => {
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    return {
+                      ...person,
+                      image: gallery[0].url,
+                      image_url: gallery[0].url,
+                      images: gallery.map(img => ({ url: img.url })),
+                      gallery: gallery,
+                      hasImages: true
+                    };
+                  }
+                  return { ...person, hasImages: false };
+                })
+                .catch(() => ({ ...person, hasImages: false }));
+              
+              try {
+                return await Promise.race([imagePromise, timeoutPromise]);
+              } catch (error) {
+                console.warn(`⏱️ Timeout checking images for person ${person.id}`);
+                return { ...person, hasImages: false };
+              }
+            });
+            
+            const batchResults = await Promise.allSettled(batchPromises);
+            const batchPersonsWithImages = batchResults
+              .filter(result => result.status === 'fulfilled')
+              .map(result => result.value)
+              .filter(person => person.hasImages);
+            
+            personsWithImagesFound.push(...batchPersonsWithImages);
+            
+            // Update progress
+            const processed = Math.min(i + imagesBatchSize, filteredPersons.length);
+            setImageFilterProgress({ loading: true, processed, total: filteredPersons.length });
+            
+            // Update display progressively every batch - show ALL persons found so far
+            setPersons([...personsWithImagesFound]);
+            setTotal(personsWithImagesFound.length);
+            
+            console.log(`🖼️ Batch ${Math.floor(i / imagesBatchSize) + 1}/${Math.ceil(filteredPersons.length / imagesBatchSize)} complete. Found ${batchPersonsWithImages.length} persons with images. Total so far: ${personsWithImagesFound.length}/${processed} checked`);
+            
+            // Minimal delay to prevent overwhelming the server
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+            // Final update
+          setPersons(personsWithImagesFound);
+          setTotal(personsWithImagesFound.length);
+          setImageFilterProgress({ loading: false, processed: filteredPersons.length, total: filteredPersons.length });
+          console.log(`✅ hasImages filter complete: ${personsWithImagesFound.length} persons with images found out of ${filteredPersons.length} checked`);
+        } else {
+          // Normal mode: show persons immediately, load images in background
+          finalPersons = personsWithImages.slice(0, itemsPerPage);
+          setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
+          
+          // Set persons immediately (without images)
+          setPersons(finalPersons);
+          setLoading(false);
+          
+          // Load images progressively in batches of 5
+          console.log('🖼️ Loading images progressively in background...');
+          const batchSize = 5;
+          for (let i = 0; i < finalPersons.length; i += batchSize) {
+            const batch = finalPersons.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (person, index) => {
+                try {
+                  const galleryResponse = await apiClient.get(`/images/gallery/person/${person.id}`);
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    person.image = gallery[0].url;
+                    person.image_url = gallery[0].url;
+                    person.gallery = gallery;
+                    
+                    // Update state progressively
+                    setPersons(prevPersons => {
+                      const updated = [...prevPersons];
+                      const personIndex = updated.findIndex(p => p.id === person.id);
+                      if (personIndex !== -1) {
+                        updated[personIndex] = { ...person };
+                      }
+                      return updated;
+                    });
+                  }
+                } catch (imageError) {
+                  // Silently fail
+                }
+              })
+            );
+          }          console.log('✅ Progressive image loading complete');
+          return; // Exit early since we already set state
         }
         
-        setPersons(filteredPersons);
-        setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
-        console.log(`✅ Final result: ${filteredPersons.length} persons, total: ${apiData.pagination?.total || apiData.total || filteredPersons.length}`);
+        setPersons(finalPersons);
+        console.log(`✅ Final result: ${finalPersons.length} persons displayed, total: ${filters.hasImages ? finalPersons.length : (apiData.pagination?.total || apiData.total)}`);
       } else {
         console.error('❌ API response not successful:', apiData);
         setPersons([]);
@@ -245,25 +387,26 @@ const PersonsPage = () => {
       }
     } catch (err) {
       console.error('❌ Error loading persons:', err);
-      setError(err.message || 'Eroare la încărcarea persoanelor');
-      setPersons([]);
+      setError(err.message || 'Eroare la încărcarea persoanelor');      setPersons([]);
       setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user]);  // Initial load and reload when dependencies change
+  }, [currentPage, itemsPerPage, sort, filters, user]);
+
+  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchPersons();
-  }, [fetchPersons]);
-  // Handlers
+  }, [fetchPersons]);  // Handlers
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
-  
-  const handleResetFilters = () => {
-    setFilters({ name: '', profession: '', country: '' });
+    const handleResetFilters = () => {
+    setFilters({ name: '', profession: '', country: '', hasImages: false });
     setCurrentPage(1); // Reset to first page when filters are reset
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
   // Admin functionality handlers
   const handleAdd = () => {
@@ -417,23 +560,27 @@ const PersonsPage = () => {
     { label: 'Acasă', to: '/' },
     { label: 'Persoane', to: '/persoane' }
   ];
-
   return (    <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Persoane"
       subtitle="Descoperă personalitățile din arta teatrală română"      icon="fas fa-users"
       breadcrumbs={breadcrumbs}
-      headerActions={canManageContent() ? (
-        <div className="flex gap-2">          <StandardButton
+    >
+      {/* Centered Add Button */}
+      {canManageContent() && (
+        <div className="flex justify-center mb-6">
+          <StandardButton
             variant="primary"
             onClick={handleAdd}
             icon="fas fa-plus"
-            size="sm"
-            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
+            size="lg"
+            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-md text-base"
           >
-            Adaugă persoană          </StandardButton>
+            Adaugă persoană
+          </StandardButton>
         </div>
-      ) : null}    >
+      )}
+
       <div className="pb-6">
         {/* Simple search bar consistent with other pages */}
         <div className="mb-3">
@@ -470,7 +617,7 @@ const PersonsPage = () => {
               <div className="sticky top-4">
                 <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
                   <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
                       <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
@@ -501,8 +648,7 @@ const PersonsPage = () => {
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-globe-europe mr-1 text-gray-500"></i>
                         Țara
-                      </label>
-                      <select
+                      </label>                      <select
                         name="country"
                         value={filters.country}
                         onChange={handleFilterChange}
@@ -513,6 +659,22 @@ const PersonsPage = () => {
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
+                    </div>
+
+                    {/* Has Images Filter */}
+                    <div className="flex items-center">
+                      <input
+                        type="checkbox"
+                        id="hasImages"
+                        name="hasImages"
+                        checked={filters.hasImages}
+                        onChange={(e) => setFilters({ ...filters, hasImages: e.target.checked })}
+                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                      />
+                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
+                        <i className="fas fa-image mr-1 text-gray-500"></i>
+                        Doar cu imagini
+                      </label>
                     </div>
 
                     {/* Reset Button */}
@@ -635,6 +797,37 @@ const PersonsPage = () => {
                   {error}
                 </StandardAlert>
               )}
+
+              {/* Image Filter Progress Indicator */}
+              {filters.hasImages && imageFilterProgress.loading && (
+                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
+                  <div className="flex items-center space-x-3">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-blue-800">
+                        Căutăm persoane cu imagini...
+                      </p>
+                      <div className="mt-2 bg-blue-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                          style={{
+                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
+                          }}
+                        ></div>
+                      </div>
+                      <p className="text-xs text-blue-600 mt-1">
+                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
+                      </p>
+                      {persons.length > 0 && (
+                        <p className="text-xs text-blue-800 mt-1 font-medium">
+                          {persons.length} persoane cu imagini găsite până acum
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </StandardCard>
+              )}
+
               <StandardCard className="mb-8">
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
@@ -645,8 +838,7 @@ const PersonsPage = () => {
                     Nu există persoane disponibile.
                   </div>
                 ) : (
-                  <>                    {/* Paginated Persons Display */}
-                    {viewMode === 'cards' ? (                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
+                  <>                    {/* Paginated Persons Display */}                    {viewMode === 'cards' ? (                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
                         ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
@@ -657,14 +849,27 @@ const PersonsPage = () => {
                             hoverable                            noPadding
                             onClick={(e) => handleViewPerson(person, e)}
                           >                            <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
-                              <img
-                                src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
-                                alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
-                                className="w-full h-full object-cover"
-                                onError={(e) => {
-                                  e.target.src = externalImageService.getFallbackImage('person');
-                                }}
-                              />
+                              {(() => {
+                                const imageUrl = person.image 
+                                  || person.image_url 
+                                  || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
+                                
+                                return imageUrl ? (
+                                  <img
+                                    src={imageUrl}
+                                    alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      console.error('🖼️ Card image load error for person:', person.id, imageUrl);
+                                      e.target.src = externalImageService.getFallbackImage('person');
+                                    }}
+                                  />
+                                ) : (
+                                  <div className="flex justify-center items-center h-full text-gray-300">
+                                    <i className="fas fa-user text-4xl"></i>
+                                  </div>
+                                );
+                              })()}
                               {canEditContent(person.institution_id) && (
                                 <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => {
@@ -722,81 +927,118 @@ const PersonsPage = () => {
                           </StandardCard>
                         ))}
                       </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
-                        {persons.map(person => (
-                          <div key={person.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
-                               onClick={(e) => handleViewPerson(person, e)}>
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - More compact sizing */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  <img
-                                    src={person.image || person.image_url || externalImageService.getFallbackImage('person')}
-                                    alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
-                                    className="w-full h-full object-cover"
-                                    onError={(e) => {
-                                      e.target.src = externalImageService.getFallbackImage('person');
-                                    }}
-                                  />
-                                </div>
-                                
-                                {/* Content - More compact text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-0.5">
-                                  <h3 className="text-sm font-semibold text-gray-900 truncate">
-                                    {person.first_name || person.firstName} {person.last_name || person.lastName}
-                                  </h3>
-                                  <div className="space-y-0.5">
-                                    {person.profession && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Profesie:</span> {person.profession}
-                                      </p>
-                                    )}
-                                    {person.country && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Țara:</span> {person.country}
-                                      </p>
-                                    )}
-                                    {person.dates && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
-                                        <span className="font-medium">Perioada:</span> {person.dates}
-                                      </p>
-                                    )}
-                                    {person.birthPlace && (
-                                      <p className="text-xs sm:text-sm text-gray-600 truncate">
-                                        <span className="font-medium">Loc naștere:</span> {person.birthPlace}
-                                      </p>
-                                    )}
+                        {persons.map(person => {
+                          // Debug: Log image data for EVERY person in list view
+                          const imageUrl = person.image 
+                            || person.image_url 
+                            || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
+                          
+                          if (person.id === persons[0]?.id) {
+                            console.log('🖼️ LIST VIEW - First person render details:', {
+                              id: person.id,
+                              name: `${person.first_name} ${person.last_name}`,
+                              image: person.image,
+                              image_url: person.image_url,
+                              gallery: person.gallery,
+                              calculatedImageUrl: imageUrl,
+                              willUseFallback: !imageUrl,
+                              fallbackUrl: externalImageService.getFallbackImage('person')
+                            });
+                          }
+                          
+                          return (
+                            <div key={person.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                                 onClick={(e) => handleViewPerson(person, e)}>
+                              <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                                  {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                    {(() => {
+                                      const imageUrl = person.image 
+                                        || person.image_url 
+                                        || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
+                                      
+                                      return imageUrl ? (
+                                        <img
+                                          src={imageUrl}
+                                          alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => {
+                                            console.error('🖼️ Image load error for person:', person.id, imageUrl);
+                                            e.target.src = externalImageService.getFallbackImage('person');
+                                          }}
+                                          onLoad={() => {
+                                            if (person.id === persons[0]?.id) {
+                                              console.log('✅ Image loaded successfully for person:', person.id, imageUrl);
+                                            }
+                                          }}
+                                        />
+                                      ) : (
+                                        <div className="flex justify-center items-center h-full text-gray-300">
+                                          <i className="fas fa-user text-4xl"></i>
+                                        </div>
+                                      );
+                                    })()}
+                                  </div>
+                                  
+                                  {/* Content - More compact text and spacing */}
+                                  <div className="flex-1 min-w-0 space-y-0.5">
+                                    <h3 className="text-sm font-semibold text-gray-900 truncate">
+                                      {person.first_name || person.firstName} {person.last_name || person.lastName}
+                                    </h3>
+                                    <div className="space-y-0.5">
+                                      {person.profession && (
+                                        <p className="text-xs text-gray-600 truncate">
+                                          <span className="font-medium">Profesie:</span> {person.profession}
+                                        </p>
+                                      )}
+                                      {person.country && (
+                                        <p className="text-xs text-gray-600 truncate">
+                                          <span className="font-medium">Țara:</span> {person.country}
+                                        </p>
+                                      )}
+                                      {person.dates && (
+                                        <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                          <span className="font-medium">Perioada:</span> {person.dates}
+                                        </p>
+                                      )}
+                                      {person.birthPlace && (
+                                        <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                          <span className="font-medium">Loc naștere:</span> {person.birthPlace}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
 
-                              {/* Action Buttons - Compact vertical stack for mobile */}
-                              {canEditContent(person.institution_id) && (
-                                <div className="flex flex-col gap-1 flex-shrink-0">                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleEdit(person);
-                                    }}
-                                    className="text-gray-400 hover:text-blue-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
-                                    title="Editează"
-                                  >
-                                    <i className="fas fa-edit text-xs mr-1"></i>
-                                    Editează
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDelete(person.id);
-                                    }}
-                                    className="text-gray-400 hover:text-red-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
-                                    title="Șterge"
-                                  >
-                                    <i className="fas fa-trash-alt text-xs mr-1"></i>
-                                    Șterge
-                                  </button>
-                                </div>
-                              )}
+                                {/* Action Buttons - Compact vertical stack for mobile */}
+                                {canEditContent(person.institution_id) && (
+                                  <div className="flex flex-col gap-1 flex-shrink-0">                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleEdit(person);
+                                      }}
+                                      className="text-gray-400 hover:text-blue-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
+                                      title="Editează"
+                                    >
+                                      <i className="fas fa-edit text-xs mr-1"></i>
+                                      Editează
+                                    </button>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDelete(person.id);
+                                      }}
+                                      className="text-gray-400 hover:text-red-600 transition-colors px-2 py-1 flex items-center justify-start rounded text-xs whitespace-nowrap"
+                                      title="Șterge"
+                                    >
+                                      <i className="fas fa-trash-alt text-xs mr-1"></i>
+                                      Șterge
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 
@@ -868,9 +1110,8 @@ const PersonsPage = () => {
                 )}
               </StandardCard>
             </div>
-          </div>        </div>
-      </div>
-
+          </div>        </div>      </div>
+      
       {/* 80% Width Form Modal to match admin layout */}
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 overflow-auto backdrop-blur-sm">
@@ -896,7 +1137,8 @@ const PersonsPage = () => {
                   >
                     <i className="fas fa-times" aria-hidden="true"></i>
                     <span className="sr-only">Închide</span>
-                  </StandardButton>                </div>
+                  </StandardButton>
+                </div>
               </div>
               
               {/* Content area */}
@@ -923,7 +1165,8 @@ const PersonsPage = () => {
           onClose={() => {
             setShowProfileModal(false);
             setSelectedPerson(null);
-          }}        />
+          }}
+        />
       )}
     </StandardPageLayout>
   );

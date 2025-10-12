@@ -1,16 +1,11 @@
 import React from 'react';
-import Logo from '../common/Logo';
 
 function Footer() {
   return (    <footer className="bg-white border-t border-gray-200 text-xs rounded-t-lg">
       <div className="max-w-none mx-auto py-3 px-3 sm:py-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16">
         {/* Main footer content - mobile optimized layout */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
-          {/* About section */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-5">          {/* About section */}
           <div className="mb-2 sm:mb-3">
-            <div className="flex items-center space-x-2 mb-2 sm:mb-3">
-              <Logo size="small" />
-            </div>
             <h3 className="font-semibold text-gray-900 text-sm mb-1.5 sm:mb-2">Repertoriul Digital</h3>
             <div className="text-gray-600 text-xs leading-relaxed mb-1.5 sm:mb-2 space-y-1">
               {/* Mobile: Stack links vertically, Desktop: Keep horizontal */}
@@ -61,29 +56,27 @@ function Footer() {
               Institutul Național al Patrimoniului<br />
               Ministerul Culturii
             </p>
-          </div>
-
-          {/* Contact information */}
+          </div>          {/* Contact information */}
           <div className="mb-2 sm:mb-3">
             <h4 className="font-semibold text-gray-900 mb-1.5 sm:mb-2 text-sm">Contact</h4>
-            <div className="grid grid-cols-1 gap-1 sm:gap-1.5">
+            <div className="space-y-1 sm:space-y-1.5">
               <div className="text-gray-600 flex items-start text-xs">
-                <i className="fas fa-envelope-open text-gray-400 w-4 mr-1.5 mt-0.5 flex-shrink-0"></i>
+                <i className="fas fa-envelope-open text-gray-400 w-4 mr-2 mt-0.5 flex-shrink-0"></i>
                 <span className="break-all">cimec@cimec.ro</span>
               </div>
               <div className="text-gray-600 flex items-start text-xs">
-                <i className="fas fa-phone text-gray-400 w-4 mr-1.5 mt-0.5 flex-shrink-0"></i>
+                <i className="fas fa-phone text-gray-400 w-4 mr-2 mt-0.5 flex-shrink-0"></i>
                 <div className="flex flex-col space-y-0.5">
                   <span>+(40 21) 317 90 72</span>
                   <span>+(40 21) 317 90 63</span>
                 </div>
               </div>
-              <div className="text-gray-600 flex items-center text-xs">
-                <i className="fas fa-map-marker-alt text-gray-400 w-4 mr-1.5 flex-shrink-0"></i>
+              <div className="text-gray-600 flex items-start text-xs">
+                <i className="fas fa-map-marker-alt text-gray-400 w-4 mr-2 mt-0.5 flex-shrink-0"></i>
                 <span>București, România</span>
               </div>
-              <div className="text-gray-600 flex items-center text-xs">
-                <i className="fas fa-globe text-gray-400 w-4 mr-1.5 flex-shrink-0"></i>
+              <div className="text-gray-600 flex items-start text-xs">
+                <i className="fas fa-globe text-gray-400 w-4 mr-2 mt-0.5 flex-shrink-0"></i>
                 <span>patrimoniu.ro</span>
               </div>
             </div>

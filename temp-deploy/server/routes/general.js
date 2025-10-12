@@ -2,10 +2,17 @@ const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { authenticateToken, requireeditor } = require('../middleware/auth');
+const ProductionService = require('../services/productionService');
+const PersonService = require('../services/personService');
+const WorkService = require('../services/workService');
+const InstitutionService = require('../services/institutionService');
 const path = require('path');
 const fs = require('fs');
 
 const router = express.Router();
+
+console.log('🔥🔥🔥 [TEMP-DEPLOY] general.js routes file loaded - VERSION 2.0 - PRODUCTION ROUTE ADDED - timestamp:', new Date().toISOString());
+console.log('🎯 [TEMP-DEPLOY] Production detail route will be registered at line ~820');
 
 // ============= AI STATUS PUBLIC ENDPOINT =============
 
@@ -812,37 +819,52 @@ router.get('/productions', optionalAuth, async (req, res) => {
 });
 
 // Get individual production by ID
-router.get('/productions/:id', async (req, res) => {  try {
-    const { id } = req.params;const result = await pool.query(`
-      SELECT 
-        p.*,
-        i.name as institution_name,
-        i.city as institution_city,
-        i.county as institution_county,
-        h.name as hall_name,
-        h.name_en as hall_name_en,
-        l.name as language_name,
-        g.name as genre_name,
-        pt.name as production_type_name,
-        (SELECT COUNT(*) FROM __performance perf WHERE perf.production_id = p.id) as performance_count      FROM __production p
-      LEFT JOIN __institution i ON p.institution_id = i.id
-      LEFT JOIN __hall h ON h.institution_id = p.institution_id
-      LEFT JOIN __language l ON p.language_id = l.id
-      LEFT JOIN __production_genre g ON p.genre_id = g.id
-      LEFT JOIN __production_type pt ON p.type_id = pt.id
-      WHERE p.id = $1
-    `, [id]);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Production not found' });
-    }    const production = result.rows[0];
-
-    res.json(production);
+router.get('/productions/:id', optionalAuth, async (req, res) => {
+  try {
+    console.log('');
+    console.log('🌐🌐🌐 [TEMP-DEPLOY] ===== PRODUCTION DETAIL ROUTE HIT ===== 🌐🌐🌐');
+    console.log('🎯 [TEMP-DEPLOY] Route handler - GET /productions/:id called with:', {
+      paramId: req.params.id,
+      paramType: typeof req.params.id,
+      fullPath: req.path,
+      baseUrl: req.baseUrl,
+      originalUrl: req.originalUrl
+    });
+    console.log('');
+    
+    const production = await ProductionService.findById(req.params.id);
+    
+    console.log('📦 [TEMP-DEPLOY] Service returned:', {
+      hasProduction: !!production,
+      productionData: production ? { id: production.id, title: production.title } : null
+    });
+    
+    if (!production) {
+      console.log('⚠️ [TEMP-DEPLOY] Returning 404 - Production not found for ID:', req.params.id);
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Production not found' 
+      });
+    }
+    
+    console.log('✅ [TEMP-DEPLOY] Returning 200 - Production found:', production.title);
+    console.log('🌐🌐🌐 [TEMP-DEPLOY] ===== END PRODUCTION DETAIL ROUTE ===== 🌐🌐🌐');
+    console.log('');
+    res.json({ 
+      success: true, 
+      data: production 
+    });
+    
   } catch (error) {
-    console.error('Error getting production:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    console.error('❌ [TEMP-DEPLOY] Route handler error for /productions/:id:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
   }
 });
+
+console.log('✅✅✅ [TEMP-DEPLOY] Route registered: GET /productions/:id at line ~820 - VERSION 2.0 ✅✅✅');
 
 // PUT /productions/:id/cast - Update cast roles for a production
 router.put('/productions/:id/cast', async (req, res) => {

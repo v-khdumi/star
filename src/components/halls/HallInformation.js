@@ -61,7 +61,7 @@ const HallInformation = ({ institutionId, productionId, showTitle = true, compac
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
             Săli / Scene
           </h3>
@@ -82,7 +82,7 @@ const HallInformation = ({ institutionId, productionId, showTitle = true, compac
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
             Săli / Scene
           </h3>
@@ -125,7 +125,7 @@ const HallInformation = ({ institutionId, productionId, showTitle = true, compac
   return (
     <StandardCard>
       {showTitle && (
-        <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+        <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
           <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
           Săli / Scene ({halls.length})
         </h3>

@@ -35,11 +35,9 @@ const StandardPageLayout = ({
             <div className="absolute bottom-0 left-0 w-96 h-96 bg-sky-100 rounded-full translate-y-32 -translate-x-32 blur-3xl"></div>
           </div>
           
-          <div className={`relative z-10 max-w-none mx-auto px-2 sm:px-3 lg:px-4 xl:px-8 2xl:px-12 ${fullWidth ? 'max-w-none px-6' : ''}`}>
-            <div className="page-header-content py-8 sm:py-12">              {/* Breadcrumbs - Modern styling with better spacing */}
-              {breadcrumbs.length > 0 && (
-                <nav className="mb-4 sm:mb-6 flex justify-center sm:justify-start" aria-label="Breadcrumb">
-                  <ol className="flex items-center space-x-2 sm:space-x-3 text-xs sm:text-sm bg-white/70 backdrop-blur-sm px-3 sm:px-4 py-2 rounded-full border border-white/50 shadow-sm">
+          <div className={`relative z-10 max-w-none mx-auto px-2 sm:px-3 lg:px-4 xl:px-8 2xl:px-12 ${fullWidth ? 'max-w-none px-6' : ''}`}>            <div className="page-header-content py-8 sm:py-12">              {/* Breadcrumbs - Modern styling with better spacing */}              {breadcrumbs.length > 0 && (
+                <nav className="mb-4 sm:mb-6 overflow-x-auto inline-block" aria-label="Breadcrumb">
+                  <ol className="flex items-center space-x-2 sm:space-x-3 text-xs sm:text-sm bg-white/70 backdrop-blur-sm px-3 sm:px-4 py-2 rounded-full border border-white/50 shadow-sm whitespace-nowrap">
                     {breadcrumbs.map((crumb, index) => (
                       <React.Fragment key={index}>
                         {index > 0 && (
@@ -64,27 +62,24 @@ const StandardPageLayout = ({
                       </React.Fragment>
                     ))}
                   </ol>
-                </nav>
-              )}
-                {/* Page Title and Subtitle - Modern centered layout */}
-              <div className="text-center mb-6 sm:mb-8">
+                </nav>              )}
+                {/* Page Title and Subtitle - Left aligned layout */}
+              <div className="mb-6 sm:mb-8">
                 <div className="space-y-3 sm:space-y-4">
-                  <h1 className="heading-lg flex items-center justify-center text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 tracking-tight">
+                  <h1 className="heading-lg flex items-center text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 tracking-tight">
                     {icon && (
                       <i className={`${icon} mr-2 sm:mr-4 text-primary-600 flex-shrink-0`}></i>
                     )}
                     <span>{title}</span>
                   </h1>                  {subtitle && (
-                    <p className="text-body text-sm sm:text-base md:text-lg text-gray-600 max-w-none mx-auto leading-relaxed px-4">
+                    <p className="text-body text-sm sm:text-base md:text-lg text-gray-600 leading-relaxed">
                       {subtitle}
                     </p>
                   )}
-                </div>
-              </div>
-                {/* Header Actions - Modern centered layout with glass effect */}
+                </div>              </div>              {/* Header Actions - Centered layout with glass effect */}
               {headerActions && (
-                <div className="flex justify-center mt-6 sm:mt-8">
-                  <div className="flex items-center space-x-2 sm:space-x-4 bg-white/80 backdrop-blur-sm border border-white/60 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 shadow-lg hover:shadow-xl transition-all duration-300">
+                <div className="mt-6 sm:mt-8 flex justify-center">
+                  <div className="inline-flex items-center space-x-2 sm:space-x-4 bg-white/80 backdrop-blur-sm border border-white/60 rounded-2xl px-4 sm:px-6 py-3 sm:py-4 shadow-lg hover:shadow-xl transition-all duration-300">
                     {headerActions}
                   </div>
                 </div>

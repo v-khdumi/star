@@ -86,26 +86,18 @@ const WorkDetailPage = () => {  const { id } = useParams();
           setWork(mappedWorkData);
         } else {
           setError('Lucrarea nu a fost găsită.');
-        }
-
-        // Load gallery images for this work (if available)
+        }        // Load gallery images for this work (if available)
         try {
           const gid = (workObj && workObj.id) ? workObj.id : id;
           const galleryResponse = await apiClient.get(`/images/gallery/work/${gid}`);
-          const payload = galleryResponse?.data;
-          if (payload?.success && Array.isArray(payload.images)) {
-            setGallery(payload.images);
-          } else if (Array.isArray(payload)) {
-            setGallery(payload);
-          } else if (Array.isArray(payload?.data)) {
-            setGallery(payload.data);
-          } else {
-            setGallery([]);
+          if (galleryResponse.data.success) {
+            setGallery(galleryResponse.data.images || []);
+            console.log('✅ WorkDetailPage: Gallery loaded:', galleryResponse.data.images?.length || 0, 'images');
           }
         } catch (galleryErr) {
           console.warn('WorkDetailPage: Could not load gallery for work:', galleryErr);
           setGallery([]);
-        }        // Fetch related persons using robust payload handling
+        }// Fetch related persons using robust payload handling
         try {
           const personsResponse = await apiClient.get(`/works/${id}/persons`);
           const payload = personsResponse?.data;
@@ -160,47 +152,41 @@ const WorkDetailPage = () => {  const { id } = useParams();
 
     fetchWorkDetails();
   }, [id]);
-
   if (loading) {
     return (
       <StandardPageLayout 
         backgroundColor="bg-[#f7f8fa]"
         title="Detalii Lucrare" 
-        subtitle="Încărcăm informațiile lucrării..."
         icon="fas fa-book"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Lucrări', to: '/lucrari' },
           { label: 'Detalii', to: null },
         ]}
-        showBackButton={true}
-      >
+        showBackButton={true}      >
         <StandardCard>
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mx-auto mb-4"></div>
+          <div className="py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mb-4"></div>
             <p className="text-gray-500">Se încarcă detaliile lucrării...</p>
           </div>
         </StandardCard>
       </StandardPageLayout>
     );
   }
-
   if (error || !work) {
     return (
       <StandardPageLayout 
         backgroundColor="bg-[#f7f8fa]"
         title="Eroare" 
-        subtitle="Nu s-au putut încărca informațiile"
         icon="fas fa-exclamation-triangle"        breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Lucrări', to: '/lucrari' },
           { label: 'Eroare', to: null },
         ]}
-        showBackButton={true}
-      >
+        showBackButton={true}      >
         <StandardCard>
-          <div className="text-center py-8">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <i className="fas fa-exclamation-triangle text-red-600 text-2xl"></i>
+          <div className="py-8">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center mb-4">
+              <i className="fas fa-exclamation-triangle text-red-600 text-2xl ml-5"></i>
             </div>
             <p className="text-gray-600 mb-2">{error || 'Lucrarea nu a fost găsită.'}</p>
           </div>
@@ -211,11 +197,9 @@ const WorkDetailPage = () => {  const { id } = useParams();
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/lucrari' },
     { label: work.name_original || work.name_ro || work.title || 'Titlu original', to: null },  ];
-  return (
-    <StandardPageLayout
+  return (    <StandardPageLayout
       backgroundColor="bg-[#f7f8fa]"
       title={cleanText(work.name_original || work.name_ro || work.title) || 'Lucrare'}
-      subtitle={work.author_name || 'Detalii lucrare'}
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
       showBackButton={true}      headerActions={(() => {
@@ -240,10 +224,9 @@ const WorkDetailPage = () => {  const { id } = useParams();
           <div className="relative">
             <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{background: 'rgb(44, 82, 130)'}}>
               <div className="absolute inset-0 opacity-20" style={{backgroundImage: 'url("/assets/images/pattern.png")', backgroundRepeat: 'repeat', backgroundSize: '120px'}}></div>
-              
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
+                <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
                 <img
-                  src={work.image_url || work.image || externalImageService.getFallbackImage('work')}
+                  src={work.image_url || work.image || (gallery && gallery.length > 0 ? gallery[0].url : null) || externalImageService.getFallbackImage('work')}
                   alt={`Copertă pentru ${work.name_original || work.name_ro || work.title}`}
                   className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                   onError={(e) => { 
@@ -272,7 +255,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
           <div className="xl:col-span-1 space-y-4 sm:space-y-6">
             {/* Basic Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>                <div className="space-y-3 text-sm">
@@ -400,7 +383,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Publishing Details */}
             {(work.publisher || work.city || work.country || work.pages || work.isbn) && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Detalii publicare
                 </h3>
@@ -451,7 +434,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Manuscript and Source Information */}
             {(work.manuscript || work.source_text || work.stage_directions || work.legacy_data) && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-scroll text-indigo-500 mr-2"></i>
                   Informații manuscris și sursă
                 </h3>
@@ -490,7 +473,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Translation and Location Information */}
             {(work.translation_status || work.premiere_location || work.premiere_institution || work.revival_history) && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-globe text-indigo-500 mr-2"></i>
                   Informații traducere și locație
                 </h3>
@@ -529,7 +512,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* External References */}
             {(work.wikipedia_url || work.imdb_url || work.goodreads_url || work.official_website || work.digital_library_url || work.library_url || work.academia_url || work.jstor_url || work.youtube_url || work.podcast_url || work.amazon_url || work.cinemagia_url) && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
                   Referințe externe
                 </h3>
@@ -711,7 +694,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Synopsis */}
             {work.synopsis && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                   Sinopsis
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -723,7 +706,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Plot Summary */}
             {work.plot_summary && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-list-ol text-indigo-500 mr-2"></i>
                   Rezumat intrigă
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -735,7 +718,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Characters */}
             {work.characters && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Personaje
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -747,7 +730,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Themes */}
             {work.themes && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-lightbulb text-indigo-500 mr-2"></i>
                   Teme principale
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -759,7 +742,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Historical Context */}
             {work.historical_context && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-history text-indigo-500 mr-2"></i>
                   Context istoric
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -771,7 +754,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Literary Analysis */}
             {work.literary_analysis && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-search text-indigo-500 mr-2"></i>
                   Analiză literară
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -783,7 +766,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Cultural Impact */}
             {work.cultural_impact && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-globe-americas text-indigo-500 mr-2"></i>
                   Impact cultural
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -795,7 +778,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Adaptations */}
             {work.adaptations && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-film text-indigo-500 mr-2"></i>
                   Adaptări
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -807,7 +790,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Awards */}
             {work.awards && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -819,7 +802,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Reception Impact */}
             {work.reception_impact && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-chart-line text-indigo-500 mr-2"></i>
                   Impact și recepție
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -831,7 +814,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Notable Quotes */}
             {work.notable_quotes && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-quote-left text-indigo-500 mr-2"></i>
                   Citate notabile
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -843,7 +826,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Other URLs Text */}
             {work.other_urls_text && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
                   Alte resurse online
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -854,7 +837,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
 
             {/* Reviews */}
             {work.reviews && (
-              <StandardCard>                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <StandardCard>                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-comment-dots text-indigo-500 mr-2"></i>
                   Recenzii
                 </h3><div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -865,7 +848,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
 
             {/* Critical Reception */}
             {work.critical_reception && (              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-comments text-indigo-500 mr-2"></i>
                   Recepție critică
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -877,7 +860,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Bibliography */}
             {work.bibliography && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-list text-indigo-500 mr-2"></i>
                   Bibliografie
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -889,7 +872,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Translation History */}
             {work.translation_history && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Istoric traduceri
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -901,7 +884,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Performance History */}
             {work.performance_history && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Istoric reprezentații
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -913,7 +896,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Description */}
             {work.description && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -925,7 +908,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Notes */}
             {work.notes && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
                   Note
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -937,7 +920,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* English Description */}
             {work.description_en && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Descriere în engleză
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -947,7 +930,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             )}            {/* English Short Description */}
             {work.short_desc_en && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Descriere scurtă în engleză
                 </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
@@ -958,7 +941,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Administrative Information - Only for admins */}
             {canManageContent() && (work.internal_notes || work.admin_notes || work.editorial_notes) && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-shield-alt text-indigo-500 mr-2"></i>
                   Informații administrative
                 </h3>
@@ -995,7 +978,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Related Persons */}
             {relatedPersons.length > 0 && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
                 </h3>                <div className="grid grid-cols-1 gap-3">
@@ -1021,7 +1004,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
                       <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
                     </Link>                  ))}
                   {relatedPersons.length > 5 && (
-                    <div className="text-center pt-2">
+                    <div className="pt-2">
                       {!showAllPersons ? (
                         <button
                           onClick={() => setShowAllPersons(true)}
@@ -1046,7 +1029,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Related Productions */}
             {relatedProductions.length > 0 && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Spectacole asociate ({relatedProductions.length})
                 </h3>                <div className="grid grid-cols-1 gap-3">
@@ -1073,7 +1056,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
                       <i className="fas fa-chevron-right text-gray-400 text-xs"></i>
                     </Link>                  ))}
                   {relatedProductions.length > 5 && (
-                    <div className="text-center pt-2">
+                    <div className="pt-2">
                       {!showAllProductions ? (
                         <button
                           onClick={() => setShowAllProductions(true)}
@@ -1097,7 +1080,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
             {/* Gallery */}
             {gallery && gallery.length > 0 && (
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-images text-indigo-500 mr-2"></i>
                   Galerie imagini ({gallery.length})
                 </h3>
@@ -1136,7 +1119,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
 
             {/* Actions */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-tools text-indigo-500 mr-2"></i>
                 Acțiuni
               </h3>
@@ -1150,7 +1133,7 @@ const WorkDetailPage = () => {  const { id } = useParams();
                 </Link>
               </div>            </StandardCard>            {/* Share */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                 Distribuie
               </h3>

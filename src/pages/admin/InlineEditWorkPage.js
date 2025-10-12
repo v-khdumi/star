@@ -438,7 +438,7 @@ const InlineEditWorkPage = () => {
           <div className="xl:col-span-1 space-y-4 sm:space-y-6">
             {/* Basic Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>              <div className="space-y-4">                <EditableTextSection
@@ -555,7 +555,7 @@ const InlineEditWorkPage = () => {
 
             {/* Publication Information */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                 Detalii publicare
               </h3>              <div className="space-y-4">                <EditableTextSection
@@ -634,7 +634,7 @@ const InlineEditWorkPage = () => {
 
             {/* Dates and Performance */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-calendar text-indigo-500 mr-2"></i>
                 Date și reprezentații
               </h3>              <div className="space-y-4">                <DateFieldsInput
@@ -703,7 +703,7 @@ const InlineEditWorkPage = () => {
 
             {/* External Links */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Referințe externe
               </h3>              <div className="space-y-4">                <EditableTextSection
@@ -848,7 +848,7 @@ const InlineEditWorkPage = () => {
           <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Content and Analysis */}
             <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Conținut și analiză
               </h3>

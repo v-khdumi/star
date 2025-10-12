@@ -172,11 +172,10 @@ const ProfileModal = ({ work, open, onClose }) => {
   
   // Verificați dacă există o lucrare
   if (!work) return null;  
-
   // Extrage valorile din lucrare, luând în considerare ambele formate posibile
   const title = cleanText(work.name_ro || work.title || work.name || '');
   const originalTitle = cleanText(work.name_original || work.original_title || '');
-  const imageUrl = work.image || work.imageUrl || work.image_url || '';
+  const imageUrl = work.image || work.imageUrl || work.image_url || (gallery && gallery.length > 0 ? gallery[0].url : '') || '';
   const publisher = cleanText(work.publisher || '');
   const pages = work.pages || '';
   const isbn = work.isbn || '';
@@ -278,7 +277,7 @@ const ProfileModal = ({ work, open, onClose }) => {
               
             {/* Date despre operă */}
             <div className="bg-gray-50 rounded-lg p-3">
-              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+              <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Date despre operă
               </h3>
@@ -461,7 +460,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Date despre publicație */}
             {(publisher || pages || formattedISBN || city || country) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Date despre publicație
                 </h3>
@@ -508,7 +507,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Referințe externe */}
             {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
                   Referințe externe
                 </h3>
@@ -717,7 +716,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Persoane asociate */}
             {relatedPersons && relatedPersons.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
                 </h3>
@@ -767,7 +766,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Spectacole asociate */}
             {relatedProductions && relatedProductions.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Spectacole asociate ({relatedProductions.length})
                 </h3>
@@ -819,7 +818,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Instituții asociate */}
             {relatedInstitutions && relatedInstitutions.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-building text-indigo-500 mr-2"></i>
                   Instituții asociate ({relatedInstitutions.length})
                 </h3>
@@ -853,7 +852,7 @@ const ProfileModal = ({ work, open, onClose }) => {
             {/* Galeria de imagini */}
             {gallery && gallery.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-images text-indigo-500 mr-2"></i>
                   Galeria imaginilor ({gallery.length})
                 </h3>

@@ -75,7 +75,7 @@ const getApiBaseUrl = () => {
 // Create axios instance for Azure PostgreSQL API
 const apiClient = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 30000,
+  timeout: 120000, // 2 minutes - needed for large datasets (36,732 persons, 22,727 productions)
   headers: {
     'Content-Type': 'application/json',
   },

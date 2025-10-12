@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import aiSettingsService from '../../services/aiSettingsService';
@@ -32,10 +32,10 @@ const ProductionForm = ({
   onSubmit = null, 
   onCancel,
   onRequestClose, // New prop for handling close requests with confirmation
-  buttonText = 'Salvează',
+  buttonText = 'Salveaza',
   isFullPage = false
 }) => {
-  console.log('🎯 ProductionForm component rendered with props:', { 
+  console.log('?? ProductionForm component rendered with props:', { 
     onSubmit, 
     production, 
     editMode, 
@@ -64,9 +64,9 @@ const ProductionForm = ({
         setSearchLoading(true);
         const enabled = await aiSettingsService.isSearchEnabled();
         setSearchEnabled(enabled);
-        console.log('🔍 AI Search status checked:', enabled);
+        console.log('?? AI Search status checked:', enabled);
       } catch (error) {
-        console.error('❌ Error checking AI Search status:', error);
+        console.error('? Error checking AI Search status:', error);
         setSearchEnabled(false);
       } finally {
         setSearchLoading(false);
@@ -187,31 +187,31 @@ const ProductionForm = ({
   // Production type options
   const productionTypeOptions = [
     { value: 'teatru', label: 'Teatru' },
-    { value: 'opera', label: 'Operă' },
+    { value: 'opera', label: 'Opera' },
     { value: 'balet', label: 'Balet' },
-    { value: 'opereta', label: 'Operetă' },
+    { value: 'opereta', label: 'Opereta' },
     { value: 'musical', label: 'Musical' },
     { value: 'dans', label: 'Dans' },
     { value: 'concert', label: 'Concert' },
-    { value: 'spectacol_coupe', label: 'Spectacol coupé' },
+    { value: 'spectacol_coupe', label: 'Spectacol coup�' },
     { value: 'film', label: 'Film' },
     { value: 'altele', label: 'Altele' }
   ];  // Tabs configuration
   const tabs = [
-    { id: 'basic', label: 'Informații de bază', icon: 'fas fa-theater-masks' },
-    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },    { id: 'team', label: 'Echipă', icon: 'fas fa-users' },
+    { id: 'basic', label: 'Informa?ii de baza', icon: 'fas fa-theater-masks' },
+    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },    { id: 'team', label: 'Echipa', icon: 'fas fa-users' },
     { id: 'performance', label: 'Detalii spectacol', icon: 'fas fa-calendar-alt' },
     ...(production && production.id ? [
       { id: 'roles', label: 'Roluri specifice', icon: 'fas fa-users-cog' }
     ] : []),
-    { id: 'reception', label: 'Recepție & critică', icon: 'fas fa-comments' },
-    { id: 'production', label: 'Note de producție', icon: 'fas fa-clipboard' },
+    { id: 'reception', label: 'Recep?ie & critica', icon: 'fas fa-comments' },
+    { id: 'production', label: 'Note de produc?ie', icon: 'fas fa-clipboard' },
     ...(isAdmin() || isEditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
     ...(dynamicFields.length > 0 ? [
-      { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
+      { id: 'custom', label: 'C�mpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
   ];
   // Initialize form data from production (only for EDIT mode)
@@ -230,7 +230,7 @@ const ProductionForm = ({
         premiere_venue: production.premiere_venue || '',
         premiere_hall: production.premiere_hall || '',
         city: production.city || '',
-        country: production.country || 'România',
+        country: production.country || 'Rom�nia',
         poster_url: production.poster_url || production.image_url || '',
         // Description
         synopsis: production.synopsis || production.description || '',
@@ -334,7 +334,7 @@ const ProductionForm = ({
   }, [formData, production]);  // Function to handle form exit with confirmation
   const handleFormExit = useCallback(() => {
     if (checkUnsavedChanges()) {
-      const confirmExit = window.confirm('Ești sigur că ieși fără să salvezi?');
+      const confirmExit = window.confirm('E?ti sigur ca ie?i fara sa salvezi?');
       if (confirmExit) {
         if (onCancel) {
           onCancel();
@@ -436,7 +436,7 @@ const ProductionForm = ({
   }, [production, loadGalleryImages]);  // AI Search functionality for auto-completion with form pre-population
   const handleAiSearch = async () => {
     if (!aiSearchQuery.trim()) {
-      setErrors(prev => ({ ...prev, aiSearch: 'Introduceți un titlu pentru căutare' }));
+      setErrors(prev => ({ ...prev, aiSearch: 'Introduce?i un titlu pentru cautare' }));
       return;
     }
     if (isAiSearching) {
@@ -467,20 +467,20 @@ const ProductionForm = ({
       } else {
         setErrors(prev => ({ 
           ...prev, 
-          aiSearch: result.error || 'Nu s-au găsit date pentru această producție' 
+          aiSearch: result.error || 'Nu s-au gasit date pentru aceasta produc?ie' 
         }));
         setAiSearchResults(null);
       }
     } catch (error) {
-      console.error('❌ AI Search error:', error);
+      console.error('? AI Search error:', error);
       
-      let errorMessage = 'Eroare la căutarea cu AI';
+      let errorMessage = 'Eroare la cautarea cu AI';
       if (error.message?.includes('not available')) {
-        errorMessage = 'Serviciul AI nu este disponibil momentan. Contactați administratorul.';
+        errorMessage = 'Serviciul AI nu este disponibil momentan. Contacta?i administratorul.';
       } else if (error.message?.includes('timeout') || error.code === 'ECONNABORTED') {
-        errorMessage = 'Căutarea a durat prea mult. Încercați din nou.';
+        errorMessage = 'Cautarea a durat prea mult. �ncerca?i din nou.';
       } else if (error.response?.status === 429) {
-        errorMessage = 'Prea multe căutări în timp scurt. Încercați din nou în câteva momente.';
+        errorMessage = 'Prea multe cautari �n timp scurt. �ncerca?i din nou �n c�teva momente.';
       }
       
       setErrors(prev => ({ ...prev, aiSearch: errorMessage }));
@@ -508,7 +508,7 @@ const ProductionForm = ({
         premiere_venue: production.premiere_venue || '',
         premiere_hall: production.premiere_hall || '',
         city: production.city || '',
-        country: production.country || 'România',
+        country: production.country || 'Rom�nia',
         poster_url: production.poster_url || production.image_url || '',
         synopsis: production.synopsis || production.description || '',
         synopsis_en: production.synopsis_en || production.description_en || '',
@@ -628,7 +628,7 @@ const ProductionForm = ({
       );
       
       setRelatedPersons(uniquePersons);
-      console.log('✅ ProductionForm: Related persons loaded for role mapping:', persons.length, '->', uniquePersons.length);
+      console.log('? ProductionForm: Related persons loaded for role mapping:', persons.length, '->', uniquePersons.length);
     } catch (error) {
       console.warn('Could not load related persons for role mapping:', error);
       setRelatedPersons([]);
@@ -652,7 +652,7 @@ const ProductionForm = ({
     
     // CRITICAL FIX: Prevent multiple submissions with enhanced protection
     if (isLoading) {
-      console.log('🚫 Form is already submitting, ignoring duplicate submission');
+      console.log('?? Form is already submitting, ignoring duplicate submission');
       return;
     }
     
@@ -660,7 +660,7 @@ const ProductionForm = ({
     setIsLoading(true);
     
     // Enhanced debugging for onSubmit function
-    console.log('🔥 handleSubmit called - detailed onSubmit analysis:', {
+    console.log('?? handleSubmit called - detailed onSubmit analysis:', {
       onSubmit,
       typeofOnSubmit: typeof onSubmit,
       isFunction: typeof onSubmit === 'function',
@@ -670,17 +670,17 @@ const ProductionForm = ({
     
     // Validate onSubmit function exists and is callable
     if (!onSubmit) {
-      console.error('❌ onSubmit is null or undefined');
-      setErrors({ form: 'Funcția de salvare nu este disponibilă. Contactați administratorul.' });
+      console.error('? onSubmit is null or undefined');
+      setErrors({ form: 'Func?ia de salvare nu este disponibila. Contacta?i administratorul.' });
       setIsLoading(false);
       return;
     } else if (typeof onSubmit !== 'function') {
-      console.error('❌ onSubmit is not a function, received:', typeof onSubmit, onSubmit);
-      setErrors({ form: 'Funcția de salvare este invalidă. Contactați administratorul.' });
+      console.error('? onSubmit is not a function, received:', typeof onSubmit, onSubmit);
+      setErrors({ form: 'Func?ia de salvare este invalida. Contacta?i administratorul.' });
       setIsLoading(false);
       return;
     } else {
-      console.log('✅ onSubmit validation passed');
+      console.log('? onSubmit validation passed');
     }
     setErrors({});
     
@@ -692,7 +692,7 @@ const ProductionForm = ({
       validationErrors.production_type = 'Tipul spectacolului este obligatoriu';
     }
     if (!formData.institution_id) {
-      validationErrors.institution_id = 'Instituția este obligatorie';
+      validationErrors.institution_id = 'Institu?ia este obligatorie';
     }
       // Validate dynamic fields
     const dynamicFieldValidation = validateFields();
@@ -701,7 +701,7 @@ const ProductionForm = ({
     }
     
     if (Object.keys(validationErrors).length > 0) {
-      console.log('❌ Validation errors:', validationErrors);
+      console.log('? Validation errors:', validationErrors);
       setErrors(validationErrors);
       setIsLoading(false);      // Switch to the tab with the first error
       if (validationErrors.title || validationErrors.production_type || validationErrors.premiere_date || validationErrors.institution_id) {
@@ -713,7 +713,7 @@ const ProductionForm = ({
         dynamicFields: dynamicValues,
         // Add force flag if user chose to proceed with duplicate
         forceDuplicateCreation: proceedWithDuplicate
-      };      console.log('✅ Validation passed, submitting data:', {
+      };      console.log('? Validation passed, submitting data:', {
         title: submissionData.title,
         type: submissionData.production_type,
         institution_id: submissionData.institution_id,
@@ -721,22 +721,22 @@ const ProductionForm = ({
       });
       
       // Call onSubmit function (already validated earlier)
-      console.log('🚀 Calling onSubmit function...');
+      console.log('?? Calling onSubmit function...');
       const result = await onSubmit(submissionData);
-      console.log('✅ Production saved successfully:', result);
+      console.log('? Production saved successfully:', result);
     } catch (error) {
-      console.error('❌ Error submitting form:', error);
+      console.error('? Error submitting form:', error);
       
       // Handle duplicate detection errors (HTTP 409)
       if (error.status === 409 && error.data) {
-        console.log('🔍 Duplicate detected:', error.data);
+        console.log('?? Duplicate detected:', error.data);
         setDuplicateWarning(error.data);
         setShowDuplicateModal(true);
         setIsLoading(false);
         return; // Don't show other errors when duplicate is detected
       }
       
-      setErrors({ form: error.message || 'Eroare la salvarea producției' });
+      setErrors({ form: error.message || 'Eroare la salvarea produc?iei' });
     } finally {
       setIsLoading(false);
     }
@@ -779,7 +779,7 @@ const ProductionForm = ({
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
-              <span className="text-xs font-medium text-blue-700">Căutare inteligentă</span>
+              <span className="text-xs font-medium text-blue-700">Cautare inteligenta</span>
             </div>
             <div className="flex gap-2">
               <input
@@ -796,7 +796,7 @@ const ProductionForm = ({
                     setAiSearchQuery('');
                   }
                 }}
-                placeholder="Introduceți titlul producției..." 
+                placeholder="Introduce?i titlul produc?iei..." 
                 className="flex-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
                 disabled={isAiSearching}
                 autoComplete="off"
@@ -805,7 +805,7 @@ const ProductionForm = ({
                 onClick={handleAiSearch}
                 disabled={isAiSearching || !aiSearchQuery.trim()}
                 className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1.5"
-                title="Căutare cu inteligență artificială"
+                title="Cautare cu inteligen?a artificiala"
               >
                 {isAiSearching ? (
                   <>
@@ -813,18 +813,18 @@ const ProductionForm = ({
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 818-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 714 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    <span>Caută</span>
+                    <span>Cauta</span>
                   </>
                 ) : (
                   <>
                     <i className="fas fa-search text-xs"></i>
-                    <span>Caută</span>
+                    <span>Cauta</span>
                   </>
                 )}
               </button>
             </div>
             <p className="text-xs text-gray-600 mt-2">
-              Introdu titlul producției pentru a căuta automat informații despre aceasta folosind AI.
+              Introdu titlul produc?iei pentru a cauta automat informa?ii despre aceasta folosind AI.
             </p>
             
             {errors.aiSearch && (
@@ -838,10 +838,10 @@ const ProductionForm = ({
               <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
                 <div className="flex items-center gap-2 text-green-700 font-medium mb-1">
                   <i className="fas fa-check-circle"></i>
-                  <span>Informații găsite și pre-completate</span>
+                  <span>Informa?ii gasite ?i pre-completate</span>
                 </div>
                 <div className="text-xs text-gray-600 mb-2">
-                  <p>S-au găsit informații despre "{aiSearchResults.title || aiSearchQuery}" și s-au completat automat în formular.</p>
+                  <p>S-au gasit informa?ii despre "{aiSearchResults.title || aiSearchQuery}" ?i s-au completat automat �n formular.</p>
                 </div>
                 <button
                   type="button"
@@ -849,7 +849,7 @@ const ProductionForm = ({
                   className="text-xs bg-white border border-gray-300 text-gray-700 px-2 py-1 rounded hover:bg-gray-50"
                 >
                   <i className="fas fa-times mr-1"></i>
-                  Șterge datele
+                  ?terge datele
                 </button>
               </div>
             )}
@@ -903,7 +903,7 @@ const ProductionForm = ({
                   <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
                     <img 
                       src={formData.poster_url || '/images/profile-placeholder.jpg'} 
-                      alt={`Afiș pentru ${formData.title || 'Spectacol'}`}
+                      alt={`Afi? pentru ${formData.title || 'Spectacol'}`}
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
                       onError={(e) => { 
                         e.target.src = '/images/profile-placeholder.jpg';
@@ -914,7 +914,7 @@ const ProductionForm = ({
                   {/* Production Title */}
                   <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
                     <h1 className="text-lg sm:text-xl font-bold truncate">
-                      {formData.title || 'Spectacol fără titlu'}
+                      {formData.title || 'Spectacol fara titlu'}
                     </h1>
                     {formData.original_title && formData.original_title !== formData.title && (
                       <p className="text-sm opacity-90 truncate mt-1">
@@ -971,10 +971,10 @@ const ProductionForm = ({
                 <div className="mb-4">
                   <i className="fas fa-info-circle text-blue-500 text-2xl mb-2"></i>
                   <h3 className="text-lg font-semibold text-gray-700 mb-2">
-                    Mapare roluri specifice producției
+                    Mapare roluri specifice produc?iei
                   </h3>
                   <p className="text-sm text-gray-600 mb-4">
-                    Aici puteți specifica rolurile exacte pe care le joacă persoanele în acest spectacol, 
+                    Aici pute?i specifica rolurile exacte pe care le joaca persoanele �n acest spectacol, 
                     diferit de profesiile lor generale.
                   </p>
                 </div>
@@ -983,9 +983,9 @@ const ProductionForm = ({
                   productionId={production.id}
                   relatedPersons={relatedPersons}
                   onRolesUpdated={() => {
-                    // Callback pentru actualizarea datelor când rolurile se modifică
-                    console.log('✅ Roles updated in ProductionForm');
-                    // Reîncarcă persoanele asociate pentru a reflecta noile roluri
+                    // Callback pentru actualizarea datelor c�nd rolurile se modifica
+                    console.log('? Roles updated in ProductionForm');
+                    // Re�ncarca persoanele asociate pentru a reflecta noile roluri
                     loadRelatedPersons(production.id);
                   }}
                 />
@@ -1012,7 +1012,7 @@ const ProductionForm = ({
 
                 <div>
                   <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Durata în minute
+                    Durata �n minute
                   </label>
                   <input
                     type="number"
@@ -1036,12 +1036,12 @@ const ProductionForm = ({
                     onChange={handleChange}
                     className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
                   >
-                    <option value="">Selectează limba</option>
-                    <option value="română">Română</option>
-                    <option value="engleză">Engleză</option>
-                    <option value="franceză">Franceză</option>
-                    <option value="germană">Germană</option>
-                    <option value="italiană">Italiană</option>
+                    <option value="">Selecteaza limba</option>
+                    <option value="rom�na">Rom�na</option>
+                    <option value="engleza">Engleza</option>
+                    <option value="franceza">Franceza</option>
+                    <option value="germana">Germana</option>
+                    <option value="italiana">Italiana</option>
                     <option value="altele">Altele</option>
                   </select>
                 </div>
@@ -1055,7 +1055,7 @@ const ProductionForm = ({
                     name="genre"
                     value={formData.genre}
                     onChange={handleChange}
-                    placeholder="Dramă, Comedie, Tragedie..."
+                    placeholder="Drama, Comedie, Tragedie..."
                     className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
                   />
                 </div>
@@ -1064,7 +1064,7 @@ const ProductionForm = ({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Restricție de vârstă
+                    Restric?ie de v�rsta
                   </label>
                   <select
                     name="age_restriction"
@@ -1072,7 +1072,7 @@ const ProductionForm = ({
                     onChange={handleChange}
                     className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
                   >
-                    <option value="">Fără restricții</option>
+                    <option value="">Fara restric?ii</option>
                     <option value="3+">3+</option>
                     <option value="7+">7+</option>
                     <option value="12+">12+</option>
@@ -1099,7 +1099,7 @@ const ProductionForm = ({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Număr de reprezentații din sezon
+                    Numar de reprezenta?ii din sezon
                   </label>
                   <input
                     type="number"
@@ -1113,7 +1113,7 @@ const ProductionForm = ({
 
                 <div>
                   <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Total reprezentații
+                    Total reprezenta?ii
                   </label>
                   <input
                     type="number"
@@ -1132,7 +1132,7 @@ const ProductionForm = ({
             <div className="space-y-4">
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Premii și distincții
+                  Premii ?i distinc?ii
                 </label>
                 <textarea
                   name="awards"
@@ -1140,13 +1140,13 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Premii câștigate, nominalizări, distincții..."
+                  placeholder="Premii c�?tigate, nominalizari, distinc?ii..."
                 />
               </div>
 
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Recepția critică
+                  Recep?ia critica
                 </label>
                 <textarea
                   name="critical_reception"
@@ -1154,7 +1154,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Recenzii și opinii ale criticilor..."
+                  placeholder="Recenzii ?i opinii ale criticilor..."
                 />
               </div>
 
@@ -1168,13 +1168,13 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={3}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Articole în presă, interviuri, reportaje..."
+                  placeholder="Articole �n presa, interviuri, reportaje..."
                 />
               </div>
 
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Recepția publicului
+                  Recep?ia publicului
                 </label>
                 <textarea
                   name="audience_reception"
@@ -1182,7 +1182,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={3}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Reacția publicului, rating-uri, feedback..."
+                  placeholder="Reac?ia publicului, rating-uri, feedback..."
                 />
               </div>
 
@@ -1196,13 +1196,13 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={3}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Contextul istoric în care a avut loc spectacolul..."
+                  placeholder="Contextul istoric �n care a avut loc spectacolul..."
                 />
               </div>
 
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Analiză critică
+                  Analiza critica
                 </label>
                 <textarea
                   name="critical_analysis"
@@ -1210,13 +1210,13 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Analiză detaliată a spectacolului..."
+                  placeholder="Analiza detaliata a spectacolului..."
                 />
               </div>
 
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Impact și moștenire
+                  Impact ?i mo?tenire
                 </label>
                 <textarea
                   name="reception_impact"
@@ -1224,7 +1224,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={3}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Impactul spectacolului asupra teatrului și culturii..."
+                  placeholder="Impactul spectacolului asupra teatrului ?i culturii..."
                 />
               </div>
             </div>
@@ -1234,7 +1234,7 @@ const ProductionForm = ({
             <div className="space-y-4">
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Note de producție
+                  Note de produc?ie
                 </label>
                 <textarea
                   name="production_notes"
@@ -1242,7 +1242,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Note interne despre producție..."
+                  placeholder="Note interne despre produc?ie..."
                 />
               </div>
 
@@ -1262,7 +1262,7 @@ const ProductionForm = ({
 
               <div>
                 <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Cerințe tehnice
+                  Cerin?e tehnice
                 </label>
                 <textarea
                   name="technical_requirements"
@@ -1270,7 +1270,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Cerințe de scenă, lumini, sunet, costume..."
+                  placeholder="Cerin?e de scena, lumini, sunet, costume..."
                 />
               </div>
 
@@ -1284,7 +1284,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={3}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Orașele și sălile unde a fost prezentat spectacolul..."
+                  placeholder="Ora?ele ?i salile unde a fost prezentat spectacolul..."
                 />
               </div>
 
@@ -1298,7 +1298,7 @@ const ProductionForm = ({
                   onChange={handleChange}
                   rows={4}
                   className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Surse bibliografice, materiale de referință..."
+                  placeholder="Surse bibliografice, materiale de referin?a..."
                 />
               </div>
             </div>
@@ -1336,15 +1336,15 @@ const ProductionForm = ({
 
           {activeTab === 'custom' && dynamicFields.length > 0 && (
             <div className="space-y-3 bg-gray-50 rounded-lg p-4">
-              <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
+              <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
                 <i className="fas fa-plus-circle text-gray-500"></i>
-                Câmpuri personalizate
+                C�mpuri personalizate
               </h3>
               
               {dynamicFieldsLoading ? (
                 <div className="text-center py-8">
                   <i className="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
-                  <p className="text-gray-600 text-xs">Se încarcă câmpurile...</p>
+                  <p className="text-gray-600 text-xs">Se �ncarca c�mpurile...</p>
                 </div>
               ) : (
                 <DynamicFields 
@@ -1364,7 +1364,7 @@ const ProductionForm = ({
             onClick={handleFormExit}
             className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors text-sm"
           >
-            Anulează
+            Anuleaza
           </button>          <button
             type="submit"
             disabled={isLoading}
@@ -1376,7 +1376,7 @@ const ProductionForm = ({
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span>Se salvează...</span>
+                <span>Se salveaza...</span>
               </>
             ) : (
               <span>{buttonText}</span>
@@ -1393,7 +1393,7 @@ const ProductionForm = ({
               <div className="flex items-center gap-2">
                 <i className="fas fa-exclamation-triangle text-yellow-600"></i>
                 <h3 className="text-lg font-medium text-yellow-800">
-                  Atenție: Spectacol similar găsit
+                  Aten?ie: Spectacol similar gasit
                 </h3>
               </div>
             </div>
@@ -1406,7 +1406,7 @@ const ProductionForm = ({
               {duplicateWarning.duplicates && duplicateWarning.duplicates.length > 0 && (
                 <div className="mb-6">
                   <h4 className="text-sm font-medium text-gray-900 mb-3">
-                    Spectacole similare găsite:
+                    Spectacole similare gasite:
                   </h4>
                   <div className="space-y-3">
                     {duplicateWarning.duplicates.map((duplicate, index) => (
@@ -1463,7 +1463,7 @@ const ProductionForm = ({
               )}
               
               <p className="text-sm font-medium text-gray-900 mb-4">
-                Ce doriți să faceți?
+                Ce dori?i sa face?i?
               </p>
               
               <div className="flex flex-col sm:flex-row gap-3">
@@ -1472,14 +1472,14 @@ const ProductionForm = ({
                   className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors text-sm flex items-center justify-center gap-2"
                 >
                   <i className="fas fa-arrow-left"></i>
-                  Înapoi la formular
+                  �napoi la formular
                 </button>
                 <button
                   onClick={handleProceedWithDuplicate}
                   className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors text-sm flex items-center justify-center gap-2"
                 >
                   <i className="fas fa-plus-circle"></i>
-                  Adaugă oricum spectacolul
+                  Adauga oricum spectacolul
                 </button>
               </div>
             </div>

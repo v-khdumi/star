@@ -1058,7 +1058,7 @@ const WorkForm = ({
           )}{activeTab === 'custom' && dynamicFields && dynamicFields.length > 0 && (
             <div className="h-full">
               <div className="space-y-3 bg-gray-50 rounded-lg p-4">
-                <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
+                <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
                   <i className="fas fa-plus-circle text-gray-500"></i>
                   Câmpuri personalizate
                 </h3>

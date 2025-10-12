@@ -116,7 +116,7 @@ const PersonInstitutionsManager = ({
   return (
     <StandardCard>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-700 flex items-center">
+        <h3 className="text-lg font-semibold text-gray-700 flex items-start">
           <i className="fas fa-university text-indigo-500 mr-2"></i>
           Gestionează instituții asociate
         </h3>

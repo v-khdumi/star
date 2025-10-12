@@ -827,7 +827,7 @@ const SearchPage = () => {
             {showFilters && (
               <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
                 <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                  <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
                     <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
                     <span>Filtre avansate căutare</span>
                   </h3>

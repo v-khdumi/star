@@ -108,7 +108,7 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-tags text-indigo-500 mr-2"></i>
             Variante nume
           </h3>
@@ -126,7 +126,7 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-tags text-indigo-500 mr-2"></i>
             Variante nume
           </h3>
@@ -174,7 +174,7 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
     <StandardCard>
       {showTitle && (
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 flex items-start">
             <i className="fas fa-tags text-indigo-500 mr-2"></i>
             Variante nume ({variants.length})
           </h3>

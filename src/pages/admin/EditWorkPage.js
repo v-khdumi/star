@@ -183,7 +183,7 @@ const EditWorkPage = () => {
               
               {/* Basic Information */}
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                   Informații de bază
                 </h3>
@@ -301,7 +301,7 @@ const EditWorkPage = () => {
 
               {/* External Links */}
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-external-link-alt text-indigo-500 mr-2"></i>
                   Referințe externe
                 </h3>
@@ -351,7 +351,7 @@ const EditWorkPage = () => {
               
               {/* Synopsis */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                   Sinopsis
                 </h3>
@@ -367,7 +367,7 @@ const EditWorkPage = () => {
 
               {/* Description */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
                 </h3>
@@ -383,7 +383,7 @@ const EditWorkPage = () => {
 
               {/* English Description */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Descriere în engleză
                 </h3>
@@ -399,7 +399,7 @@ const EditWorkPage = () => {
 
               {/* Historical Context */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-history text-indigo-500 mr-2"></i>
                   Context istoric
                 </h3>
@@ -415,7 +415,7 @@ const EditWorkPage = () => {
 
               {/* Notable Quotes */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-quote-left text-indigo-500 mr-2"></i>
                   Citate notabile
                 </h3>
@@ -431,7 +431,7 @@ const EditWorkPage = () => {
 
               {/* Reviews */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-comment-dots text-indigo-500 mr-2"></i>
                   Recenzii
                 </h3>
@@ -447,7 +447,7 @@ const EditWorkPage = () => {
 
               {/* Adaptations */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-film text-indigo-500 mr-2"></i>
                   Adaptări
                 </h3>

@@ -110,7 +110,7 @@ const EditableTextSection = ({
           onCancel={handleCancel}
         />
       ) : (
-        <>          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-between group">
+        <>          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start justify-between group">
             <span className="flex items-center">
               {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
               {title}

@@ -4,10 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
-import SafeImage from '../components/common/SafeImage';
 import externalImageService from '../services/externalImageService';
 
 import apiAdapter from '../services/apiAdapter';
+import apiClient from '../services/apiClient';
 import { useContentApproval } from '../services/contentApprovalService';
 import { 
   StandardCard, 
@@ -44,18 +44,18 @@ const ProductionsPage = () => {
   const [cities, setCities] = useState([]);  const [institutions, setInstitutions] = useState([]);
   const [sort, setSort] = useState('titleAsc');
   const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
-  const [showFilters, setShowFilters] = useState(false); // Filters hidden by default
+  const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // Filters collapsed by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-  
-  // Updated filters state to match search field name
+  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
+    // Updated filters state to match search field name
   const [filters, setFilters] = useState({
     search: '',
     genre: '',
     type: '',
     city: '',
     year: '',
-    institution: ''
+    institution: '',
+    hasImages: false
   });
   
   // Pagination state
@@ -159,9 +159,13 @@ const ProductionsPage = () => {
       // Add editor institution filtering at API level
       if (iseditor) {
         apiParams.institution_id = userInstitution;
+      }      console.log('📡 API call parameters:', apiParams);      // When hasImages is active, fetch ALL records for client-side filtering
+      if (filters.hasImages) {
+        apiParams.limit = 25000; // Fetch all productions (database has 22,727)
+        apiParams.page = 1;
+        delete apiParams.hasImages; // Filter client-side instead
+        console.log('🖼️ hasImages active: Fetching all productions for client-side filtering');
       }
-      
-      console.log('📡 API call parameters:', apiParams);
       
       const response = await apiAdapter.getProductions(apiParams);
       
@@ -218,17 +222,140 @@ const ProductionsPage = () => {
           });
           console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
         }
-        
-        if (filters.institution && filters.institution.trim()) {
+          if (filters.institution && filters.institution.trim()) {
           filteredProductions = filteredProductions.filter(production => 
             production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
           );
           console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
-        }
+        }        // 🚀 OPTIMIZED: Show productions immediately, load images progressively in batches
+        console.log('🖼️ Starting progressive image loading for productions...');
         
-        setProductions(filteredProductions);
-        setTotal(response.pagination?.total || response.total || filteredProductions.length);
-        console.log(`✅ Final result: ${filteredProductions.length} productions, total: ${response.pagination?.total || response.total || filteredProductions.length}`);
+        // Apply "Has Images" filter logic (optimized for performance)
+        if (filters.hasImages) {
+          console.log('🖼️ hasImages filter active - using optimized progressive approach...');
+          console.log(`🔍 Will check images for ${filteredProductions.length} productions (after other filters)`);
+          
+          // Initialize progress tracking
+          setImageFilterProgress({ loading: true, processed: 0, total: filteredProductions.length });
+          
+          // First: Show loading state immediately
+          setProductions([]);
+          setTotal(0);
+          setLoading(false); // Allow UI to show progress
+          
+          // Second: Load images progressively in optimized batches
+          const productionsWithImages = [];
+          const imagesBatchSize = 20; // Process 20 productions at a time for better throughput
+          const timeoutMs = 5000; // 5 second timeout per request
+            for (let i = 0; i < filteredProductions.length; i += imagesBatchSize) {
+            const batch = filteredProductions.slice(i, i + imagesBatchSize);
+            
+            // Add timeout protection for each batch
+            const batchPromises = batch.map(async (production) => {
+              const timeoutPromise = new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('timeout')), timeoutMs)
+              );
+              
+              const imagePromise = apiClient.get(`/images/gallery/production/${production.id}`)
+                .then(galleryResponse => {
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    return {
+                      ...production,
+                      image: gallery[0].url,
+                      image_url: gallery[0].url,
+                      images: gallery.map(img => ({ url: img.url })),
+                      gallery: gallery,
+                      hasImages: true
+                    };
+                  }
+                  return { ...production, hasImages: false };
+                })
+                .catch(() => ({ ...production, hasImages: false }));
+              
+              try {
+                return await Promise.race([imagePromise, timeoutPromise]);
+              } catch (error) {
+                console.warn(`⏱️ Timeout checking images for production ${production.id}`);
+                return { ...production, hasImages: false };
+              }
+            });            
+            const batchResults = await Promise.allSettled(batchPromises);
+            const batchProductionsWithImages = batchResults
+              .filter(result => result.status === 'fulfilled')
+              .map(result => result.value)
+              .filter(production => production.hasImages);
+            
+            productionsWithImages.push(...batchProductionsWithImages);
+            
+            // Update progress
+            const processed = Math.min(i + imagesBatchSize, filteredProductions.length);
+            setImageFilterProgress({ loading: true, processed, total: filteredProductions.length });
+            
+            // Update display progressively every batch - show ALL productions found so far
+            setProductions([...productionsWithImages]);
+            setTotal(productionsWithImages.length);
+            
+            console.log(`🖼️ Batch ${Math.floor(i / imagesBatchSize) + 1}/${Math.ceil(filteredProductions.length / imagesBatchSize)} complete. Found ${batchProductionsWithImages.length} productions with images. Total so far: ${productionsWithImages.length}/${processed} checked`);
+            
+            // Minimal delay to prevent overwhelming the server
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          
+          // Final update
+          setProductions(productionsWithImages);
+          setTotal(productionsWithImages.length);
+          setImageFilterProgress({ loading: false, processed: filteredProductions.length, total: filteredProductions.length });
+          console.log(`✅ hasImages filter complete: ${productionsWithImages.length} productions with images found out of ${filteredProductions.length} checked`);
+        }else {
+          // Normal mode: show productions immediately, load images in background
+          setTotal(response.pagination?.total || response.total || filteredProductions.length);
+          
+          // Paginate the filtered productions
+          const paginatedProductions = filteredProductions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          
+          // Set productions immediately (without images)
+          setProductions(paginatedProductions);
+          setLoading(false);
+          
+          // Load images progressively in batches of 5
+          console.log('🖼️ Loading images progressively in background...');
+          const batchSize = 5;
+          for (let i = 0; i < paginatedProductions.length; i += batchSize) {
+            const batch = paginatedProductions.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (production) => {
+                try {
+                  const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    production.image = gallery[0].url;
+                    production.image_url = gallery[0].url;
+                    production.images = gallery.map(img => ({ url: img.url }));
+                    production.gallery = gallery;
+                    
+                    // Update state progressively
+                    setProductions(prevProductions => {
+                      const updated = [...prevProductions];
+                      const prodIndex = updated.findIndex(p => p.id === production.id);
+                      if (prodIndex !== -1) {
+                        updated[prodIndex] = { ...production };
+                      }
+                      return updated;
+                    });
+                  }
+                } catch (imageError) {
+                  // Silently fail
+                }
+              })
+            );
+          }
+          console.log('✅ Progressive image loading complete');
+          
+          // Count productions with images on this page
+          const productionsWithImagesCount = paginatedProductions.filter(prod => prod.image || prod.image_url);
+          console.log(`📊 PRODUCTIONS WITH IMAGES on this page: ${productionsWithImagesCount.length}/${paginatedProductions.length}`);
+        }
       } else {
         console.error('❌ API response not successful:', response);
         setProductions([]);
@@ -248,14 +375,13 @@ const ProductionsPage = () => {
   useEffect(() => {
     loadProductions();
   }, [loadProductions]);
-  
-  // Handle filter changes
+    // Handle filter changes
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
-  
-  // Handle reset filters
+    // Handle reset filters
   const handleResetFilters = () => {
     setFilters({
       search: '',
@@ -263,9 +389,12 @@ const ProductionsPage = () => {
       type: '',
       city: '',
       year: '',
-      institution: ''    });
+      institution: '',
+      hasImages: false
+    });
     setCurrentPage(1);
-  };  const handleViewProduction = useCallback((production, e) => {
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
+  };const handleViewProduction = useCallback((production, e) => {
     e.preventDefault();
     e.stopPropagation();
     
@@ -438,21 +567,27 @@ const ProductionsPage = () => {
     cities: cities.length,
     institutions: institutions.length
   });
-    return (<StandardPageLayout
-      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
+    return (<StandardPageLayout      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Spectacole"
       subtitle="Explorează spectacolele din baza de date"
       icon="fas fa-theater-masks"
       breadcrumbs={breadcrumbs}
-      headerActions={canManageContent() ? (
-        <StandardButton
-          onClick={handleAdd}
-          className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
-        >
-          <i className="fas fa-plus mr-1"></i>
-          Adaugă spectacol
-        </StandardButton>
-      ) : null}    >      <div className="pb-6">
+    >      {/* Centered Add Button */}
+      {canManageContent() && (
+        <div className="flex justify-center mb-6">
+          <StandardButton
+            variant="primary"
+            onClick={handleAdd}
+            icon="fas fa-plus"
+            size="lg"
+            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-md text-base"
+          >
+            Adaugă spectacol
+          </StandardButton>
+        </div>
+      )}
+
+      <div className="pb-6">
         {/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -488,7 +623,7 @@ const ProductionsPage = () => {
               <div className="sticky top-4">
                 <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
                   <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
                       <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
@@ -568,9 +703,7 @@ const ProductionsPage = () => {
                           <option key={institution} value={institution}>{institution}</option>
                         ))}
                       </select>
-                    </div>
-
-                    {/* Year Filter */}
+                    </div>                    {/* Year Filter */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-calendar mr-1 text-gray-500"></i>
@@ -584,6 +717,26 @@ const ProductionsPage = () => {
                         placeholder="ex: 2023"
                         className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       />
+                    </div>
+
+                    {/* Has Images Filter */}
+                    <div className="flex items-center">
+                      <input
+                        type="checkbox"
+                        id="hasImages"
+                        name="hasImages"
+                        checked={filters.hasImages}
+                        onChange={(e) => {
+                          setFilters({ ...filters, hasImages: e.target.checked });
+                          setImageFilterProgress({ loading: false, processed: 0, total: 0 });
+                          setCurrentPage(1);
+                        }}
+                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                      />
+                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
+                        <i className="fas fa-image mr-1 text-gray-500"></i>
+                        Doar cu imagini
+                      </label>
                     </div>
 
                     {/* Reset Button */}
@@ -697,8 +850,7 @@ const ProductionsPage = () => {
                 >
                   {success}
                 </StandardAlert>
-              )}
-              {error && (
+              )}              {error && (
                 <StandardAlert 
                   variant="error" 
                   dismissible 
@@ -707,6 +859,31 @@ const ProductionsPage = () => {
                 >
                   {error}
                 </StandardAlert>
+              )}
+
+              {/* Image Filter Progress Indicator */}
+              {filters.hasImages && imageFilterProgress.loading && (
+                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
+                  <div className="flex items-center space-x-3">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-blue-800">
+                        Căutăm spectacole cu imagini...
+                      </p>
+                      <div className="mt-2 bg-blue-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                          style={{
+                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
+                          }}
+                        ></div>
+                      </div>
+                      <p className="text-xs text-blue-600 mt-1">
+                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
+                      </p>
+                    </div>
+                  </div>
+                </StandardCard>
               )}
 
               <StandardCard className="mb-8">
@@ -730,23 +907,28 @@ const ProductionsPage = () => {
                             className="overflow-hidden h-full cursor-pointer"
                             hoverable
                             noPadding
-                            onClick={(e) => handleViewProduction(production, e)}
-                          >
-                            <div className="relative h-20 sm:h-24 bg-gradient-to-br from-gray-50 to-sky-50">
-                              <SafeImage
-                                src={production.image_url}
-                                alt={production.title}
-                                className="w-full h-full object-cover"
-                                fallbackSrc={externalImageService.getFallbackImage('production')}
-                                fallbackIcon={externalImageService.getFallbackIcon('production')}
-                                onError={(e) => {
-                                  externalImageService.handleImageError(
-                                    production.image_url, 
-                                    'production', 
-                                    `ProductionsPage card for ${production.title}`
-                                  );
-                                }}
-                              />
+                            onClick={(e) => handleViewProduction(production, e)}                          >                            <div className="relative h-20 sm:h-24 bg-gradient-to-br from-gray-50 to-sky-50">
+                              {(() => {
+                                const imageUrl = (production.images && production.images[0]?.url) 
+                                  || production.image_url 
+                                  || (production.gallery && production.gallery.length > 0 && production.gallery[0]?.url);
+                                
+                                return imageUrl ? (
+                                  <img
+                                    src={imageUrl}
+                                    alt={production.title}
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      console.error('🖼️ Card image load error for production:', production.id, imageUrl);
+                                      e.target.src = externalImageService.getFallbackImage('production');
+                                    }}
+                                  />
+                                ) : (
+                                  <div className="flex justify-center items-center h-full text-gray-300">
+                                    <i className="fas fa-theater-masks text-4xl"></i>
+                                  </div>
+                                );
+                              })()}
                               {canEditContent() && (
                                 <div className="absolute top-1 right-1 flex space-x-1">
                                   <StandardButton
@@ -811,28 +993,28 @@ const ProductionsPage = () => {
                             className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
                             onClick={(e) => handleViewProduction(production, e)}
                           >
-                            <div className="flex items-start justify-between gap-2 sm:gap-3">
-                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - Responsive sizing */}
-                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  {production.image_url ? (
-                                    <SafeImage 
-                                      src={production.image_url} 
-                                      alt={production.title}
-                                      className="w-full h-full object-cover"
-                                      fallbackSrc={externalImageService.getFallbackImage('production')}
-                                      fallbackIcon={externalImageService.getFallbackIcon('production')}
-                                      onError={(e) => {
-                                        externalImageService.handleImageError(
-                                          production.image_url, 
-                                          'production', 
-                                          `ProductionsPage list for ${production.title}`
-                                        );                                      }}
-                                    />                                  ) : (
-                                    <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-theater-masks text-lg sm:text-xl"></i>
-                                    </div>
-                                  )}
+                            <div className="flex items-start justify-between gap-2 sm:gap-3">                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">                                {/* Image/Logo - Responsive sizing */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                  {(() => {
+                                    const imageUrl = (production.images && production.images[0]?.url) 
+                                      || production.image_url 
+                                      || (production.gallery && production.gallery.length > 0 && production.gallery[0]?.url);
+                                    
+                                    return imageUrl ? (
+                                      <img
+                                        src={imageUrl}
+                                        alt={production.title}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          console.error('🖼️ List image load error for production:', production.id, imageUrl);
+                                          e.target.src = externalImageService.getFallbackImage('production');
+                                        }}
+                                      />
+                                    ) : (
+                                      <div className="flex justify-center items-center h-full text-gray-300">
+                                        <i className="fas fa-theater-masks text-lg sm:text-xl"></i>
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                                 
                                 {/* Content - Responsive text and spacing */}

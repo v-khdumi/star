@@ -110,7 +110,7 @@ const PerformanceCalendar = ({ productionId, showTitle = true }) => {
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
             Calendar Reprezentații
           </h3>
@@ -131,7 +131,7 @@ const PerformanceCalendar = ({ productionId, showTitle = true }) => {
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
             Calendar Reprezentații
           </h3>
@@ -159,7 +159,7 @@ const PerformanceCalendar = ({ productionId, showTitle = true }) => {
     <StandardCard>
       {showTitle && (
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 flex items-start">
             <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
             Calendar Reprezentații ({performances.length})
           </h3>

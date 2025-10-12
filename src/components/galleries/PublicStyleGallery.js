@@ -30,7 +30,7 @@ const PublicStyleGallery = ({
     <>
       <StandardCard className={className}>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-images text-indigo-500 mr-2"></i>
             {title} ({gallery.length})
           </h3>

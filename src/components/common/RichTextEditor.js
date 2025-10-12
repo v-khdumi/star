@@ -149,7 +149,7 @@ const RichTextEditor = ({
     return (
       <div className="relative group">
         {label && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start justify-between">
             {label}
             {isAdmin() && (
               <button

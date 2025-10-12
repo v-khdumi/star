@@ -12,7 +12,7 @@ const dbConfig = {
   password: 'REDACTED'
 };
 
-const imagesDir = path.join(__dirname, '..', 'migrated-images', 'all-images');
+const imagesDir = 'C:\\Users\\aadmin\\Downloads\\migrated-images\\all-images';
 
 // Mapeaza extensii la MIME types
 const MIME_TYPES = {
@@ -56,12 +56,11 @@ class ImageUploader {
   generateUUID() {
     return crypto.randomUUID();
   }
-
-  // Verifica daca imaginea exista deja (pe baza hash-ului)
-  async imageExists(hash) {
+  // Verifica daca imaginea exista deja (pe baza filename-ului)
+  async imageExists(filename) {
     const result = await this.client.query(
-      'SELECT id FROM directus_files WHERE storage_hash = $1',
-      [hash]
+      'SELECT id FROM directus_files WHERE filename_download = $1',
+      [filename]
     );
     return result.rows.length > 0 ? result.rows[0].id : null;
   }
@@ -72,10 +71,9 @@ class ImageUploader {
       // Citeste fisierul
       const buffer = await fs.readFile(filePath);
       const fileSize = buffer.length;
-      const hash = this.calculateHash(buffer);
 
       // Verifica daca exista deja
-      const existingId = await this.imageExists(hash);
+      const existingId = await this.imageExists(filename);
       if (existingId) {
         console.log(`  ⏭️  ${filename} - deja exista (ID: ${existingId})`);
         this.stats.skipped++;
@@ -84,9 +82,7 @@ class ImageUploader {
 
       // Determina MIME type
       const ext = path.extname(filename).toLowerCase();
-      const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
-
-      // Genereaza ID nou
+      const mimeType = MIME_TYPES[ext] || 'application/octet-stream';      // Genereaza ID nou
       const fileId = this.generateUUID();
       const now = new Date().toISOString();
 
@@ -100,9 +96,9 @@ class ImageUploader {
           title,
           type,
           filesize,
-          storage_hash,
           uploaded_on,
-          modified_on
+          modified_on,
+          data
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       `, [
         fileId,
@@ -112,9 +108,9 @@ class ImageUploader {
         path.parse(filename).name, // titlu fara extensie
         mimeType,
         fileSize,
-        hash,
         now,
-        now
+        now,
+        buffer  // datele binare ale imaginii
       ]);
 
       console.log(`  ✅ ${filename} - incarcat (${(fileSize / 1024).toFixed(2)} KB)`);

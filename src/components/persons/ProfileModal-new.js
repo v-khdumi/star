@@ -165,11 +165,10 @@ const ProfileModal = ({ person, open, onClose }) => {
 
   // Verificați dacă există o persoană
   if (!person) return null;
-
   // Extract only the data fields that are actually used
   const firstName = person.first_name || person.firstName || '';
   const lastName = person.last_name || person.lastName || '';
-  const imageUrl = person.image || person.image_url || person.imageUrl || '';
+  const imageUrl = person.image || person.image_url || person.imageUrl || (gallery && gallery.length > 0 ? gallery[0].url : '') || '';
   const qualification = person.main_profession || person.mainProfession || person.qualification || person.qualifier || '';
   const birthDate = person.birth_date || person.birthDate || '';
   const deathDate = person.death_date || person.deathDate || '';
@@ -322,7 +321,7 @@ const ProfileModal = ({ person, open, onClose }) => {
         <div className="lg:w-1/3 space-y-4">
           {/* Informații de bază */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-start">
               <i className="fas fa-user text-indigo-500 mr-2"></i>
               Informații de bază
             </h3>
@@ -389,7 +388,7 @@ const ProfileModal = ({ person, open, onClose }) => {
 
           {/* Date importante */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-start">
               <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
               Date importante
             </h3>
@@ -443,7 +442,7 @@ const ProfileModal = ({ person, open, onClose }) => {
 
           {/* Detalii profesionale */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-start">
               <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
               Detalii profesionale
             </h3>
@@ -488,7 +487,7 @@ const ProfileModal = ({ person, open, onClose }) => {
 
           {/* Linkuri externe */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-start">
               <i className="fas fa-external-link-alt text-indigo-500 mr-2"></i>
               Linkuri externe
             </h3>
@@ -569,7 +568,7 @@ const ProfileModal = ({ person, open, onClose }) => {
         {/* Lucrări asociate */}
         {relatedWorks && relatedWorks.length > 0 && (
           <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-book text-indigo-500 mr-2"></i>
               Lucrări asociate ({relatedWorks.length})
             </h3>
@@ -621,7 +620,7 @@ const ProfileModal = ({ person, open, onClose }) => {
         {/* Spectacole asociate */}
         {relatedProductions && relatedProductions.length > 0 && (
           <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
               Spectacole asociate ({relatedProductions.length})
             </h3>
@@ -673,7 +672,7 @@ const ProfileModal = ({ person, open, onClose }) => {
         {/* Galeria de imagini */}
         {gallery && gallery.length > 0 && (
           <div className="bg-gray-50 rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-images text-indigo-500 mr-2"></i>
               Galeria imaginilor ({gallery.length})
             </h3>

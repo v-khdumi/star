@@ -5,6 +5,7 @@ import { useDesignSettings } from '../hooks/useDesignSettings';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
 import apiAdapter from '../services/apiAdapter';
+import apiClient from '../services/apiClient';
 import settingsService from '../services/settingsService';
 import { useContentApproval } from '../services/contentApprovalService';
 import { 
@@ -48,15 +49,16 @@ const WorksPage = () => {
     category: '', 
     genre: '', 
     language: '',
-    publicationPlace: ''
+    publicationPlace: '',
+    hasImages: false
   });
   const [sort, setSort] = useState('titleAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [success, setSuccess] = useState('');
-  const [showFilters, setShowFilters] = useState(false); // State for filter visibility on mobile
+  const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // State for filter visibility on mobile
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
+  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
   
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -156,8 +158,14 @@ const WorksPage = () => {
       if (iseditor) {
         apiParams.institution_id = userInstitution;
       }
+        console.log('📡 API call parameters:', apiParams);
       
-      console.log('📡 API call parameters:', apiParams);
+      // 🚨 WORKAROUND: When hasImages filter is active, we need ALL works to filter client-side
+      if (filters.hasImages) {
+        apiParams.limit = 10000; // Get all works
+        apiParams.page = 1; // Always get from first page
+        console.log('🖼️ hasImages active: Fetching ALL works for client-side filtering');
+      }
       
       const response = await apiAdapter.getWorks(apiParams);
       
@@ -212,17 +220,142 @@ const WorksPage = () => {
           );
           console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
         }
-        
-        if (filters.authorId && filters.authorId.toString().trim()) {
+          if (filters.authorId && filters.authorId.toString().trim()) {
           filteredWorks = filteredWorks.filter(work => 
             work.authors_names?.toLowerCase().includes(filters.authorId.toLowerCase())
           );
           console.log(`👤 After author filtering: ${filteredWorks.length} works`);
+        }        
+        // 🚀 OPTIMIZED: Show works immediately, load images progressively in batches
+        console.log('🖼️ Starting progressive image loading for works...');
+        
+        let worksWithImages = [...filteredWorks];
+          // 🚀 OPTIMIZED: Apply "Has Images" filter with progressive loading
+        let finalWorks = worksWithImages;
+        if (filters.hasImages) {
+          console.log('🖼️ hasImages filter active - using progressive approach...');
+          console.log(`🔍 Will check images for ${filteredWorks.length} works (after other filters)`);
+          
+          // Initialize progress tracking
+          setImageFilterProgress({ loading: true, processed: 0, total: filteredWorks.length });
+          
+          // First: Show loading state but with works list
+          const paginatedWorks = finalWorks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setWorks(paginatedWorks.map(w => ({ ...w, imageLoading: true })));
+          setTotal(filteredWorks.length); // Temporary total
+          setLoading(false); // Show the list immediately
+          
+          // Second: Load images progressively and filter as we go
+          const worksWithImages = [];
+          const batchSize = 15; // Larger batches but with timeout protection
+          
+          for (let i = 0; i < filteredWorks.length; i += batchSize) {
+            const batch = filteredWorks.slice(i, i + batchSize);
+            
+            // Add timeout protection for each batch
+            const batchPromises = batch.map(async (work) => {
+              const timeoutPromise = new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('timeout')), 8000)
+              );
+              
+              const imagePromise = apiClient.get(`/images/gallery/work/${work.id}`)
+                .then(galleryResponse => {
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    return {
+                      ...work,
+                      image: gallery[0].url,
+                      image_url: gallery[0].url,
+                      gallery: gallery,
+                      hasImages: true
+                    };
+                  }
+                  return { ...work, hasImages: false };
+                })
+                .catch(() => ({ ...work, hasImages: false }));
+              
+              try {
+                return await Promise.race([imagePromise, timeoutPromise]);
+              } catch (error) {
+                return { ...work, hasImages: false };
+              }
+            });
+            
+            const batchResults = await Promise.allSettled(batchPromises);
+            const batchWorksWithImages = batchResults
+              .filter(result => result.status === 'fulfilled')
+              .map(result => result.value)
+              .filter(work => work.hasImages);
+            
+            worksWithImages.push(...batchWorksWithImages);
+            
+            // Update progress
+            const processed = Math.min(i + batchSize, filteredWorks.length);
+            setImageFilterProgress({ loading: true, processed, total: filteredWorks.length });
+            
+            // Update display progressively every batch
+            const displayWorks = worksWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+            setWorks(displayWorks);
+            setTotal(worksWithImages.length);
+            
+            console.log(`🖼️ Batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(filteredWorks.length / batchSize)} complete. Found ${batchWorksWithImages.length} works with images. Total so far: ${worksWithImages.length}`);
+            
+            // Small delay to prevent overwhelming the server
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          
+          // Final update
+          const finalDisplayWorks = worksWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setWorks(finalDisplayWorks);
+          setTotal(worksWithImages.length);
+          setImageFilterProgress({ loading: false, processed: filteredWorks.length, total: filteredWorks.length });
+          console.log(`✅ hasImages filter complete: ${worksWithImages.length} works with images found`);
+          
+        } else {
+          // Normal mode: show works immediately, load images in background
+          finalWorks = worksWithImages;
+          setTotal(response.pagination?.total || response.total || filteredWorks.length);
+          
+          // Set works immediately (without images)
+          setWorks(finalWorks);
+          setLoading(false);
+          
+          // Load images progressively in batches of 5
+          console.log('🖼️ Loading images progressively in background...');
+          const batchSize = 5;
+          for (let i = 0; i < finalWorks.length; i += batchSize) {
+            const batch = finalWorks.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (work) => {
+                try {
+                  const galleryResponse = await apiClient.get(`/images/gallery/work/${work.id}`);
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    work.image = gallery[0].url;
+                    work.image_url = gallery[0].url;
+                    work.gallery = gallery;
+                    
+                    // Update state progressively
+                    setWorks(prevWorks => {
+                      const updated = [...prevWorks];
+                      const workIndex = updated.findIndex(p => p.id === work.id);
+                      if (workIndex !== -1) {
+                        updated[workIndex] = { ...work };
+                      }
+                      return updated;
+                    });
+                  }
+                } catch (imageError) {
+                  // Silently fail
+                }
+              })
+            );
+          }          console.log('✅ Progressive image loading complete');
+          return; // Exit early since we already set state
         }
         
-        setWorks(filteredWorks);
-        setTotal(response.pagination?.total || response.total || filteredWorks.length);
-        console.log(`✅ Final result: ${filteredWorks.length} works, total: ${response.pagination?.total || response.total || filteredWorks.length}`);
+        setWorks(finalWorks);
+        console.log(`✅ Final result: ${finalWorks.length} works displayed`);
       } else {
         console.error('❌ API response not successful:', response);
         setWorks([]);
@@ -239,23 +372,23 @@ const WorksPage = () => {
   }, [currentPage, itemsPerPage, sort, filters, user]);  // Initial load and reload when dependencies change
   useEffect(() => {
     fetchWorks();
-  }, [fetchWorks]);
-  // Handlers
+  }, [fetchWorks]);  // Handlers
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
-  
-  const handleResetFilters = () => {    
+    const handleResetFilters = () => {    
     setFilters({ 
       title: '', 
       authorId: '', 
       category: '', 
       genre: '', 
       language: '',
-      publicationPlace: ''
-    });
+      publicationPlace: '',
+      hasImages: false    });
     setCurrentPage(1); // Reset to first page when filters are reset
+    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
   // Admin functionality handlers
   const handleAdd = () => {
@@ -381,30 +514,32 @@ const WorksPage = () => {
 
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
-    { label: 'Lucrări', to: '/works' }
-  ];
+    { label: 'Lucrări', to: '/works' }  ];
 
-  // UI
   return (
-    <StandardPageLayout 
+    <StandardPageLayout
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Lucrări"
       subtitle="Descoperă lucrările și textele din literatura română"
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
-      headerActions={canManageContent() ? (
-        <div className="flex gap-2">
+    >
+      {/* Centered Add Button */}
+      {canManageContent() && (
+        <div className="flex justify-center mb-6">
           <StandardButton
             variant="primary"
             onClick={handleAdd}
             icon="fas fa-plus"
-            size="sm"
-            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
+            size="lg"            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-md text-base"
           >
             Adaugă lucrare
           </StandardButton>
         </div>
-      ) : null}    >      <div className="pb-6">{/* Ultra compact search bar */}
+      )}
+
+      <div className="pb-6">
+        {/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
             {/* Search input - ultra compact */}
@@ -439,7 +574,7 @@ const WorksPage = () => {
               <div className="sticky top-4">
                 <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
                   <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
                       <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
@@ -527,8 +662,7 @@ const WorksPage = () => {
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
                         Loc publicare
-                      </label>
-                      <select
+                      </label>                      <select
                         name="publicationPlace"
                         value={filters.publicationPlace}
                         onChange={handleFilterChange}
@@ -539,6 +673,25 @@ const WorksPage = () => {
                           <option key={place} value={place}>{place}</option>
                         ))}
                       </select>                    </div>
+
+                    {/* Has Images Filter */}
+                    <div className="flex items-center">                      <input
+                        type="checkbox"
+                        id="hasImages"
+                        name="hasImages"
+                        checked={filters.hasImages}
+                        onChange={(e) => {
+                          setFilters({ ...filters, hasImages: e.target.checked });
+                          setImageFilterProgress({ loading: false, processed: 0, total: 0 });
+                          setCurrentPage(1);
+                        }}
+                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                      />
+                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
+                        <i className="fas fa-image mr-1 text-gray-500"></i>
+                        Doar cu imagini
+                      </label>
+                    </div>
                     
                     {/* Reset Button */}
                     <button
@@ -653,8 +806,7 @@ const WorksPage = () => {
                   {success}
                 </StandardAlert>
               )}
-              
-              {error && (
+                {error && (
                 <StandardAlert 
                   variant="error" 
                   dismissible 
@@ -663,6 +815,31 @@ const WorksPage = () => {
                 >
                   {error}
                 </StandardAlert>
+              )}
+
+              {/* Image Filter Progress Indicator */}
+              {filters.hasImages && imageFilterProgress.loading && (
+                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
+                  <div className="flex items-center space-x-3">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-blue-800">
+                        Căutăm lucrări cu imagini...
+                      </p>
+                      <div className="mt-2 bg-blue-200 rounded-full h-2">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                          style={{
+                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
+                          }}
+                        ></div>
+                      </div>
+                      <p className="text-xs text-blue-600 mt-1">
+                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
+                      </p>
+                    </div>
+                  </div>
+                </StandardCard>
               )}
 
               <StandardCard className="mb-8">
@@ -688,9 +865,9 @@ const WorksPage = () => {
                               noPadding
                               onClick={(e) => handleViewWork(work, e)}
                             >                              <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
-                                {(work.image || work.image_url) ? (
+                                {(work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)) ? (
                                   <SafeImage 
-                                    src={work.image || work.image_url} 
+                                    src={work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)} 
                                     alt={work.title} 
                                     className="w-full h-full object-cover"
                                     fallbackSrc={externalImageService.getFallbackImage('work')}
@@ -706,7 +883,7 @@ const WorksPage = () => {
                                   <div className="flex justify-center items-center h-full text-gray-300">
                                     <i className="fas fa-book text-2xl sm:text-3xl"></i>
                                   </div>
-                                )}                                {canEditContent(work.institution_id) && (
+                                )}{canEditContent(work.institution_id) && (
                                   <div className="absolute top-1 right-1 flex space-x-1">                                    <StandardButton
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -763,13 +940,11 @@ const WorksPage = () => {
                           ))}
                       </div>) : (                      <div className="p-2 sm:p-3 space-y-1">
                         {works.map((work) => (<div key={work.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer"
-                               onClick={(e) => handleViewWork(work, e)}>
-                              <div className="flex items-start gap-2 sm:gap-3">
-                                {/* Image/Logo - Smaller on mobile */}
-                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  {(work.image || work.image_url) ? (
+                               onClick={(e) => handleViewWork(work, e)}>                              <div className="flex items-start gap-2 sm:gap-3">
+                                {/* Image/Logo - Smaller on mobile */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
+                                  {(work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)) ? (
                                     <SafeImage 
-                                      src={work.image || work.image_url} 
+                                      src={work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)} 
                                       alt={work.title}
                                       className="w-full h-full object-cover"
                                       fallbackSrc={externalImageService.getFallbackImage('work')}

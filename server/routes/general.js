@@ -8,6 +8,7 @@ const WorkService = require('../services/workService');
 const InstitutionService = require('../services/institutionService');
 const path = require('path');
 const fs = require('fs');
+const sharp = require('sharp'); // For TIFF to JPEG conversion
 
 const router = express.Router();
 
@@ -102,6 +103,173 @@ const optionalAuth = (req, res, next) => {
 
 // ============= IMAGE SERVING ENDPOINT =============
 
+// Serve images by ID from directus_files (database) or fallback to filesystem
+router.get('/files/:imageId', async (req, res) => {
+  try {
+    const { imageId } = req.params;
+    console.log('🖼️ Serving image from DB or filesystem:', imageId);
+
+    // First, try to get image from database (directus_files)
+    const dbQuery = `
+      SELECT 
+        id,
+        filename_download,
+        type as mime_type,
+        filesize,
+        data
+      FROM directus_files 
+      WHERE id::text = $1
+      LIMIT 1
+    `;
+      const dbResult = await pool.query(dbQuery, [imageId]);
+    
+    if (dbResult.rows.length > 0) {
+      const file = dbResult.rows[0];
+      
+      console.log(`🔍 Image found in DB: ${file.filename_download}`);
+      console.log(`   - Type: ${file.mime_type}`);
+      console.log(`   - Filesize: ${file.filesize}`);
+      console.log(`   - Data is null: ${file.data === null}`);
+      console.log(`   - Data length: ${file.data ? file.data.length : 0}`);
+      
+      // Check if we have binary data
+      if (file.data && file.data.length > 0) {
+        console.log(`✅ Serving image from database: ${file.filename_download} (${file.data.length} bytes)`);
+        
+        // Check if this is a TIFF file that needs conversion for browser display
+        const isTiff = file.filename_download && 
+                       (file.filename_download.toLowerCase().endsWith('.tif') || 
+                        file.filename_download.toLowerCase().endsWith('.tiff'));
+        
+        if (isTiff) {
+          console.log(`🔄 Converting TIFF to JPEG for browser compatibility: ${file.filename_download}`);
+          try {
+            // Convert TIFF to JPEG using sharp
+            const jpegBuffer = await sharp(file.data)
+              .jpeg({ quality: 85 })
+              .toBuffer();
+            
+            console.log(`✅ Converted TIFF to JPEG: ${file.data.length} bytes -> ${jpegBuffer.length} bytes`);
+            
+            // Set appropriate headers for JPEG
+            res.set({
+              'Content-Type': 'image/jpeg',
+              'Content-Length': jpegBuffer.length,
+              'Cache-Control': 'public, max-age=31536000',
+              'ETag': `${imageId}-jpeg`,
+              'Content-Disposition': `inline; filename="${file.filename_download.replace(/\.tiff?$/i, '.jpg')}"`
+            });
+            
+            return res.send(jpegBuffer);
+          } catch (conversionError) {
+            console.error('❌ Error converting TIFF to JPEG:', conversionError);
+            // Fall back to serving original TIFF if conversion fails
+          }
+        }
+        
+        // Serve original image (non-TIFF or if conversion failed)
+        let mimeType = file.mime_type || 'image/jpeg';
+        if (isTiff) {
+          mimeType = 'image/tiff';
+        }
+        
+        // Set appropriate headers
+        res.set({
+          'Content-Type': mimeType,
+          'Content-Length': file.data.length,
+          'Cache-Control': 'public, max-age=31536000',
+          'ETag': imageId,
+          'Content-Disposition': `inline; filename="${file.filename_download}"`
+        });
+        
+        return res.send(file.data);
+      } else {
+        console.log(`⚠️ Image found in DB but no binary data for: ${imageId} (${file.filename_download})`);
+        console.log(`   - This image needs to be re-imported with binary data`);
+        // Image exists in DB but has no binary data - serve placeholder immediately
+        const placeholderPath = path.join(__dirname, '../../public/images/profile-placeholder.jpg');
+        if (fs.existsSync(placeholderPath)) {
+          console.log('📷 Serving placeholder image for missing binary data');
+          return res.sendFile(placeholderPath);
+        }
+      }
+    } else {
+      console.log(`❌ Image ID not found in database: ${imageId}`);
+    }
+
+    // Fallback: Try to find the image file in uploads directory (legacy support)
+    console.log('🔍 Trying fallback to filesystem for:', imageId);
+    const extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'tif', 'tiff'];
+    const uploadsDir = path.join(__dirname, '../../uploads');
+    
+    // Ensure uploads directory exists
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      console.log('📁 Created uploads directory');
+    }
+
+    // Try to find the image file with different extensions
+    let imagePath = null;
+    for (const ext of extensions) {
+      const testPath = path.join(uploadsDir, `${imageId}.${ext}`);
+      if (fs.existsSync(testPath)) {
+        imagePath = testPath;
+        break;
+      }
+    }
+
+    // If image found in filesystem, serve it
+    if (imagePath) {
+      console.log('✅ Serving image from filesystem:', imagePath);
+      
+      // Set appropriate content type based on extension
+      const ext = path.extname(imagePath).toLowerCase();
+      const mimeTypes = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.gif': 'image/gif',
+        '.webp': 'image/webp',
+        '.tif': 'image/tiff',
+        '.tiff': 'image/tiff'
+      };
+      
+      const contentType = mimeTypes[ext] || 'image/jpeg';
+      
+      // Set caching headers
+      res.set({
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=31536000', // Cache for 1 year
+        'ETag': imageId
+      });
+      
+      return res.sendFile(imagePath);
+    }
+
+    // If image not found anywhere, serve a placeholder
+    console.log('⚠️ Image not found in DB or filesystem, serving placeholder for:', imageId);
+    
+    // Return placeholder image path
+    const placeholderPath = path.join(__dirname, '../public/images/profile-placeholder.jpg');
+    
+    if (fs.existsSync(placeholderPath)) {
+      return res.sendFile(placeholderPath);
+    } else {
+      // If no placeholder exists, return a 1x1 transparent pixel
+      const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+      res.set({
+        'Content-Type': 'image/png',
+        'Content-Length': pixel.length,
+        'Cache-Control': 'public, max-age=86400' // Cache for 1 day
+      });
+      return res.send(pixel);
+    }
+  } catch (error) {
+    console.error('❌ Error serving image from DB/filesystem:', error);
+    res.status(500).json({ error: 'Failed to serve image' });
+  }
+});
+
 // Serve images by hash ID
 router.get('/images/:imageId', async (req, res) => {
   try {
@@ -190,15 +358,22 @@ router.get('/images/:imageId', async (req, res) => {
 router.get('/images/gallery/production/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    // Query all images associated with this production
+    console.log('🖼️ Getting gallery images for production:', id);
+    
+    // Query all images associated with this production that have binary data
     const result = await pool.query(`
       SELECT pi.id, pi.image_id, pi.title, pi.description, pi.position, pi.rank,
              f.filename_download, f.type as mime_type, f.filesize
       FROM __production_image pi
-      LEFT JOIN directus_files f ON pi.image_id::uuid = f.id
+      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
       WHERE pi.production_id = $1
-      ORDER BY pi.position ASC, pi.rank ASC
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+      ORDER BY pi.rank DESC, pi.position ASC
     `, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} gallery images for production ${id} (with binary data)`);
+    
     // Map results to frontend format
     const images = result.rows.map(img => ({
       id: img.image_id,
@@ -224,15 +399,19 @@ router.get('/images/gallery/person/:id', async (req, res) => {
     const { id } = req.params;
     console.log('🖼️ Getting gallery images for person:', id);
     
-    // Query all images associated with this person
+    // Query all images associated with this person that have binary data
     const result = await pool.query(`
       SELECT pi.id, pi.image_id, pi.title, pi.description, pi.position, pi.rank,
              f.filename_download, f.type as mime_type, f.filesize
       FROM __person_image pi
-      LEFT JOIN directus_files f ON pi.image_id::text = f.id::text
+      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
       WHERE pi.person_id = $1
-      ORDER BY pi.position ASC, pi.rank ASC
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+      ORDER BY pi.rank DESC, pi.position ASC
     `, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} gallery images for person ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -245,8 +424,6 @@ router.get('/images/gallery/person/:id', async (req, res) => {
       position: img.position,
       rank: img.rank
     }));
-    
-    console.log(`✅ Found ${images.length} gallery images for person ${id}`);
     res.json({ success: true, images });
   } catch (error) {
     console.error('❌ Error fetching person gallery:', error);
@@ -256,20 +433,23 @@ router.get('/images/gallery/person/:id', async (req, res) => {
 
 // ============= WORK GALLERY ENDPOINT =============
 // Get gallery images for a work
-router.get('/images/gallery/work/:id', async (req, res) => {
-  try {
+router.get('/images/gallery/work/:id', async (req, res) => {  try {
     const { id } = req.params;
     console.log('🖼️ Getting gallery images for work:', id);
     
-    // Query all images associated with this work
+    // Query all images associated with this work that have binary data
     const result = await pool.query(`
       SELECT wi.id, wi.image_id, wi.title, wi.description, wi.position, wi.rank,
              f.filename_download, f.type as mime_type, f.filesize
       FROM __work_image wi
-      LEFT JOIN directus_files f ON wi.image_id::text = f.id::text
+      LEFT JOIN directus_files f ON f.id::text = wi.image_id::text
       WHERE wi.work_id = $1
-      ORDER BY wi.position ASC, wi.rank ASC
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+      ORDER BY wi.rank DESC, wi.position ASC
     `, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} gallery images for work ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -282,8 +462,6 @@ router.get('/images/gallery/work/:id', async (req, res) => {
       position: img.position,
       rank: img.rank
     }));
-    
-    console.log(`✅ Found ${images.length} gallery images for work ${id}`);
     res.json({ success: true, images });
   } catch (error) {
     console.error('❌ Error fetching work gallery:', error);
@@ -309,19 +487,19 @@ router.get('/images/gallery/institution/:id', async (req, res) => {
     if (!tableCheckResult.rows[0].exists) {
       console.log('⚠️ Table __institution_image does not exist, returning empty gallery');
       return res.json({ success: true, images: [] });
-    }
-    
-    // Query all images associated with this institution
+    }      // Query all images associated with this institution that have binary data
     const result = await pool.query(`
       SELECT ii.id, ii.image_id, ii.title, ii.description, ii.position, ii.rank,
              f.filename_download, f.type as mime_type, f.filesize
       FROM __institution_image ii
-      LEFT JOIN directus_files f ON ii.image_id::text = f.id::text
+      LEFT JOIN directus_files f ON f.id::text = ii.image_id::text
       WHERE ii.institution_id = $1
-      ORDER BY ii.position ASC, ii.rank ASC
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+      ORDER BY ii.rank DESC, ii.position ASC
     `, [id]);
     
-    console.log(`🔍 Raw query result for institution ${id}:`, result.rows);
+    console.log(`✅ Found ${result.rows.length} gallery images for institution ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({

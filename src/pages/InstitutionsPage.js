@@ -5,12 +5,11 @@ import { useDesignSettings } from '../hooks/useDesignSettings';
 import InstitutionForm from '../components/institutions/InstitutionForm'
 import ProfileModal from '../components/institutions/ProfileModal'; 
 import apiAdapter from '../services/apiAdapter';
+import apiClient from '../services/apiClient';
 import StandardCard from '../components/common/StandardCard';
 import StandardAlert from '../components/common/StandardAlert';
 import StandardButton from '../components/common/StandardButton';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
-
-import externalImageService from '../services/externalImageService';
 
 // Helper function to normalize text for search (removes diacritics)
 const normalizeText = (text) => {
@@ -18,6 +17,36 @@ const normalizeText = (text) => {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, ''); // Remove diacritics
+};
+
+// Helper function to get properly formatted image URL
+const getImageUrl = (institution) => {
+  // Priority: image -> image_url -> images[0] -> gallery[0]
+  let imageUrl = institution.image 
+    || institution.image_url 
+    || (institution.images && institution.images.length > 0 && institution.images[0]?.url)
+    || (institution.gallery && institution.gallery.length > 0 && institution.gallery[0]?.url);
+  
+  if (!imageUrl) {
+    console.log(`⚠️ No image URL found for institution ${institution.id}`);
+    return null;
+  }
+  
+  // If the URL is already absolute (http/https), use it as-is
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+    console.log(`✅ Absolute URL for institution ${institution.id}: ${imageUrl}`);
+    return imageUrl;
+  }
+  
+  // If it's a relative URL but doesn't start with /api, prepend /api
+  if (!imageUrl.startsWith('/api/')) {
+    imageUrl = `/api/${imageUrl.replace(/^\//, '')}`;
+    console.log(`🔧 Fixed relative URL for institution ${institution.id}: ${imageUrl}`);
+  } else {
+    console.log(`✅ API URL for institution ${institution.id}: ${imageUrl}`);
+  }
+  
+  return imageUrl;
 };
 
 const InstitutionsPage = () => {
@@ -33,7 +62,7 @@ const InstitutionsPage = () => {
   const [institutionTypes, setInstitutionTypes] = useState([]);
   const [cities, setCities] = useState([]);
   const [countries, setCountries] = useState([]);
-  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '' });
+  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '', hasImages: false });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -110,8 +139,7 @@ const InstitutionsPage = () => {
       }
     };
     fetchOptions();
-  }, []); // Run once on mount
-  // Load institutions
+  }, []); // Run once on mount  // Load institutions
   const fetchInstitutions = useCallback(async () => {
     try {
       setLoading(true);
@@ -138,15 +166,24 @@ const InstitutionsPage = () => {
       if (iseditor) {
         apiParams.institution_id = userInstitution;
       }
+        console.log('📡 API call parameters:', apiParams);
       
-      console.log('📡 API call parameters:', apiParams);
-      
-      const response = await apiAdapter.getInstitutions(apiParams);
+      // 🚨 WORKAROUND: When hasImages filter is active, we need ALL institutions to filter client-side
+      // So we temporarily increase the limit to get all data
+      if (filters.hasImages) {
+        apiParams.limit = 10000; // Get all institutions
+        apiParams.page = 1; // Always get from first page
+        console.log('🖼️ hasImages active: Fetching ALL institutions for client-side filtering');
+      }
+        const response = await apiAdapter.getInstitutions(apiParams);
       
       if (response.success) {
+        // Store the original total from API for pagination
+        const apiTotal = response.pagination?.total || response.total || response.data.length;
+        
         let filteredInstitutions = [...response.data];
         
-        console.log(`📊 Received ${filteredInstitutions.length} institutions from API`);
+        console.log(`📊 Received ${filteredInstitutions.length} institutions from API, total in DB: ${apiTotal}`);
         
         // Apply editor filtering - editors can only see their own institution
         if (iseditor) {
@@ -194,11 +231,154 @@ const InstitutionsPage = () => {
             (institution.country)?.toLowerCase().includes(filters.country.toLowerCase())
           );
           console.log(`🌍 After country filtering: ${filteredInstitutions.length} institutions`);
+        }        
+        // 🚀 OPTIMIZED: Show institutions immediately, load images progressively in batches
+        console.log('🖼️ Starting progressive image loading for institutions...');
+        
+        let institutionsWithImages = [...filteredInstitutions];
+        
+        // Apply "Has Images" filter logic        // 🚀 OPTIMIZED: Progressive loading for hasImages filter
+        let finalInstitutions = institutionsWithImages;
+        
+        if (filters.hasImages) {
+          console.log('🖼️ hasImages filter active - using progressive approach...');
+          
+          // First: Show institutions immediately with loading indicator
+          const paginatedInstitutions = finalInstitutions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setInstitutions(paginatedInstitutions.map(inst => ({ ...inst, imageLoading: true })));
+          setTotal(filteredInstitutions.length);
+          setLoading(false);
+          
+          // Second: Load images progressively and filter as we go
+          const institutionsWithImages = [];
+          const batchSize = 15;
+          
+          for (let i = 0; i < filteredInstitutions.length; i += batchSize) {
+            const batch = filteredInstitutions.slice(i, i + batchSize);
+            
+            const batchPromises = batch.map(async (institution) => {
+              const timeoutPromise = new Promise((_, reject) => 
+                setTimeout(() => reject(new Error('timeout')), 8000)
+              );
+              
+              const imagePromise = apiClient.get(`/images/gallery/institution/${institution.id}`)
+                .then(galleryResponse => {
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    return {
+                      ...institution,
+                      image: gallery[0].url,
+                      image_url: gallery[0].url,
+                      gallery: gallery,
+                      hasImages: true
+                    };
+                  }
+                  return { ...institution, hasImages: false };
+                })
+                .catch(() => ({ ...institution, hasImages: false }));
+              
+              try {
+                return await Promise.race([imagePromise, timeoutPromise]);
+              } catch (error) {
+                return { ...institution, hasImages: false };
+              }
+            });
+            
+            const batchResults = await Promise.allSettled(batchPromises);
+            const batchInstitutionsWithImages = batchResults
+              .filter(result => result.status === 'fulfilled')
+              .map(result => result.value)
+              .filter(institution => institution.hasImages);
+            
+            institutionsWithImages.push(...batchInstitutionsWithImages);
+            
+            // Update display progressively
+            const displayInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+            setInstitutions(displayInstitutions);
+            setTotal(institutionsWithImages.length);
+            
+            console.log(`🖼️ Batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(filteredInstitutions.length / batchSize)} complete. Found ${batchInstitutionsWithImages.length} institutions with images. Total so far: ${institutionsWithImages.length}`);
+            
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          
+          // Final update
+          finalInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setInstitutions(finalInstitutions);
+          setTotal(institutionsWithImages.length);
+          console.log(`✅ hasImages filter complete: ${institutionsWithImages.length} institutions with images found`);
+          
+        } else {
+          // Normal mode: show institutions immediately, load images in background
+          finalInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
+          
+          // Set institutions immediately (without images)
+          setInstitutions(finalInstitutions);
+          setLoading(false);
+          
+          // Load images progressively in batches of 5
+          console.log('🖼️ Loading images progressively in background...');
+          const batchSize = 5;
+          for (let i = 0; i < finalInstitutions.length; i += batchSize) {
+            const batch = finalInstitutions.slice(i, i + batchSize);
+            await Promise.all(
+              batch.map(async (institution) => {
+                try {
+                  const galleryResponse = await apiClient.get(`/images/gallery/institution/${institution.id}`);
+                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                    const gallery = galleryResponse.data.images;
+                    institution.image = gallery[0].url;
+                    institution.image_url = gallery[0].url;
+                    institution.gallery = gallery;
+                    
+                    // Update state progressively
+                    setInstitutions(prevInstitutions => {
+                      const updated = [...prevInstitutions];
+                      const instIndex = updated.findIndex(p => p.id === institution.id);
+                      if (instIndex !== -1) {
+                        updated[instIndex] = { ...institution };
+                      }
+                      return updated;
+                    });
+                  }
+                } catch (imageError) {
+                  // Silently fail
+                }
+              })
+            );
+          }
+          console.log('✅ Progressive image loading complete');
+          
+          // Extract unique filter values from the actual institutions data (after loading images)
+          const uniqueTypes = [...new Set(institutionsWithImages.map(inst => inst.type).filter(Boolean))].sort();
+          const uniqueCities = [...new Set(institutionsWithImages.map(inst => inst.city).filter(Boolean))].sort();
+          const uniqueCountries = [...new Set(institutionsWithImages.map(inst => inst.country || inst.country_name).filter(Boolean))].sort();
+          
+          // Update filter dropdowns with actual data
+          if (uniqueTypes.length > 0) setInstitutionTypes(uniqueTypes);
+          if (uniqueCities.length > 0) setCities(uniqueCities);
+          if (uniqueCountries.length > 0) setCountries(uniqueCountries);
+            return; // Exit early since we already set state
         }
         
-        setInstitutions(filteredInstitutions);
-        setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
-        console.log(`✅ Final result: ${filteredInstitutions.length} institutions, total: ${response.pagination?.total || response.total || filteredInstitutions.length}`);
+        // Count institutions with images on this page
+        const institutionsWithImagesCount = finalInstitutions.filter(inst => inst.image || inst.image_url);
+        console.log(`📊 INSTITUTIONS WITH IMAGES on this page: ${institutionsWithImagesCount.length}/${finalInstitutions.length}`);
+        
+        setInstitutions(finalInstitutions);
+
+        // Extract unique filter values from the actual institutions data
+        const uniqueTypes = [...new Set(institutionsWithImages.map(inst => inst.type).filter(Boolean))].sort();
+        const uniqueCities = [...new Set(institutionsWithImages.map(inst => inst.city).filter(Boolean))].sort();
+        const uniqueCountries = [...new Set(institutionsWithImages.map(inst => inst.country || inst.country_name).filter(Boolean))].sort();
+        
+        // Update filter dropdowns with actual data
+        if (uniqueTypes.length > 0) setInstitutionTypes(uniqueTypes);
+        if (uniqueCities.length > 0) setCities(uniqueCities);
+        if (uniqueCountries.length > 0) setCountries(uniqueCountries);
+
+        console.log(`✅ Final result: ${finalInstitutions.length} institutions displayed, total: ${finalInstitutions.length}`);
       } else {
         console.error('❌ API response not successful:', response);
         setInstitutions([]);
@@ -337,7 +517,6 @@ const InstitutionsPage = () => {
     { label: 'Acasă', to: '/' },
     { label: 'Instituții', to: '/institutii' },
   ];
-
   return (
     <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
@@ -345,16 +524,22 @@ const InstitutionsPage = () => {
       subtitle="Descoperă teatrele, operele și alte instituții de artă din România"
       icon="fas fa-building"
       breadcrumbs={breadcrumbs}
-      headerActions={canManageContent() ? (
-        <button
-          onClick={handleAdd}
-          className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-md text-sm"
-        >
-          <i className="fas fa-plus mr-1"></i>
-          Adaugă instituție
-        </button>
-      ) : null}    >
-      {/* Rest of your component remains unchanged */}      <div className="pb-6">{/* Ultra compact search bar */}
+    >      {/* Centered Add Button */}
+      {canManageContent() && (
+        <div className="flex justify-center mb-6">
+          <StandardButton
+            variant="primary"
+            onClick={handleAdd}
+            icon="fas fa-plus"
+            size="lg"
+            className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-md text-base"
+          >
+            Adaugă instituție
+          </StandardButton>
+        </div>
+      )}
+
+      <div className="pb-6">{/* Ultra compact search bar */}
         <div className="mb-3">
           <div className="flex flex-col sm:flex-row gap-2">
             {/* Search input - ultra compact */}
@@ -390,7 +575,7 @@ const InstitutionsPage = () => {
               <div className="sticky top-4">
                 <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
                   <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
                       <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
@@ -441,8 +626,7 @@ const InstitutionsPage = () => {
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-flag mr-1 text-gray-500"></i>
                         Țara
-                      </label>
-                      <select
+                      </label>                      <select
                         name="country"
                         value={filters.country}
                         onChange={handleFilterChange}
@@ -453,6 +637,22 @@ const InstitutionsPage = () => {
                           <option key={country} value={country}>{country}</option>
                         ))}
                       </select>
+                    </div>
+
+                    {/* Has Images Filter */}
+                    <div className="flex items-center">
+                      <input
+                        type="checkbox"
+                        id="hasImages"
+                        name="hasImages"
+                        checked={filters.hasImages}
+                        onChange={(e) => setFilters({ ...filters, hasImages: e.target.checked })}
+                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                      />
+                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
+                        <i className="fas fa-image mr-1 text-gray-500"></i>
+                        Doar cu imagini
+                      </label>
                     </div>
 
                     {/* Reset Button */}
@@ -601,18 +801,31 @@ const InstitutionsPage = () => {
                             hoverable
                             noPadding
                             onClick={(e) => handleViewInstitution(institution, e)}
-                          >                            <div className="relative h-40 bg-gradient-to-br from-gray-50 to-sky-50">                              {(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
-                                <img 
-                                  src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
-                                  alt={institution.name} 
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => { e.target.src = externalImageService.getFallbackImage('institution'); }}
-                                />
-                              ) : (
-                                <div className="flex justify-center items-center h-full text-gray-300">
-                                  <i className="fas fa-building text-4xl"></i>
-                                </div>
-                              )}                              {canEditContent(institution.id) && (
+                          >                            <div className="relative h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                              {(() => {
+                                const imageUrl = getImageUrl(institution);
+                                  return imageUrl ? (
+                                  <img 
+                                    src={imageUrl} 
+                                    alt={institution.name} 
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      console.log(`❌ Image failed to load for institution ${institution.id}: ${imageUrl}`);
+                                      e.target.style.display = 'none';
+                                      e.target.nextSibling.style.display = 'flex';
+                                    }}
+                                    onLoad={() => {
+                                      console.log(`✅ Image loaded successfully for institution ${institution.id}: ${imageUrl}`);
+                                    }}
+                                  />
+                                ) : null;
+                              })()}
+                              <div 
+                                className="flex justify-center items-center h-full text-gray-300 absolute inset-0"
+                                style={{ display: 'none' }}
+                              >
+                                <i className="fas fa-building text-4xl"></i>
+                              </div>{canEditContent(institution.id) && (
                                 <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleEdit(institution); }}
                                     variant="ghost"
@@ -673,27 +886,54 @@ const InstitutionsPage = () => {
                           </StandardCard>
                         ))}
                       </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
-                        {institutions.map(institution => (
-                          <div 
-                            key={institution.id} 
-                            className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
-                            onClick={(e) => handleViewInstitution(institution, e)}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-3 flex-1 min-w-0">
-                                {/* Image/Logo - More compact sizing */}
-                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">{(institution.image || institution.image_url || (institution.images && institution.images.length > 0)) ? (
-                                    <img 
-                                      src={institution.image || institution.image_url || (institution.images && institution.images[0]?.url)} 
-                                      alt={institution.name}
-                                      className="w-full h-full object-cover"
-                                      onError={(e) => { e.target.src = externalImageService.getFallbackImage('institution'); }}
-                                    />                                  ) : (
-                                    <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-building text-lg sm:text-xl"></i>
-                                    </div>
-                                  )}
-                                </div>
+                        {institutions.map(institution => {
+                          const imageUrl = getImageUrl(institution);
+                          
+                          // Debug logging for first institution only
+                          if (institution.id === institutions[0]?.id) {
+                            console.log('🖼️ LIST VIEW - First institution render details:', {
+                              id: institution.id,
+                              name: institution.name,
+                              calculatedImageUrl: imageUrl
+                            });
+                          }
+                          
+                          return (
+                            <div 
+                              key={institution.id} 
+                              className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                              onClick={(e) => handleViewInstitution(institution, e)}
+                            >
+                              <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                                  {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100 relative">
+                                    {imageUrl ? (
+                                      <>
+                                        <img 
+                                          src={imageUrl} 
+                                          alt={institution.name}
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => { 
+                                            console.error(`❌ Image load error for institution ${institution.id}: ${imageUrl}`);
+                                            e.target.style.display = 'none';
+                                            e.target.nextSibling.style.display = 'flex';
+                                          }}
+                                          onLoad={() => {
+                                            console.log(`✅ Image loaded successfully for institution ${institution.id}: ${imageUrl}`);
+                                          }}
+                                        />
+                                        <div 
+                                          className="flex justify-center items-center h-full text-gray-300 absolute inset-0"
+                                          style={{ display: 'none' }}
+                                        >
+                                          <i className="fas fa-building text-lg sm:text-xl"></i>
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <div className="flex justify-center items-center h-full text-gray-300">
+                                        <i className="fas fa-building text-lg sm:text-xl"></i>
+                                      </div>
+                                    )}
+                                  </div>
                                 
                                 {/* Content - More compact text and spacing */}
                                 <div className="flex-1 min-w-0 space-y-0.5">
@@ -741,13 +981,13 @@ const InstitutionsPage = () => {
                                     title="Șterge"
                                   >
                                     <i className="fas fa-trash-alt text-xs mr-1"></i>
-                                    Șterge
-                                  </button>
+                                    Șterge                                  </button>
                                 </div>
                               )}
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 

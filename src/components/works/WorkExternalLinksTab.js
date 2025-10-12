@@ -14,7 +14,7 @@ const WorkExternalLinksTab = ({
   };
   return (
     <div className="space-y-4 h-full">
-      <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
+      <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
       </h3>
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

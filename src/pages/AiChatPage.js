@@ -315,7 +315,7 @@ const AiChatPage = () => {  // AI page availability state
     >
       <div className="max-w-none mx-auto space-y-2 sm:space-y-4 px-4 xl:px-12 2xl:px-16">        {/* Context Selection - Ultra compact for mobile */}        <StandardCard className="p-1.5 sm:p-3">
           <div className="flex items-center justify-between mb-1.5">
-            <h3 className="text-xs sm:text-sm font-medium text-gray-700 flex items-center gap-1">
+            <h3 className="text-xs sm:text-sm font-medium text-gray-700 flex items-start gap-1">
               <i className="fas fa-cog text-xs" style={{ color: 'rgb(44, 82, 130)' }}></i>
               <span className="hidden sm:inline">Tip conversație</span>
               <span className="sm:hidden">Tip</span>

@@ -186,7 +186,7 @@ const EditInstitutionPage = () => {
               
               {/* Basic Information */}
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                   Informații de bază
                 </h3>
@@ -292,7 +292,7 @@ const EditInstitutionPage = () => {
 
               {/* Contact Information */}
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-address-card text-indigo-500 mr-2"></i>
                   Informații de contact
                 </h3>
@@ -354,7 +354,7 @@ const EditInstitutionPage = () => {
               
               {/* Description */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
                 </h3>
@@ -370,7 +370,7 @@ const EditInstitutionPage = () => {
 
               {/* History */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-history text-indigo-500 mr-2"></i>
                   Istoric
                 </h3>
@@ -386,7 +386,7 @@ const EditInstitutionPage = () => {
 
               {/* Mission */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-bullseye text-indigo-500 mr-2"></i>
                   Misiune
                 </h3>
@@ -402,7 +402,7 @@ const EditInstitutionPage = () => {
 
               {/* Vision */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-eye text-indigo-500 mr-2"></i>
                   Viziune
                 </h3>
@@ -418,7 +418,7 @@ const EditInstitutionPage = () => {
 
               {/* Awards */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
@@ -434,7 +434,7 @@ const EditInstitutionPage = () => {
 
               {/* Notable Productions */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-star text-indigo-500 mr-2"></i>
                   Producții notabile
                 </h3>
@@ -450,7 +450,7 @@ const EditInstitutionPage = () => {
 
               {/* Activities */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
                   Activități
                 </h3>
@@ -466,7 +466,7 @@ const EditInstitutionPage = () => {
 
               {/* Achievements */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                   Realizări
                 </h3>

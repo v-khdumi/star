@@ -111,7 +111,7 @@ const PersonProductionsManager = ({
   return (
     <StandardCard>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-700 flex items-center">
+        <h3 className="text-lg font-semibold text-gray-700 flex items-start">
           <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
           Gestionează spectacole asociate
         </h3>

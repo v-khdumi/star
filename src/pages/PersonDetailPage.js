@@ -94,13 +94,11 @@ const PersonDetailPage = () => {
 
     const firstName = person.first_name || person.firstName || '';
     const lastName = person.last_name || person.lastName || '';
-    const fullName = `${firstName} ${lastName}`.trim() || person.name || '';
-    
-    return {
+    const fullName = `${firstName} ${lastName}`.trim() || person.name || '';    return {
       firstName,
       lastName,
       fullName,
-      imageUrl: person.image || person.image_url || person.imageUrl || '',
+      imageUrl: person.image || person.image_url || (gallery && gallery.length > 0 ? gallery[0].url : '') || '',
       qualification: person.main_profession || person.mainProfession || person.qualification || person.qualifier || '',
       birthDate: person.birth_date || person.birthDate || '',
       birthPlace: person.birth_place || person.birthPlace || '',
@@ -137,11 +135,10 @@ const PersonDetailPage = () => {
       digitalLibraryUrl: person.digital_library_url || person.digitalLibraryUrl || '',
       notes: person.notes || '',
       sex: person.sex || '',
-      biographyEn: person.biography_en || '',
-      bibliography: person.bibliography || '',
+      biographyEn: person.biography_en || '',      bibliography: person.bibliography || '',
       countriesOfActivity: person.countries_of_activity || person.countriesOfActivity || []
     };
-  }, [person]);
+  }, [person, gallery]);
   // Destructure pentru accesul mai ușor la datele personei
   const {
     fullName, imageUrl, qualification, birthDate, birthPlace,
@@ -260,20 +257,36 @@ const PersonDetailPage = () => {
           console.error('Error loading person:', personResponse.reason);
           setError(new Error('Persoana nu a fost găsită'));
           return;
-        }
-
-        // Handle gallery data
+        }        // Handle gallery data
         if (galleryResponse.status === 'fulfilled') {
           const galleryData = galleryResponse.value?.data;
+          console.log('🖼️ API - Gallery response received:', galleryResponse.value);
+          console.log('🖼️ API - Gallery data:', galleryData);
+          console.log('🖼️ API - Gallery data type:', typeof galleryData, 'isArray:', Array.isArray(galleryData));
+          console.log('🖼️ API - Gallery success?:', galleryData?.success);
+          console.log('🖼️ API - Gallery images array:', galleryData?.images);
+          
           if (galleryData?.success) {
-            setGallery(galleryData.images || []);
+            const images = galleryData.images || [];
+            console.log('✅ API - Setting gallery from galleryData.images, count:', images.length);
+            if (images.length > 0) {
+              console.log('✅ API - First image:', images[0]);
+            }
+            setGallery(images);
           } else if (Array.isArray(galleryData)) {
+            console.log('✅ API - Setting gallery from array, count:', galleryData.length);
+            if (galleryData.length > 0) {
+              console.log('✅ API - First image:', galleryData[0]);
+            }
             setGallery(galleryData);
+          } else {
+            console.warn('❌ API - Gallery data format not recognized:', galleryData);
+            setGallery([]);
           }
         } else {
-          console.warn('Could not load gallery for person:', galleryResponse.reason);
+          console.error('❌ API - Failed to load gallery:', galleryResponse.reason);
           setGallery([]);
-        }        // Handle works data
+        }// Handle works data
         if (worksResponse.status === 'fulfilled') {
           const worksData = worksResponse.value?.data;
           let works = [];
@@ -327,21 +340,18 @@ const PersonDetailPage = () => {
 
   if (loading) {
     return (
-      <StandardPageLayout 
-        backgroundColor="bg-gray-50"
+      <StandardPageLayout        backgroundColor="bg-gray-50"
         title="Detalii Persoană" 
-        subtitle="Încărcăm informațiile persoanei..."
         icon="fas fa-user"
         breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Persoane', to: '/persoane' },
           { label: 'Detalii', to: null },
         ]}
-        showBackButton={true}
-      >
+        showBackButton={true}      >
         <StandardCard>
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mx-auto mb-4"></div>
+          <div className="py-8">
+            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mb-4"></div>
             <p className="text-gray-500">Se încarcă detaliile persoanei...</p>
           </div>
         </StandardCard>
@@ -351,22 +361,19 @@ const PersonDetailPage = () => {
 
   if (error) {
     return (
-      <StandardPageLayout 
-        backgroundColor="bg-gray-50"
+      <StandardPageLayout        backgroundColor="bg-gray-50"
         title="Eroare" 
-        subtitle="Nu s-au putut încărca informațiile"
         icon="fas fa-exclamation-triangle"
         breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Persoane', to: '/persoane' },
           { label: 'Eroare', to: null },
         ]}
-        showBackButton={true}
-      >
+        showBackButton={true}      >
         <StandardCard>
-          <div className="text-center py-8">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <i className="fas fa-exclamation-triangle text-red-600 text-2xl"></i>
+          <div className="py-8">
+            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center mb-4">
+              <i className="fas fa-exclamation-triangle text-red-600 text-2xl ml-5"></i>
             </div>
             <p className="text-gray-600 mb-2">A apărut o eroare la încărcarea datelor.</p>
             <p className="text-gray-500 text-sm">Vă rugăm să reîncercați mai târziu.</p>
@@ -379,24 +386,21 @@ const PersonDetailPage = () => {
 
   // Check if person exists (not found scenario)
   if (!loading && !error && !person) {
-    console.warn('⚠️ PersonDetailPage - Person not found, ID:', personId);
-    return (
+    console.warn('⚠️ PersonDetailPage - Person not found, ID:', personId);    return (
       <StandardPageLayout 
         backgroundColor="bg-gray-50"
         title="Persoană Nu Găsită" 
-        subtitle="Informațiile nu sunt disponibile"
         icon="fas fa-user-slash"
         breadcrumbs={[
           { label: 'Acasă', to: '/' },
           { label: 'Persoane', to: '/persoane' },
           { label: 'Nu găsită', to: null },
         ]}
-        showBackButton={true}
-      >
+        showBackButton={true}      >
         <StandardCard>
-          <div className="text-center py-8">
-            <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <i className="fas fa-user-slash text-yellow-600 text-2xl"></i>
+          <div className="py-8">
+            <div className="w-16 h-16 bg-yellow-100 rounded-full flex items-center mb-4">
+              <i className="fas fa-user-slash text-yellow-600 text-2xl ml-5"></i>
             </div>
             <p className="text-gray-600 mb-2">Persoana cu ID-ul {personId} nu a fost găsită.</p>
             <p className="text-gray-500 text-sm">Vă rugăm să verificați dacă ID-ul este corect.</p>
@@ -419,12 +423,10 @@ const PersonDetailPage = () => {
     { label: 'Persoane', to: '/persoane' },
     { label: fullName || 'Detalii', to: null },
   ];
-
   return (
     <StandardPageLayout
       backgroundColor="bg-gray-50"
       title={fullName || 'Persoană'}
-      subtitle="Informații complete despre persoană"
       icon="fas fa-user"
       breadcrumbs={breadcrumbs}
       showBackButton={true}
@@ -483,7 +485,7 @@ const PersonDetailPage = () => {
           <div className="lg:col-span-1 space-y-6">
             {/* Date biografice */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Date biografice
               </h3>
@@ -536,7 +538,7 @@ const PersonDetailPage = () => {
             {/* Țări de activitate */}
             {countriesOfActivity && countriesOfActivity.length > 0 && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-globe-europe text-indigo-500 mr-2"></i>
                   Țări de activitate
                 </h3>
@@ -555,7 +557,7 @@ const PersonDetailPage = () => {
             )}            {/* Referințe externe */}
             {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl || digitalLibraryUrl) && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
                   Referințe externe
                 </h3>
@@ -629,7 +631,7 @@ const PersonDetailPage = () => {
             {/* Educație */}
             {education && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
                   Formare și studii
                 </h3>
@@ -642,7 +644,7 @@ const PersonDetailPage = () => {
             {/* Premii și distincții */}
             {awards && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
@@ -655,7 +657,7 @@ const PersonDetailPage = () => {
             {/* Realizări */}
             {achievements && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                   Realizări
                 </h3>
@@ -668,7 +670,7 @@ const PersonDetailPage = () => {
             {/* Momente importante din carieră */}
             {careerHighlights && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                   Momente importante din carieră
                 </h3>
@@ -681,7 +683,7 @@ const PersonDetailPage = () => {
             {/* Activitate principală */}
             {mainActivity && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
                   Activitate principală
                 </h3>
@@ -692,7 +694,7 @@ const PersonDetailPage = () => {
             )}            {/* Alte nume */}
             {otherNames && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-id-card text-indigo-500 mr-2"></i>
                   Alte nume
                 </h3>
@@ -705,7 +707,7 @@ const PersonDetailPage = () => {
             {/* Activitate principală */}
             {mainActivity && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
                   Activitate principală
                 </h3>
@@ -718,7 +720,7 @@ const PersonDetailPage = () => {
             {/* Biografie */}
             {biography && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Biografie
                 </h3>
@@ -731,7 +733,7 @@ const PersonDetailPage = () => {
             {/* Biografie în engleză */}
             {biographyEn && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Biography (English)
                 </h3>
@@ -744,7 +746,7 @@ const PersonDetailPage = () => {
             {/* Bibliografie */}
             {bibliography && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-list text-indigo-500 mr-2"></i>
                   Bibliografie
                 </h3>
@@ -757,7 +759,7 @@ const PersonDetailPage = () => {
             {/* Informații profesionale suplimentare */}
             {(skills || spokenLanguages || physicalAttributes || workingRoles) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-user-cog text-indigo-500 mr-2"></i>
                   Informații profesionale
                 </h3>
@@ -792,7 +794,7 @@ const PersonDetailPage = () => {
             {/* Repertoriu și influențe */}
             {(repertoire || influences || collaborations) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-music text-indigo-500 mr-2"></i>
                   Repertoriu și influențe
                 </h3>
@@ -826,7 +828,7 @@ const PersonDetailPage = () => {
             {/* Recepție critică și moștenire */}
             {(criticalReception || legacyImpact) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-comments text-indigo-500 mr-2"></i>
                   Recepție și impact
                 </h3>
@@ -852,7 +854,7 @@ const PersonDetailPage = () => {
             {/* Informații de contact și administrative */}
             {(personalWebsite || email || phoneNumber || address || agentContact || unionMembership) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-address-card text-indigo-500 mr-2"></i>
                   Informații de contact
                 </h3>
@@ -906,7 +908,7 @@ const PersonDetailPage = () => {
             {/* Social Media */}
             {socialMediaUrls && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                   Social Media
                 </h3>
@@ -919,7 +921,7 @@ const PersonDetailPage = () => {
             {/* Surse și bibliografie științifică */}
             {(bibliographySources || notes) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
                   Surse și notițe
                 </h3>
@@ -954,7 +956,7 @@ const PersonDetailPage = () => {
             {/* Lucrări asociate */}
             {relatedWorks && relatedWorks.length > 0 && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
                   Lucrări ({relatedWorks.length})
                 </h3>                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -977,10 +979,9 @@ const PersonDetailPage = () => {
                       </div>
                       <i className="fas fa-external-link-alt text-sm text-gray-400"></i>
                     </div>
-                  ))}
-                </div>
+                  ))}                </div>
                 {relatedWorks.length > 5 && (
-                  <div className="text-center pt-4">
+                  <div className="pt-4">
                     {!showAllWorks ? (
                       <button
                         onClick={() => setShowAllWorks(true)}
@@ -1004,7 +1005,7 @@ const PersonDetailPage = () => {
             {/* Spectacole asociate */}
             {relatedProductions && relatedProductions.length > 0 && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Spectacole ({relatedProductions.length})
                 </h3>
@@ -1028,10 +1029,9 @@ const PersonDetailPage = () => {
                       </div>
                       <i className="fas fa-external-link-alt text-sm text-gray-400"></i>
                     </div>
-                  ))}
-                </div>
+                  ))}                </div>
                 {relatedProductions.length > 5 && (
-                  <div className="text-center pt-4">
+                  <div className="pt-4">
                     {!showAllProductions ? (
                       <button
                         onClick={() => setShowAllProductions(true)}
@@ -1050,41 +1050,51 @@ const PersonDetailPage = () => {
                   </div>
                 )}
               </div>
-            )}
-
-            {/* Galeria de imagini */}
+            )}            {/* Galeria de imagini */}
             {gallery && gallery.length > 0 && (
               <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-images text-indigo-500 mr-2"></i>
                   Galeria imaginilor ({gallery.length})
                 </h3>
                 
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {gallery.map((image, index) => (
-                    <div
-                      key={image.id}
-                      className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
-                      onClick={() => setSelectedImage(image)}
-                    >
-                      <img
-                        src={image.url}
-                        alt={image.title || `Gallery image ${index + 1}`}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        onError={(e) => { 
-                          e.target.src = externalImageService.getFallbackImage('person');
-                        }}
-                      />
-                      <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
-                        <i className="fas fa-search text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200"></i>
+                  {gallery.map((image, index) => {
+                    // Debug logging for first image
+                    if (index === 0) {
+                      console.log('🖼️ GALLERY - First image object:', image);
+                      console.log('🖼️ GALLERY - Image URL:', image.url);
+                      console.log('🖼️ GALLERY - Image ID:', image.id);
+                    }
+                    
+                    return (
+                      <div
+                        key={image.id}
+                        className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 hover:border-indigo-300 transition-colors cursor-pointer group"
+                        onClick={() => setSelectedImage(image)}
+                      >
+                        <img
+                          src={image.url}
+                          alt={image.title || `Gallery image ${index + 1}`}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          onError={(e) => {
+                            console.error('❌ GALLERY - Image failed to load:', image.url, 'Index:', index);
+                            e.target.src = externalImageService.getFallbackImage('person');
+                          }}
+                          onLoad={() => {
+                            if (index < 3) {
+                              console.log(`✅ GALLERY - Image ${index} loaded successfully:`, image.url);
+                            }
+                          }}
+                        />
+                        {image.title && (
+                          <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-2 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                            <p className="truncate">{image.title}</p>
+                          </div>
+                        )}
                       </div>
-                      {image.title && (
-                        <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-2 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                          <p className="truncate">{image.title}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}            {/* Person Variants - Name variations for enhanced search */}
@@ -1105,7 +1115,7 @@ const PersonDetailPage = () => {
 
             {/* Social Share Buttons */}
             <div className="bg-white rounded-lg shadow-sm p-6">
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                 Distribuie
               </h3>

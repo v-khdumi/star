@@ -13,7 +13,7 @@ const AiChatTab = ({
 }) => {
   return (
     <div className="space-y-3 bg-gray-50 rounded-lg p-4">
-      <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1 justify-between">
+      <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1 justify-between">
         {chatMessages.length > 0 && (
           <button
             type="button"

@@ -188,10 +188,9 @@ const ProfileModal = ({ institution, open, onClose }) => {
       maxWidth="w-[90%] max-w-7xl"
     >
       <div className="space-y-4">        {/* Header with image and name */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200 pr-12">
-          {/* Profile image */}          <div className="flex-shrink-0">
+        <div className="flex flex-col sm:flex-row items-center sm:items-start space-y-4 sm:space-y-0 sm:space-x-4 pb-4 border-b border-gray-200 pr-12">          {/* Profile image */}          <div className="flex-shrink-0">
             <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-gray-200 bg-gray-100">              <img
-                src={logo || (images && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0].url) : '')}
+                src={logo || (images && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0].url) : '') || (gallery && gallery.length > 0 ? gallery[0].url : '')}
                 alt={institution?.name || ''}
                 className="w-full h-full object-cover"
                 onError={(e) => { 
@@ -388,7 +387,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
               {/* Social Media */}
             {(facebookUrl || instagramUrl || twitterUrl || youtubeUrl || linkedinUrl) && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                   Social Media
                 </h3>
@@ -464,7 +463,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             />{/* Description in English */}
             {descriptionEn && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-language text-indigo-500 mr-2"></i>
                   Descriere în engleză
                 </h3>
@@ -607,7 +606,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             {/* Stages */}
             {stages && stages.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Săli / Scene
                 </h3>
@@ -633,7 +632,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             {/* Facilities */}
             {facilities && facilities.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-concierge-bell text-indigo-500 mr-2"></i>
                   Facilități
                 </h3>
@@ -653,7 +652,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             {/* Awards & Recognition */}
             {awards && awards.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și recunoaștere
                 </h3>
@@ -677,7 +676,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             {/* Key Personnel */}
             {keyPersonnel && keyPersonnel.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Personal cheie
                 </h3>
@@ -706,7 +705,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             )}            {/* Persoane asociate */}
             {relatedPersons && relatedPersons.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
                 </h3>
@@ -754,7 +753,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
             )}            {/* Spectacole produse */}
             {relatedProductions && relatedProductions.length > 0 && (
               <div className="bg-gray-50 rounded-lg p-3">
-                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                   Spectacole produse ({relatedProductions.length})
                 </h3>
@@ -804,7 +803,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
         </div>        {/* Informații organizaționale suplimentare */}
         {(currentDirector || director || formerDirectors || notableProductions || activities || achievements || partnerships) && (
           <div className="bg-gray-50 rounded-lg p-3">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-building text-indigo-500 mr-2"></i>
               Informații organizaționale
             </h3>
@@ -852,7 +851,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
         {/* Informații tehnice și infrastructură */}
         {(capacity || architecturalStyle || architect || renovations || technicalSpecs || accessibilityFeatures) && (
           <div className="bg-gray-50 rounded-lg p-3">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-tools text-indigo-500 mr-2"></i>
               Informații tehnice și infrastructură
             </h3>
@@ -900,7 +899,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
         {/* Informații practice pentru vizitatori */}
         {(ticketOfficeHours || seasonSchedule || educationalPrograms || funding) && (
           <div className="bg-gray-50 rounded-lg p-3">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
               Informații pentru vizitatori
             </h3>
@@ -936,7 +935,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
         {/* Resurse academice și bibliografice */}
         {(digitalLibraryUrl || bibliography || notes) && (
           <div className="bg-gray-50 rounded-lg p-3">
-            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
               <i className="fas fa-book text-indigo-500 mr-2"></i>
               Resurse academice
             </h3>
@@ -972,7 +971,7 @@ const ProfileModal = ({ institution, open, onClose }) => {
           {/* Image gallery */}
         {gallery.length > 0 && (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-700 flex items-center">
+            <h3 className="text-sm font-semibold text-gray-700 flex items-start">
               <i className="fas fa-images text-indigo-500 mr-2"></i>
               Galerie foto
             </h3>

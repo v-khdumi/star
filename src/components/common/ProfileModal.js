@@ -221,7 +221,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               <div className="md:col-span-1 space-y-4">
                 {/* Date biografice */}
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                     Date biografice
                   </h3>
@@ -274,7 +274,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Țări de activitate */}
                 {data.countries_of_activity && data.countries_of_activity.length > 0 && (
                   <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                       <i className="fas fa-globe-europe text-indigo-500 mr-2"></i>
                       Țări de activitate
                     </h3>
@@ -495,7 +495,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* External References */}
               {(wikipediaUrl || imdbUrl || cinemagiaUrl) && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-link text-indigo-500 mr-2"></i>
                     Referințe externe
                   </h3>
@@ -546,7 +546,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Gallery */}
               {(gallery.length > 0 || (data.images && data.images.length > 0)) && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-images text-indigo-500 mr-2"></i>
                     Galeria imaginilor ({gallery.length || (data.images && data.images.length) || 0})
                   </h3>
@@ -607,7 +607,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               <div className="md:col-span-1 space-y-4">
                 {/* Basic information */}
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                   </h3>
                   
                   <div className="space-y-2 text-sm">
@@ -648,7 +648,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
 
                 {/* Contact information */}
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-address-card text-indigo-500 mr-2"></i>
                     Date de contact
                   </h3>
@@ -717,7 +717,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                   data.twitter || data.twitter_url || data.youtube || data.youtube_url || 
                   data.wikipedia_url || data.linkedin || data.linkedin_url) && (
                   <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                       <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                       Social Media & Referințe
                     </h3>
@@ -823,7 +823,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
                 {/* Mission & Vision */}
                 {(data.mission || data.vision) && (
                   <div className="bg-gray-50 rounded-lg p-3">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                       <i className="fas fa-bullseye text-indigo-500 mr-2"></i>
                       Misiune și Viziune
                     </h3>
@@ -925,7 +925,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* English Description */}
               {(data.description_en || data.narrative_en || data.name_en) && (
                 <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-language text-indigo-500 mr-2"></i>
                     Description (English)
                   </h3>
@@ -938,7 +938,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Mission */}
               {data.mission && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-bullseye text-indigo-500 mr-2"></i>
                     Misiune
                   </h3>
@@ -951,7 +951,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Vision */}
               {data.vision && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-eye text-indigo-500 mr-2"></i>
                     Viziune
                   </h3>
@@ -964,7 +964,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* History */}
               {data.history && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-history text-indigo-500 mr-2"></i>
                     Istoric
                   </h3>
@@ -977,7 +977,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Activities */}
               {data.activities && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-tasks text-indigo-500 mr-2"></i>
                     Activități
                   </h3>
@@ -990,7 +990,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Notable Productions */}
               {data.notable_productions && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
                     Producții notabile
                   </h3>
@@ -1003,7 +1003,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Awards */}
               {data.awards && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-award text-indigo-500 mr-2"></i>
                     Premii și distincții
                   </h3>
@@ -1016,7 +1016,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Achievements */}
               {data.achievements && (
                 <div className="bg-gray-50 rounded-lg p-3">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                     Realizări
                   </h3>
@@ -1078,7 +1078,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
               {/* Gallery - Check multiple possible sources */}
               {(gallery.length > 0 || (data.images && data.images.length > 0) || (data.galleryImages && data.galleryImages.length > 0) || (data.media && data.media.length > 0)) && (
                 <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start">
                     <i className="fas fa-images text-indigo-500 mr-2"></i>
                     Galerie imagini ({gallery.length || (data.images && data.images.length) || (data.galleryImages && data.galleryImages.length) || (data.media && data.media.length) || 0})
                   </h3>
@@ -1269,7 +1269,7 @@ const ProfileModal = ({ type, data, onClose, onEdit }) => {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 border-t border-gray-200 flex justify-end space-x-3">
+            <div className="px-6 py-4 border-t border-gray-200 flex justify-center space-x-3">
               <button
                 onClick={handleClose}
                 className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500"

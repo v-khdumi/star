@@ -578,7 +578,7 @@ const InlineEditProductionPage = () => {
             
             {/* Basic Information */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>
@@ -671,7 +671,7 @@ const InlineEditProductionPage = () => {
             
             {/* Premiere Details */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
                 Detalii premieră și reprezentări
               </h3>
@@ -770,7 +770,7 @@ const InlineEditProductionPage = () => {
             
             {/* External Links */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Link-uri externe
               </h3>
@@ -851,7 +851,7 @@ const InlineEditProductionPage = () => {
               </div>
             </StandardCard>            {/* Social Share Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                 Distribuie
               </h3>
@@ -867,7 +867,7 @@ const InlineEditProductionPage = () => {
             
             {/* Title Variations */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-globe text-indigo-500 mr-2"></i>
                 Variații ale titlului
               </h3>
@@ -924,7 +924,7 @@ const InlineEditProductionPage = () => {
 
             {/* Synopsis Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Sinopsis
               </h3>              <EditableTextSection
@@ -944,7 +944,7 @@ const InlineEditProductionPage = () => {
 
             {/* Description Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                 Descriere
               </h3>              <EditableTextSection
@@ -964,7 +964,7 @@ const InlineEditProductionPage = () => {
 
             {/* Program Notes Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Note de program
               </h3>              <EditableTextSection
@@ -984,7 +984,7 @@ const InlineEditProductionPage = () => {
 
             {/* Historical Context Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-history text-indigo-500 mr-2"></i>
                 Context istoric
               </h3>              <EditableTextSection
@@ -1004,7 +1004,7 @@ const InlineEditProductionPage = () => {
 
             {/* Critical Analysis Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-search text-indigo-500 mr-2"></i>
                 Analiză critică
               </h3>              <EditableTextSection
@@ -1024,7 +1024,7 @@ const InlineEditProductionPage = () => {
 
             {/* Awards Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                 Premii și recunoașteri
               </h3>              <EditableTextSection
@@ -1044,7 +1044,7 @@ const InlineEditProductionPage = () => {
 
             {/* Bibliography Section */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                 Resurse bibliografice
               </h3>              <EditableTextSection
@@ -1065,7 +1065,7 @@ const InlineEditProductionPage = () => {
             {/* Administrative Information - only for admins */}
             {canManageContent() && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-cog text-indigo-500 mr-2"></i>
                   Informații administrative
                 </h3>
@@ -1132,7 +1132,7 @@ const InlineEditProductionPage = () => {
         {relatedPersons && relatedPersons.length > 0 && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-user text-indigo-500 mr-2"></i>
                 Persoane asociate
               </h3>
@@ -1178,7 +1178,7 @@ const InlineEditProductionPage = () => {
         )}        {/* Multi-part Production Composition */}
         {production.title && production.title.includes(';') && (
           <StandardCard>
-            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
               <i className="fas fa-list text-indigo-500 mr-2"></i>
               Compoziția spectacolului
             </h3>
@@ -1212,7 +1212,7 @@ const InlineEditProductionPage = () => {
         {!canManageContent() && relatedWorks && relatedWorks.length > 0 && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book text-indigo-500 mr-2"></i>
                 Lucrari asociate ({relatedWorks.length})
               </h3>
@@ -1244,7 +1244,7 @@ const InlineEditProductionPage = () => {
         {relatedInstitutions && relatedInstitutions.length > 0 && (
           <StandardCard>            
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-building text-indigo-500 mr-2"></i>
                 Instituții asociate ({relatedInstitutions.length})
               </h3>

@@ -99,7 +99,7 @@ const PerformanceHistory = ({
     return (
       <StandardCard>
         {showTitle && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
             <i className="fas fa-history text-indigo-500 mr-2"></i>
             Istoric reprezentații
           </h3>
@@ -154,7 +154,7 @@ const PerformanceHistory = ({
     <StandardCard>
       {showTitle && (
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 flex items-center">
+          <h3 className="text-sm font-semibold text-gray-700 flex items-start">
             <i className="fas fa-history text-indigo-500 mr-2"></i>
             Istoric reprezentații ({performances.length})
           </h3>

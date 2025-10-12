@@ -456,7 +456,7 @@ const InlineEditPersonPage = () => {
             
             {/* Basic Information - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                 Informații de bază
               </h3>
@@ -555,7 +555,7 @@ const InlineEditPersonPage = () => {
             
             {/* Contact Information - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-address-card text-indigo-500 mr-2"></i>
                 Informații de contact
               </h3>
@@ -613,7 +613,7 @@ const InlineEditPersonPage = () => {
             
             {/* External Links - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-link text-indigo-500 mr-2"></i>
                 Link-uri externe
               </h3>
@@ -659,7 +659,7 @@ const InlineEditPersonPage = () => {
 
             {/* Social Share Section - NOT EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
                 Distribuie
               </h3>
@@ -675,7 +675,7 @@ const InlineEditPersonPage = () => {
 
             {/* Biography Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                 Biografie
               </h3>
@@ -693,7 +693,7 @@ const InlineEditPersonPage = () => {
 
             {/* Education Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
                 Educație
               </h3>
@@ -711,7 +711,7 @@ const InlineEditPersonPage = () => {
 
             {/* Career Highlights Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-star text-indigo-500 mr-2"></i>
                 Repere în carieră
               </h3>
@@ -729,7 +729,7 @@ const InlineEditPersonPage = () => {
 
             {/* Awards Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                 Premii și recunoașteri
               </h3>
@@ -747,7 +747,7 @@ const InlineEditPersonPage = () => {
 
             {/* Professional Details Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
                 Detalii profesionale
               </h3>
@@ -803,7 +803,7 @@ const InlineEditPersonPage = () => {
               </div>
             </StandardCard>            {/* Bibliography Section - EDITABLE */}
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                 <i className="fas fa-book text-indigo-500 mr-2"></i>
                 Bibliografie
               </h3>
@@ -866,7 +866,7 @@ const InlineEditPersonPage = () => {
             {/* Administrative Information - EDITABLE but only for admins */}
             {canManageContent() && (
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-cog text-indigo-500 mr-2"></i>
                   Informații administrative
                 </h3>

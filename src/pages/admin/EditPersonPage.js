@@ -170,7 +170,7 @@ const EditPersonPage = () => {
               
               {/* Basic Information */}
               <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
                   Informații de bază
                 </h3>
@@ -292,7 +292,7 @@ const EditPersonPage = () => {
               
               {/* Biography */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-user-circle text-indigo-500 mr-2"></i>
                   Biografie
                 </h3>
@@ -308,7 +308,7 @@ const EditPersonPage = () => {
 
               {/* Description */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
                 </h3>
@@ -324,7 +324,7 @@ const EditPersonPage = () => {
 
               {/* Education */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
                   Formare și studii
                 </h3>
@@ -340,7 +340,7 @@ const EditPersonPage = () => {
 
               {/* Awards and Distinctions */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-award text-indigo-500 mr-2"></i>
                   Premii și distincții
                 </h3>
@@ -356,7 +356,7 @@ const EditPersonPage = () => {
 
               {/* Achievements */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-trophy text-indigo-500 mr-2"></i>
                   Realizări
                 </h3>
@@ -372,7 +372,7 @@ const EditPersonPage = () => {
 
               {/* Career Highlights */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-star text-indigo-500 mr-2"></i>
                   Puncte de vârf în carieră
                 </h3>
@@ -388,7 +388,7 @@ const EditPersonPage = () => {
 
               {/* Bibliography */}
               <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
                   Surse și bibliografie științifică
                 </h3>

@@ -214,7 +214,7 @@ const ProductionRoleMapper = ({
   return (
     <StandardCard>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-700 flex items-center">
+        <h3 className="text-lg font-semibold text-gray-700 flex items-start">
           <i className="fas fa-users-cog text-indigo-500 mr-2"></i>
           Mapare roluri specifice producției
         </h3>        {/* Debug info */}

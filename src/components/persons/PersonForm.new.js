@@ -1051,7 +1051,7 @@ const PersonForm = ({
           {/* Name Variants Tab */}
           {activeTab === 'variants' && (
             <div className="space-y-3 bg-gray-50 rounded-lg p-4">
-              <h3 className="text-xs font-medium text-gray-700 flex items-center gap-1">
+              <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
                 <i className="fas fa-font text-gray-500"></i>
                 Variante de nume
               </h3>

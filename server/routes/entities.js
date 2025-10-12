@@ -1,4 +1,5 @@
 const express = require('express');
+const pool = require('../config/database');
 const PersonService = require('../services/personService');
 const ProductionService = require('../services/productionService');
 const WorkService = require('../services/workService');
@@ -94,13 +95,29 @@ router.put('/productions/:id', async (req, res) => {
 
 router.get('/productions/:id', async (req, res) => {
     try {
+        console.log('🌐 Route handler - GET /productions/:id called with:', {
+            paramId: req.params.id,
+            paramType: typeof req.params.id,
+            fullPath: req.path,
+            baseUrl: req.baseUrl
+        });
+        
         const production = await ProductionService.findById(req.params.id);
+        
+        console.log('📦 Service returned:', {
+            hasProduction: !!production,
+            productionData: production ? { id: production.id, title: production.title } : null
+        });
+        
         if (!production) {
+            console.log('⚠️ Returning 404 - Production not found');
             return res.status(404).json({ success: false, error: 'Production not found' });
         }
+        
+        console.log('✅ Returning 200 - Production found');
         res.json({ success: true, data: production });
     } catch (error) {
-        console.error('Error finding production:', error);
+        console.error('❌ Route handler error:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -231,9 +248,50 @@ router.get('/institutions/:id', async (req, res) => {
 
 router.get('/institutions', async (req, res) => {
     try {
+        console.log(`🚀 [entities/institutions] ENDPOINT HIT - Processing institutions request...`);
         const limit = parseInt(req.query.limit) || 100;
         const offset = parseInt(req.query.offset) || 0;
         const institutions = await InstitutionService.findAll(limit, offset);
+        
+        console.log(`📊 [entities/institutions] Got ${institutions.length} institutions from service`);
+        
+        // Load images for each institution
+        for (let institution of institutions) {
+          try {
+            console.log(`🔍 [entities/institutions] Loading image for institution ${institution.id} (${institution.name})...`);
+            
+            const imageQuery = `
+              SELECT f.id, f.filename_download
+              FROM __institution_image ii
+              LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(ii.image_id AS text)
+              WHERE ii.institution_id = $1
+                AND f.data IS NOT NULL
+                AND octet_length(f.data) > 0
+              ORDER BY ii.rank DESC, ii.position ASC
+              LIMIT 1
+            `;
+            const imageResult = await pool.query(imageQuery, [institution.id]);
+            
+            if (imageResult.rows.length > 0) {
+              const imageFile = imageResult.rows[0];
+              institution.image = `/api/files/${imageFile.id}`;
+              institution.image_url = `/api/files/${imageFile.id}`;
+              console.log(`✅ [entities/institutions] Loaded image for institution ${institution.id}: ${institution.image}`);
+            } else {
+              console.log(`⚠️ [entities/institutions] No valid image found for institution ${institution.id}`);
+            }
+          } catch (imageError) {
+            console.warn(`⚠️ [entities/institutions] Could not load image for institution ${institution.id}:`, imageError.message);
+          }        }
+        
+        console.log(`🔥 [entities/institutions] FINAL RESPONSE - returning ${institutions.length} institutions`);
+        console.log(`🔥 [entities/institutions] First institution sample:`, institutions[0] ? {
+          id: institutions[0].id,
+          name: institutions[0].name,
+          image: institutions[0].image,
+          image_url: institutions[0].image_url
+        } : 'No institutions');
+        
         res.json({ success: true, data: institutions });
     } catch (error) {
         console.error('Error finding institutions:', error);
