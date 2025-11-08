@@ -1020,18 +1020,40 @@ router.get('/productions', optionalAuth, async (req, res) => {
              i.city as institution_city,
              i.county as institution_county,
              w.name_ro as work_title,
+             w.author as work_author,
              pg.name as genre_name, 
              pt.name as type_name,
              l.name as language_name,
              i.city as city,
              pt.name as type,
-             COALESCE(pt.name, 'Unknown') as production_type_display
+             COALESCE(pt.name, 'Unknown') as production_type_display,
+             director.director_name,
+             author.author_name,
+             music.music_name
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
       LEFT JOIN __work w ON p.work_id = w.id
       LEFT JOIN __production_genre pg ON p.genre_id = pg.id
       LEFT JOIN __production_type pt ON p.type_id = pt.id
       LEFT JOIN __language l ON p.language_id = l.id
+      LEFT JOIN LATERAL (
+        SELECT STRING_AGG(CONCAT(per.first_name, ' ', per.last_name), ', ') as director_name
+        FROM __performance pf
+        LEFT JOIN __person per ON pf.performer_id = per.id
+        WHERE pf.production_id = p.id AND pf.rank = 2
+      ) director ON true
+      LEFT JOIN LATERAL (
+        SELECT STRING_AGG(CONCAT(per.first_name, ' ', per.last_name), ', ') as author_name
+        FROM __performance pf
+        LEFT JOIN __person per ON pf.performer_id = per.id
+        WHERE pf.production_id = p.id AND pf.rank = 1
+      ) author ON true
+      LEFT JOIN LATERAL (
+        SELECT STRING_AGG(CONCAT(per.first_name, ' ', per.last_name), ', ') as music_name
+        FROM __performance pf
+        LEFT JOIN __person per ON pf.performer_id = per.id
+        WHERE pf.production_id = p.id AND pf.rank IN (4, 5) AND (per.qualifier ILIKE '%compozitor%' OR per.qualifier ILIKE '%muzic%')
+      ) music ON true
       WHERE 1=1
     `;
     
@@ -1172,6 +1194,9 @@ router.get('/productions', optionalAuth, async (req, res) => {
     } else if (sort === 'premiereAsc') {
       // Chronological sorting by premiere date (ascending)
       query += ` ORDER BY p.id, p.premiere_date ASC NULLS LAST, p.premiere_year ASC NULLS LAST, p.year ASC NULLS LAST`;
+    } else if (sort === 'premiereDesc') {
+      // Reverse chronological sorting by premiere date (descending - most recent first)
+      query += ` ORDER BY p.id, p.premiere_date DESC NULLS LAST, p.premiere_year DESC NULLS LAST, p.year DESC NULLS LAST`;
     } else if (sort === 'titleAsc') {
       query += ` ORDER BY p.id, p.title ASC`;
     } else if (sort === 'titleDesc') {

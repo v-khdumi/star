@@ -44,7 +44,7 @@ const ProductionsPage = () => {
   const [genres, setGenres] = useState([]);
   const [types, setTypes] = useState([]);
   const [cities, setCities] = useState([]);  const [institutions, setInstitutions] = useState([]);
-  const [sort, setSort] = useState('titleAsc');
+  const [sort, setSort] = useState('premiereDesc');
   const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // Filters collapsed by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
@@ -1074,6 +1074,9 @@ const handleViewProduction = useCallback((production, e) => {
                                 {production.work_title && (
                                   <p className="line-clamp-1"><i className="fas fa-book mr-1"></i>{production.work_title}</p>
                                 )}
+                                {(production.director_name || production.director) && (
+                                  <p className="line-clamp-1"><i className="fas fa-user-tie mr-1"></i>{production.director_name || production.director}</p>
+                                )}
                               </div>
                             </div>
                           </StandardCard>
@@ -1129,14 +1132,19 @@ const handleViewProduction = useCallback((production, e) => {
                                         <span className="font-medium">Lucrare:</span> {production.work_title}
                                       </p>
                                     )}
-                                    {production.director && (
+                                    {(production.work_author || production.author_name) && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Regie:</span> {production.director}
+                                        <span className="font-medium">Autor Lucrare:</span> {production.work_author || production.author_name}
                                       </p>
                                     )}
-                                    {production.music && (
+                                    {(production.director_name || production.director) && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Muzică:</span> {production.music}
+                                        <span className="font-medium">Regie:</span> {production.director_name || production.director}
+                                      </p>
+                                    )}
+                                    {(production.music_name || production.music) && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Muzică:</span> {production.music_name || production.music}
                                       </p>
                                     )}
                                   </div>
