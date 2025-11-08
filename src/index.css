@@ -10,6 +10,7 @@
 @import './styles/production-safety.css';
 @import './styles/focus-outline-fixes.css';
 @import './styles/tailwind-force-include.css';
+@import './styles/debug-outline-killer.css'; /* NUCLEAR OPTION - Must be last! */
 
 :root {
   --primary-color: #1B3058;
@@ -19,8 +20,42 @@
   --base-border-radius: 8px;
 }
 
+/* =========================================================================
+   ELIMINARE COMPLETĂ CONTURURI NEGRE - FIX FINAL ABSOLUT
+   ========================================================================= */
+
+/* NUCLEAR OPTION: Remove ALL outlines, borders, and rings globally */
+*,
+*::before,
+*::after,
+div, p, span, section, article, main, header, footer, nav, a, button, input, textarea, select {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-style: none !important;
+  outline-color: transparent !important;
+}
+
+/* Remove any black/gray/transparent borders that might appear as outlines */
+* {
+  box-sizing: border-box !important;
+}
+
+/* Specific fix for links, divs, and any interactive elements - NO BLACK OUTLINES */
+a, div, span, button, input, textarea, select, nav, section, article, aside, header, footer {
+  outline: none !important;
+  /* border-color: transparent !important; - REMOVED to preserve design borders */
+}
+
+/* Remove Tailwind ring utilities that might show as black */
+.ring, .ring-1, .ring-2, .ring-4, .ring-8,
+[class*="ring-"],
+[class*="outline-"] {
+  outline: none !important;
+  /* box-shadow: none !important; - REMOVED to preserve design shadows */
+}
+
 /* Fix pentru conturul întunecat la focus - Override Tailwind CSS defaults */
-*:focus, 
+/* ONLY show outline on keyboard focus (tab), NOT on click */
 *:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.5) !important; /* Blue transparent outline */
   outline-offset: 2px !important;
@@ -28,24 +63,67 @@
 }
 
 /* Remove black/dark focus outlines completely for specific elements */
-button:focus, 
-a:focus, 
-input:focus, 
-textarea:focus, 
-select:focus,
-[tabindex]:focus {
+/* ONLY show on keyboard navigation (Tab), NOT on mouse click */
+button:focus-visible, 
+a:focus-visible, 
+input:focus-visible, 
+textarea:focus-visible, 
+select:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.4) !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
+/* Remove any outline on mouse click */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible),
+select:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 /* Special handling for dark backgrounds */
-.bg-gray-900 *:focus,
-.bg-black *:focus,
-[class*="bg-gray-9"] *:focus {
+.bg-gray-900 *:focus-visible,
+.bg-black *:focus-visible,
+[class*="bg-gray-9"] *:focus-visible {
   outline: 2px solid rgba(147, 197, 253, 0.8) !important; /* Lighter blue for dark backgrounds */
   outline-offset: 2px !important;
 }
+
+/* =========================================================================
+   ELIMINARE TOTALĂ BORDER-URI PE ELEMENTE CU bg-gray-50
+   ========================================================================= */
+
+/* Remove ALL borders from any element with bg-gray classes */
+*[class*="bg-gray-50"],
+*[class*="bg-gray-"] {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-style: none !important;
+  border-color: transparent !important;
+}
+
+/* Force remove borders on common patterns */
+div[class*="bg-gray-50"],
+.bg-gray-50,
+[class*="bg-gray-50"][class*="border"],
+[class*="bg-gray-50"][class*="rounded"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Remove on hover states */
+*[class*="hover:bg-gray"]:hover {
+  border: 0 !important;
+  border-width: 0 !important;
+}
+
+/* =========================================================================
+   END BORDER REMOVAL
+   ========================================================================= */
 
 body {
   font-family: 'Inter', 'Source Sans Pro', sans-serif;

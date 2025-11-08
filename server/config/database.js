@@ -4,10 +4,10 @@ require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
 // PostgreSQL connection configuration - Auto-detect SSL based on environment
 const dbConfig = {
-  host: process.env.DB_HOST || 'kha.postgres.database.azure.com',
-  user: process.env.DB_USER || 'aadmin',
-  password: process.env.DB_PASSWORD || 'REDACTED',
-  database: process.env.DB_NAME || 'REDACTED_v2',
+  host: process.env.DB_HOST,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
   port: process.env.DB_PORT || 5432,
   ssl: process.env.DB_SSL === 'true' ? {
     rejectUnauthorized: false,

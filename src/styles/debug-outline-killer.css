@@ -1,0 +1,227 @@
+/* =========================================================================
+   DEBUG OUTLINE KILLER - Elimină ORICE outline negru
+   ========================================================================= */
+
+/* 
+  Acest fișier este "nuclear option" pentru a elimina ORICE outline care
+  ar putea apărea din browser DevTools, extensions, sau debug mode.
+*/
+
+/* Remove EVERYTHING that could be an outline */
+* {
+  outline: 0 !important;
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-style: none !important;
+  outline-color: transparent !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+*::before,
+*::after {
+  outline: 0 !important;
+  outline: none !important;
+}
+
+/* Remove any potential debug outlines from browser DevTools */
+html * {
+  outline: none !important;
+}
+
+body * {
+  outline: none !important;
+}
+
+/* Specific elements that might have outlines */
+div, p, span, a, button, input, textarea, select,
+nav, section, article, aside, header, footer, main,
+ul, ol, li, h1, h2, h3, h4, h5, h6,
+form, fieldset, label, legend {
+  outline: none !important;
+  outline-width: 0 !important;
+}
+
+/* Remove any ring effects that might look like outlines */
+[class*="ring-"],
+[class*="outline-"],
+.ring, .ring-1, .ring-2, .ring-4, .ring-8 {
+  outline: none !important;
+  --tw-ring-offset-width: 0px !important;
+  --tw-ring-width: 0px !important;
+}
+
+/* Override any Tailwind utilities */
+.outline-none,
+.focus\:outline-none:focus,
+.focus\:outline-none:focus-visible {
+  outline: none !important;
+}
+
+/* Remove webkit tap highlight (mobile) */
+* {
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0) !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+/* Remove any user-agent stylesheet outlines */
+::-moz-focus-inner {
+  border: 0 !important;
+  outline: none !important;
+}
+
+button::-moz-focus-inner,
+input::-moz-focus-inner {
+  border: 0 !important;
+  outline: none !important;
+}
+
+/* ONLY show subtle outline on keyboard Tab navigation */
+*:focus-visible {
+  outline: 2px solid rgba(59, 130, 246, 0.4) !important;
+  outline-offset: 2px !important;
+}
+
+/* But remove it on mouse click */
+*:focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+/* =========================================================================
+   BORDER KILLER - Elimină TOATE border-urile de pe bg-gray-50
+   ========================================================================= */
+
+/* Remove ALL borders from bg-gray-50 elements */
+.bg-gray-50,
+[class*="bg-gray-50"] {
+  border: none !important;
+  border-width: 0 !important;
+  border-color: transparent !important;
+  border-style: none !important;
+}
+
+/* Remove borders from divs with bg-gray-50 */
+div.bg-gray-50,
+div[class*="bg-gray-50"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Remove borders from p-3, p-4, etc with bg-gray-50 */
+.bg-gray-50.p-2,
+.bg-gray-50.p-3,
+.bg-gray-50.p-4,
+.bg-gray-50.rounded,
+.bg-gray-50.rounded-lg,
+div.bg-gray-50.rounded-lg.p-3,
+div.bg-gray-50.rounded.p-2 {
+  border: none !important;
+  border-width: 0 !important;
+  border-color: transparent !important;
+}
+
+/* Remove border from any element that has both bg-gray-50 and border */
+[class*="bg-gray-50"][class*="border"],
+.bg-gray-50.border,
+.bg-gray-50.border-gray-200,
+.bg-gray-50.border-gray-300 {
+  border: none !important;
+  border-width: 0 !important;
+  border-color: transparent !important;
+}
+
+/* Remove borders from items-center with bg-gray-50 */
+.flex.items-center.bg-gray-50,
+[class*="items-center"][class*="bg-gray-50"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Target the specific pattern from your components */
+.flex.items-center.p-3.bg-gray-50.rounded-lg {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* =========================================================================
+   NUCLEAR BORDER REMOVAL - Orice element cu bg-gray-50
+   ========================================================================= */
+
+/* Remove borders from ANYTHING that has bg-gray-50, no matter what other classes */
+*[class*="bg-gray-50"] {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-style: none !important;
+  border-color: transparent !important;
+}
+
+/* Double-down on common patterns */
+div[class*="bg-gray-50"],
+a[class*="bg-gray-50"],
+button[class*="bg-gray-50"],
+span[class*="bg-gray-50"],
+p[class*="bg-gray-50"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Remove border on hover states too */
+*[class*="bg-gray-50"]:hover,
+*[class*="hover:bg-gray-50"]:hover {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Remove borders from specific common combinations */
+.border.border-gray-200.rounded-lg.hover\:bg-gray-50,
+.border.border-gray-300[class*="bg-gray"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* =========================================================================
+   COMPONENT-SPECIFIC BORDER REMOVAL
+   ========================================================================= */
+
+/* ProfileModal gray info boxes */
+div.bg-gray-50.rounded-lg.p-3,
+div.bg-gray-50.rounded-lg.p-4,
+.bg-gray-50.rounded-lg.p-3,
+.bg-gray-50.rounded-lg.p-4 {
+  border: 0 !important;
+  border-width: 0 !important;
+  border-style: none !important;
+}
+
+/* ProductionDetailPage items */
+.flex.items-center.p-3.bg-gray-50.rounded-lg.hover\:bg-gray-100,
+.flex.items-center.p-3.bg-gray-50.rounded-lg.hover\:bg-gray-100.transition-colors.group {
+  border: 0 !important;
+  border-width: 0 !important;
+}
+
+/* WorkDetailPage text boxes */
+.text-gray-700.text-sm.leading-relaxed.whitespace-pre-line.bg-gray-50.p-3.rounded {
+  border: 0 !important;
+  border-width: 0 !important;
+}
+
+/* Small info text boxes */
+.text-xs.text-gray-600.bg-gray-50.rounded.p-2 {
+  border: 0 !important;
+  border-width: 0 !important;
+}
+
+/* List items with borders */
+.border.border-gray-200.rounded-lg.p-2.hover\:bg-gray-50,
+.border.border-gray-200.rounded-lg.p-3.hover\:bg-gray-50 {
+  border: 0 !important;
+  border-width: 0 !important;
+}
+
+/* Remove border from items with border class explicitly */
+[class*="border-gray-200"][class*="bg-gray"],
+[class*="border-gray-300"][class*="bg-gray"] {
+  border: none !important;
+  border-width: 0 !important;
+  border-color: transparent !important;
+}

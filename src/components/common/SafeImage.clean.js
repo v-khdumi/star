@@ -23,9 +23,9 @@ const SafeImage = ({
     
     // If it's a relative URL that starts with /api/
     if (srcUrl.startsWith('/api/')) {
-      // In development, point to backend on port 3001
+      // In development, keep it relative to use the proxy
       if (process.env.NODE_ENV === 'development') {
-        return `http://localhost:3001${srcUrl}`;
+        return srcUrl;
       }
       // In production, keep relative (assuming same origin)
       return srcUrl;

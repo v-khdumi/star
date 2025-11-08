@@ -35,10 +35,9 @@ const PersonsPage = () => {
   // const { handleFormSubmission } = useContentApproval();
   
   console.log('🔧 PersonsPage: useSeparatePages value:', useSeparatePages);
-  
-  // State for persons and filters
+    // State for persons and filters
   const [persons, setPersons] = useState([]);
-  const [filters, setFilters] = useState({ name: '', profession: '', country: '', hasImages: false });
+  const [filters, setFilters] = useState({ name: '', profession: '', century: '' });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -52,14 +51,11 @@ const PersonsPage = () => {
   const [editPerson, setEditPerson] = useState(null);
   // Profile modal states
   const [selectedPerson, setSelectedPerson] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);
-
-  // Missing state variables for filters
+  const [showProfileModal, setShowProfileModal] = useState(false);  // Missing state variables for filters
   const [professions, setProfessions] = useState([]);
-  const [countries, setCountries] = useState([]);
-  const [countriesForForm, setCountriesForForm] = useState([]);  const [showFilters, setShowFilters] = useState(false);
+  const [centuries] = useState(['Sec. XVIII', 'Sec. XIX', 'Sec. XX', 'Sec. XXI']);
+  const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState('list');
-  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
   // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
@@ -70,48 +66,25 @@ const PersonsPage = () => {
         console.log('🔍 CALLING: apiAdapter.getPersonFilterOptions()...');
         const filterOptionsResponse = await apiAdapter.getPersonFilterOptions();
         console.log('🔍 RESPONSE: Filter options response received:', filterOptionsResponse);
-        
-        if (filterOptionsResponse.success && filterOptionsResponse.data) {
-          const { professions, countries } = filterOptionsResponse.data;
+          if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { professions } = filterOptionsResponse.data;
           
           console.log('🔍 RAW DATA: Raw filter response data:', filterOptionsResponse.data);
           console.log('🔍 PROFESSIONS: Professions received:', professions);
-          console.log('🔍 COUNTRIES: Countries received:', countries);
           
           console.log('🔍 SETTING STATE: Setting professions to:', professions || []);
           setProfessions(professions || []);
           
-          // Normalize countries for filters (strings) and for form (objects with id/name)
-          if (Array.isArray(countries)) {
-            // Detect shape: objects or strings
-            if (countries.length > 0 && typeof countries[0] === 'object') {
-              const objectCountries = countries.map(c => ({ id: c.id ?? c.value ?? c.code ?? c.name ?? String(c), name: c.name ?? c.label ?? String(c) }));
-              console.log('🔍 SETTING STATE: Setting countries (from objects) to:', objectCountries.map(c => c.name));
-              setCountries(objectCountries.map(c => c.name));
-              setCountriesForForm(objectCountries);
-            } else {
-              const stringCountries = countries.map(String);
-              console.log('🔍 SETTING STATE: Setting countries (from strings) to:', stringCountries);
-              setCountries(stringCountries);
-              setCountriesForForm(stringCountries.map(name => ({ id: name, name })));
-            }
-          } else {
-            console.log('🔍 SETTING STATE: Countries is not array, setting to empty');
-            setCountries([]);
-            setCountriesForForm([]);
-          }
-          
           console.log('✅ SUCCESS: Person filter options loaded from dedicated endpoint:', {
-            professions: professions?.length || 0,
-            countries: Array.isArray(countries) ? countries.length : 0
-          });} else {
+            professions: professions?.length || 0
+          });
+        } else {
           console.warn('❌ Filter options response failed, trying direct backend calls:', filterOptionsResponse);
           
           // Try direct backend calls to get data from database
           try {
             console.log('🔄 Attempting direct backend calls for professions and countries...');
-            
-            // Try to get professions directly from backend
+              // Try to get professions directly from backend
             const professionsResponse = await apiAdapter.getProfessions();
             let professionsFromDB = [];
             if (professionsResponse && professionsResponse.success && professionsResponse.data) {
@@ -119,29 +92,11 @@ const PersonsPage = () => {
               console.log('✅ Got professions from direct backend call:', professionsFromDB.length);
             }
             
-            // Try to get countries from backend (use clientAPI directly if needed)
-            let countriesFromDB = [];
-            try {
-              const countriesResponse = await fetch('/api/countries');
-              if (countriesResponse.ok) {
-                const countriesData = await countriesResponse.json();
-                if (countriesData && Array.isArray(countriesData.data)) {
-                  countriesFromDB = countriesData.data.map(c => c.name || c.country_name || String(c));
-                  console.log('✅ Got countries from direct backend call:', countriesFromDB.length);
-                }
-              }
-            } catch (countryError) {
-              console.warn('⚠️ Could not fetch countries directly:', countryError);
-            }
-            
             // Set the data from database or empty arrays if failed
             setProfessions(professionsFromDB.length > 0 ? professionsFromDB : []);
-            setCountries(countriesFromDB.length > 0 ? countriesFromDB : []);
-            setCountriesForForm((countriesFromDB.length > 0 ? countriesFromDB : []).map(name => ({ id: name, name })));
             
             console.log('✅ Set filter options from direct database calls:', {
-              professions: professionsFromDB.length,
-              countries: countriesFromDB.length
+              professions: professionsFromDB.length
             });
             
           } catch (directCallError) {
@@ -149,8 +104,6 @@ const PersonsPage = () => {
             
             // Only use empty arrays as final fallback - no static data
             setProfessions([]);
-            setCountries([]);
-            setCountriesForForm([]);
             
             console.log('⚠️ Using empty arrays - database connection may be down');
           }
@@ -164,13 +117,8 @@ const PersonsPage = () => {
           'Scenograf lumini', 'Scenograf sunet', 'Costume designer', 'Machiaj artist', 'Choreograf', 'Libretist',
           'Director tehnic', 'Manager teatru', 'Asistent regizor', 'Repetitor', 'Consultant artistic', 'Curator'
         ];
-        const fallbackCountries = [
-          'România', 'Germania', 'Franța', 'Italia', 'Austria', 'Spania', 'Marea Britanie', 'SUA', 'Canada', 
-          'Rusia', 'Ucraina', 'Republica Moldova', 'Ungaria', 'Bulgaria', 'Serbia', 'Croația', 'Slovenia', 
-          'Grecia', 'Turcia', 'Polonia', 'Cehia', 'Slovacia', 'Norvegia', 'Suedia', 'Danemarca', 'Finlanda'
-        ];setProfessions(fallbackProfessions);
-        setCountries(fallbackCountries);
-        setCountriesForForm(fallbackCountries.map(name => ({ id: name, name })));
+        
+        setProfessions(fallbackProfessions);
       }};
     fetchOptions();
   }, []);  // Define fetchPersons function
@@ -237,149 +185,77 @@ const PersonsPage = () => {
             return fullName.includes(searchTerm) || firstName.includes(searchTerm) || lastName.includes(searchTerm);
           });
           console.log(`🔍 After name filtering: ${filteredPersons.length} persons`);
-        }
-
-        // Apply additional client-side filters
+        }        // Apply additional client-side filters
         if (filters.profession && filters.profession.trim()) {
           filteredPersons = filteredPersons.filter(person => 
             (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
           );
           console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
-        }        if (filters.country && filters.country.trim()) {
-          filteredPersons = filteredPersons.filter(person => 
-            (person.country || person.birth_country || person.nationality || '')?.toLowerCase().includes(filters.country.toLowerCase())
-          );
-          console.log(`🌍 After country filtering: ${filteredPersons.length} persons`);
-        }        // 🚀 OPTIMIZED: Show persons immediately, load images progressively in batches
-        console.log('🖼️ Starting progressive image loading for persons...');
-        
-        // First, show persons without waiting for images
-        let personsWithImages = [...filteredPersons];
-        
-        // Apply "Has Images" filter logic with progressive display
-        let finalPersons = personsWithImages;
-        if (filters.hasImages) {
-          console.log('🖼️ hasImages filter active - using optimized progressive approach...');
-          console.log(`🔍 Will check images for ${filteredPersons.length} persons (after other filters)`);
-          
-          // Initialize progress tracking
-          setImageFilterProgress({ loading: true, processed: 0, total: filteredPersons.length });
-          
-          // First: Show loading state immediately
-          setPersons([]);
-          setTotal(0);
-          setLoading(false); // Allow UI to show progress
-          
-          // Second: Load images progressively in optimized batches
-          const personsWithImagesFound = [];
-          const imagesBatchSize = 20; // Process 20 persons at a time for better throughput
-          const timeoutMs = 5000; // 5 second timeout per request
-          
-          for (let i = 0; i < filteredPersons.length; i += imagesBatchSize) {
-            const batch = filteredPersons.slice(i, i + imagesBatchSize);
+        }
+
+        if (filters.century && filters.century.trim()) {
+          // Extract century number from filter (e.g., "Sec. XIX" -> 19)
+          const centuryMatch = filters.century.match(/(\d+)/);
+          if (centuryMatch) {
+            const selectedCentury = parseInt(centuryMatch[1]);
             
-            // Add timeout protection for each batch
-            const batchPromises = batch.map(async (person) => {
-              const timeoutPromise = new Promise((_, reject) => 
-                setTimeout(() => reject(new Error('timeout')), timeoutMs)
-              );
+            filteredPersons = filteredPersons.filter(person => {
+              // Try to extract year from dates, birth_year, or birth_date
+              const dates = person.dates || '';
+              const birthYear = person.birth_year || person.birth_date;
               
-              const imagePromise = apiClient.get(`/images/gallery/person/${person.id}`)
-                .then(galleryResponse => {
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
-                    const gallery = galleryResponse.data.images;
-                    return {
-                      ...person,
-                      image: gallery[0].url,
-                      image_url: gallery[0].url,
-                      images: gallery.map(img => ({ url: img.url })),
-                      gallery: gallery,
-                      hasImages: true
-                    };
-                  }
-                  return { ...person, hasImages: false };
-                })
-                .catch(() => ({ ...person, hasImages: false }));
+              // Extract first year from dates string (e.g., "1850-1920" -> 1850)
+              const yearMatch = dates.match(/(\d{4})/);
+              const year = yearMatch ? parseInt(yearMatch[1]) : 
+                          (birthYear ? parseInt(String(birthYear).match(/(\d{4})/)?.[1] || 0) : 0);
               
-              try {
-                return await Promise.race([imagePromise, timeoutPromise]);
-              } catch (error) {
-                console.warn(`⏱️ Timeout checking images for person ${person.id}`);
-                return { ...person, hasImages: false };
+              if (year > 0) {
+                const personCentury = Math.ceil(year / 100);
+                return personCentury === selectedCentury;
               }
+              return false;
             });
             
-            const batchResults = await Promise.allSettled(batchPromises);
-            const batchPersonsWithImages = batchResults
-              .filter(result => result.status === 'fulfilled')
-              .map(result => result.value)
-              .filter(person => person.hasImages);
-            
-            personsWithImagesFound.push(...batchPersonsWithImages);
-            
-            // Update progress
-            const processed = Math.min(i + imagesBatchSize, filteredPersons.length);
-            setImageFilterProgress({ loading: true, processed, total: filteredPersons.length });
-            
-            // Update display progressively every batch - show ALL persons found so far
-            setPersons([...personsWithImagesFound]);
-            setTotal(personsWithImagesFound.length);
-            
-            console.log(`🖼️ Batch ${Math.floor(i / imagesBatchSize) + 1}/${Math.ceil(filteredPersons.length / imagesBatchSize)} complete. Found ${batchPersonsWithImages.length} persons with images. Total so far: ${personsWithImagesFound.length}/${processed} checked`);
-            
-            // Minimal delay to prevent overwhelming the server
-            await new Promise(resolve => setTimeout(resolve, 25));
-          }
-            // Final update
-          setPersons(personsWithImagesFound);
-          setTotal(personsWithImagesFound.length);
-          setImageFilterProgress({ loading: false, processed: filteredPersons.length, total: filteredPersons.length });
-          console.log(`✅ hasImages filter complete: ${personsWithImagesFound.length} persons with images found out of ${filteredPersons.length} checked`);
-        } else {
-          // Normal mode: show persons immediately, load images in background
-          finalPersons = personsWithImages.slice(0, itemsPerPage);
-          setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
-          
-          // Set persons immediately (without images)
-          setPersons(finalPersons);
-          setLoading(false);
-          
-          // Load images progressively in batches of 5
-          console.log('🖼️ Loading images progressively in background...');
-          const batchSize = 5;
-          for (let i = 0; i < finalPersons.length; i += batchSize) {
-            const batch = finalPersons.slice(i, i + batchSize);
-            await Promise.all(
-              batch.map(async (person, index) => {
-                try {
-                  const galleryResponse = await apiClient.get(`/images/gallery/person/${person.id}`);
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
-                    const gallery = galleryResponse.data.images;
-                    person.image = gallery[0].url;
-                    person.image_url = gallery[0].url;
-                    person.gallery = gallery;
-                    
-                    // Update state progressively
-                    setPersons(prevPersons => {
-                      const updated = [...prevPersons];
-                      const personIndex = updated.findIndex(p => p.id === person.id);
-                      if (personIndex !== -1) {
-                        updated[personIndex] = { ...person };
-                      }
-                      return updated;
-                    });
-                  }
-                } catch (imageError) {
-                  // Silently fail
-                }
-              })
-            );
-          }          console.log('✅ Progressive image loading complete');
-          return; // Exit early since we already set state
-        }
+            console.log(`📅 After century filtering (${filters.century}): ${filteredPersons.length} persons`);
+          }        }
         
-        setPersons(finalPersons);
-        console.log(`✅ Final result: ${finalPersons.length} persons displayed, total: ${filters.hasImages ? finalPersons.length : (apiData.pagination?.total || apiData.total)}`);
+        // ✅ FIX: Backend already paginated! Don't paginate again!
+        // Backend returns ONLY the items for current page, so use them directly
+        const paginatedPersons = filteredPersons; // Already contains ONLY current page items
+        setPersons(paginatedPersons);
+        setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
+        
+        console.log(`✅ Setting ${paginatedPersons.length} persons for page ${currentPage}`);
+        
+        // Background image loading
+        const batchSize = 5;
+        for (let i = 0; i < paginatedPersons.length; i += batchSize) {
+          const batch = paginatedPersons.slice(i, i + batchSize);
+          await Promise.all(
+            batch.map(async (person) => {
+              try {
+                const res = await apiClient.get(`/images/gallery/person/${person.id}`);
+                if (res.data.success && res.data.images?.length > 0) {
+                  setPersons(prev => {
+                    const updated = [...prev];
+                    const idx = updated.findIndex(p => p.id === person.id);
+                    if (idx !== -1) {
+                      updated[idx] = {
+                        ...updated[idx],
+                        image: res.data.images[0].url,
+                        image_url: res.data.images[0].url,
+                        gallery: res.data.images
+                      };
+                    }
+                    return updated;
+                  });
+                }
+              } catch {
+                // Silently ignore
+              }
+            })
+          );
+        }
       } else {
         console.error('❌ API response not successful:', apiData);
         setPersons([]);
@@ -396,18 +272,17 @@ const PersonsPage = () => {
 
   // Initial load and reload when dependencies change
   useEffect(() => {
-    fetchPersons();
-  }, [fetchPersons]);  // Handlers
+    fetchPersons();  }, [fetchPersons]);
+
+  // Handlers
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
-    setCurrentPage(1); // Reset to first page when filters change
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
+    setCurrentPage(1);
+  };  const handleResetFilters = () => {
+    setFilters({ name: '', profession: '', century: '' });
+    setCurrentPage(1);
   };
-    const handleResetFilters = () => {
-    setFilters({ name: '', profession: '', country: '', hasImages: false });
-    setCurrentPage(1); // Reset to first page when filters are reset
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
-  };
+
   // Admin functionality handlers
   const handleAdd = () => {
     console.log('🔧 PersonsPage handleAdd - useSeparatePages:', useSeparatePages);
@@ -535,11 +410,12 @@ const PersonsPage = () => {
       setError(err.response?.data?.message || err.error || 'Eroare la salvare.');
       setTimeout(() => {
         setError(null);
-      }, 3000);
-        // Re-throw error for PersonForm to handle
+      }, 3000);      // Re-throw error for PersonForm to handle
       throw err;
     }
-  };  const handleViewPerson = (person, e) => {
+  };
+
+  const handleViewPerson = (person, e) => {
     e.preventDefault();
     
     console.log('👤 [PersonsPage] handleViewPerson called for:', person.id);
@@ -556,14 +432,17 @@ const PersonsPage = () => {
     setSelectedPerson(person);
     setShowProfileModal(true);
   };
+
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Persoane', to: '/persoane' }
   ];
-  return (    <StandardPageLayout 
+
+  return (
+    <StandardPageLayout
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Persoane"
-      subtitle="Descoperă personalitățile din arta teatrală română"      icon="fas fa-users"
+      icon="fas fa-users"
       breadcrumbs={breadcrumbs}
     >
       {/* Centered Add Button */}
@@ -579,53 +458,50 @@ const PersonsPage = () => {
             Adaugă persoană
           </StandardButton>
         </div>
-      )}
-
-      <div className="pb-6">
-        {/* Simple search bar consistent with other pages */}
-        <div className="mb-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            {/* Search input - consistent with InstitutionsPage */}
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                name="name"
-                value={filters.name}
-                onChange={handleFilterChange}
-                placeholder="Caută persoane..."
-                className="w-full py-2 pl-8 pr-8 text-sm rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
-                <i className="fas fa-search text-xs"></i>
+      )}      <div className="pb-6">
+        {/* Subtitle above search bar */}
+        <div className="mb-3 text-center">
+          <p className="text-sm text-gray-600">Descoperă personalitățile din arta teatrală română</p>
+        </div>        {/* Compact search bar */}
+        <div className="mb-1 px-4 xl:px-12 2xl:px-16">
+          <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
+            <div className="p-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  name="name"
+                  value={filters.name}
+                  onChange={handleFilterChange}
+                  placeholder="Caută persoane..."
+                  className="w-full h-[32px] px-8 text-sm leading-5 rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                {filters.name && (
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ ...filters, name: '' })}
+                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <i className="fas fa-times text-xs"></i>
+                  </button>
+                )}
               </div>
-              {filters.name && (
-                <button
-                  type="button"
-                  onClick={() => setFilters({ ...filters, name: '' })}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <i className="fas fa-times text-xs"></i>
-                </button>
-              )}
             </div>
-          </div>
+          </StandardCard>
         </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-          <div className="flex flex-col lg:flex-row gap-6">
-            {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
-              <div className="sticky top-4">
-                <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
-                  <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+          <div className="flex flex-col lg:flex-row gap-6">            {/* Better positioned Filters Sidebar - reduced width */}
+            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
+                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
                   </div>
-                  
-                  {/* Manual compact filters implementation */}
-                  <div className="space-y-3">
-                    {/* Profession Filter */}
+                    {/* Manual compact filters implementation */}
+                  <div className="space-y-3">                    {/* Profession Filter */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-user-tie mr-1 text-gray-500"></i>
@@ -635,52 +511,37 @@ const PersonsPage = () => {
                         name="profession"
                         value={filters.profession}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate profesiile</option>                      {professions.map(p => (
                           <option key={p} value={p}>{p}</option>
-                        ))}
-                      </select>
+                        ))}                      </select>
                     </div>
 
-                    {/* Country Filter */}
+                    {/* Century Filter */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-globe-europe mr-1 text-gray-500"></i>
-                        Țara
-                      </label>                      <select
-                        name="country"
-                        value={filters.country}
+                        <i className="fas fa-calendar-alt mr-1 text-gray-500"></i>
+                        Secol de activitate
+                      </label>
+                      <select
+                        name="century"
+                        value={filters.century}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
-                        <option value="">Toate țările</option>
-                        {countries.map(c => (
+                        <option value="">Toate secolele</option>
+                        {centuries.map(c => (
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
                     </div>
 
-                    {/* Has Images Filter */}
-                    <div className="flex items-center">
-                      <input
-                        type="checkbox"
-                        id="hasImages"
-                        name="hasImages"
-                        checked={filters.hasImages}
-                        onChange={(e) => setFilters({ ...filters, hasImages: e.target.checked })}
-                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                      />
-                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
-                        <i className="fas fa-image mr-1 text-gray-500"></i>
-                        Doar cu imagini
-                      </label>
-                    </div>
-
                     {/* Reset Button */}
                     <button
                       onClick={handleResetFilters}
-                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium mt-4 py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                      className="w-full text-white font-medium mt-4 py-2 rounded-md transition-colors duration-300 text-sm hover:opacity-90"
+                      style={{ background: 'rgb(44, 82, 130)' }}
                     >
                       <i className="fas fa-eraser mr-1"></i>
                       Resetează filtrele
@@ -689,17 +550,15 @@ const PersonsPage = () => {
                 </StandardCard>
               </div>
             </div>            {/* Main Content */}
-            <div className="flex-1 min-w-0">
-              {/* Compact Status Bar */}
-              <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                  <div className="flex items-center gap-3">
+            <div className="flex-1 min-w-0">              {/* Compact Status Bar */}
+              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
+                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
                         size="sm"
                         variant={showFilters ? 'primary' : 'secondary'}
-                        className="rounded-none border-0"
+                        className="rounded-none border-0 font-semibold"
                       >
                         <i className="fas fa-filter mr-1"></i>
                         Filtre
@@ -718,10 +577,9 @@ const PersonsPage = () => {
                       </div>
                     )}
                   </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
-                    {/* View Mode Toggle */}
+                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm"><StandardButton
                           onClick={() => setViewMode('cards')}
                           size="sm"
                           variant={viewMode === 'cards' ? 'primary' : 'secondary'}
@@ -740,11 +598,9 @@ const PersonsPage = () => {
                           Listă
                         </StandardButton>
                       </div>
-                    </div>
-
-                    {/* Sorting - styled like view toggle with Recently added option */}
+                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm"><StandardButton
                           onClick={() => setSort('nameAsc')}
                           size="sm"
                           variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
@@ -795,38 +651,7 @@ const PersonsPage = () => {
                   className="mb-3"
                 >
                   {error}
-                </StandardAlert>
-              )}
-
-              {/* Image Filter Progress Indicator */}
-              {filters.hasImages && imageFilterProgress.loading && (
-                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
-                  <div className="flex items-center space-x-3">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-blue-800">
-                        Căutăm persoane cu imagini...
-                      </p>
-                      <div className="mt-2 bg-blue-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
-                          }}
-                        ></div>
-                      </div>
-                      <p className="text-xs text-blue-600 mt-1">
-                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
-                      </p>
-                      {persons.length > 0 && (
-                        <p className="text-xs text-blue-800 mt-1 font-medium">
-                          {persons.length} persoane cu imagini găsite până acum
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </StandardCard>
-              )}
+                </StandardAlert>              )}
 
               <StandardCard className="mb-8">
                 {loading ? (
@@ -945,9 +770,8 @@ const PersonsPage = () => {
                               fallbackUrl: externalImageService.getFallbackImage('person')
                             });
                           }
-                          
-                          return (
-                            <div key={person.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                            return (
+                            <div key={person.id} className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                                  onClick={(e) => handleViewPerson(person, e)}>
                               <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-3 flex-1 min-w-0">
                                   {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
@@ -989,19 +813,18 @@ const PersonsPage = () => {
                                         <p className="text-xs text-gray-600 truncate">
                                           <span className="font-medium">Profesie:</span> {person.profession}
                                         </p>
-                                      )}
-                                      {person.country && (
+                                      )}                                      {person.country && (
                                         <p className="text-xs text-gray-600 truncate">
                                           <span className="font-medium">Țara:</span> {person.country}
                                         </p>
                                       )}
                                       {person.dates && (
-                                        <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <p className="text-xs text-gray-600 truncate">
                                           <span className="font-medium">Perioada:</span> {person.dates}
                                         </p>
                                       )}
                                       {person.birthPlace && (
-                                        <p className="text-xs sm:text-sm text-gray-600 truncate">
+                                        <p className="text-xs text-gray-600 truncate">
                                           <span className="font-medium">Loc naștere:</span> {person.birthPlace}
                                         </p>
                                       )}
@@ -1140,15 +963,13 @@ const PersonsPage = () => {
                   </StandardButton>
                 </div>
               </div>
-              
-              {/* Content area */}
+                {/* Content area */}
               <div className="px-4 lg:px-6 xl:px-8 py-6 overflow-y-auto flex-1 rounded-b-lg">
                 <PersonForm
                   person={editPerson}
                   editMode={!!editPerson}
                   onSubmit={handleFormSubmit}
                   onCancel={() => setShowForm(false)}
-                  countries={countriesForForm}
                   buttonText={editPerson ? 'Salvează modificările' : 'Adaugă'} 
                 />
               </div>

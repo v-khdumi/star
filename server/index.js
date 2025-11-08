@@ -73,16 +73,11 @@ app.use(cors());
 app.use(express.json());
 
 // Test database connection and initialize admin
-pool.connect(async (err, connection, release) => {
-  if (err) {
-    console.error('❌ Error connecting to PostgreSQL:', err);
-    // Don't exit in production, allow startup without DB initially
-    if (process.env.NODE_ENV !== 'production') {
-      process.exit(1);
-    }
-  } else {
+(async () => {
+  try {
+    const client = await pool.connect();
     console.log('✅ Connected to PostgreSQL database');
-    if (release) release();
+    client.release();
     
     // Initialize default admin user if not exists
     try {
@@ -90,8 +85,14 @@ pool.connect(async (err, connection, release) => {
     } catch (error) {
       console.error('⚠️ Warning: Could not initialize admin user:', error.message);
     }
+  } catch (err) {
+    console.error('❌ Error connecting to PostgreSQL:', err);
+    // Don't exit in production, allow startup without DB initially
+    if (process.env.NODE_ENV !== 'production') {
+      process.exit(1);
+    }
   }
-});
+})();
 
 // API Routes (must come BEFORE static file serving)
 app.use('/api/auth', authRoutes);

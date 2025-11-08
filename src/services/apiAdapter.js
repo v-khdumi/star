@@ -69,26 +69,14 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('productions');
-      
       // Map frontend 'title' parameter to backend 'search' parameter
       if (transformedParams.title || transformedParams.search) {
         const searchTerm = transformedParams.title || transformedParams.search;
         // Add the original term for exact matching
         transformedParams.search = searchTerm;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(searchTerm);
+        // Backend now handles diacritic normalization internally
         delete transformedParams.title;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'title') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
@@ -155,25 +143,13 @@ class ApiAdapter {
       // Transform frontend parameters
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('works');
-      
       // Map frontend 'title' parameter to backend 'search' parameter and add normalized version
       if (transformedParams.title) {
         // Add the original term for exact matching
         transformedParams.search = transformedParams.title;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
+        // Backend now handles diacritic normalization internally
         delete transformedParams.title;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'title') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       // Add sort mapping for Works
       if (transformedParams.sort) {
@@ -230,25 +206,13 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('persons');
-      
       // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
         // Add the original term for exact matching
         transformedParams.search = transformedParams.name;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
+        // Backend now handles diacritic normalization internally
         delete transformedParams.name;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'name') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;        // Map frontend sort values to backend sort + order
@@ -320,25 +284,13 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('institutions');
-      
       // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
         // Add the original term for exact matching
         transformedParams.search = transformedParams.name;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
+        // Backend now handles diacritic normalization internally
         delete transformedParams.name;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'name') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
@@ -459,8 +411,7 @@ class ApiAdapter {
     try {
       const response = await apiClient.get('/persons', { 
         params: { 
-          search: query, 
-          normalizedSearch: this.normalizeText(query),
+          search: query,
           limit: 10 
         } 
       });
@@ -1328,7 +1279,6 @@ class ApiAdapter {
       throw error;
     }
   }
-
   /**
    * Get admin configuration
    * @returns {Promise} Promise that resolves to admin config data
@@ -1341,6 +1291,61 @@ class ApiAdapter {
       return response.data;
     } catch (error) {
       console.error('❌ Error fetching admin configuration:', error);
+      throw error;
+    }
+  }
+
+  // ============= DATABASE SYNCHRONIZATION =============
+
+  /**
+   * Analyze differences between old and new databases
+   * @returns {Promise} Promise that resolves to analysis data
+   */
+  async analyzeDatabaseDifferences() {
+    try {
+      console.log('🔍 Analyzing database differences...');
+      const response = await apiClient.get('/admin/sync/analyze');
+      console.log('✅ Database differences analyzed successfully');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error analyzing database differences:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Synchronize databases - copy missing data from old to new
+   * @param {Object} params Synchronization parameters
+   * @param {Array<string>} params.tables Tables to synchronize
+   * @param {Function} params.onProgress Progress callback
+   * @returns {Promise} Promise that resolves to sync results
+   */
+  async syncDatabases({ tables, onProgress }) {
+    try {
+      console.log('🔄 Starting database synchronization for tables:', tables);
+      
+      const response = await apiClient.post('/admin/sync/execute', { tables });
+      
+      console.log('✅ Database synchronization completed');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error synchronizing databases:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Test connection to old database
+   * @returns {Promise} Promise that resolves to connection test result
+   */
+  async testOldDatabaseConnection() {
+    try {
+      console.log('🔍 Testing connection to old database...');
+      const response = await apiClient.get('/admin/sync/test-connection');
+      console.log('✅ Connection test successful');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error testing database connection:', error);
       throw error;
     }
   }

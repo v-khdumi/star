@@ -522,3 +522,42 @@ router.get('/statistics/performances', async (req, res) => {
 });
 
 module.exports = router;
+
+
+// ============= BIBLIOTECA DIGITALA REFERENCES =============
+
+// Get references from database for a production
+router.get('/productions/:id/references', async (req, res) => {
+  const client = await pool.connect();
+  
+  try {
+    const { id } = req.params;
+    
+    console.log('Getting references for production:', id);
+    
+    // Get references from __production_reference table
+    const result = await client.query(
+      'SELECT id, link FROM __production_reference WHERE production_id = $1 ORDER BY id',
+      [id]
+    );
+    
+    console.log('Found references in database:', result.rows.length);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+    
+  } catch (error) {
+    console.error('Error in references endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch references'
+    });
+  } finally {
+    client.release();
+  }
+});
+
+
+module.exports = router;

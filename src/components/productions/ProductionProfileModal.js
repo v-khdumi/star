@@ -44,8 +44,8 @@ const ProfileModal = ({ production, open, onClose }) => {
   
   // Verificați dacă există o producție
   if (!production) return null;
-    // Extrage valorile din producție, luând în considerare ambele formate posibile
-  const title = production.title || '';
+  // Extrage valorile din producție, luând în considerare ambele formate posibile
+  const title = production.title_ro || production.title || '';
   const subtitle = production.subtitle || '';
   const imageUrl = production.image || production.image_url || production.imageUrl || '';
   const authors = production.authors || '';

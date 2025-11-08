@@ -518,11 +518,66 @@ const PersonDetailPage = () => {
                     <div className="text-gray-900">{getFormattedDeathDate()}</div>
                   </div>
                 )}
-                
-                {sex && (
+                  {sex && (
                   <div>
                     <div className="text-gray-500 font-medium">Sex:</div>
                     <div className="text-gray-900">{sex === 'M' ? 'Masculin' : sex === 'F' ? 'Feminin' : sex}</div>
+                  </div>
+                )}
+                
+                {person.gender && !sex && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Gen:</div>
+                    <div className="text-gray-900">{cleanText(person.gender)}</div>
+                  </div>
+                )}
+                
+                {person.birth_name && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Nume la naștere:</div>
+                    <div className="text-gray-900">{cleanText(person.birth_name)}</div>
+                  </div>
+                )}
+                
+                {person.stage_name && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Nume de scenă:</div>
+                    <div className="text-gray-900">{cleanText(person.stage_name)}</div>
+                  </div>
+                )}
+                
+                {person.full_name && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Nume complet:</div>
+                    <div className="text-gray-900">{cleanText(person.full_name)}</div>
+                  </div>
+                )}
+                
+                {person.birth_year && !birthDate && (
+                  <div>
+                    <div className="text-gray-500 font-medium">An naștere:</div>
+                    <div className="text-gray-900">{person.birth_year}</div>
+                  </div>
+                )}
+                
+                {person.death_year && !deathDate && (
+                  <div>
+                    <div className="text-gray-500 font-medium">An deces:</div>
+                    <div className="text-gray-900">{person.death_year}</div>
+                  </div>
+                )}
+                
+                {person.profession && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Profesie:</div>
+                    <div className="text-gray-900">{cleanText(person.profession)}</div>
+                  </div>
+                )}
+                
+                {person.specialization && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Specializare:</div>
+                    <div className="text-gray-900">{cleanText(person.specialization)}</div>
                   </div>
                 )}
                 
@@ -555,7 +610,8 @@ const PersonDetailPage = () => {
                 </div>
               </StandardCard>
             )}            {/* Referințe externe */}
-            {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl || digitalLibraryUrl) && (
+            {(formattedWikipediaUrl || formattedImdbUrl || formattedCinemagiaUrl || digitalLibraryUrl || 
+              person.facebook || person.instagram || person.twitter || person.website) && (
               <StandardCard>
                 <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
@@ -618,10 +674,70 @@ const PersonDetailPage = () => {
                       <span className="text-2xl w-8 text-blue-500 mr-3">📚</span>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">Bibliotecă Digitală</span>
+                      </div>                      <span className="text-gray-400">↗</span>
+                    </a>
+                  )}
+                  
+                  {person.facebook && (
+                    <a 
+                      href={person.facebook.startsWith('http') ? person.facebook : `https://facebook.com/${person.facebook}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
+                    >
+                      <span className="text-2xl w-8 text-blue-600 mr-3">📘</span>
+                      <div className="flex-1">
+                        <span className="text-indigo-600 font-medium">Facebook</span>
                       </div>
                       <span className="text-gray-400">↗</span>
                     </a>
-                  )}                </div>
+                  )}
+                  
+                  {person.instagram && (
+                    <a 
+                      href={person.instagram.startsWith('http') ? person.instagram : `https://instagram.com/${person.instagram}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
+                    >
+                      <span className="text-2xl w-8 text-pink-500 mr-3">📷</span>
+                      <div className="flex-1">
+                        <span className="text-indigo-600 font-medium">Instagram</span>
+                      </div>
+                      <span className="text-gray-400">↗</span>
+                    </a>
+                  )}
+                  
+                  {person.twitter && (
+                    <a 
+                      href={person.twitter.startsWith('http') ? person.twitter : `https://twitter.com/${person.twitter}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
+                    >
+                      <span className="text-2xl w-8 text-blue-400 mr-3">🐦</span>
+                      <div className="flex-1">
+                        <span className="text-indigo-600 font-medium">Twitter</span>
+                      </div>
+                      <span className="text-gray-400">↗</span>
+                    </a>
+                  )}
+                  
+                  {person.website && (
+                    <a 
+                      href={person.website.startsWith('http') ? person.website : `https://${person.website}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
+                    >
+                      <span className="text-2xl w-8 text-gray-600 mr-3">🌐</span>
+                      <div className="flex-1">
+                        <span className="text-indigo-600 font-medium">Website</span>
+                      </div>
+                      <span className="text-gray-400">↗</span>
+                    </a>
+                  )}
+                </div>
               </StandardCard>
             )}
           </div>
@@ -715,31 +831,52 @@ const PersonDetailPage = () => {
                   {cleanText(mainActivity)}
                 </div>
               </StandardCard>
+            )}            {/* Biografie scurtă */}
+            {person.short_biography && (
+              <div className="bg-white rounded-lg shadow-sm p-6">
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
+                  <i className="fas fa-book text-indigo-500 mr-2"></i>
+                  Biografie scurtă
+                </h3>
+                <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                  {cleanText(person.short_biography)}
+                </div>
+              </div>
             )}
 
-            {/* Biografie */}
-            {biography && (
+            {/* Biografie - cu traduceri */}
+            {(biography || person.biography_ro) && (
               <div className="bg-white rounded-lg shadow-sm p-6">
                 <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book-open text-indigo-500 mr-2"></i>
                   Biografie
                 </h3>
-                <div className="text-gray-700 leading-relaxed whitespace-pre-line">
-                  {cleanText(biography)}
-                </div>
-              </div>
-            )}
-
-            {/* Biografie în engleză */}
-            {biographyEn && (
-              <div className="bg-white rounded-lg shadow-sm p-6">
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                  <i className="fas fa-book-open text-indigo-500 mr-2"></i>
-                  Biography (English)
-                </h3>
-                <div className="text-gray-700 leading-relaxed whitespace-pre-line">
-                  {cleanText(biographyEn)}
-                </div>
+                
+                {/* Română */}
+                {(person.biography_ro || biography) && (
+                  <div className="mb-4">
+                    {person.biography_ro && biographyEn && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                      {cleanText(person.biography_ro || biography)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {biographyEn && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                      {cleanText(biographyEn)}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

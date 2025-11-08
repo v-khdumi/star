@@ -111,27 +111,54 @@ const SearchPage = () => {
           searchQuery.toLowerCase().includes('casa') ||
           searchQuery.toLowerCase().includes('centrul') ||
           searchQuery.toLowerCase().includes('teatrul');
-          // Fetch data based on the selected category or all categories
+        
+        // NEW: Detect if this is a simple search for a work/production title (single word or short phrase)
+        const isLikelyTitleSearch = !isProbablyPersonName && !isProbablyInstitution && searchQuery.trim().split(' ').length <= 3;
+
+        // Fetch data based on the selected category or all categories
         if (category === 'all' || category === 'productions') {
           console.log('🔍 SearchPage - About to search productions with query:', searchQuery);
           try {
             const productionsData = await apiAdapter.getProductions({ 
               title: searchQuery, 
-              limit: 20 
+              limit: 1000  // Increased from 20 to show ALL results (Hamlet: 54, O noapte furtunoasa: 125)
             });
             console.log('✅ SearchPage - Productions data received:', productionsData);
             searchResults.productions = productionsData.data || [];
+            
+            // NEW: If this looks like a title search, prioritize EXACT matches
+            if (isLikelyTitleSearch && searchResults.productions.length > 0) {
+              const normalizedQuery = normalizeText(searchQuery).toLowerCase();
+                // Separate exact matches from partial matches
+              const exactMatches = searchResults.productions.filter(prod => {
+                const title = prod.title_ro || prod.title || '';
+                const normalizedTitle = normalizeText(title).toLowerCase();
+                return normalizedTitle === normalizedQuery || title.toLowerCase() === searchQuery.toLowerCase();
+              });
+              
+              const partialMatches = searchResults.productions.filter(prod => {
+                const title = prod.title_ro || prod.title || '';
+                const normalizedTitle = normalizeText(title).toLowerCase();
+                return normalizedTitle !== normalizedQuery && title.toLowerCase() !== searchQuery.toLowerCase();
+              });
+              
+              // Put exact matches first
+              searchResults.productions = [...exactMatches, ...partialMatches];
+              
+              console.log(`📊 Productions sorted: ${exactMatches.length} exact matches, ${partialMatches.length} partial matches`);
+            }
           } catch (productionError) {
             console.error('❌ SearchPage - Error fetching productions:', productionError);
             searchResults.productions = [];
           }
         }
-          if (category === 'all' || category === 'works') {
+          
+        if (category === 'all' || category === 'works') {
           console.log('🔍 SearchPage - About to search works with query:', searchQuery);
           try {
             const worksData = await apiAdapter.getWorks({ 
               title: searchQuery, 
-              limit: 20 
+              limit: 500  // Increased from 20 to show ALL relevant works
             });
             console.log('✅ SearchPage - Works data received:', worksData);
             // Filter out invalid works IDs for "Baltagul" search
@@ -140,17 +167,41 @@ const SearchPage = () => {
               works = works.filter(work => work.id === 3 || work.id === '3');
             }
             searchResults.works = deduplicateById(works);
+            
+            // NEW: If this looks like a title search, prioritize EXACT matches
+            if (isLikelyTitleSearch && searchResults.works.length > 0) {
+              const normalizedQuery = normalizeText(searchQuery).toLowerCase();
+              
+              // Separate exact matches from partial matches
+              const exactMatches = searchResults.works.filter(work => {
+                const title = work.title || work.name_ro || work.name_original || '';
+                const normalizedTitle = normalizeText(title).toLowerCase();
+                return normalizedTitle === normalizedQuery || title.toLowerCase() === searchQuery.toLowerCase();
+              });
+              
+              const partialMatches = searchResults.works.filter(work => {
+                const title = work.title || work.name_ro || work.name_original || '';
+                const normalizedTitle = normalizeText(title).toLowerCase();
+                return normalizedTitle !== normalizedQuery && title.toLowerCase() !== searchQuery.toLowerCase();
+              });
+              
+              // Put exact matches first
+              searchResults.works = [...exactMatches, ...partialMatches];
+              
+              console.log(`📊 Works sorted: ${exactMatches.length} exact matches, ${partialMatches.length} partial matches`);
+            }
           } catch (worksError) {
             console.error('❌ SearchPage - Error fetching works:', worksError);
-            searchResults.works = [];
-          }
+            searchResults.works = [];          }
         }
-          if (category === 'all' || category === 'persons') {
+        
+        // ✅ NEW: Add search for PERSONS (was missing!)
+        if (category === 'all' || category === 'persons') {
           console.log('🔍 SearchPage - About to search persons with query:', searchQuery);
           try {
             const personsData = await apiAdapter.getPersons({ 
               name: searchQuery, 
-              limit: 20 
+              limit: 500  // Increased from 20 to show ALL relevant persons
             });
             console.log('✅ SearchPage - Persons data received:', personsData);
             searchResults.persons = personsData.data || [];
@@ -159,12 +210,14 @@ const SearchPage = () => {
             searchResults.persons = [];
           }
         }
-          if (category === 'all' || category === 'institutions') {
+        
+        // ✅ NEW: Add search for INSTITUTIONS (was missing!)
+        if (category === 'all' || category === 'institutions') {
           console.log('🔍 SearchPage - About to search institutions with query:', searchQuery);
           try {
             const institutionsData = await apiAdapter.getInstitutions({ 
               name: searchQuery, 
-              limit: 20 
+              limit: 200  // Increased from 20 to show ALL relevant institutions
             });
             console.log('✅ SearchPage - Institutions data received:', institutionsData);
             searchResults.institutions = institutionsData.data || [];
@@ -172,7 +225,9 @@ const SearchPage = () => {
             console.error('❌ SearchPage - Error fetching institutions:', institutionsError);
             searchResults.institutions = [];
           }
-        }// Verifică cât de exact se potrivesc rezultatele persoanelor
+        }
+        
+        // Verifică cât de exact se potrivesc rezultatele persoanelor
         let exactPersonMatches = [];
         if (searchResults.persons && searchResults.persons.length > 0) {
           exactPersonMatches = searchResults.persons.filter(person => {
@@ -242,12 +297,12 @@ const SearchPage = () => {
             searchResults.productions = [];
             searchResults.works = [];
             searchResults.institutions = [];
-          } else {
-            // Keep only highly relevant results from other categories, or hide them
+          } else {            // Keep only highly relevant results from other categories, or hide them
             if (searchResults.productions) {
-              searchResults.productions = searchResults.productions.filter(
-                prod => prod.title && prod.title.toLowerCase().includes(searchQuery.toLowerCase())
-              ).slice(0, 3);
+              searchResults.productions = searchResults.productions.filter(prod => {
+                const title = prod.title_ro || prod.title || '';
+                return title && title.toLowerCase().includes(searchQuery.toLowerCase());
+              }).slice(0, 3);
             }
             if (searchResults.works) {
               searchResults.works = searchResults.works.filter(
@@ -287,12 +342,12 @@ const SearchPage = () => {
             
             return 0;
           });
-          
-          // Filter other categories more strictly
+            // Filter other categories more strictly
           if (searchResults.productions) {
-            searchResults.productions = searchResults.productions.filter(
-              prod => prod.title && prod.title.toLowerCase().includes(searchQuery.toLowerCase())
-            ).slice(0, 3);
+            searchResults.productions = searchResults.productions.filter(prod => {
+              const title = prod.title_ro || prod.title || '';
+              return title && title.toLowerCase().includes(searchQuery.toLowerCase());
+            }).slice(0, 3);
           }
           if (searchResults.works) {
             searchResults.works = searchResults.works.filter(
@@ -315,10 +370,9 @@ const SearchPage = () => {
           // Sortăm rezultatele din toate categoriile după relevanță
           ['productions', 'works', 'persons', 'institutions'].forEach(category => {
             if (searchResults[category] && searchResults[category].length > 0) {
-              searchResults[category].sort((a, b) => {
-                const getItemText = (item, cat) => {
+              searchResults[category].sort((a, b) => {                const getItemText = (item, cat) => {
                   switch(cat) {
-                    case 'productions': return item.title || '';
+                    case 'productions': return item.title_ro || item.title || '';
                     case 'works': return item.title || item.name_ro || '';
                     case 'persons': return `${item.firstName || ''} ${item.lastName || ''}`.trim();
                     case 'institutions': return item.name || '';
@@ -392,11 +446,10 @@ const SearchPage = () => {
     if (item.firstName || item.lastName || item.first_name || item.last_name) return 'persons';
     if (item.name && !item.title) return 'institutions';
     return 'works';
-  };
-  const getTitleForSorting = (item, type) => {
+  };  const getTitleForSorting = (item, type) => {
     switch(type) {
       case 'productions':
-        return item.title || item.name || 'Untitled';
+        return item.title_ro || item.title || item.name || 'Untitled';
       case 'works':
         return item.name_ro || item.title || item.name || 'Untitled';
       case 'persons':
@@ -545,7 +598,7 @@ const SearchPage = () => {
     };    const getTitle = (item, type) => {
       switch(type) {
         case 'productions':
-          return item.title || item.name;
+          return item.title_ro || item.title || item.name;
         case 'works':
           return item.title || item.name_ro || item.name_original || item.originalTitle || item.name || 'Lucrare fără titlu';
         case 'persons':

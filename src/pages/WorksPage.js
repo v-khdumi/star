@@ -45,12 +45,10 @@ const WorksPage = () => {
   const [languages, setLanguages] = useState([]);
   const [publicationPlaces, setPublicationPlaces] = useState([]);  const [filters, setFilters] = useState({ 
     title: '', 
-    authorId: '', 
-    category: '', 
+    authorId: '',    category: '', 
     genre: '', 
     language: '',
-    publicationPlace: '',
-    hasImages: false
+    publicationPlace: ''
   });
   const [sort, setSort] = useState('titleAsc');
   const [total, setTotal] = useState(0);
@@ -58,7 +56,6 @@ const WorksPage = () => {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // State for filter visibility on mobile
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
   
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -219,40 +216,30 @@ const WorksPage = () => {
             (work.publication_place)?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
           );
           console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
-        }
-          if (filters.authorId && filters.authorId.toString().trim()) {
+        }        if (filters.authorId && filters.authorId.toString().trim()) {
           filteredWorks = filteredWorks.filter(work => 
             work.authors_names?.toLowerCase().includes(filters.authorId.toLowerCase())
           );
           console.log(`👤 After author filtering: ${filteredWorks.length} works`);
-        }        
-        // 🚀 OPTIMIZED: Show works immediately, load images progressively in batches
-        console.log('🖼️ Starting progressive image loading for works...');
+        }
         
-        let worksWithImages = [...filteredWorks];
-          // 🚀 OPTIMIZED: Apply "Has Images" filter with progressive loading
-        let finalWorks = worksWithImages;
+        // 🚀 CRITICAL: Stop loading BEFORE image checks to show UI immediately
+        setLoading(false);        // 🚀 OPTIMIZED: Progressive image loading - INSTANT display, background verification
         if (filters.hasImages) {
           console.log('🖼️ hasImages filter active - using progressive approach...');
-          console.log(`🔍 Will check images for ${filteredWorks.length} works (after other filters)`);
           
-          // Initialize progress tracking
-          setImageFilterProgress({ loading: true, processed: 0, total: filteredWorks.length });
-          
-          // First: Show loading state but with works list
-          const paginatedWorks = finalWorks.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-          setWorks(paginatedWorks.map(w => ({ ...w, imageLoading: true })));
-          setTotal(filteredWorks.length); // Temporary total
-          setLoading(false); // Show the list immediately
+          // First: Clear display and show loading state INSTANTLY
+          setWorks([]);
+          setTotal(0);
+          setLoading(false); // UI appears instantly with "no items" state!
           
           // Second: Load images progressively and filter as we go
           const worksWithImages = [];
-          const batchSize = 15; // Larger batches but with timeout protection
+          const batchSize = 15; // Check 15 works at once
           
           for (let i = 0; i < filteredWorks.length; i += batchSize) {
             const batch = filteredWorks.slice(i, i + batchSize);
             
-            // Add timeout protection for each batch
             const batchPromises = batch.map(async (work) => {
               const timeoutPromise = new Promise((_, reject) => 
                 setTimeout(() => reject(new Error('timeout')), 8000)
@@ -260,7 +247,9 @@ const WorksPage = () => {
               
               const imagePromise = apiClient.get(`/images/gallery/work/${work.id}`)
                 .then(galleryResponse => {
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                  if (galleryResponse.data.success && 
+                      galleryResponse.data.images && 
+                      galleryResponse.data.images.length > 0) {
                     const gallery = galleryResponse.data.images;
                     return {
                       ...work,
@@ -289,73 +278,59 @@ const WorksPage = () => {
             
             worksWithImages.push(...batchWorksWithImages);
             
-            // Update progress
-            const processed = Math.min(i + batchSize, filteredWorks.length);
-            setImageFilterProgress({ loading: true, processed, total: filteredWorks.length });
-            
-            // Update display progressively every batch
+            // Update display progressively
             const displayWorks = worksWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
             setWorks(displayWorks);
             setTotal(worksWithImages.length);
             
             console.log(`🖼️ Batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(filteredWorks.length / batchSize)} complete. Found ${batchWorksWithImages.length} works with images. Total so far: ${worksWithImages.length}`);
             
-            // Small delay to prevent overwhelming the server
             await new Promise(resolve => setTimeout(resolve, 100));
           }
           
           // Final update
-          const finalDisplayWorks = worksWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-          setWorks(finalDisplayWorks);
+          const finalWorks = worksWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setWorks(finalWorks);
           setTotal(worksWithImages.length);
-          setImageFilterProgress({ loading: false, processed: filteredWorks.length, total: filteredWorks.length });
           console.log(`✅ hasImages filter complete: ${worksWithImages.length} works with images found`);
           
         } else {
-          // Normal mode: show works immediately, load images in background
-          finalWorks = worksWithImages;
+          // Normal mode: show all, then load images in background
+          const paginatedWorks = filteredWorks;
+          setWorks(paginatedWorks);
           setTotal(response.pagination?.total || response.total || filteredWorks.length);
           
-          // Set works immediately (without images)
-          setWorks(finalWorks);
-          setLoading(false);
-          
-          // Load images progressively in batches of 5
-          console.log('🖼️ Loading images progressively in background...');
+          // Background image loading
           const batchSize = 5;
-          for (let i = 0; i < finalWorks.length; i += batchSize) {
-            const batch = finalWorks.slice(i, i + batchSize);
+          for (let i = 0; i < paginatedWorks.length; i += batchSize) {
+            const batch = paginatedWorks.slice(i, i + batchSize);
             await Promise.all(
               batch.map(async (work) => {
                 try {
-                  const galleryResponse = await apiClient.get(`/images/gallery/work/${work.id}`);
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
-                    const gallery = galleryResponse.data.images;
-                    work.image = gallery[0].url;
-                    work.image_url = gallery[0].url;
-                    work.gallery = gallery;
-                    
-                    // Update state progressively
-                    setWorks(prevWorks => {
-                      const updated = [...prevWorks];
-                      const workIndex = updated.findIndex(p => p.id === work.id);
-                      if (workIndex !== -1) {
-                        updated[workIndex] = { ...work };
+                  const res = await apiClient.get(`/images/gallery/work/${work.id}`);
+                  if (res.data.success && res.data.images?.length > 0) {
+                    setWorks(prev => {
+                      const updated = [...prev];
+                      const idx = updated.findIndex(w => w.id === work.id);
+                      if (idx !== -1) {
+                        updated[idx] = {
+                          ...updated[idx],
+                          image: res.data.images[0].url,
+                          image_url: res.data.images[0].url,
+                          gallery: res.data.images
+                        };
                       }
                       return updated;
                     });
                   }
-                } catch (imageError) {
-                  // Silently fail
+                } catch {
+                  // Silently ignore
                 }
               })
             );
-          }          console.log('✅ Progressive image loading complete');
-          return; // Exit early since we already set state
+          }
+          return;
         }
-        
-        setWorks(finalWorks);
-        console.log(`✅ Final result: ${finalWorks.length} works displayed`);
       } else {
         console.error('❌ API response not successful:', response);
         setWorks([]);
@@ -376,7 +351,6 @@ const WorksPage = () => {
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
     const handleResetFilters = () => {    
     setFilters({ 
@@ -388,7 +362,6 @@ const WorksPage = () => {
       publicationPlace: '',
       hasImages: false    });
     setCurrentPage(1); // Reset to first page when filters are reset
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
   // Admin functionality handlers
   const handleAdd = () => {
@@ -515,12 +488,10 @@ const WorksPage = () => {
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/works' }  ];
-
   return (
     <StandardPageLayout
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Lucrări"
-      subtitle="Descoperă lucrările și textele din literatura română"
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
     >
@@ -536,51 +507,50 @@ const WorksPage = () => {
             Adaugă lucrare
           </StandardButton>
         </div>
-      )}
-
-      <div className="pb-6">
-        {/* Ultra compact search bar */}
-        <div className="mb-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            {/* Search input - ultra compact */}
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                name="title"
-                value={filters.title}
-                onChange={handleFilterChange}
-                placeholder="Caută lucrări..."
-                className="w-full py-2 pl-8 pr-8 text-sm rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
-                <i className="fas fa-search text-xs"></i>
+      )}      <div className="pb-6">
+        {/* Subtitle above search bar */}
+        <div className="mb-3 text-center">
+          <p className="text-sm text-gray-600">Descoperă lucrările și textele din literatura română</p>
+        </div>        {/* Compact search bar */}
+        <div className="mb-1 px-4 xl:px-12 2xl:px-16">
+          <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
+            <div className="p-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  name="title"
+                  value={filters.title}
+                  onChange={handleFilterChange}
+                  placeholder="Caută lucrări..."
+                  className="w-full h-[32px] px-8 text-sm leading-5 rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                {filters.title && (
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ ...filters, title: '' })}
+                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <i className="fas fa-times text-xs"></i>
+                  </button>
+                )}
               </div>
-              {filters.title && (
-                <button
-                  type="button"
-                  onClick={() => setFilters({ ...filters, title: '' })}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <i className="fas fa-times text-xs"></i>
-                </button>
-              )}
             </div>
-          </div>
-        </div>        {/* Content wrapper with better centering and responsive max-width */}
+          </StandardCard>
+        </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
-              <div className="sticky top-4">
-                <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
-                  <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
+                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
                   </div>
-                  
-                  {/* Manual compact filters implementation */}
+                    {/* Manual compact filters implementation */}
                   <div className="space-y-3">
                     {/* Author Filter */}
                     <div>
@@ -592,7 +562,7 @@ const WorksPage = () => {
                         name="authorId"
                         value={filters.authorId}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toți autorii</option>
                         {authors.map(author => (
@@ -611,7 +581,7 @@ const WorksPage = () => {
                         name="category"
                         value={filters.category}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate categoriile</option>
                         {categories.map(category => (
@@ -630,7 +600,7 @@ const WorksPage = () => {
                         name="genre"
                         value={filters.genre}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate genurile</option>
                         {genres.map(genre => (
@@ -648,7 +618,7 @@ const WorksPage = () => {
                         name="language"
                         value={filters.language}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate limbile</option>
                         {languages.map(language => (
@@ -666,37 +636,18 @@ const WorksPage = () => {
                         name="publicationPlace"
                         value={filters.publicationPlace}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate locurile</option>
                         {publicationPlaces.map(place => (
                           <option key={place} value={place}>{place}</option>
-                        ))}
-                      </select>                    </div>
+                        ))}                      </select>                    </div>
 
-                    {/* Has Images Filter */}
-                    <div className="flex items-center">                      <input
-                        type="checkbox"
-                        id="hasImages"
-                        name="hasImages"
-                        checked={filters.hasImages}
-                        onChange={(e) => {
-                          setFilters({ ...filters, hasImages: e.target.checked });
-                          setImageFilterProgress({ loading: false, processed: 0, total: 0 });
-                          setCurrentPage(1);
-                        }}
-                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                      />
-                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
-                        <i className="fas fa-image mr-1 text-gray-500"></i>
-                        Doar cu imagini
-                      </label>
-                    </div>
-                    
                     {/* Reset Button */}
                     <button
                       onClick={handleResetFilters}
-                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium mt-4 py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                      className="w-full text-white font-medium mt-4 py-2 rounded-md transition-colors duration-300 text-sm hover:opacity-90"
+                      style={{ background: 'rgb(44, 82, 130)' }}
                     >
                       <i className="fas fa-eraser mr-1"></i>
                       Resetează filtrele
@@ -704,16 +655,13 @@ const WorksPage = () => {
                   </div>
                 </StandardCard>
               </div>
-            </div>
-
-            {/* Main Content */}
+            </div>            {/* Main Content */}
             <div className="flex-1 min-w-0">
               {/* Compact Status Bar */}
-              <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                  <div className="flex items-center gap-3">
+              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
+                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
                         size="sm"
                         variant={showFilters ? 'primary' : 'secondary'}
@@ -736,10 +684,9 @@ const WorksPage = () => {
                       </div>
                     )}
                   </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
-                    {/* View Mode Toggle */}
+                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
                           onClick={() => setViewMode('cards')}
                           size="sm"
                           variant={viewMode === 'cards' ? 'primary' : 'secondary'}
@@ -758,11 +705,9 @@ const WorksPage = () => {
                           Listă
                         </StandardButton>
                       </div>
-                    </div>
-
-                    {/* Sorting - styled like view toggle with Recently added option */}
+                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
                           onClick={() => setSort('titleAsc')}
                           size="sm"
                           variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
@@ -805,8 +750,7 @@ const WorksPage = () => {
                 >
                   {success}
                 </StandardAlert>
-              )}
-                {error && (
+              )}              {error && (
                 <StandardAlert 
                   variant="error" 
                   dismissible 
@@ -815,31 +759,6 @@ const WorksPage = () => {
                 >
                   {error}
                 </StandardAlert>
-              )}
-
-              {/* Image Filter Progress Indicator */}
-              {filters.hasImages && imageFilterProgress.loading && (
-                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
-                  <div className="flex items-center space-x-3">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-blue-800">
-                        Căutăm lucrări cu imagini...
-                      </p>
-                      <div className="mt-2 bg-blue-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
-                          }}
-                        ></div>
-                      </div>
-                      <p className="text-xs text-blue-600 mt-1">
-                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
-                      </p>
-                    </div>
-                  </div>
-                </StandardCard>
               )}
 
               <StandardCard className="mb-8">
@@ -938,9 +857,9 @@ const WorksPage = () => {
                                 </div>
                               </div>                            </StandardCard>
                           ))}
-                      </div>) : (                      <div className="p-2 sm:p-3 space-y-1">
-                        {works.map((work) => (<div key={work.id} className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer"
-                               onClick={(e) => handleViewWork(work, e)}>                              <div className="flex items-start gap-2 sm:gap-3">
+                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
+                        {works.map((work) => (<div key={work.id} className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer shadow-sm"
+                               onClick={(e) => handleViewWork(work, e)}><div className="flex items-start gap-2 sm:gap-3">
                                 {/* Image/Logo - Smaller on mobile */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
                                   {(work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)) ? (
                                     <SafeImage 

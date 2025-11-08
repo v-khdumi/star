@@ -100,12 +100,41 @@ a:focus,
   @apply shadow-sm hover:shadow-md transition-shadow duration-200;
 }
 
-.css-safety-rounded {
-  @apply rounded-lg;
+/* =========================================================================
+   COMPACT SPACING CLASSES - Force include for ProductionDetailPage
+   ========================================================================= */
+
+/* These classes MUST be included for compact layout to work */
+.css-safety-compact-spacing-1 {
+  @apply space-y-1;
 }
 
-.css-safety-spacing {
-  @apply p-4 m-2;
+.css-safety-compact-spacing-05 {
+  @apply space-y-0.5;
+}
+
+.css-safety-compact-gap-1 {
+  @apply gap-1;
+}
+
+.css-safety-compact-gap-05 {
+  @apply gap-0.5;
+}
+
+.css-safety-compact-flex {
+  @apply flex items-baseline gap-2;
+}
+
+.css-safety-compact-grid {
+  @apply grid grid-cols-1 gap-1;
+}
+
+.css-safety-compact-label {
+  @apply min-w-[140px] shrink-0;
+}
+
+.css-safety-compact-mb {
+  @apply mb-1 p-2;
 }
 
 /* Responsive Text */

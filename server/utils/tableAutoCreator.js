@@ -270,46 +270,99 @@ class TableAutoCreator {
             'created_at', 'updated_at', 'last_edit_user_id', 'last_edit_date', 'is_active'
         ];
         
-        switch (entityType) {
-            case 'person':
+        switch (entityType) {            case 'person':
                 return [
                     ...commonColumns,
-                    'first_name', 'last_name', 'other_names', 'birth_date', 'death_date',
-                    'birth_place', 'death_place', 'birth_year', 'death_year', 'nationality',
-                    'profession', 'qualification', 'qualifier', 'dates', 'biography', 'description',
-                    'description_en', 'awards', 'education', 'career_highlights',
+                    // Basic info
+                    'first_name', 'last_name', 'other_names', 'code',
+                    // Dates & Places
+                    'birth_date', 'death_date', 'birth_place', 'death_place', 
+                    'birth_year', 'death_year', 'dates',
+                    // Identity
+                    'nationality', 'sex', 'countries_of_activity',
+                    // Professional
+                    'profession', 'qualification', 'qualifier', 'actor',
+                    // Text content
+                    'biography', 'biography_en', 'description', 'description_en', 'notes', 'notes_en',
+                    'awards', 'education', 'career_highlights', 'achievements', 'bibliography',
+                    // Media
                     'image_url', 'wikipedia_url', 'imdb_url', 'cinemagia_url', 'digital_library_url',
-                    'countries_of_activity', 'actor', 'achievements', 'bibliography', 'code',
-                    'institution_id', 'sex'
+                    // Relations
+                    'institution_id'
                 ];
-            
-            case 'work':
+              case 'work':
                 return [
                     ...commonColumns,
-                    'title', 'title_ro', 'title_en', 'name_ro', 'name_original', 'slug',
-                    'description', 'synopsis', 'genre', 'category_id', 'language', 'original_language',
-                    'author', 'translator', 'is_translation', 'original_title',
+                    // Basic info
+                    'title', 'title_ro', 'title_en', 'name_ro', 'name_original', 'original_title', 'slug',
+                    // Classification
+                    'genre', 'category_id', 'language', 'original_language', 'country_id',
+                    // Text content
+                    'description', 'description_en', 'synopsis', 'short_desc', 'short_desc_en',
+                    'program_notes', 'critical_analysis',
+                    // Authors
+                    'author', 'translator', 'is_translation',
+                    // Dates & Structure
                     'year_written', 'publication_year', 'publication_place', 'premiere_year',
                     'first_performed_date', 'acts_count', 'number_of_acts', 'actsCount', 'acts',
-                    'awards', 'bibliography', 'program_notes', 'adaptations', 'critical_analysis',
+                    // Academic & References
+                    'awards', 'bibliography', 'adaptations',
+                    // Media
                     'image_url', 'image', 'wikipedia_url', 'website_url', 'jstor_url', 'youtube_url',
-                    'podcast_url', 'academia_url', 'institution_id'
+                    'podcast_url', 'academia_url',
+                    // Relations
+                    'institution_id', 'code'
                 ];
-            
-            case 'production':
+              case 'production':
                 return [
                     ...commonColumns,
-                    'title', 'name_ro', 'production_type', 'genre', 'premiere_date', 'end_date',
-                    'venue', 'director', 'synopsis', 'description', 'season', 'status',
-                    'image_url', 'image', 'institution_id', 'works'
+                    // Basic info
+                    'title', 'title_ro', 'title_en', 'name_ro', 'name_original', 'slug',
+                    // Dates
+                    'premiere_date', 'premiere_year', 'premiere_month', 'end_date', 'show_date',
+                    // Classification
+                    'category_id', 'genre_id', 'type_id', 'language_id', 'production_type', 'genre',
+                    // Relations
+                    'institution_id', 'work_id', 'parent_id', 'works',
+                    // Duration
+                    'acts', 'hours', 'minutes', 'duration',
+                    // Text content
+                    'description', 'description_en', 'synopsis', 'notes', 'notes_en', 'program_notes',
+                    // Team
+                    'director', 'production_cast', 'cast',
+                    // Location
+                    'venue', 'country',
+                    // Status
+                    'season', 'status', 'rank',
+                    // Media
+                    'image_url', 'image', 'poster_url', 'wikipedia_url', 'imdb_url', 'trailer_url',
+                    'official_site', 'website_url',
+                    // Other
+                    'awards', 'budget', 'box_office', 'reference'
                 ];
-            
-            case 'institution':
+              case 'institution':
                 return [
                     ...commonColumns,
-                    'name', 'short_name', 'type', 'country', 'city', 'address', 'phone', 'email',
-                    'website', 'description', 'description_en', 'founding_year', 'founding_date',
-                    'image_url', 'image', 'wikipedia_url', 'special_programs'
+                    // Basic info
+                    'name', 'name_en', 'short_name', 'code',
+                    // Classification
+                    'type', 'type_id',
+                    // Location
+                    'country', 'county', 'city', 'address', 'postal_code', 'location',
+                    // Contact
+                    'phone', 'telephone', 'fax', 'email', 'website',
+                    // Social media
+                    'facebook', 'facebook_url', 'instagram_url', 'youtube_url', 'social_media',
+                    // Text content
+                    'description', 'description_en', 'narrative', 'narrative_en',
+                    'history', 'mission', 'vision', 'activities', 'achievements',
+                    'awards', 'notable_productions', 'special_programs',
+                    // Dates
+                    'founding_year', 'founding_date', 'founded_year',
+                    // Other
+                    'capacity', 'director', 'is_public',
+                    // Media
+                    'image_url', 'image', 'wikipedia_url', 'digital_library_url'
                 ];
             
             default:

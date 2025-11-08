@@ -91,22 +91,38 @@ router.use(async (req, res, next) => {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
-      `);
-      console.log('✅ blog_posts table created');
-        // Create blog_post_images table - fix foreign key reference
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS blog_post_images (
-          id SERIAL PRIMARY KEY,
-          blog_post_id INTEGER NOT NULL,
-          image_id VARCHAR(36) NOT NULL,
-          title VARCHAR(255),
-          description TEXT,
-          rank INTEGER DEFAULT 0,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (blog_post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
+      `);      console.log('✅ blog_posts table created');
+      
+      // Create blog_post_images table - check if it exists first
+      const tableExistsResult = await pool.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+          AND table_name = 'blog_post_images'
         )
       `);
-      console.log('✅ blog_post_images table created');
+      
+      if (!tableExistsResult.rows[0].exists) {
+        try {
+          await pool.query(`
+            CREATE TABLE blog_post_images (
+              id SERIAL PRIMARY KEY,
+              blog_post_id INTEGER NOT NULL,
+              image_id VARCHAR(36) NOT NULL,
+              title VARCHAR(255),
+              description TEXT,
+              rank INTEGER DEFAULT 0,
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (blog_post_id) REFERENCES blog_posts(id) ON DELETE CASCADE
+            )
+          `);
+          console.log('✅ blog_post_images table created');
+        } catch (err) {
+          console.warn('⚠️ Could not create blog_post_images table (this is OK if it already exists):', err.message);
+        }
+      } else {
+        console.log('ℹ️ blog_post_images table already exists, skipping...');
+      }
       
       // Insert default blog category
       await pool.query(`
@@ -2040,9 +2056,7 @@ router.put('/:type/:entityId/content', async (req, res) => {
           success: false,
           error: `Unsupported entity type: ${type}`
         });
-    }
-
-    // Check if entity exists
+    }    // Check if entity exists
     const checkQuery = `SELECT id FROM ${tableName} WHERE id = $1`;
     const checkResult = await pool.query(checkQuery, [entityId]);
     
@@ -2051,10 +2065,50 @@ router.put('/:type/:entityId/content', async (req, res) => {
         success: false,
         error: `${type} with ID ${entityId} not found`
       });
+    }    // VALIDATION: Check if the field exists in the table (case-insensitive)
+    const columnCheckQuery = `
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = $1 
+      AND LOWER(column_name) = LOWER($2)
+    `;
+    const columnCheckResult = await pool.query(columnCheckQuery, [tableName, field]);
+    
+    if (columnCheckResult.rows.length === 0) {
+      console.error(`❌ Column '${field}' does not exist in table '${tableName}'`);
+      
+      // Try to add the column automatically (for TEXT fields only)
+      try {
+        console.log(`🔧 Attempting to add column '${field}' to table '${tableName}'...`);
+        const alterQuery = `ALTER TABLE ${tableName} ADD COLUMN "${field}" TEXT`;
+        await pool.query(alterQuery);
+        console.log(`✅ Successfully added column '${field}' to table '${tableName}'`);
+      } catch (alterError) {
+        console.error(`❌ Failed to add column '${field}':`, alterError);
+        console.error(`❌ Error details:`, alterError.message);
+        return res.status(400).json({
+          success: false,
+          error: `Field '${field}' does not exist in ${type} table and could not be created automatically. Error: ${alterError.message}`
+        });
+      }
     }
-
-    // Update the specific field
-    const updateQuery = `UPDATE ${tableName} SET ${field} = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+      // Update the specific field
+    // 🔧 FIX: Sync title_ro to title (and name_ro to name) for backward compatibility
+    let updateQuery;
+    const syncFields = {
+      'title_ro': 'title',
+      'name_ro': 'name'
+    };
+    
+    if (syncFields[field]) {
+      // Sync both fields for compatibility
+      const mainField = syncFields[field];
+      updateQuery = `UPDATE ${tableName} SET "${field}" = $1, "${mainField}" = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+      console.log(`🔄 Syncing ${field} to ${mainField} for backward compatibility`);
+    } else {
+      updateQuery = `UPDATE ${tableName} SET "${field}" = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+    }
+    
     const updateResult = await pool.query(updateQuery, [content || '', entityId]);
     
     if (updateResult.rows.length === 0) {
@@ -4290,6 +4344,556 @@ router.get('/config', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch admin configuration'
+    });
+  }
+});
+
+// ============= DATABASE SYNCHRONIZATION =============
+
+// Create connection pool for old database (REDACTED)
+const { Pool } = require('pg');
+const oldDbPool = new Pool({
+  host: process.env.DB_HOST || '194.102.35.244',
+  port: process.env.DB_PORT || 5432,
+  database: 'REDACTED', // Old database
+  user: process.env.DB_USER || 'REDACTED',
+  password: process.env.DB_PASSWORD || 'REDACTED',
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+  max: 5, // Limit connections
+  connectionTimeoutMillis: 5000
+});
+
+console.log('🔌 Old database pool configured for: REDACTED on', process.env.DB_HOST || '194.102.35.244');
+
+// Analyze differences between old and new databases
+router.get('/sync/analyze', async (req, res) => {
+  try {
+    console.log('🔍 Analyzing database differences between REDACTED and REDACTED_v2...');
+      // Test connection to old database first
+    try {
+      console.log('🔍 Testing connection to old database (REDACTED)...');
+      const testResult = await oldDbPool.query('SELECT current_database() as db, current_schema() as schema, version() as version');
+      console.log('✅ Connected to old database:', testResult.rows[0].db);
+      console.log('   Schema:', testResult.rows[0].schema);
+      console.log('   PostgreSQL version:', testResult.rows[0].version.split(',')[0]);
+      
+      // List all tables in the old database
+      const tablesResult = await oldDbPool.query(`
+        SELECT table_name, 
+               (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = t.table_name AND table_schema = 'public') as column_count
+        FROM information_schema.tables t
+        WHERE table_schema = 'public' 
+        AND table_type = 'BASE TABLE'
+        ORDER BY table_name
+      `);
+      console.log('📋 Tables in old database:');
+      tablesResult.rows.forEach(row => {
+        console.log(`   - ${row.table_name} (${row.column_count} columns)`);      });
+      
+    } catch (connError) {
+      console.error('❌ Failed to connect to old database (REDACTED):', connError.message);
+      console.error('   Full error:', connError);
+      return res.status(500).json({
+        success: false,
+        error: 'Nu se poate conecta la baza veche REDACTED: ' + connError.message
+      });
+    }
+      // Auto-detect table names from the old database
+    console.log('🔎 Fetching ALL tables from old database REDACTED...');
+    const allTablesResult = await oldDbPool.query(`
+      SELECT table_name, table_schema
+      FROM information_schema.tables 
+      WHERE table_type = 'BASE TABLE'
+      ORDER BY table_schema, table_name
+    `);
+    
+    console.log('📋 ALL TABLES in REDACTED:', allTablesResult.rows);
+    console.log('📋 Table count:', allTablesResult.rows.length);
+    
+    // Now filter for relevant tables
+    const tableNamesResult = await oldDbPool.query(`
+      SELECT table_name 
+      FROM information_schema.tables 
+      WHERE table_schema = 'public' 
+      AND table_type = 'BASE TABLE'
+      AND (
+        table_name LIKE '%person%' OR
+        table_name LIKE '%institution%' OR
+        table_name LIKE '%production%' OR
+        table_name LIKE '%work%' OR
+        table_name LIKE '%image%' OR
+        table_name LIKE '%spectacol%' OR
+        table_name LIKE '%lucrare%' OR
+        table_name LIKE '%imagine%' OR
+        table_name LIKE '%persoana%' OR
+        table_name LIKE '%institutie%'
+      )
+      ORDER BY table_name
+    `);
+    
+    console.log('🔍 Auto-detected relevant tables:', tableNamesResult.rows.map(r => r.table_name));
+      // Map detected tables to our categories
+    const detectedTables = tableNamesResult.rows.map(r => r.table_name);
+    const tableMapping = {
+      persons: detectedTables.find(t => t.includes('person')) || '__person',
+      institutions: detectedTables.find(t => t.includes('institution')) || '__institution',
+      productions: detectedTables.find(t => t.includes('production')) || '__production',
+      works: detectedTables.find(t => t.includes('work')) || '__work',
+      images: detectedTables.find(t => t.includes('image')) || '__images'
+    };
+    
+    console.log('📋 Table mapping:', tableMapping);
+      // ✅ FIX: Tabelele din baza veche sunt în schema 'postgis', nu 'public'
+    // Folosim fully qualified names pentru citire: postgis.__person
+    const tables = {
+      persons: { oldTable: 'postgis.__person', newTable: '__person', idField: 'id' },
+      institutions: { oldTable: 'postgis.__institution', newTable: '__institution', idField: 'id' },
+      productions: { oldTable: 'postgis.__production', newTable: '__production', idField: 'id' },
+      works: { oldTable: 'postgis.__work', newTable: '__work', idField: 'id' }
+      // ❌ Removed images table - doesn't exist in old database
+    };
+
+    const results = {};
+
+    for (const [key, config] of Object.entries(tables)) {
+      try {        console.log(`📊 Analyzing ${key}...`);
+        
+        // Count in old database (exclude NULL IDs for consistency)
+        const oldCountResult = await oldDbPool.query(
+          `SELECT COUNT(*) as count FROM ${config.oldTable} WHERE ${config.idField} IS NOT NULL`
+        );
+        const oldCount = parseInt(oldCountResult.rows[0].count);
+        console.log(`  Old DB (production_arts): ${oldCount} records in ${config.oldTable}`);
+
+        // Count in new database (exclude NULL IDs for consistency)
+        const newCountResult = await pool.query(
+          `SELECT COUNT(*) as count FROM ${config.newTable} WHERE ${config.idField} IS NOT NULL`
+        );
+        const newCount = parseInt(newCountResult.rows[0].count);
+        console.log(`  New DB (production_arts_v2): ${newCount} records in ${config.newTable}`);// Get IDs from old database
+        const oldIdsResult = await oldDbPool.query(
+          `SELECT ${config.idField} FROM ${config.oldTable} WHERE ${config.idField} IS NOT NULL ORDER BY ${config.idField}`
+        );
+        const oldIds = new Set(oldIdsResult.rows.map(r => r[config.idField]));
+
+        // Get IDs from new database
+        const newIdsResult = await pool.query(
+          `SELECT ${config.idField} FROM ${config.newTable} WHERE ${config.idField} IS NOT NULL ORDER BY ${config.idField}`
+        );
+        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));
+          // 🔍 Check if there are NULL IDs
+        const oldNullCheck = await oldDbPool.query(
+          `SELECT COUNT(*) as null_count FROM ${config.oldTable} WHERE ${config.idField} IS NULL`
+        );
+        const newNullCheck = await pool.query(
+          `SELECT COUNT(*) as null_count FROM ${config.newTable} WHERE ${config.idField} IS NULL`
+        );
+        if (oldNullCheck.rows[0].null_count > 0 || newNullCheck.rows[0].null_count > 0) {
+          console.log(`  ⚠️ NULL IDs found: Old DB: ${oldNullCheck.rows[0].null_count}, New DB: ${newNullCheck.rows[0].null_count}`);
+        }
+        
+        // 🔍 Check for duplicate IDs
+        const oldDuplicateCheck = await oldDbPool.query(
+          `SELECT ${config.idField}, COUNT(*) as dup_count 
+           FROM ${config.oldTable} 
+           WHERE ${config.idField} IS NOT NULL 
+           GROUP BY ${config.idField} 
+           HAVING COUNT(*) > 1 
+           LIMIT 5`
+        );
+        const newDuplicateCheck = await pool.query(
+          `SELECT ${config.idField}, COUNT(*) as dup_count 
+           FROM ${config.newTable} 
+           WHERE ${config.idField} IS NOT NULL 
+           GROUP BY ${config.idField} 
+           HAVING COUNT(*) > 1 
+           LIMIT 5`
+        );
+        if (oldDuplicateCheck.rows.length > 0) {
+          console.log(`  ⚠️ Duplicate IDs in Old DB:`, oldDuplicateCheck.rows);
+        }
+        if (newDuplicateCheck.rows.length > 0) {
+          console.log(`  ⚠️ Duplicate IDs in New DB:`, newDuplicateCheck.rows);
+        }
+
+        // Log ID ranges for debugging
+        const oldIdsArray = [...oldIds].sort((a, b) => a - b);
+        const newIdsArray = [...newIds].sort((a, b) => a - b);
+        console.log(`  📊 Old DB IDs: ${oldIdsArray.length} total, range: ${oldIdsArray[0]} to ${oldIdsArray[oldIdsArray.length - 1]}`);
+        console.log(`  📊 New DB IDs: ${newIdsArray.length} total, range: ${newIdsArray[0]} to ${newIdsArray[newIdsArray.length - 1]}`);
+        console.log(`  📊 Old DB first 10 IDs: [${oldIdsArray.slice(0, 10).join(', ')}]`);
+        console.log(`  📊 New DB first 10 IDs: [${newIdsArray.slice(0, 10).join(', ')}]`);
+        console.log(`  📊 Old DB last 10 IDs: [${oldIdsArray.slice(-10).join(', ')}]`);
+        console.log(`  📊 New DB last 10 IDs: [${newIdsArray.slice(-10).join(', ')}]`);        // Calculate missing records (exist in old DB but not in new DB)
+        const missingIds = [...oldIds].filter(id => !newIds.has(id));
+        
+        // Calculate extra records (exist in new DB but not in old DB)
+        const extraIds = [...newIds].filter(id => !oldIds.has(id));
+        
+        // 🔍 DEBUG: Log extra IDs
+        console.log(`  🔍 EXTRA IDS DEBUG for ${key}:`);
+        console.log(`     - Count difference: ${newCount} - ${oldCount} = ${newCount - oldCount}`);
+        console.log(`     - Old IDs Set size: ${oldIds.size}`);
+        console.log(`     - New IDs Set size: ${newIds.size}`);
+        console.log(`     - Extra IDs found: ${extraIds.length}`);
+        if (extraIds.length > 0 && extraIds.length <= 20) {
+          console.log(`     - Extra IDs list: [${extraIds.join(', ')}]`);
+        } else if (extraIds.length > 20) {
+          console.log(`     - First 10 extra IDs: [${extraIds.slice(0, 10).join(', ')}]`);
+          console.log(`     - Last 10 extra IDs: [${extraIds.slice(-10).join(', ')}]`);
+        }// If there are extra records, get their titles/names
+        let extraItems = [];
+        if (extraIds.length > 0) {
+          try {
+            // First, check what columns exist in the table
+            const columnsQuery = `
+              SELECT column_name 
+              FROM information_schema.columns 
+              WHERE table_name = $1 
+              AND table_schema = 'public'
+              ORDER BY ordinal_position
+            `;
+            const columnsResult = await pool.query(columnsQuery, [config.newTable]);
+            const availableColumns = columnsResult.rows.map(r => r.column_name);
+            console.log(`  📋 Available columns in ${config.newTable}:`, availableColumns);
+              // Determine which field to use for title based on available columns
+            let titleAlias, selectClause;
+              if (key === 'works') {
+              // For works, use COALESCE to try multiple columns in order
+              const workColumns = ['title', 'title_ro', 'title_en', 'name_original', 'name_ro', 'name_en', 'original_title', 'name'];
+              const availableWorkColumns = workColumns.filter(col => availableColumns.includes(col));
+              if (availableWorkColumns.length > 0) {
+                titleAlias = 'title';
+                selectClause = `COALESCE(${availableWorkColumns.join(', ')}) as title`;
+              } else {
+                titleAlias = 'fallback_id';
+                selectClause = `${config.idField}::text as fallback_id`;
+              }
+            } else if (key === 'productions') {
+              // For productions, use COALESCE to try multiple columns in order
+              const prodColumns = ['title_ro', 'title_en', 'title', 'name_ro', 'name_en', 'name_original', 'original_title'];
+              const availableProdColumns = prodColumns.filter(col => availableColumns.includes(col));
+              if (availableProdColumns.length > 0) {
+                titleAlias = 'title';
+                selectClause = `COALESCE(${availableProdColumns.join(', ')}) as title`;
+              } else {
+                titleAlias = 'fallback_id';
+                selectClause = `${config.idField}::text as fallback_id`;
+              }
+            }else if (key === 'persons') {
+              // For persons, concatenate first_name and last_name if available
+              if (availableColumns.includes('first_name') && availableColumns.includes('last_name')) {
+                titleAlias = 'full_name';
+                selectClause = "CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) as full_name";
+              } else if (availableColumns.includes('name')) {
+                titleAlias = 'name';
+                selectClause = 'name';
+              } else {
+                titleAlias = 'fallback_id';
+                selectClause = `${config.idField}::text as fallback_id`;
+              }
+            } else if (key === 'institutions') {
+              // For institutions, try name_ro, then name
+              if (availableColumns.includes('name_ro')) {
+                titleAlias = 'name_ro';
+                selectClause = 'name_ro as name_ro';
+              } else if (availableColumns.includes('name')) {
+                titleAlias = 'name';
+                selectClause = 'name';
+              } else {
+                titleAlias = 'fallback_id';
+                selectClause = `${config.idField}::text as fallback_id`;
+              }
+            } else {
+              titleAlias = 'fallback_id';
+              selectClause = `${config.idField}::text as fallback_id`;
+            }
+            
+            // Query the new database to get titles of extra items
+            const extraItemsQuery = `
+              SELECT ${config.idField}, ${selectClause} 
+              FROM ${config.newTable} 
+              WHERE ${config.idField} = ANY($1::int[])
+              ORDER BY ${config.idField}
+              LIMIT 50
+            `;
+            console.log(`  🔍 Querying extra items for ${key} using field: ${selectClause}`);
+            console.log(`  📍 Will access result using alias: ${titleAlias}`);
+            const extraItemsResult = await pool.query(extraItemsQuery, [extraIds]);
+            console.log(`  📦 Raw query result rows:`, extraItemsResult.rows);
+            extraItems = extraItemsResult.rows.map(row => ({
+              id: row[config.idField],
+              title: row[titleAlias] || `ID: ${row[config.idField]}`
+            }));
+            console.log(`  📌 Found ${extraItems.length} extra items in new DB:`, extraItems.map(i => `${i.id}: ${i.title}`).join(', '));
+          } catch (extraError) {
+            console.error(`  ⚠️ Error fetching extra items for ${key}:`, extraError.message);
+            console.error(`  Full error:`, extraError);
+          }
+        }
+
+        results[key] = {
+          oldDb: oldCount,
+          newDb: newCount,
+          missing: missingIds.length,
+          missingIds: missingIds.slice(0, 10), // Sample of first 10 missing IDs
+          extra: extraIds.length, // Count of extra items in new DB
+          extraItems: extraItems // Array of extra items with titles
+        };
+
+        console.log(`✅ ${key}: ${oldCount} în old DB, ${newCount} în new DB, ${missingIds.length} lipsesc, ${extraIds.length} în plus`);
+      } catch (error) {
+        console.error(`❌ Error analyzing ${key}:`, error.message);
+        results[key] = {
+          oldDb: 0,
+          newDb: 0,
+          missing: 0,
+          error: error.message
+        };
+      }    }
+
+    // Log final results before sending to client
+    console.log('\n📤 FINAL RESULTS TO SEND:');
+    Object.entries(results).forEach(([key, stats]) => {
+      console.log(`\n  ${key}:`);
+      console.log(`    - extra: ${stats.extra}`);
+      console.log(`    - extraItems length: ${stats.extraItems?.length}`);
+      console.log(`    - extraItems:`, JSON.stringify(stats.extraItems, null, 2));
+    });
+
+    const responseData = {
+      timestamp: new Date().toISOString(),
+      tables: results
+    };
+    
+    console.log('\n📤 COMPLETE RESPONSE:', JSON.stringify(responseData, null, 2));
+
+    res.json({
+      success: true,
+      data: responseData
+    });
+  } catch (error) {
+    console.error('💥 Error analyzing database differences:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Eroare la analiza diferențelor: ' + error.message
+    });
+  }
+});
+
+// Synchronize data from old database to new database
+router.post('/sync/execute', async (req, res) => {
+  try {
+    const { tables: tablesToSync } = req.body;
+
+    if (!tablesToSync || !Array.isArray(tablesToSync) || tablesToSync.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Trebuie să specifici tabelele pentru sincronizare'
+      });
+    }
+
+    console.log('🔄 Starting database synchronization for tables:', tablesToSync);    const tableConfigs = {
+      persons: { 
+        oldTable: 'postgis.__person',  // ✅ Added postgis schema prefix
+        newTable: '__person', 
+        idField: 'id',
+        excludeFields: ['created_at', 'updated_at'] // Don't copy timestamps
+      },
+      institutions: { 
+        oldTable: 'postgis.__institution',  // ✅ Added postgis schema prefix
+        newTable: '__institution', 
+        idField: 'id',
+        excludeFields: ['created_at', 'updated_at']
+      },
+      productions: { 
+        oldTable: 'postgis.__production',  // ✅ Added postgis schema prefix
+        newTable: '__production', 
+        idField: 'id',
+        excludeFields: ['created_at', 'updated_at']
+      },
+      works: { 
+        oldTable: 'postgis.__work',  // ✅ Added postgis schema prefix
+        newTable: '__work', 
+        idField: 'id',
+        excludeFields: ['created_at', 'updated_at']
+      }
+      // ❌ Removed images table - doesn't exist in old database
+    };
+
+    const results = [];
+    const startTime = Date.now();
+
+    for (const tableKey of tablesToSync) {
+      const config = tableConfigs[tableKey];
+      if (!config) {
+        console.warn(`⚠️ Unknown table: ${tableKey}`);
+        continue;
+      }
+
+      try {
+        console.log(`🔄 Syncing ${tableKey}...`);
+
+        // Get existing IDs in new database
+        const existingIdsResult = await pool.query(
+          `SELECT ${config.idField} FROM ${config.newTable}`
+        );
+        const existingIds = new Set(existingIdsResult.rows.map(r => r[config.idField]));        // Get all columns from old table
+        // Extract schema and table name from qualified name (e.g., 'postgis.__person')
+        const [schema, tableName] = config.oldTable.includes('.') 
+          ? config.oldTable.split('.') 
+          : ['public', config.oldTable];
+        
+        const columnsResult = await oldDbPool.query(`
+          SELECT column_name, data_type 
+          FROM information_schema.columns 
+          WHERE table_schema = $1 AND table_name = $2
+          ORDER BY ordinal_position
+        `, [schema, tableName]);
+
+        const columns = columnsResult.rows
+          .map(r => r.column_name)
+          .filter(col => !config.excludeFields.includes(col));
+
+        // Get records from old database that don't exist in new database
+        const oldRecordsResult = await oldDbPool.query(
+          `SELECT ${columns.join(', ')} FROM ${config.oldTable} ORDER BY ${config.idField}`
+        );
+
+        let inserted = 0;
+        let skipped = 0;        // Insert missing records
+        for (const record of oldRecordsResult.rows) {
+          if (existingIds.has(record[config.idField])) {
+            skipped++;
+            continue;
+          }
+
+          try {
+            const values = columns.map(col => record[col]);
+            const placeholders = columns.map((_, i) => `$${i + 1}`).join(', ');
+            
+            // Simple INSERT without ON CONFLICT since we already checked for existing IDs
+            await pool.query(
+              `INSERT INTO ${config.newTable} (${columns.join(', ')}) 
+               VALUES (${placeholders})`,
+              values
+            );
+            inserted++;
+          } catch (insertError) {
+            console.error(`❌ Error inserting record ${record[config.idField]} in ${tableKey}:`, insertError.message);
+          }
+        }
+
+        results.push({
+          table: tableKey,
+          inserted,
+          skipped,
+          total: oldRecordsResult.rows.length
+        });
+
+        console.log(`✅ ${tableKey}: ${inserted} inserted, ${skipped} skipped`);
+      } catch (error) {
+        console.error(`❌ Error syncing ${tableKey}:`, error);
+        results.push({
+          table: tableKey,
+          error: error.message,
+          inserted: 0,
+          skipped: 0
+        });
+      }
+    }
+
+    const duration = Date.now() - startTime;
+
+    res.json({
+      success: true,
+      data: {
+        results,
+        duration,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+    console.log(`✅ Database synchronization completed in ${duration}ms`);
+  } catch (error) {
+    console.error('💥 Error synchronizing databases:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Eroare la sincronizare: ' + error.message
+    });
+  }
+});
+
+// Test connection to old database
+router.get('/sync/test-connection', async (req, res) => {
+  try {
+    console.log('🔍 Testing connection to old database (REDACTED)...');
+    
+    // Test basic connection
+    const result = await oldDbPool.query('SELECT NOW() as time, current_database() as db, current_schema() as schema, version() as version');
+    
+    console.log('✅ Connection successful!');
+    console.log('   Database:', result.rows[0].db);
+    console.log('   Schema:', result.rows[0].schema);
+    console.log('   Server time:', result.rows[0].time);
+    
+    // List all tables
+    const tablesResult = await oldDbPool.query(`
+      SELECT 
+        table_name,
+        (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = t.table_name AND table_schema = 'public') as column_count,
+        pg_size_pretty(pg_total_relation_size('"' || table_schema || '"."' || table_name || '"')) AS size
+      FROM information_schema.tables t
+      WHERE table_schema = 'public' 
+      AND table_type = 'BASE TABLE'
+      ORDER BY table_name
+    `);
+    
+    // Get row counts for important tables
+    const tableCounts = {};
+    const importantTables = ['__person', '__institution', '__production', '__work', '__images'];
+    
+    for (const tableName of importantTables) {
+      try {
+        const countResult = await oldDbPool.query(`SELECT COUNT(*) as count FROM ${tableName}`);
+        tableCounts[tableName] = parseInt(countResult.rows[0].count);
+      } catch (err) {
+        tableCounts[tableName] = `Error: ${err.message}`;
+      }
+    }
+    
+    res.json({
+      success: true,
+      data: {
+        connected: true,
+        database: result.rows[0].db,
+        schema: result.rows[0].schema,
+        serverTime: result.rows[0].time,
+        postgresVersion: result.rows[0].version.split(',')[0],
+        allTables: tablesResult.rows,
+        tableCounts: tableCounts
+      }
+    });
+    
+    console.log('✅ Test connection completed successfully');
+    console.log('   Table counts:', tableCounts);
+    
+  } catch (error) {
+    console.error('❌ Error testing connection to old database:', error);
+    console.error('   Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      hint: error.hint
+    });
+    
+    res.status(500).json({
+      success: false,
+      error: 'Nu se poate conecta la baza veche: ' + error.message,
+      details: {
+        code: error.code,
+        detail: error.detail
+      }
     });
   }
 });

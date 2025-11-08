@@ -28,7 +28,7 @@ const StandardCard = ({
   onClick,
   loading = false
 }) => {  const cardClasses = `
-    bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden
+    bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden h-full flex flex-col
     ${hoverable ? 'hover:shadow-md transition-all duration-200 hover:border-primary-200' : ''}
     ${onClick ? 'cursor-pointer' : ''}
     ${className}
@@ -84,10 +84,8 @@ const StandardCard = ({
             )}
           </div>
         </div>
-      )}
-
-      {/* Body */}
-      <div className={`${noPadding ? '' : 'p-4 sm:p-6'}`}>
+      )}      {/* Body */}
+      <div className={`flex-1 ${noPadding ? '' : 'p-4 sm:p-6'}`}>
         {children}
       </div>
 

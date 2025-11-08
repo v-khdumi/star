@@ -68,21 +68,31 @@ const AdminLayout = ({ title, subtitle, children, headerActions }) => {
       icon: 'fas fa-bell',
       description: 'Cereri de aprobat și notificări',
       badge: true // This will show notification count
-    },
-    {
+    },    {
       path: '/admin/vocabulary',
       label: 'Gestionare vocabular',
       icon: 'fas fa-tags',
       description: 'Administrează termenii din vocabular'
-    },
-    {
+    },    {
       path: '/admin/duplicates',
       label: 'Detecția duplicatelor',
       icon: 'fas fa-clone',
       description: 'Identificare și gestionare duplicate'
     },
+    {
+      path: '/admin/database-sync',
+      label: 'Sincronizare baze de date',
+      icon: 'fas fa-sync-alt',
+      description: 'Sincronizare production_arts → production_arts_v2'
+    },
+    {
+      path: '/admin/image-management',
+      label: 'Gestionare imagini',
+      icon: 'fas fa-images',
+      description: 'Administrează imaginile din aplicație'
+    },
     
-    // Configurare aplicație  
+    // Configurare aplicație
     {
       path: '/admin/form-fields',
       label: 'Câmpuri formulare',

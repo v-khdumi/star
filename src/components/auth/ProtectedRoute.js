@@ -13,19 +13,33 @@ const ProtectedRoute = ({
 }) => {
   const { user, loading, isAdmin, isEditor, isApprovedUser } = useAuth();
   const location = useLocation();
+  
+  // Debug logging
+  console.log('🔒 ProtectedRoute - Checking access:', {
+    path: location.pathname,
+    user: user ? user.email : 'NOT_LOGGED_IN',
+    loading,
+    requireAdmin,
+    requireEditor
+  });
+  
   if (loading) {
+    console.log('⏳ ProtectedRoute - Still loading auth state...');
     return (
       <div className="flex justify-content-center align-items-center" style={{ minHeight: '50vh' }}>
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
       </div>
     );
   }
-
+  // CRITICAL: Check if user exists FIRST before any other checks
   if (!user) {
-    // Redirect to login with current location
+    console.log('🚫 ProtectedRoute - No user found, redirecting to login');
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
+
+  // Only check approval status if user exists
   if (!isApprovedUser()) {
+    console.log('⚠️ ProtectedRoute - User not approved:', user.email);
     return (
       <div className="container mx-auto mt-8 px-4">
         <div className="bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded">
@@ -37,8 +51,13 @@ const ProtectedRoute = ({
         </div>
       </div>
     );
-  }
+  }  // Check admin requirement
   if (requireAdmin && !isAdmin()) {
+    console.log('🚫 ProtectedRoute - Admin required but user is not admin:', { 
+      email: user.email, 
+      role: user.role, 
+      isAdmin: isAdmin() 
+    });
     return (
       <div className="container mx-auto mt-8 px-4">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
@@ -47,7 +66,16 @@ const ProtectedRoute = ({
         </div>
       </div>
     );
-  }  if (requireEditor && !isEditor() && !isAdmin()) {
+  }
+  
+  // Check editor requirement
+  if (requireEditor && !isEditor() && !isAdmin()) {
+    console.log('🚫 ProtectedRoute - Editor/Admin required but user has insufficient permissions:', { 
+      email: user.email, 
+      role: user.role, 
+      isEditor: isEditor(), 
+      isAdmin: isAdmin() 
+    });
     return (
       <div className="container mx-auto mt-8 px-4">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
@@ -56,9 +84,13 @@ const ProtectedRoute = ({
         </div>
       </div>
     );
-  }
-  // Legacy role checking for backward compatibility
+  }  // Legacy role checking for backward compatibility
   if (requiredRoles.length > 0 && !requiredRoles.includes(user.role)) {
+    console.log('🚫 ProtectedRoute - Required roles not met:', { 
+      email: user.email, 
+      role: user.role, 
+      requiredRoles 
+    });
     return (
       <div className="container mx-auto mt-8 px-4">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
@@ -69,6 +101,13 @@ const ProtectedRoute = ({
     );
   }
 
+  // All checks passed - grant access
+  console.log('✅ ProtectedRoute - Access granted:', { 
+    email: user.email, 
+    role: user.role, 
+    path: location.pathname 
+  });
+  
   return children;
 };
 

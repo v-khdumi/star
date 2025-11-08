@@ -37,9 +37,11 @@ import FormFieldsManagement from './pages/admin/FormFieldsManagement';
 import BlogManagement from './pages/admin/BlogManagement';
 import AboutContentManagement from './pages/admin/AboutContentManagement';
 import DuplicateDetection from './pages/admin/DuplicateDetection';
+import ImageManagementPage from './pages/admin/ImageManagementPage';
 import AdminNotifications from './pages/admin/AdminNotifications';
 import VocabularyManagement from './pages/admin/VocabularyManagement';
 import DesignPage from './pages/admin/DesignPage';
+import DatabaseSync from './pages/admin/DatabaseSync';
 import BlogPage from './pages/BlogPage';
 import BlogPostPage from './pages/BlogPostPage';
 import EditorDashboard from './pages/EditorDashboard';
@@ -68,22 +70,71 @@ function App() {
       <div className="flex flex-col min-h-screen">
         <Header />
         <main className="flex-grow">
-          <Routes>
-            <Route path="/" element={<HomePage />} />            <Route path="/spectacole" element={<ProductionsPage />} />
-            <Route path="/spectacole/nou" element={<AddProductionPage />} />
+          <Routes>            <Route path="/" element={<HomePage />} />
+            
+            {/* Spectacole - Public routes */}
+            <Route path="/spectacole" element={<ProductionsPage />} />
             <Route path="/spectacole/:id" element={<ProductionDetailPage />} />
-            <Route path="/spectacole/:id/edit" element={<InlineEditProductionPage />} />            <Route path="/lucrari" element={<WorksPage />} />
-            <Route path="/lucrari/nou" element={<AddWorkPage />} />
+            
+            {/* Spectacole - Protected routes (Editor/Admin only) */}
+            <Route path="/spectacole/nou" element={
+              <EditorRoute>
+                <AddProductionPage />
+              </EditorRoute>
+            } />
+            <Route path="/spectacole/:id/edit" element={
+              <EditorRoute>
+                <InlineEditProductionPage />
+              </EditorRoute>
+            } />
+            
+            {/* Lucrari - Public routes */}
+            <Route path="/lucrari" element={<WorksPage />} />
             <Route path="/lucrari/:id" element={<WorkDetailPage />} />
-            <Route path="/lucrari/:id/edit" element={<InlineEditWorkPage />} />
+            
+            {/* Lucrari - Protected routes (Editor/Admin only) */}
+            <Route path="/lucrari/nou" element={
+              <EditorRoute>
+                <AddWorkPage />
+              </EditorRoute>
+            } />
+            <Route path="/lucrari/:id/edit" element={
+              <EditorRoute>
+                <InlineEditWorkPage />
+              </EditorRoute>
+            } />
+            
+            {/* Persoane - Public routes */}
             <Route path="/persoane" element={<PersonsPage />} />
-            <Route path="/persoane/nou" element={<AddPersonPage />} />
             <Route path="/persoane/:id" element={<PersonDetailPage />} />
-            <Route path="/persoane/:id/edit" element={<InlineEditPersonPage />} />
+            
+            {/* Persoane - Protected routes (Editor/Admin only) */}
+            <Route path="/persoane/nou" element={
+              <EditorRoute>
+                <AddPersonPage />
+              </EditorRoute>
+            } />
+            <Route path="/persoane/:id/edit" element={
+              <EditorRoute>
+                <InlineEditPersonPage />
+              </EditorRoute>
+            } />
+            
+            {/* Institutii - Public routes */}
             <Route path="/institutii" element={<InstitutionsPage />} />
-            <Route path="/institutii/nou" element={<AddInstitutionPage />} />
             <Route path="/institutii/:id" element={<InstitutionDetailPage />} />
-            <Route path="/institutii/:id/edit" element={<InlineEditInstitutionPage />} /><Route path="/contact" element={<ContactPage />} />
+            
+            {/* Institutii - Protected routes (Editor/Admin only) */}
+            <Route path="/institutii/nou" element={
+              <EditorRoute>
+                <AddInstitutionPage />
+              </EditorRoute>
+            } />
+            <Route path="/institutii/:id/edit" element={
+              <EditorRoute>
+                <InlineEditInstitutionPage />
+              </EditorRoute>
+            } /><Route path="/contact" element={<ContactPage />} />
             <Route path="/despre-noi" element={<AboutPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/ai-chat" element={<ProtectedAIChatPage />} />
@@ -135,13 +186,24 @@ function App() {
             } />            <Route path="/admin/duplicates" element={
               <AdminRoute>
                 <DuplicateDetection />
-              </AdminRoute>            } />            <Route path="/admin/notifications" element={
+              </AdminRoute>            } />
+            <Route path="/admin/image-management" element={
+              <AdminRoute>
+                <ImageManagementPage />
+              </AdminRoute>
+            } />
+            <Route path="/admin/notifications" element={
               <AdminRoute>
                 <AdminNotifications />
               </AdminRoute>
             } />            <Route path="/admin/vocabulary" element={
               <AdminRoute>
                 <VocabularyManagement />
+              </AdminRoute>
+            } />
+            <Route path="/admin/database-sync" element={
+              <AdminRoute>
+                <DatabaseSync />
               </AdminRoute>
             } />
 

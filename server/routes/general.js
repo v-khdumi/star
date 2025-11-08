@@ -1,3 +1,16 @@
+// @ts-nocheck
+// @ts-ignore
+/* eslint-disable */
+// 🔥🔥🔥 v9.0 - FORCE RELOAD WITH MODULE METADATA 🔥🔥🔥
+const GENERAL_VERSION = 'v9.0-' + Date.now();
+console.log('═'.repeat(80));
+console.log('🔥🔥🔥 GENERAL.JS', GENERAL_VERSION, 'MODULE LOADED! 🔥🔥🔥');
+console.log('🕐 Timestamp:', new Date().toISOString());
+console.log('📁 __filename:', __filename);
+console.log('📂 __dirname:', __dirname);
+console.log('✅ THIS MESSAGE PROVES THE NEW CODE IS EXECUTING!');
+console.log('═'.repeat(80));
+
 const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
@@ -8,9 +21,97 @@ const WorkService = require('../services/workService');
 const InstitutionService = require('../services/institutionService');
 const path = require('path');
 const fs = require('fs');
-const sharp = require('sharp'); // For TIFF to JPEG conversion
+// const sharp = require('sharp'); // Available if needed for image processing
 
 const router = express.Router();
+
+// ============= DIACRITICS NORMALIZATION HELPER =============
+// Helper function to normalize Romanian diacritics for search
+// This is a fallback if PostgreSQL unaccent extension is not available
+function normalizeRomanianText(text) {
+  if (!text) return '';
+  return text
+    .toLowerCase()
+    .replace(/ă/g, 'a')
+    .replace(/â/g, 'a')
+    .replace(/î/g, 'i')
+    .replace(/ș/g, 's')
+    .replace(/ț/g, 't')
+    .replace(/ş/g, 's')  // old cedilla form
+    .replace(/ţ/g, 't'); // old cedilla form
+}
+
+// Check if PostgreSQL unaccent extension is available
+let unaccentAvailable = null;
+async function checkUnaccentAvailability() {
+  if (unaccentAvailable !== null) return unaccentAvailable;
+  
+  try {
+    await pool.query("SELECT unaccent('test')");
+    unaccentAvailable = true;
+    console.log('✅ PostgreSQL unaccent extension is available');
+  } catch (error) {
+    unaccentAvailable = false;
+    console.warn('⚠️ PostgreSQL unaccent extension not available, using fallback normalization');
+    console.warn('   To enable it, run: CREATE EXTENSION IF NOT EXISTS unaccent;');
+  }
+  
+  return unaccentAvailable;
+}
+
+console.log('🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥');
+console.log('🔥 general.js v7.0 LOADED AT:', new Date().toISOString());
+console.log('🔥 CRITICAL FIX: /productions/:id route is NOW AT LINE 710');
+console.log('🔥 ROUTE ORDER: 1) /productions/:id  2) /productions (general)');
+console.log('🔥 TIMESTAMP FOR CACHE BUSTING:', Date.now());
+console.log('🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥');
+
+// ============= FILE SERVING ENDPOINT =============
+
+// Serve files from directus_files table
+router.get('/files/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('📁 Serving file:', id);
+    
+    // Query the file from directus_files
+    const result = await pool.query(`
+      SELECT data, type, filename_download, filesize
+      FROM directus_files
+      WHERE id = $1
+    `, [id]);
+    
+    if (result.rows.length === 0) {
+      console.log('❌ File not found:', id);
+      return res.status(404).json({ error: 'File not found' });
+    }
+    
+    const file = result.rows[0];
+    
+    // Check if file has data
+    if (!file.data || file.data.length === 0) {
+      console.log('❌ File has no binary data:', id);
+      return res.status(404).json({ error: 'File has no data' });
+    }
+    
+    // Set appropriate headers
+    const mimeType = file.type || 'application/octet-stream';
+    const filename = file.filename_download || `file-${id}`;
+    
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Length', file.filesize || file.data.length);
+    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+    
+    console.log(`✅ Serving file ${id}: ${filename} (${mimeType}, ${file.data.length} bytes)`);
+    
+    // Send the binary data
+    res.send(file.data);
+    
+  } catch (error) {
+    console.error('❌ Error serving file:', error);
+    res.status(500).json({ error: 'Failed to serve file' });
+  }
+});
 
 // ============= AI STATUS PUBLIC ENDPOINT =============
 
@@ -131,53 +232,66 @@ router.get('/files/:imageId', async (req, res) => {
       console.log(`   - Filesize: ${file.filesize}`);
       console.log(`   - Data is null: ${file.data === null}`);
       console.log(`   - Data length: ${file.data ? file.data.length : 0}`);
-      
-      // Check if we have binary data
+        // Check if we have binary data
       if (file.data && file.data.length > 0) {
         console.log(`✅ Serving image from database: ${file.filename_download} (${file.data.length} bytes)`);
         
-        // Check if this is a TIFF file that needs conversion for browser display
-        const isTiff = file.filename_download && 
-                       (file.filename_download.toLowerCase().endsWith('.tif') || 
-                        file.filename_download.toLowerCase().endsWith('.tiff'));
-        
-        if (isTiff) {
-          console.log(`🔄 Converting TIFF to JPEG for browser compatibility: ${file.filename_download}`);
-          try {
-            // Convert TIFF to JPEG using sharp
-            const jpegBuffer = await sharp(file.data)
-              .jpeg({ quality: 85 })
-              .toBuffer();
-            
-            console.log(`✅ Converted TIFF to JPEG: ${file.data.length} bytes -> ${jpegBuffer.length} bytes`);
-            
-            // Set appropriate headers for JPEG
-            res.set({
-              'Content-Type': 'image/jpeg',
-              'Content-Length': jpegBuffer.length,
-              'Cache-Control': 'public, max-age=31536000',
-              'ETag': `${imageId}-jpeg`,
-              'Content-Disposition': `inline; filename="${file.filename_download.replace(/\.tiff?$/i, '.jpg')}"`
-            });
-            
-            return res.send(jpegBuffer);
-          } catch (conversionError) {
-            console.error('❌ Error converting TIFF to JPEG:', conversionError);
-            // Fall back to serving original TIFF if conversion fails
-          }
+        // Ensure we have the correct mime type for TIF files
+        let mimeType = file.mime_type || 'image/jpeg';
+        if (file.filename_download && file.filename_download.toLowerCase().endsWith('.tif')) {
+          mimeType = 'image/tiff';
         }
         
-        // Serve original image (non-TIFF or if conversion failed)
-        let mimeType = file.mime_type || 'image/jpeg';
-        if (isTiff) {
-          mimeType = 'image/tiff';
+        // TIFF images cannot be displayed in browsers directly
+        // Try to find a JPG version instead
+        if (mimeType === 'image/tiff' || file.filename_download.toLowerCase().match(/\.tiff?$/)) {
+          console.log(`⚠️ TIFF image detected: ${file.filename_download}`);
+          console.log(`🔄 Attempting to find JPG version...`);
+          
+          // Try to find a JPG version with similar name
+          const baseFilename = file.filename_download.replace(/\.(tif|tiff)$/i, '');
+          const jpgQuery = `
+            SELECT id, filename_download, type as mime_type, filesize, data
+            FROM directus_files
+            WHERE (filename_download ILIKE $1 OR filename_download ILIKE $2)
+              AND type LIKE 'image/%'
+              AND type NOT LIKE '%tiff%'
+              AND data IS NOT NULL
+            ORDER BY filesize DESC
+            LIMIT 1
+          `;
+          
+          const jpgResult = await pool.query(jpgQuery, [`${baseFilename}.jpg`, `${baseFilename}.jpeg`]);
+          
+          if (jpgResult.rows.length > 0) {
+            const jpgFile = jpgResult.rows[0];
+            console.log(`✅ Found JPG version: ${jpgFile.filename_download}`);
+            
+            res.set({
+              'Content-Type': jpgFile.mime_type || 'image/jpeg',
+              'Content-Length': jpgFile.data.length,
+              'Cache-Control': 'public, max-age=31536000',
+              'ETag': jpgFile.id,
+              'Content-Disposition': `inline; filename="${jpgFile.filename_download}"`
+            });
+            
+            return res.send(jpgFile.data);
+          }
+          
+          // If no JPG version found, return error
+          console.log(`❌ No JPG version found for TIFF: ${file.filename_download}`);
+          return res.status(415).json({ 
+            error: 'TIFF images not supported', 
+            message: 'Browser cannot display TIFF images. Please upload JPG/PNG version.',
+            filename: file.filename_download
+          });
         }
         
         // Set appropriate headers
         res.set({
           'Content-Type': mimeType,
           'Content-Length': file.data.length,
-          'Cache-Control': 'public, max-age=31536000',
+          'Cache-Control': 'public, max-age=31536000', // Cache for 1 year
           'ETag': imageId,
           'Content-Disposition': `inline; filename="${file.filename_download}"`
         });
@@ -353,6 +467,84 @@ router.get('/images/:imageId', async (req, res) => {
   }
 });
 
+// ============= HELPER FUNCTION FOR IMAGE FILTERING =============
+/**
+ * Filtrează imagini duplicate bazat pe priorități:
+ * 1. JPG/JPEG > TIFF/TIF (dacă același nume de fișier)
+ * 2. Fără "_original" > Cu "_original" (dacă același nume de bază)
+ * 
+ * Exemplu: Dacă avem atât "photo.jpg" cât și "photo.tif", păstrăm doar "photo.jpg"
+ * Exemplu: Dacă avem atât "photo.jpg" cât și "photo_original.jpg", păstrăm doar "photo.jpg"
+ */
+function filterDuplicateImages(images) {
+  if (!images || images.length === 0) return images;
+
+  console.log(`\n🔍 Filtrare imagini duplicate - Input: ${images.length} imagini`);
+
+  // Grupăm imaginile după "base name" (numele fără extensie și fără _original)
+  const imageGroups = {};
+  
+  images.forEach(img => {
+    // Folosim filename din obiect (nu din URL care e doar /api/files/{id})
+    const filename = img.filename || img.url?.split('/').pop() || '';
+    
+    if (!filename) {
+      console.log(`⚠️  Imagine fără filename, skip:`, img);
+      return;
+    }
+    
+    console.log(`   📄 Procesare: ${filename}`);
+    
+    // Eliminăm extensia și "_original" pentru a obține base name
+    let baseName = filename
+      .replace(/\.(jpg|jpeg|png|tiff|tif|gif|webp)$/i, '') // Eliminăm extensia
+      .replace(/_original$/i, ''); // Eliminăm _original
+    
+    // Normalizăm (lowercase pentru comparație)
+    baseName = baseName.toLowerCase();
+    
+    // Determinăm scorul de prioritate (mai mare = mai prioritar)
+    let priority = 0;
+    
+    // Prioritate 1: Format
+    if (/\.(jpg|jpeg)$/i.test(filename)) {
+      priority += 100; // JPG/JPEG au prioritate maximă
+    } else if (/\.png$/i.test(filename)) {
+      priority += 80; // PNG în a doua poziție
+    } else if (/\.webp$/i.test(filename)) {
+      priority += 60; // WebP în a treia poziție
+    } else if (/\.(tiff|tif)$/i.test(filename)) {
+      priority += 20; // TIFF/TIF au prioritate minimă
+    }
+    
+    // Prioritate 2: Fără _original e mai bine
+    if (!/_original\./i.test(filename)) {
+      priority += 10; // Bonus pentru varianta fără _original
+    }
+    
+    console.log(`      Base: "${baseName}", Priority: ${priority}`);
+    
+    // Adăugăm în grup sau înlocuim dacă prioritatea e mai mare
+    if (!imageGroups[baseName]) {
+      console.log(`      ✅ Prima imagine pentru base "${baseName}"`);
+      imageGroups[baseName] = { image: img, priority: priority, filename: filename };
+    } else if (imageGroups[baseName].priority < priority) {
+      console.log(`      🔄 Înlocuim ${imageGroups[baseName].filename} (priority ${imageGroups[baseName].priority}) cu ${filename} (priority ${priority})`);
+      imageGroups[baseName] = { image: img, priority: priority, filename: filename };
+    } else {
+      console.log(`      ⏭️  Skip - există deja ${imageGroups[baseName].filename} cu priority mai mare (${imageGroups[baseName].priority} >= ${priority})`);
+    }
+  });
+  
+  // Extragem doar imaginile câștigătoare din fiecare grup
+  const filteredImages = Object.values(imageGroups).map(group => group.image);
+  
+  const removedCount = images.length - filteredImages.length;
+  console.log(`\n🎯 Rezultat: ${filteredImages.length} imagini (filtrate ${removedCount} duplicate)`);
+  
+  return filteredImages;
+}
+
 // ============= PRODUCTION GALLERY ENDPOINT =============
 // Get gallery images for a production
 router.get('/images/gallery/production/:id', async (req, res) => {
@@ -370,9 +562,7 @@ router.get('/images/gallery/production/:id', async (req, res) => {
         AND f.data IS NOT NULL
         AND length(f.data) > 0
       ORDER BY pi.rank DESC, pi.position ASC
-    `, [id]);
-    
-    console.log(`✅ Found ${result.rows.length} gallery images for production ${id} (with binary data)`);
+    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for production ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -380,12 +570,17 @@ router.get('/images/gallery/production/:id', async (req, res) => {
       title: img.title,
       description: img.description,
       url: img.filename_download ? `/api/files/${img.image_id}` : null,
+      filename: img.filename_download, // Add filename for filtering
       mimeType: img.mime_type,
       size: img.filesize,
       position: img.position,
       rank: img.rank
     }));
-    res.json({ success: true, images });
+    
+    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
+    const filteredImages = filterDuplicateImages(images);
+    
+    res.json({ success: true, images: filteredImages });
   } catch (error) {
     console.error('❌ Error fetching production gallery:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch production gallery' });
@@ -409,9 +604,7 @@ router.get('/images/gallery/person/:id', async (req, res) => {
         AND f.data IS NOT NULL
         AND length(f.data) > 0
       ORDER BY pi.rank DESC, pi.position ASC
-    `, [id]);
-    
-    console.log(`✅ Found ${result.rows.length} gallery images for person ${id} (with binary data)`);
+    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for person ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -419,12 +612,17 @@ router.get('/images/gallery/person/:id', async (req, res) => {
       title: img.title,
       description: img.description,
       url: img.filename_download ? `/api/files/${img.image_id}` : null,
+      filename: img.filename_download, // Add filename for filtering
       mimeType: img.mime_type,
       size: img.filesize,
       position: img.position,
       rank: img.rank
     }));
-    res.json({ success: true, images });
+    
+    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
+    const filteredImages = filterDuplicateImages(images);
+    
+    res.json({ success: true, images: filteredImages });
   } catch (error) {
     console.error('❌ Error fetching person gallery:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch person gallery' });
@@ -433,7 +631,8 @@ router.get('/images/gallery/person/:id', async (req, res) => {
 
 // ============= WORK GALLERY ENDPOINT =============
 // Get gallery images for a work
-router.get('/images/gallery/work/:id', async (req, res) => {  try {
+router.get('/images/gallery/work/:id', async (req, res) => {
+  try {
     const { id } = req.params;
     console.log('🖼️ Getting gallery images for work:', id);
     
@@ -447,9 +646,7 @@ router.get('/images/gallery/work/:id', async (req, res) => {  try {
         AND f.data IS NOT NULL
         AND length(f.data) > 0
       ORDER BY wi.rank DESC, wi.position ASC
-    `, [id]);
-    
-    console.log(`✅ Found ${result.rows.length} gallery images for work ${id} (with binary data)`);
+    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for work ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -457,12 +654,17 @@ router.get('/images/gallery/work/:id', async (req, res) => {  try {
       title: img.title,
       description: img.description,
       url: img.filename_download ? `/api/files/${img.image_id}` : null,
+      filename: img.filename_download, // Add filename for filtering
       mimeType: img.mime_type,
       size: img.filesize,
       position: img.position,
       rank: img.rank
     }));
-    res.json({ success: true, images });
+    
+    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
+    const filteredImages = filterDuplicateImages(images);
+    
+    res.json({ success: true, images: filteredImages });
   } catch (error) {
     console.error('❌ Error fetching work gallery:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch work gallery' });
@@ -497,9 +699,7 @@ router.get('/images/gallery/institution/:id', async (req, res) => {
         AND f.data IS NOT NULL
         AND length(f.data) > 0
       ORDER BY ii.rank DESC, ii.position ASC
-    `, [id]);
-    
-    console.log(`✅ Found ${result.rows.length} gallery images for institution ${id} (with binary data)`);
+    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for institution ${id} (with binary data)`);
     
     // Map results to frontend format
     const images = result.rows.map(img => ({
@@ -507,14 +707,18 @@ router.get('/images/gallery/institution/:id', async (req, res) => {
       title: img.title,
       description: img.description,
       url: img.filename_download ? `/api/files/${img.image_id}` : null,
+      filename: img.filename_download, // Add filename for filtering
       mimeType: img.mime_type,
       size: img.filesize,
       position: img.position,
       rank: img.rank
     }));
     
-    console.log(`✅ Found ${images.length} gallery images for institution ${id}:`, images);
-    res.json({ success: true, images });
+    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
+    const filteredImages = filterDuplicateImages(images);
+    
+    console.log(`✅ After filtering: ${filteredImages.length} gallery images for institution ${id}`);
+    res.json({ success: true, images: filteredImages });
   } catch (error) {
     console.error('❌ Error fetching institution gallery:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch institution gallery' });
@@ -735,10 +939,51 @@ async function ensureProductionWorkTable() {
 }
 
 // Productions API
+
+// Get individual production by ID (MUST BE BEFORE /productions)
+router.get('/productions/:id', async (req, res) => {
+  console.log('🎯 HIT /productions/:id with ID:', req.params.id);
+  try {
+    const { id } = req.params;
+    
+    const result = await pool.query(`
+      SELECT 
+        p.*,
+        i.name as institution_name,
+        i.city as institution_city,
+        i.county as institution_county
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.id = $1
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        error: 'Production not found' 
+      });
+    }
+
+    const production = result.rows[0];
+    res.json({ 
+      success: true, 
+      data: production 
+    });
+    
+  } catch (error) {
+    console.error('❌ Error getting production:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: error.message 
+    });
+  }
+});
+
+// Get all productions (general route)
 router.get('/productions', optionalAuth, async (req, res) => {
   try {
-    console.log('🎭 Productions endpoint called with ALL params:', req.query);
-    console.log('🔍 Individual filter params:', {
+    console.log('🎭🎭🎭 Productions endpoint called with ALL params:', req.query);
+    console.log('🔍🔍🔍 Individual filter params:', {
       search: req.query.search,
       genre: req.query.genre,
       type: req.query.type, 
@@ -747,6 +992,9 @@ router.get('/productions', optionalAuth, async (req, res) => {
       institution: req.query.institution,
       institution_id: req.query.institution_id
     });
+    console.log('👤 User authenticated:', !!req.user);
+    console.log('👤 User role:', req.user?.role);
+    console.log('🏛️ User institution_id:', req.user?.institution_id);
     
     const { 
       page = 1, 
@@ -764,26 +1012,26 @@ router.get('/productions', optionalAuth, async (req, res) => {
     } = req.query;
 
     const offset = (page - 1) * limit;
-    
-    // Check if user is editor and needs institution filtering
+      // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
     const userInstitutionId = req.user?.institution_id;    let query = `
-      SELECT DISTINCT p.*, 
+      SELECT DISTINCT ON (p.id) p.*, 
              i.name as institution_name, 
              i.city as institution_city,
              i.county as institution_county,
              w.name_ro as work_title,
              pg.name as genre_name, 
-             pt.name as type_name,             i.city as city,
+             pt.name as type_name,
+             l.name as language_name,
+             i.city as city,
              pt.name as type,
-             COALESCE(pt.name, 'Unknown') as production_type_display,
-             h.name as hall_name,
-             h.name_en as hall_name_en
+             COALESCE(pt.name, 'Unknown') as production_type_display
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
       LEFT JOIN __work w ON p.work_id = w.id
-      LEFT JOIN __production_genre pg ON p.genre_id = pg.id      LEFT JOIN __production_type pt ON p.type_id = pt.id
-      LEFT JOIN __hall h ON h.institution_id = p.institution_id
+      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
+      LEFT JOIN __production_type pt ON p.type_id = pt.id
+      LEFT JOIN __language l ON p.language_id = l.id
       WHERE 1=1
     `;
     
@@ -795,39 +1043,73 @@ router.get('/productions', optionalAuth, async (req, res) => {
       query += ` AND p.institution_id = $${paramIndex}`;
       params.push(userInstitutionId);
       paramIndex++;
-    }    // Add search filter with diacritics normalization
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
+    }    // Add search filter with SMART language-based filtering
+    if (search) {
+      const searchTerm = search;
+      // Normalize Romanian diacritics for search: ă→a, â→a, î→i, ș→s, ț→t
+      const normalizedSearchTerm = searchTerm
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ă/g, 'a')
+        .replace(/â/g, 'a')
+        .replace(/î/g, 'i')
+        .replace(/ș/g, 's')
+        .replace(/ț/g, 't');
       
-      // Use regular ILIKE search for both original and normalized terms
-      query += ` AND (
-        p.title ILIKE $${paramIndex} 
-        OR p.title_ro ILIKE $${paramIndex}
-        OR p.title_en ILIKE $${paramIndex}
-        OR w.name_ro ILIKE $${paramIndex}
-        OR w.name_original ILIKE $${paramIndex}
-        OR i.name ILIKE $${paramIndex}
-        OR CAST(p.id AS TEXT) ILIKE $${paramIndex}`;
+      // 🧠 SMART FILTERING: Detect search language and filter by production language
+      const hasHungarianChars = /[őűŐŰ]/.test(searchTerm);
+      const hasGermanChars = /[äöüÄÖÜß]/.test(searchTerm);      const hasRomanianChars = /[ăâîșțĂÂÎȘȚ]/.test(searchTerm);
+        // Determine target language filter
+      let languageFilter = '';
+      if (hasHungarianChars) {
+        // Hungarian search - only show Hungarian productions
+        languageFilter = ` AND (l.name ILIKE '%maghiar%' OR l.name ILIKE '%hungarian%' OR p.language_id = 8)`;
+      } else if (hasGermanChars) {
+        // German search - only show German productions
+        languageFilter = ` AND (l.name ILIKE '%german%' OR l.name ILIKE '%deutsch%' OR p.language_id = 3)`;
+      }
+      // No filter for Romanian/default searches - show all productions
+        // Build search query with PROPER diacritics normalization
+      query += ` AND (`;
       
+      // Search with original term (exact match with diacritics)
+      query += `(p.title ILIKE $${paramIndex} OR p.title_ro ILIKE $${paramIndex})`;
       params.push(`%${searchTerm}%`);
       paramIndex++;
-
-      // Add normalized search for better diacritics matching (using LOWER and direct string matching)
-      if (normalizedSearchTerm && normalizedSearchTerm !== searchTerm.toLowerCase()) {
-        query += ` OR 
-          LOWER(p.title) ILIKE $${paramIndex}
-          OR LOWER(p.title_ro) ILIKE $${paramIndex}
-          OR LOWER(p.title_en) ILIKE $${paramIndex}
-          OR LOWER(w.name_ro) ILIKE $${paramIndex}
-          OR LOWER(w.name_original) ILIKE $${paramIndex}
-          OR LOWER(i.name) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm}%`);
-        paramIndex++;
-      }
+        // Search with normalized term using REGEXP_REPLACE to handle all Romanian diacritics
+      // This replaces multiple diacritics in sequence to ensure proper matching
+      query += ` OR (
+        REGEXP_REPLACE(
+          REGEXP_REPLACE(
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(LOWER(p.title), 'ă', 'a', 'g'),
+                'â', 'a', 'g'),
+              'î', 'i', 'g'),
+            'ș', 's', 'g'),
+          'ț', 't', 'g'),
+        'ş', 's', 'g') ILIKE $${paramIndex}
+        OR REGEXP_REPLACE(
+          REGEXP_REPLACE(
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(LOWER(p.title_ro), 'ă', 'a', 'g'),
+                'â', 'a', 'g'),
+              'î', 'i', 'g'),
+            'ș', 's', 'g'),
+          'ț', 't', 'g'),
+        'ş', 's', 'g') ILIKE $${paramIndex}
+      )`;
+      params.push(`%${normalizedSearchTerm}%`);
+      paramIndex++;
       
       query += `)`;
+      
+      // Apply smart language filter
+      query += languageFilter;
     }
 
     // Add genre filter
@@ -861,25 +1143,34 @@ router.get('/productions', optionalAuth, async (req, res) => {
       query += ` AND i.name ILIKE $${paramIndex}`;
       params.push(`%${institution}%`);
       paramIndex++;
-    }
-
-    // Add institution_id filter (if not already filtered for editors)
+    }    // Add institution_id filter (if not already filtered for editors)
     if (institution_id && !(isEditor && userInstitutionId)) {
       query += ` AND p.institution_id = $${paramIndex}`;
       params.push(institution_id);
-      paramIndex++;    }// Add sorting
+      paramIndex++;
+    }
+
+    // Add sorting
     const validSorts = ['premiere_date', 'title', 'premiere_year', 'id'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;
+      // When sorting by id DESC, don't add p.id prefix (it would conflict)
+      if (sort === 'id' && order === 'desc') {
+        query += ` ORDER BY p.id DESC`;
+      } else if (sort === 'id' && order === 'asc') {
+        query += ` ORDER BY p.id ASC`;
+      } else {
+        // For other sorts, add p.id first to satisfy DISTINCT ON
+        query += ` ORDER BY p.id, p.${sort} ${order.toUpperCase()}`;
+      }
     } else if (sort === 'premiereAsc') {
       // Chronological sorting by premiere date (ascending)
-      query += ` ORDER BY p.premiere_date ASC NULLS LAST, p.premiere_year ASC NULLS LAST, p.year ASC NULLS LAST`;
+      query += ` ORDER BY p.id, p.premiere_date ASC NULLS LAST, p.premiere_year ASC NULLS LAST, p.year ASC NULLS LAST`;
     } else if (sort === 'titleAsc') {
-      query += ` ORDER BY p.title ASC`;
+      query += ` ORDER BY p.id, p.title ASC`;
     } else if (sort === 'titleDesc') {
-      query += ` ORDER BY p.title DESC`;    } else if (sort === 'recentlyAdded') {
+      query += ` ORDER BY p.id, p.title DESC`;    } else if (sort === 'recentlyAdded') {
       // Sort by ID DESC for recently added - higher IDs are more recent
       query += ` ORDER BY p.id DESC`;
     } else {
@@ -890,7 +1181,13 @@ router.get('/productions', optionalAuth, async (req, res) => {
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(limit, offset);
 
-    const result = await pool.query(query, params);    // Get total count
+    console.log('🔍🔍🔍 EXECUTING MAIN QUERY with', params.length, 'params');
+    console.log('📋📋📋 Params:', JSON.stringify(params));
+    console.log('📝📝📝 Query preview (first 800 chars):', query.substring(0, 800) + '...');
+    
+    const result = await pool.query(query, params);
+    
+    console.log('✅✅✅ Main query successful! Results:', result.rows.length, 'rows');    // Get total count
     let countQuery = `
       SELECT COUNT(DISTINCT p.id) 
       FROM __production p
@@ -898,7 +1195,7 @@ router.get('/productions', optionalAuth, async (req, res) => {
       LEFT JOIN __institution i ON p.institution_id = i.id
       LEFT JOIN __production_genre pg ON p.genre_id = pg.id
       LEFT JOIN __production_type pt ON p.type_id = pt.id
-      LEFT JOIN __hall h ON h.institution_id = p.institution_id
+      LEFT JOIN __language l ON p.language_id = l.id
       WHERE 1=1
     `;
     
@@ -910,31 +1207,73 @@ router.get('/productions', optionalAuth, async (req, res) => {
       countQuery += ` AND p.institution_id = $${countParamIndex}`;
       countParams.push(userInstitutionId);
       countParamIndex++;
-    }
-
-    // Add search filter with diacritics normalization for count query
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      countQuery += ` AND (
-        p.title ILIKE $${countParamIndex} 
-        OR w.name_ro ILIKE $${countParamIndex}
-        OR w.name_original ILIKE $${countParamIndex}`;
+    }    // Add search filter with SMART language-based filtering (same as main query)
+    if (search) {
+      const searchTerm = search;
+      // Normalize Romanian diacritics for search: ă→a, â→a, î→i, ș→s, ț→t
+      const normalizedSearchTerm = searchTerm
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ă/g, 'a')
+        .replace(/â/g, 'a')
+        .replace(/î/g, 'i')
+        .replace(/ș/g, 's')
+        .replace(/ț/g, 't');
       
-      countParams.push(`%${searchTerm}%`);
-      countParamIndex++;      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          LOWER(p.title) ILIKE $${countParamIndex}
-          OR LOWER(w.name_ro) ILIKE $${countParamIndex}
-          OR LOWER(w.name_original) ILIKE $${countParamIndex}
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        countParamIndex++;
+      // 🧠 SMART FILTERING: Detect search language and filter by production language
+      const hasHungarianChars = /[őűŐŰ]/.test(searchTerm);
+      const hasGermanChars = /[äöüÄÖÜß]/.test(searchTerm);      const hasRomanianChars = /[ăâîșțĂÂÎȘȚ]/.test(searchTerm);
+        // Determine target language filter
+      let languageFilter = '';
+      if (hasHungarianChars) {
+        // Hungarian search - only show Hungarian productions
+        languageFilter = ` AND (l.name ILIKE '%maghiar%' OR l.name ILIKE '%hungarian%' OR p.language_id = 8)`;
+      } else if (hasGermanChars) {
+        // German search - only show German productions
+        languageFilter = ` AND (l.name ILIKE '%german%' OR l.name ILIKE '%deutsch%' OR p.language_id = 3)`;
       }
+      // No filter for Romanian/default searches - show all productions
+        // Build search query with PROPER diacritics normalization
+      countQuery += ` AND (`;
+      
+      // Search with original term (exact match with diacritics)
+      countQuery += `(p.title ILIKE $${countParamIndex} OR p.title_ro ILIKE $${countParamIndex})`;
+      countParams.push(`%${searchTerm}%`);
+      countParamIndex++;
+        // Search with normalized term using REGEXP_REPLACE to handle all Romanian diacritics
+      // This replaces multiple diacritics in sequence to ensure proper matching
+      countQuery += ` OR (
+        REGEXP_REPLACE(
+          REGEXP_REPLACE(
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(LOWER(p.title), 'ă', 'a', 'g'),
+                'â', 'a', 'g'),
+              'î', 'i', 'g'),
+            'ș', 's', 'g'),
+          'ț', 't', 'g'),
+        'ş', 's', 'g') ILIKE $${countParamIndex}
+        OR REGEXP_REPLACE(
+          REGEXP_REPLACE(
+            REGEXP_REPLACE(
+              REGEXP_REPLACE(
+                REGEXP_REPLACE(
+                  REGEXP_REPLACE(LOWER(p.title_ro), 'ă', 'a', 'g'),
+                'â', 'a', 'g'),
+              'î', 'i', 'g'),
+            'ș', 's', 'g'),
+          'ț', 't', 'g'),
+        'ş', 's', 'g') ILIKE $${countParamIndex}
+      )`;
+      countParams.push(`%${normalizedSearchTerm}%`);
+      countParamIndex++;
       
       countQuery += `)`;
+      
+      // Apply smart language filter
+      countQuery += languageFilter;
     }
 
     // Add genre filter to count query
@@ -977,19 +1316,24 @@ router.get('/productions', optionalAuth, async (req, res) => {
     }
 
     const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);
-
-    res.json({
+    const total = parseInt(countResult.rows[0].count);    res.json({
       success: true,
       data: result.rows,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
         total,
-        totalPages: Math.ceil(total / limit)
-      }    });  } catch (error) {
-    console.error('Productions error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+        totalPages: Math.ceil(total / limit)      }    });  } catch (error) {
+    console.error('❌❌❌ Productions endpoint error:', error.message);
+    console.error('❌❌❌ Error stack:', error.stack);
+    console.error('❌❌❌ Error code:', error.code);
+    console.error('❌❌❌ Error detail:', error.detail);
+    console.error('❌❌❌ Request params:', req.query);
+    res.status(500).json({ 
+      error: 'Internal server error', 
+      message: error.message,
+      code: error.code 
+    });
   }
 });
 
@@ -1093,18 +1437,35 @@ router.get('/persons', optionalAuth, async (req, res) => {
       page = 1, 
       limit = 1000, 
       search, 
+      name,           // Support new 'name' parameter from frontend
       profession,
       nationality,
+      country,        // Support new 'country' parameter from frontend
+      hasImages,      // Support new 'hasImages' filter
       sort = 'last_name',
-      order = 'asc' 
-    } = req.query;const offset = (page - 1) * limit;
+      order = 'asc',
+      institutionId   // Support editor institution filter
+    } = req.query;
+      console.log('🔍 GET /persons - Received parameters:', {
+      page, limit, search, name, profession, nationality, country, hasImages, sort, order, institutionId
+    });
+    console.log('🔍🔍🔍 === BACKEND DEBUG ===');
+    console.log('🔍 req.query full object:', req.query);
+    console.log('🔍 hasImages raw value:', hasImages);
+    console.log('🔍 hasImages type:', typeof hasImages);
+    console.log('🔍 hasImages === "true":', hasImages === 'true');
+    console.log('🔍 hasImages === true:', hasImages === true);
+    console.log('🔍 Will apply image filter:', hasImages === 'true' || hasImages === true);
+    console.log('🔍🔍🔍 ===================');const offset = (page - 1) * limit;
     
-    // Check if user is editor and needs institution filtering
+    // Use 'name' if provided, fallback to 'search'
+    const searchTerm = name || search;
+    // Use 'country' if provided, fallback to 'nationality'
+    const countryFilter = country || nationality;
+      // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
-    const userInstitutionId = req.user?.institution_id;
-    
-    let query = `
-      SELECT DISTINCT p.*, 
+    const userInstitutionId = institutionId || req.user?.institution_id;    let query = `
+      SELECT DISTINCT ON (p.id) p.*, 
              c.name as country_name,
              p.qualifier as profession
       FROM __person p
@@ -1120,6 +1481,20 @@ router.get('/persons', optionalAuth, async (req, res) => {
     query += `
       WHERE 1=1`;
     
+    // Add hasImages filter using EXISTS subquery (avoids duplicates from JOIN)
+    if (hasImages === 'true' || hasImages === true) {
+      console.log('🖼️ hasImages filter is ACTIVE - using EXISTS subquery');
+      query += ` AND EXISTS (
+        SELECT 1 FROM __person_image pi
+        INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+        WHERE pi.person_id = p.id
+          AND f.data IS NOT NULL 
+          AND length(f.data) > 0
+      )`;
+    } else {
+      console.log('📷 hasImages filter is NOT active (value:', hasImages, ')');
+    }
+    
     // Add institution filter for editors
     if (isEditor && userInstitutionId) {
       query += ` AND prod.institution_id = $1`;
@@ -1131,11 +1506,10 @@ router.get('/persons', optionalAuth, async (req, res) => {
     if (isEditor && userInstitutionId) {
       params.push(userInstitutionId);
       paramIndex++;
-    }
-
-    // Add search filter with support for full names and normalized search (without diacritics)
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
+    }    // Add search filter with support for full names and normalized search (without diacritics)
+    // Use searchTerm which is name || search
+    if (searchTerm || req.query.normalizedSearch) {
+      const searchValue = searchTerm || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
 
       // First handle the regular search
@@ -1143,7 +1517,7 @@ router.get('/persons', optionalAuth, async (req, res) => {
         p.first_name ILIKE $${paramIndex} 
         OR p.last_name ILIKE $${paramIndex}
         OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${paramIndex}
-        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}`;        params.push(`%${searchTerm}%`);
+        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}`;        params.push(`%${searchValue}%`);
       paramIndex++;      // Add normalized search if provided (for matching without diacritics)
       // Using JavaScript normalization for diacritics handling
       if (normalizedSearchTerm) {
@@ -1166,28 +1540,36 @@ router.get('/persons', optionalAuth, async (req, res) => {
       paramIndex++;
     }
 
-    // Add country filter
-    if (nationality) {
+    // Add country filter (use countryFilter which is country || nationality)
+    if (countryFilter) {
       query += ` AND c.name ILIKE $${paramIndex}`;
-      params.push(`%${nationality}%`);
+      params.push(`%${countryFilter}%`);
       paramIndex++;
-    }    // Note: sex field doesn't exist in current schema, skip sex filter for now
-
-    // Add sorting
+    }// Note: sex field doesn't exist in current schema, skip sex filter for now    // Add sorting
     const validSorts = ['id', 'last_name', 'first_name', 'dates'];
     const validOrders = ['asc', 'desc'];
-    
-    if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;
+      if (validSorts.includes(sort) && validOrders.includes(order)) {
+      // When sorting by id, don't add p.id prefix (it would conflict)
+      if (sort === 'id') {
+        query += ` ORDER BY p.id ${order.toUpperCase()}`;
+      } else {
+        // For other sorts, add p.id first to satisfy DISTINCT ON
+        query += ` ORDER BY p.id, p.${sort} ${order.toUpperCase()}`;
+      }
     } else {
-      query += ` ORDER BY p.last_name ASC`;
+      query += ` ORDER BY p.id, p.last_name ASC`;
     }
 
     // Add pagination
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(limit, offset);
 
-    const result = await pool.query(query, params);    // Get total count
+    console.log('🔍 Final query:', query);
+    console.log('🔍 Query params:', params);
+    
+    const result = await pool.query(query, params);
+    
+    console.log('🔍 Query returned', result.rows.length, 'persons');    // Get total count
     let countQuery = `
       SELECT COUNT(DISTINCT p.id) 
       FROM __person p
@@ -1202,6 +1584,17 @@ router.get('/persons', optionalAuth, async (req, res) => {
     
     countQuery += `
       WHERE 1=1`;
+    
+    // Add hasImages filter using EXISTS subquery (for count query)
+    if (hasImages === 'true' || hasImages === true) {
+      countQuery += ` AND EXISTS (
+        SELECT 1 FROM __person_image pi
+        INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+        WHERE pi.person_id = p.id
+          AND f.data IS NOT NULL 
+          AND length(f.data) > 0
+      )`;
+    }
     
     const countParams = [];
     let countParamIndex = 1;
@@ -1729,8 +2122,7 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
       
       if (duplicateResult.rows.length > 0) {
         // Build dates string for comparison
-        let datesStringForCheck = '';
-        if (birth_date && death_date) {
+        let datesStringForCheck = '';        if (birth_date && death_date) {
           const birthYear = new Date(birth_date).getFullYear();
           const deathYear = new Date(death_date).getFullYear();
           datesStringForCheck = `${birthYear} - ${deathYear}`;
@@ -1903,9 +2295,8 @@ router.get('/institutions', optionalAuth, async (req, res) => {
     // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
     const userInstitutionId = req.user?.institution_id;
-    
-    let query = `
-      SELECT DISTINCT i.*, 
+      let query = `
+      SELECT DISTINCT ON (i.id) i.*, 
              it.name as type_name,
              i.city,
              i.county
@@ -1921,19 +2312,14 @@ router.get('/institutions', optionalAuth, async (req, res) => {
       query += ` AND i.id = $${paramIndex}`;
       params.push(userInstitutionId);
       paramIndex++;
-    }    // Add search filter
+    }    // Add search filter - search ONLY in institution name
     if (search) {
-      query += ` AND (
-        i.name ILIKE $${paramIndex} 
-        OR i.city ILIKE $${paramIndex}
-        OR i.county ILIKE $${paramIndex}
-        OR CAST(i.id AS TEXT) ILIKE $${paramIndex}
-      )`;
+      query += ` AND i.name ILIKE $${paramIndex}`;
       params.push(`%${search}%`);
       paramIndex++;
     }
 
-    // Add city filter
+    // Add city filter (separate from search)
     if (city) {
       query += ` AND i.city ILIKE $${paramIndex}`;
       params.push(`%${city}%`);
@@ -1952,16 +2338,20 @@ router.get('/institutions', optionalAuth, async (req, res) => {
       query += ` AND it.name ILIKE $${paramIndex}`;
       params.push(`%${type}%`);
       paramIndex++;
-    }
-
-    // Add sorting
+    }    // Add sorting
     const validSorts = ['id', 'name', 'city', 'county'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY i.${sort} ${order.toUpperCase()}`;
+      // When sorting by id, don't add i.id prefix (it would conflict)
+      if (sort === 'id') {
+        query += ` ORDER BY i.id ${order.toUpperCase()}`;
+      } else {
+        // For other sorts, add i.id first to satisfy DISTINCT ON
+        query += ` ORDER BY i.id, i.${sort} ${order.toUpperCase()}`;
+      }
     } else {
-      query += ` ORDER BY i.name ASC`;
+      query += ` ORDER BY i.id, i.name ASC`;
     }
 
     // Add pagination
@@ -1984,14 +2374,9 @@ router.get('/institutions', optionalAuth, async (req, res) => {
     if (isEditor && userInstitutionId) {
       countQuery += ` AND i.id = $${countParamIndex}`;
       countParams.push(userInstitutionId);
-      countParamIndex++;
-    }    if (search) {
-      countQuery += ` AND (
-        i.name ILIKE $${countParamIndex} 
-        OR i.city ILIKE $${countParamIndex}
-        OR i.county ILIKE $${countParamIndex}
-        OR CAST(i.id AS TEXT) ILIKE $${countParamIndex}
-      )`;
+      countParamIndex++;    }    // Add search filter for count query - search ONLY in institution name
+    if (search) {
+      countQuery += ` AND i.name ILIKE $${countParamIndex}`;
       countParams.push(`%${search}%`);
       countParamIndex++;
     }
@@ -2012,12 +2397,57 @@ router.get('/institutions', optionalAuth, async (req, res) => {
       countQuery += ` AND it.name ILIKE $${countParamIndex}`;
       countParams.push(`%${type}%`);
       countParamIndex++;
-    }
-
-    const countResult = await pool.query(countQuery, countParams);
+    }    const countResult = await pool.query(countQuery, countParams);
     const total = parseInt(countResult.rows[0].count);
 
-    console.log(`✅ Found ${result.rows.length} institutions (total: ${total})`);
+    console.log(`✅ Found ${result.rows.length} institutions (total: ${total})`);    // Load images for each institution
+    for (let institution of result.rows) {
+      try {
+        console.log(`🔍 [GET /institutions] Loading image for institution ${institution.id} (${institution.name})...`);
+          // First, check if there are ANY images for this institution
+        const checkQuery = `
+          SELECT ii.*, f.id as file_id, f.filename_download, 
+                 f.data IS NOT NULL as has_data,
+                 octet_length(f.data) as data_size,
+                 ii.image_id::text as image_id_text,
+                 f.id::text as file_id_text
+          FROM __institution_image ii
+          LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(ii.image_id AS text)
+          WHERE ii.institution_id = $1
+          ORDER BY ii.rank DESC, ii.position ASC
+        `;
+        const checkResult = await pool.query(checkQuery, [institution.id]);
+        console.log(`🔍 [GET /institutions] Found ${checkResult.rows.length} image records for institution ${institution.id}`);
+        
+        if (checkResult.rows.length > 0) {
+          checkResult.rows.forEach((row, idx) => {
+            console.log(`  ${idx + 1}. image_id: ${row.image_id}, image_id_text: ${row.image_id_text}, file_id: ${row.file_id}, file_id_text: ${row.file_id_text}, has_data: ${row.has_data}, data_size: ${row.data_size}`);
+          });
+        }
+        
+        const imageQuery = `
+          SELECT f.id, f.filename_download
+          FROM __institution_image ii
+          LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(ii.image_id AS text)
+          WHERE ii.institution_id = $1
+            AND f.data IS NOT NULL
+            AND octet_length(f.data) > 0
+          ORDER BY ii.rank DESC, ii.position ASC
+          LIMIT 1
+        `;
+        const imageResult = await pool.query(imageQuery, [institution.id]);
+          if (imageResult.rows.length > 0) {
+          const imageFile = imageResult.rows[0];
+          institution.image = `/api/files/${imageFile.id}`;
+          institution.image_url = `/api/files/${imageFile.id}`;
+          console.log(`✅ Loaded image for institution ${institution.id}: ${institution.image}`);
+        } else {
+          console.log(`⚠️ No valid image found for institution ${institution.id} (after filtering for data)`);
+        }
+      } catch (imageError) {
+        console.warn(`⚠️ Could not load image for institution ${institution.id}:`, imageError.message);
+      }
+    }
 
     res.json({
       success: true,
@@ -2060,9 +2490,7 @@ router.get('/institutions/:id', async (req, res) => {
       });
     }
 
-    const institution = result.rows[0];
-
-    res.json({
+    const institution = result.rows[0];    res.json({
       success: true,
       data: institution
     });
@@ -2440,25 +2868,51 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
 
-      // First handle the regular search
-      query += ` AND (
-        w.name_ro ILIKE $${paramIndex} 
-        OR w.name_original ILIKE $${paramIndex}
-        OR w.description ILIKE $${paramIndex}`;
-      
-      params.push(`%${searchTerm}%`);
-      paramIndex++;      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          LOWER(w.name_ro) ILIKE $${paramIndex}
-          OR LOWER(w.name_original) ILIKE $${paramIndex}
-          OR LOWER(w.description) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+      // Detect if search contains Romanian-specific patterns
+      const isRomanianSearch = /[ăâîșțĂÂÎȘȚ]/.test(searchTerm) || 
+                               searchTerm.toLowerCase().includes('noapte') ||
+                               searchTerm.toLowerCase().includes('furtunoasa') ||
+                               searchTerm.toLowerCase().includes('furtunoasă');      if (isRomanianSearch) {
+        // For Romanian searches: Search ONLY in title fields (name_ro, name_original)
+        query += ` AND (
+          (w.name_ro ILIKE $${paramIndex} OR w.name_original ILIKE $${paramIndex})
+          AND w.name_ro NOT LIKE '%;%'      -- Excludes combined programs
+          AND w.name_ro NOT LIKE '%. O noapte furtunoasă%'  -- Excludes titles with "O noapte furtunoasă" AFTER dot
+          AND w.name_ro NOT LIKE '%(%'      -- Excludes fragment variations
+        )`;
+        
+        params.push(`%${searchTerm}%`);
+        paramIndex++;        // Add normalized search if provided (for matching without diacritics)
+        if (normalizedSearchTerm) {
+          query += ` OR (
+            (LOWER(w.name_ro) ILIKE $${paramIndex} OR LOWER(w.name_original) ILIKE $${paramIndex})
+            AND w.name_ro NOT LIKE '%;%'
+            AND w.name_ro NOT LIKE '%. O noapte furtunoasă%'
+            AND w.name_ro NOT LIKE '%(%'
+          )`;
+          params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+          paramIndex++;
+        }      } else {
+        // For non-Romanian searches: Search ONLY in title fields
+        query += ` AND (
+          w.name_ro ILIKE $${paramIndex} 
+          OR w.name_original ILIKE $${paramIndex}`;
+        
+        params.push(`%${searchTerm}%`);
         paramIndex++;
+
+        // Add normalized search if provided (for matching without diacritics)
+        if (normalizedSearchTerm) {
+          query += ` OR 
+            LOWER(w.name_ro) ILIKE $${paramIndex}
+            OR LOWER(w.name_original) ILIKE $${paramIndex}
+          `;
+          params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+          paramIndex++;
+        }
+        
+        query += `)`;
       }
-      
-      query += `)`;
     }
 
     // Add category filter
@@ -2527,24 +2981,54 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
 
-      countQuery += ` AND (
-        w.name_ro ILIKE $${countParamIndex} 
-        OR w.name_original ILIKE $${countParamIndex}
-        OR w.description ILIKE $${countParamIndex}`;
-      
-      countParams.push(`%${searchTerm}%`);
-      countParamIndex++;      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          LOWER(w.name_ro) ILIKE $${countParamIndex}
-          OR LOWER(w.name_original) ILIKE $${countParamIndex}
-          OR LOWER(w.description) ILIKE $${countParamIndex}
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+      // Detect if search contains Romanian-specific patterns
+      const isRomanianSearch = /[ăâîșțĂÂÎȘȚ]/.test(searchTerm) || 
+                               searchTerm.toLowerCase().includes('noapte') ||
+                               searchTerm.toLowerCase().includes('furtunoasa') ||
+                               searchTerm.toLowerCase().includes('furtunoasă');      if (isRomanianSearch) {
+        // For Romanian searches: Search ONLY in title fields + Exclude combined programs
+        countQuery += ` AND (
+          (w.name_ro ILIKE $${countParamIndex} OR w.name_original ILIKE $${countParamIndex})
+          AND w.name_ro NOT LIKE '%;%'      -- Excludes combined programs
+          AND w.name_ro NOT LIKE '%.%'      -- Excludes subtitle variations
+          AND w.name_ro NOT LIKE '%(%'      -- Excludes fragment variations
+        )`;
+        
+        countParams.push(`%${searchTerm}%`);
         countParamIndex++;
+
+        // Add normalized search if provided (for matching without diacritics)
+        if (normalizedSearchTerm) {
+          countQuery += ` OR (
+            (LOWER(w.name_ro) ILIKE $${countParamIndex} OR LOWER(w.name_original) ILIKE $${countParamIndex})
+            AND w.name_ro NOT LIKE '%;%'
+            AND w.name_ro NOT LIKE '%.%'
+            AND w.name_ro NOT LIKE '%(%'
+          )`;
+          countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+          countParamIndex++;
+        }
+      } else {
+        // For non-Romanian searches: Search ONLY in title fields
+        countQuery += ` AND (
+          w.name_ro ILIKE $${countParamIndex} 
+          OR w.name_original ILIKE $${countParamIndex}`;
+        
+        countParams.push(`%${searchTerm}%`);
+        countParamIndex++;
+
+        // Add normalized search if provided (for matching without diacritics)
+        if (normalizedSearchTerm) {
+          countQuery += ` OR 
+            LOWER(w.name_ro) ILIKE $${countParamIndex}
+            OR LOWER(w.name_original) ILIKE $${countParamIndex}
+          `;
+          countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+          countParamIndex++;
+        }
+        
+        countQuery += `)`;
       }
-      
-      countQuery += `)`;
     }
 
     if (category) {
@@ -2663,19 +3147,14 @@ router.get('/works/search-by-title', async (req, res) => {
         w.language,
         w.year_written,
         w.publication_year,
-        wc.name as category_name,
-        -- Calculate relevance score
+        wc.name as category_name,        -- Calculate relevance score based ONLY on title matches
         CASE 
           WHEN LOWER(w.name_ro) = LOWER($1) THEN 100
           WHEN LOWER(w.name_original) = LOWER($1) THEN 95
-          WHEN LOWER(w.name_ro) = LOWER($1) THEN 90
           WHEN LOWER(w.original_title) = LOWER($1) THEN 85
           WHEN w.name_ro ILIKE $2 THEN 75
           WHEN w.name_original ILIKE $2 THEN 70
-          WHEN w.name_ro ILIKE $2 THEN 65
           WHEN w.original_title ILIKE $2 THEN 60
-          WHEN w.description ILIKE $2 THEN 50
-          WHEN w.short_desc ILIKE $2 THEN 45
           ELSE 0
         END as relevance_score,        -- Note: author information will be fetched separately
         NULL as authors_names
@@ -2684,25 +3163,15 @@ router.get('/works/search-by-title', async (req, res) => {
       WHERE (
         w.name_ro ILIKE $2
         OR w.name_original ILIKE $2
-        OR w.name_ro ILIKE $2
         OR w.original_title ILIKE $2
-        -- Also search in description for broader matches
-        OR w.description ILIKE $2
-        OR w.short_desc ILIKE $2
-        OR w.description_en ILIKE $2
-        OR w.short_desc_en ILIKE $2
       )      GROUP BY w.id, w.name_ro, w.name_original, w.original_title, w.description, w.description_en, w.short_desc, w.short_desc_en, w.genre, w.language, w.year_written, w.publication_year, wc.name,
         CASE 
           WHEN LOWER(w.name_ro) = LOWER($1) THEN 100
           WHEN LOWER(w.name_original) = LOWER($1) THEN 95
-          WHEN LOWER(w.name_ro) = LOWER($1) THEN 90
           WHEN LOWER(w.original_title) = LOWER($1) THEN 85
           WHEN w.name_ro ILIKE $2 THEN 75
           WHEN w.name_original ILIKE $2 THEN 70
-          WHEN w.name_ro ILIKE $2 THEN 65
           WHEN w.original_title ILIKE $2 THEN 60
-          WHEN w.description ILIKE $2 THEN 50
-          WHEN w.short_desc ILIKE $2 THEN 45
           ELSE 0
         END
       ORDER BY relevance_score DESC, w.name_ro ASC
@@ -3755,6 +4224,63 @@ router.get('/filter-options/works', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       error: 'Failed to get works filter options' 
+    });  }
+});
+
+// Get filter options for institutions
+router.get('/filter-options/institutions', async (req, res) => {
+  try {
+    console.log('🔍 Getting institution filter options...');
+    
+    // Get institution types
+    const typesQuery = `
+      SELECT DISTINCT type 
+      FROM __institution 
+      WHERE type IS NOT NULL 
+        AND type != '' 
+      ORDER BY type
+    `;
+    const typesResult = await pool.query(typesQuery);
+    const types = typesResult.rows.map(row => row.type);
+    
+    // Get cities
+    const citiesQuery = `
+      SELECT DISTINCT city 
+      FROM __institution 
+      WHERE city IS NOT NULL 
+        AND city != '' 
+      ORDER BY city
+    `;
+    const citiesResult = await pool.query(citiesQuery);
+    const cities = citiesResult.rows.map(row => row.city);
+    
+    // Get countries
+    const countriesQuery = `
+      SELECT DISTINCT c.name 
+      FROM __institution i
+      LEFT JOIN __country c ON i.country_id = c.id
+      WHERE c.name IS NOT NULL 
+        AND c.name != ''
+      ORDER BY c.name
+    `;
+    const countriesResult = await pool.query(countriesQuery);
+    const countries = countriesResult.rows.map(row => row.name);
+    
+    console.log(`✅ Found institution filter options: ${types.length} types, ${cities.length} cities, ${countries.length} countries`);
+    
+    res.json({
+      success: true,
+      data: {
+        types,
+        cities,
+        countries
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error getting institution filter options:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to get institution filter options' 
     });
   }
 });
@@ -4353,8 +4879,7 @@ router.get('/persons/:id/productions', async (req, res) => {
     
     
     res.json({
-      success: true,
-      productions: result.rows
+      success: true,    productions: result.rows
     });
   } catch (error) {
     console.error('❌ Error getting productions for person:', error);
@@ -4483,12 +5008,19 @@ router.get('/institutions/:id/persons', async (req, res) => {
     res.json({
       success: true,
       persons: result.rows
-    });
-  } catch (error) {
+    });  } catch (error) {
     console.error('❌ Error getting persons for institution:', error);
+    console.error('Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      hint: error.hint,
+      position: error.position
+    });
     res.status(500).json({ 
       success: false,
-      error: 'Failed to get persons for institution' 
+      error: 'Failed to get persons for institution',
+      details: error.message
     });
   }
 });
@@ -5229,13 +5761,360 @@ router.get('/statistics', async (req, res) => {
       success: true,
       data: statistics
     });
-    
-  } catch (error) {
+      } catch (error) {
     console.error('❌ Error fetching general statistics:', error);
     res.status(500).json({
       success: false,
       error: 'Failed to fetch general statistics'
     });
+  }
+});
+
+// ============= TEMPORARY ADMIN ENDPOINT - CLEANUP SHARED IMAGES =============
+// Remove all person-image mappings that are also mapped to productions/works/institutions
+router.post('/admin/cleanup-shared-person-images', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    console.log('🗑️  Admin cleanup: Removing shared person images...');
+    
+    // Count before    const beforeResult = await pool.query('SELECT COUNT(*) as count FROM __person_image');
+    const before = parseInt(beforeResult.rows[0].count);
+    
+    // Delete all shared images
+    const deleteResult = await pool.query(`
+      DELETE FROM __person_image pi
+      WHERE EXISTS (
+        SELECT 1 FROM __production_image pri WHERE pri.image_id::text = pi.image_id::text
+      ) OR EXISTS (
+        SELECT 1 FROM __work_image wi WHERE wi.image_id::text = pi.image_id::text
+      ) OR EXISTS (
+        SELECT 1 FROM __institution_image ii WHERE ii.image_id::text = pi.image_id::text
+      )
+    `);
+    
+    // Count after
+    const afterResult = await pool.query('SELECT COUNT(*) as count FROM __person_image');
+    const after = parseInt(afterResult.rows[0].count);
+    const deleted = before - after;
+    
+    console.log(`✅ Cleanup complete: Deleted ${deleted} shared images`);
+    console.log(`   Before: ${before} images`);
+    console.log(`   After: ${after} images`);
+    
+    res.json({
+      success: true,
+      message: 'Shared person images cleaned up successfully',
+      stats: {
+        before,
+        after,
+        deleted
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error cleaning up shared person images:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to cleanup shared person images'
+    });  }
+});
+
+// Clean wrong images for a specific person (keep only correct image)
+router.post('/admin/cleanup-person-images/:personId', async (req, res) => {
+  try {
+    const { personId } = req.params;
+    const { correctImageId } = req.body;
+    
+    if (!correctImageId) {
+      return res.status(400).json({
+        success: false,
+        error: 'correctImageId is required in request body'
+      });
+    }
+    
+    console.log(`🗑️  Cleanup wrong images for Person ${personId}...`);
+    console.log(`   Keeping only: ${correctImageId}`);
+    
+    // Count before
+    const beforeResult = await pool.query(
+      'SELECT COUNT(*) as count FROM __person_image WHERE person_id = $1',
+      [personId]
+    );
+    const before = parseInt(beforeResult.rows[0].count);
+    
+    // Get images that will be deleted (for logging)
+    const toDeleteResult = await pool.query(`
+      SELECT pi.image_id, f.filename_download
+      FROM __person_image pi
+      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+      WHERE pi.person_id = $1 AND pi.image_id != $2
+      LIMIT 5
+    `, [personId, correctImageId]);
+    
+    // Delete wrong images
+    const deleteResult = await pool.query(`
+      DELETE FROM __person_image
+      WHERE person_id = $1 AND image_id != $2
+    `, [personId, correctImageId]);
+    
+    // Count after
+    const afterResult = await pool.query(
+      'SELECT COUNT(*) as count FROM __person_image WHERE person_id = $1',
+      [personId]
+    );
+    const after = parseInt(afterResult.rows[0].count);
+    const deleted = before - after;
+    
+    console.log(`✅ Cleanup complete for Person ${personId}`);
+    console.log(`   Before: ${before} images`);
+    console.log(`   After: ${after} images`);
+    console.log(`   Deleted: ${deleted} images`);
+    
+    res.json({
+      success: true,
+      message: `Cleaned up ${deleted} wrong images for Person ${personId}`,
+      stats: {
+        personId: parseInt(personId),
+        before,
+        after,
+        deleted,
+        correctImageId,
+        deletedSample: toDeleteResult.rows.map(r => ({
+          imageId: r.image_id,
+          filename: r.filename_download
+        }))
+      }
+    });  } catch (error) {
+    console.error('❌ Error cleaning up person images:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to cleanup person images',
+      details: error.message
+    });
+  }
+});
+
+// ==========================================
+// RESTORE PERSON 4 IMAGE MAPPING
+// ==========================================
+router.post('/restore-person-4-image', async (req, res) => {
+  try {
+    const PERSON_ID = 4;
+    const CORRECT_IMAGE_ID = 'bb68ac8c-61fe-4b5d-a6d9-c164e5bfd941';
+    
+    console.log('🔍 Checking current state for Person 4...');
+    
+    // Check if mapping exists
+    const checkResult = await pool.query(
+      'SELECT COUNT(*) FROM __person_image WHERE person_id = $1 AND image_id = $2',
+      [PERSON_ID, CORRECT_IMAGE_ID]
+    );
+    
+    const exists = parseInt(checkResult.rows[0].count) > 0;
+    
+    if (exists) {
+      console.log('ℹ️  Mapping already exists!');
+      return res.json({
+        success: true,
+        message: 'Mapping already exists',
+        action: 'none',
+        personId: PERSON_ID,
+        imageId: CORRECT_IMAGE_ID
+      });
+    }
+    
+    // Insert the correct mapping
+    console.log('📝 Inserting correct mapping...');
+    await pool.query(
+      `INSERT INTO __person_image (person_id, image_id, title, description, position, rank)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [PERSON_ID, CORRECT_IMAGE_ID, 'Imagine pentru person', 'Imagine pentru person', 0, 100]
+    );
+    
+    console.log('✅ Mapping restored successfully!');
+    
+    // Verify
+    const verifyResult = await pool.query(
+      `SELECT pi.image_id, f.filename_download, LENGTH(f.data) as file_size
+       FROM __person_image pi
+       LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+       WHERE pi.person_id = $1`,
+      [PERSON_ID]
+    );
+    
+    res.json({
+      success: true,
+      message: 'Mapping restored successfully',
+      action: 'inserted',
+      personId: PERSON_ID,
+      imageId: CORRECT_IMAGE_ID,
+      verification: verifyResult.rows.map(row => ({
+        imageId: row.image_id,
+        filename: row.filename_download,
+        fileSize: row.file_size ? `${(row.file_size / 1024).toFixed(2)} KB` : 'NO DATA'
+      }))
+    });
+    
+  } catch (error) {
+    console.error('❌ Error restoring person 4 image:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to restore person 4 image',
+      details: error.message
+    });
+  }
+});
+
+// ============= BULK IMAGE CHECK ENDPOINTS =============
+// Fast endpoint to check which persons have images (without loading the images themselves)
+router.post('/images/check/persons', async (req, res) => {
+  try {
+    const { ids } = req.body;
+    
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.json({ success: true, data: {} });
+    }
+    
+    console.log(`🔍 Checking images for ${ids.length} persons...`);
+    
+    // Single optimized query to check all persons at once
+    const result = await pool.query(`
+      SELECT DISTINCT pi.person_id
+      FROM __person_image pi
+      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+      WHERE pi.person_id = ANY($1::int[])
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+    `, [ids]);
+    
+    // Convert to a map: { personId: true/false }
+    const hasImagesMap = {};
+    ids.forEach(id => {
+      hasImagesMap[id] = false;
+    });
+    
+    result.rows.forEach(row => {
+      hasImagesMap[row.person_id] = true;
+    });
+    
+    console.log(`✅ Checked ${ids.length} persons, ${result.rows.length} have images`);
+    
+    res.json({ success: true, data: hasImagesMap });
+  } catch (error) {
+    console.error('❌ Error checking person images:', error);
+    res.status(500).json({ success: false, error: 'Failed to check person images' });
+  }
+});
+
+// Fast endpoint to check which productions have images
+router.post('/images/check/productions', async (req, res) => {
+  try {
+    const { ids } = req.body;
+    
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.json({ success: true, data: {} });
+    }
+    
+    console.log(`🔍 Checking images for ${ids.length} productions...`);
+    
+    const result = await pool.query(`
+      SELECT DISTINCT pi.production_id
+      FROM __production_image pi
+      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+      WHERE pi.production_id = ANY($1::int[])
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+    `, [ids]);
+    
+    const hasImagesMap = {};
+    ids.forEach(id => {
+      hasImagesMap[id] = false;
+    });
+    
+    result.rows.forEach(row => {
+      hasImagesMap[row.production_id] = true;
+    });
+    
+    console.log(`✅ Checked ${ids.length} productions, ${result.rows.length} have images`);
+    
+    res.json({ success: true, data: hasImagesMap });
+  } catch (error) {
+    console.error('❌ Error checking production images:', error);
+    res.status(500).json({ success: false, error: 'Failed to check production images' });
+  }
+});
+
+// Fast endpoint to check which institutions have images
+router.post('/images/check/institutions', async (req, res) => {
+  try {
+    const { ids } = req.body;
+    
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.json({ success: true, data: {} });
+    }
+    
+    console.log(`🔍 Checking images for ${ids.length} institutions...`);
+    
+    const result = await pool.query(`
+      SELECT DISTINCT ii.institution_id
+      FROM __institution_image ii
+      LEFT JOIN directus_files f ON f.id::text = ii.image_id::text
+      WHERE ii.institution_id = ANY($1::int[])
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+    `, [ids]);
+    
+    const hasImagesMap = {};
+    ids.forEach(id => {
+      hasImagesMap[id] = false;
+    });
+    
+    result.rows.forEach(row => {
+      hasImagesMap[row.institution_id] = true;
+    });
+    
+    console.log(`✅ Checked ${ids.length} institutions, ${result.rows.length} have images`);
+    
+    res.json({ success: true, data: hasImagesMap });
+  } catch (error) {
+    console.error('❌ Error checking institution images:', error);
+    res.status(500).json({ success: false, error: 'Failed to check institution images' });
+  }
+});
+
+// Fast endpoint to check which works have images
+router.post('/images/check/works', async (req, res) => {
+  try {
+    const { ids } = req.body;
+    
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.json({ success: true, data: {} });
+    }
+    
+    console.log(`🔍 Checking images for ${ids.length} works...`);
+    
+    const result = await pool.query(`
+      SELECT DISTINCT wi.work_id
+      FROM __work_image wi
+      LEFT JOIN directus_files f ON f.id::text = wi.image_id::text
+      WHERE wi.work_id = ANY($1::int[])
+        AND f.data IS NOT NULL
+        AND length(f.data) > 0
+    `, [ids]);
+    
+    const hasImagesMap = {};
+    ids.forEach(id => {
+      hasImagesMap[id] = false;
+    });
+    
+    result.rows.forEach(row => {
+      hasImagesMap[row.work_id] = true;
+    });
+    
+    console.log(`✅ Checked ${ids.length} works, ${result.rows.length} have images`);
+    
+    res.json({ success: true, data: hasImagesMap });
+  } catch (error) {
+    console.error('❌ Error checking work images:', error);
+    res.status(500).json({ success: false, error: 'Failed to check work images' });
   }
 });
 

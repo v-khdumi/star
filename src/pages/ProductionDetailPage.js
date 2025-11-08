@@ -28,6 +28,11 @@ const ProductionDetailPage = () => {
   const { canManageContent } = useAuth();
   const { useSeparatePages } = useDesignSettings();
   
+  // COMPACT STYLES - defined ONCE, never change on re-render
+  const compactHeaderStyle = useMemo(() => ({ marginBottom: '0.25rem' }), []);
+  const compactGridStyle = useMemo(() => ({ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }), []);
+  const compactFlexStyle = useMemo(() => ({ display: 'flex', flexDirection: 'column', gap: '0.25rem' }), []);
+  
   // Debug authentication and routing
   console.log('🎭 ProductionDetailPage - component loaded with:', {
     id,
@@ -47,10 +52,11 @@ const ProductionDetailPage = () => {
   // Debug authentication
   console.log(' ProductionDetailPage - canManageContent:', canManageContent());
   console.log(' ProductionDetailPage: useSeparatePages value:', useSeparatePages);
-    const [production, setProduction] = useState(null);  
+  const [production, setProduction] = useState(null);  
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedWorks, setRelatedWorks] = useState([]);
   const [relatedInstitutions, setRelatedInstitutions] = useState([]);
+  const [references, setReferences] = useState([]); // Biblioteca digitală references
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
@@ -307,7 +313,21 @@ const ProductionDetailPage = () => {
               }
             })
             .catch(error => {
-              console.warn('❌ ProductionDetailPage: Could not load gallery images:', error);
+              console.warn('❌ ProductionDetailPage: Could not load gallery images:', error);            }),
+          
+          // Fetch biblioteca-digitala.ro references
+          apiClient.get(`/integrated/productions/${id}/references`)
+            .then(response => {
+              if (response.data.success && Array.isArray(response.data.data)) {
+                setReferences(response.data.data);
+                console.log('✅ ProductionDetailPage: Biblioteca digitală references loaded:', response.data.data.length);
+              } else {
+                setReferences([]);
+              }
+            })
+            .catch(error => {
+              console.warn('❌ ProductionDetailPage: Could not load biblioteca-digitala.ro references:', error);
+              setReferences([]);
             })
         ];
 
@@ -472,11 +492,10 @@ const ProductionDetailPage = () => {
               backgroundImage: 'url(/assets/images/pattern.png)',
               backgroundRepeat: 'repeat',
               backgroundSize: '120px',
-            }}></div>
-              {/* Production Poster Image */}
+            }}></div>            {/* Production Poster Image */}
             <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">
               <img 
-                src={(production.images && production.images[0]?.url) || production.image_url || (gallery && gallery.length > 0 ? gallery[0].url : null) || externalImageService.getFallbackImage('production')}
+                src={(production.images && production.images[0]?.url) || production.image_url || production.poster_url || production.image || (gallery && gallery.length > 0 ? gallery[0].url : null) || externalImageService.getFallbackImage('production')}
                 alt={`Afiș pentru ${production.title}`}
                 className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
                 onError={(e) => {
@@ -484,120 +503,195 @@ const ProductionDetailPage = () => {
                   e.target.src = externalImageService.getFallbackImage('production');
                 }}
               />
-            </div>
-              {/* Title and Institution */}
-            <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
-              <h1 className="text-lg sm:text-xl font-bold break-words">
-                {cleanText(production.title_ro || production.title) || 'Spectacol'}
-              </h1>
+            </div>            {/* Title and Institution */}
+            <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">              <div className="space-y-1">                <h1 className="text-lg sm:text-xl font-bold break-words">
+                  {cleanText(production.title_ro || production.title) || 'Spectacol'}
+                </h1>
+              </div>
               {production.institution?.name && (
-                <p className="text-indigo-100 font-medium text-xs sm:text-sm break-words">{production.institution.name}</p>
+                <p className="text-indigo-100 font-medium text-xs sm:text-sm break-words mt-2">{production.institution.name}</p>
               )}
             </div>
           </div>
         </div>
         <div className="mt-20 sm:mt-24"></div>      </StandardCard>      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16 mt-8">        {/* Main Content - All Sections Flow Naturally with Better Auto-sizing and More Space */}
-        <div className="grid gap-6 sm:gap-8 grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 auto-rows-min items-start">
-          {/* All individual sections/cards - they will flow naturally across available columns with more breathing room */}
-            {/* Basic Information - doar dacă există cel puțin un câmp cu date */}
-            {(production.production_type || production.genre || production.language || production.duration || 
-              production.age_restriction || production.authors || production.director || production.writer ||
-              production.crew || production.cast_members || production.team_members || production.country) && (              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
+        <div className="grid gap-6 sm:gap-8 grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 auto-rows-fr items-stretch">
+          {/* All individual sections/cards - they will flow naturally across available columns with more breathing room */}{/* Basic Information - doar dacă există cel puțin un câmp cu date */}            {(production.production_type || production.genre || production.language || production.duration || 
+              production.age_restriction || production.authors || production.director || production.assistant_director ||
+              production.scenographer || production.choreographer || production.costume_designer ||
+              production.lighting_designer || production.sound_designer || production.video_designer ||
+              production.music_composer || production.dramaturg || production.producer || production.executive_producer ||              production.writer || production.crew || production.cast_members || production.team_members || production.country) && (<StandardCard>                <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0" style={compactHeaderStyle}>
                   <i className="fas fa-info-circle text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Informații de bază</span>
-                </h3>
-                  <div className="space-y-1 text-sm">{production.production_type && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Tip spectacol:</div>
-                      <div className="text-gray-900">{cleanText(production.production_type)}</div>
+                </h3>                  <div className="text-sm" style={compactGridStyle}>{production.production_type && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Tip spectacol:</span>
+                      <span className="text-gray-900">{cleanText(production.production_type)}</span>
+                    </div>
+                  )}
+                  {production.type && production.type !== production.production_type && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Tip:</span>
+                      <span className="text-gray-900">{cleanText(production.type)}</span>
                     </div>
                   )}
                   {production.genre && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Gen:</div>
-                      <div className="text-gray-900">{cleanText(production.genre)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Gen:</span>
+                      <span className="text-gray-900">{cleanText(production.genre)}</span>
                     </div>
                   )}
                   {production.language && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Limba:</div>
-                      <div className="text-gray-900">{cleanText(production.language)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Limba:</span>
+                      <span className="text-gray-900">{cleanText(production.language)}</span>
                     </div>
-                  )}                  {production.country && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Țara de origine:</div>
-                      <div className="text-gray-900">{cleanText(production.country)}</div>
+                  )}
+                  {production.country && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Țara de origine:</span>
+                      <span className="text-gray-900">{cleanText(production.country)}</span>
                     </div>
                   )}
                   {production.duration && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Durată:</div>
-                      <div className="text-gray-900">{cleanText(production.duration)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Durată:</span>
+                      <span className="text-gray-900">{cleanText(production.duration)}</span>
                     </div>
-                  )}                  {production.age_restriction && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Restricție vârstă:</div>
-                      <div className="text-gray-900">{cleanText(production.age_restriction)}</div>
+                  )}
+                  {production.age_restriction && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Restricție vârstă:</span>
+                      <span className="text-gray-900">{cleanText(production.age_restriction)}</span>
                     </div>
                   )}
                   {production.season && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Stagiune:</div>
-                      <div className="text-gray-900">{cleanText(production.season)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Stagiune:</span>
+                      <span className="text-gray-900">{cleanText(production.season)}</span>
                     </div>
                   )}
                   {production.authors && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Autor/i:</div>
-                      <div className="text-gray-900">{cleanText(production.authors)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Autor/i:</span>
+                      <span className="text-gray-900">{cleanText(production.authors)}</span>
                     </div>
                   )}
                   {production.writer && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Scenarist:</div>
-                      <div className="text-gray-900">{cleanText(production.writer)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Scenarist:</span>
+                      <span className="text-gray-900">{cleanText(production.writer)}</span>
                     </div>
                   )}
                   {production.director && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Regizor:</div>
-                      <div className="text-gray-900">{cleanText(production.director)}</div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Regizor:</span>
+                      <span className="text-gray-900">{cleanText(production.director)}</span>
+                    </div>                  )}
+                  {production.assistant_director && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Regizor asistent:</span>
+                      <span className="text-gray-900">{cleanText(production.assistant_director)}</span>
                     </div>
                   )}
+                  {production.scenographer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Scenograf:</span>
+                      <span className="text-gray-900">{cleanText(production.scenographer)}</span>
+                    </div>
+                  )}
+                  {production.choreographer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Coregraf:</span>
+                      <span className="text-gray-900">{cleanText(production.choreographer)}</span>
+                    </div>
+                  )}
+                  {production.costume_designer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Designer costume:</span>
+                      <span className="text-gray-900">{cleanText(production.costume_designer)}</span>
+                    </div>
+                  )}
+                  {production.lighting_designer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Designer lumini:</span>
+                      <span className="text-gray-900">{cleanText(production.lighting_designer)}</span>
+                    </div>
+                  )}
+                  {production.sound_designer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Designer sunet:</span>
+                      <span className="text-gray-900">{cleanText(production.sound_designer)}</span>
+                    </div>
+                  )}
+                  {production.video_designer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Designer video:</span>
+                      <span className="text-gray-900">{cleanText(production.video_designer)}</span>
+                    </div>
+                  )}
+                  {production.music_composer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Compozitor muzică:</span>
+                      <span className="text-gray-900">{cleanText(production.music_composer)}</span>
+                    </div>
+                  )}
+                  {production.dramaturg && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Dramaturg:</span>
+                      <span className="text-gray-900">{cleanText(production.dramaturg)}</span>
+                    </div>
+                  )}
+                  {production.producer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Producător:</span>
+                      <span className="text-gray-900">{cleanText(production.producer)}</span>
+                    </div>
+                  )}
+                  {production.executive_producer && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-gray-500 font-medium min-w-[140px] shrink-0">Producător executiv:</span>
+                      <span className="text-gray-900">{cleanText(production.executive_producer)}</span>
+                    </div>                  )}
+                </div>
+                
+                {/* Rich text fields - separate section with minimal spacing */}
+                <div className="space-y-2 mt-2">
                   {production.crew && (
                     <div>
-                      <div className="text-gray-500 font-medium">Echipa tehnică:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                      <div className="text-gray-500 font-medium text-sm">Echipa tehnică:</div>
+                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.crew, true) }} />
                       </div>
                     </div>
                   )}
                   {production.cast_members && (
                     <div>
-                      <div className="text-gray-500 font-medium">Distribuția:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                      <div className="text-gray-500 font-medium text-sm">Distribuția:</div>
+                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.cast_members, true) }} />
                       </div>
                     </div>
                   )}
                   {production.team_members && (
                     <div>
-                      <div className="text-gray-500 font-medium">Membri echipă:</div>                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                      <div className="text-gray-500 font-medium text-sm">Membri echipă:</div>
+                      <div className="prose prose-gray prose-sm max-w-none rich-text-content">
                         <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.team_members, true) }} />
                       </div>
                     </div>
                   )}
-              </div>
+                </div>
             </StandardCard>
             )}            
-            {/* Premiere Details */}
-            {(production.premiere_date || production.premiere_year || production.year || 
+            {/* Premiere Details */}            {(production.premiere_date || production.premiere_year || production.year || 
               (production.venue_city || production.venueCity || production.city || production.premiere_city || production.orasul || production.institution_city) || 
               production.venue_country || production.venue_name || production.hall_name ||
-              production.end_date || production.closing_date || production.premiere_venue || production.premiere_hall) && (              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
-                  <i className="fas fa-calendar-alt text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Detalii premieră și reprezentări</span>
-                </h3>
-                  <div className="space-y-1 text-sm">{production.premiere_date && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Data premierei:</div>
-                      <div className="text-gray-900">
+              production.end_date || production.closing_date || production.premiere_venue || production.premiere_hall) && (              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0" style={{ marginBottom: '0.25rem !important' }}>
+                  <i className="fas fa-calendar-alt text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Detalii premieră și reprezentări</span>                </h3>
+                  <div className="text-sm" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }}>{production.premiere_date && (
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Data premierei:</span>
+                      <span className="text-gray-900">
                         {(() => {
                           try {
                             // Handle dates in format "YYYY.MM.DD" or standard formats
@@ -609,77 +703,95 @@ const ProductionDetailPage = () => {
                             if (isNaN(date.getTime())) {
                               return production.premiere_date; // fallback to original string
                             }
-                            return date.toLocaleDateString('ro-RO');
-                          } catch (error) {
+                            return date.toLocaleDateString('ro-RO');                          } catch (error) {
                             return production.premiere_date; // fallback to original string
                           }
                         })()}
-                      </div>
+                      </span>
+                    </div>
+                  )}
+                  {production.premiere_month && !production.premiere_date && (
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Luna premierei:</span>
+                      <span className="text-gray-900">{cleanText(production.premiere_month)}</span>
                     </div>
                   )}
                   {!production.premiere_date && (production.premiere_year || production.year) && (
-                    <div>
-                      <div className="text-gray-500 font-medium">An premieră:</div>
-                      <div className="text-gray-900">{production.premiere_year || production.year}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">An premieră:</span>
+                      <span className="text-gray-900">{production.premiere_year || production.year}</span>
+                    </div>
+                  )}
+                  {production.premiere_month && (
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Luna premierei:</span>
+                      <span className="text-gray-900">{cleanText(production.premiere_month)}</span>
+                    </div>
+                  )}
+                  {production.show_date && production.show_date !== production.premiere_date && (
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Data spectacolului:</span>
+                      <span className="text-gray-900">{cleanText(production.show_date)}</span>
                     </div>
                   )}
                   {production.end_date && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Data sfârșitului:</div>
-                      <div className="text-gray-900">{cleanText(production.end_date)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Data sfârșitului:</span>
+                      <span className="text-gray-900">{cleanText(production.end_date)}</span>
                     </div>
                   )}
                   {production.closing_date && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Data închiderii:</div>
-                      <div className="text-gray-900">{cleanText(production.closing_date)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Data închiderii:</span>
+                      <span className="text-gray-900">{cleanText(production.closing_date)}</span>
                     </div>
                   )}
                   {production.premiere_venue && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Locul premierei:</div>
-                      <div className="text-gray-900">{cleanText(production.premiere_venue)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Locul premierei:</span>
+                      <span className="text-gray-900">{cleanText(production.premiere_venue)}</span>
                     </div>
                   )}
                   {production.premiere_hall && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Sala premierei:</div>
-                      <div className="text-gray-900">{cleanText(production.premiere_hall)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Sala premierei:</span>
+                      <span className="text-gray-900">{cleanText(production.premiere_hall)}</span>
                     </div>
                   )}
                   {(production.venue_city || production.venueCity || production.city || production.premiere_city || production.orasul || production.institution_city) && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Orașul:</div>
-                      <div className="text-gray-900">{cleanText(production.venue_city || production.venueCity || production.city || production.premiere_city || production.orasul || production.institution_city)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Orașul:</span>
+                      <span className="text-gray-900">{cleanText(production.venue_city || production.venueCity || production.city || production.premiere_city || production.orasul || production.institution_city)}</span>
                     </div>
                   )}
                   {production.venue_country && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Țară:</div>
-                      <div className="text-gray-900">{cleanText(production.venue_country)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Țară:</span>
+                      <span className="text-gray-900">{cleanText(production.venue_country)}</span>
                     </div>
                   )}
                   {production.venue_name && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Locul spectacolului:</div>
-                      <div className="text-gray-900">{cleanText(production.venue_name)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Locul spectacolului:</span>
+                      <span className="text-gray-900">{cleanText(production.venue_name)}</span>
                     </div>
-                  )}                  {production.hall_name && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Sală:</div>
-                      <div className="text-gray-900">{cleanText(production.hall_name)}</div>
+                  )}
+                  {production.hall_name && (
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Sală:</span>
+                      <span className="text-gray-900">{cleanText(production.hall_name)}</span>
                     </div>
                   )}
                   {production.performances_count && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Număr reprezentații din sezon:</div>
-                      <div className="text-gray-900">{cleanText(production.performances_count)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Număr reprezentații din sezon:</span>
+                      <span className="text-gray-900">{cleanText(production.performances_count)}</span>
                     </div>
                   )}
                   {production.total_performances && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Total reprezentații:</div>
-                      <div className="text-gray-900">{cleanText(production.total_performances)}</div>
+                    <div className="flex">
+                      <span className="text-gray-500 font-medium min-w-[140px]">Total reprezentații:</span>
+                      <span className="text-gray-900">{cleanText(production.total_performances)}</span>
                     </div>
                   )}
                 </div>
@@ -690,7 +802,7 @@ const ProductionDetailPage = () => {
               production.instagram_url || production.youtube_url || production.ticket_url ||
               production.facebook || production.instagram || production.youtube || 
               production.twitter || production.website || production.imdb_url || 
-              production.cinemagia_url || production.trailer_url || production.official_site) && (              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
+              production.cinemagia_url || production.trailer_url || production.official_site) && (              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                   <i className="fas fa-link text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Link-uri externe</span>
                 </h3>
@@ -702,7 +814,7 @@ const ProductionDetailPage = () => {
                       rel="noopener noreferrer"
                       className="flex items-center p-4 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
                     >
-                      <i className="fas fa-globe text-blue-600 w-5 mr-3"></i>
+                      <i className="fas fa-globe text-blue-600 w-5 mr-3 flex-shrink-0"></i>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">Site oficial</span>
                       </div>
@@ -716,7 +828,7 @@ const ProductionDetailPage = () => {
                       rel="noopener noreferrer"
                       className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
                     >
-                      <i className="fas fa-play text-red-600 w-5 mr-3"></i>
+                      <i className="fas fa-play text-red-600 w-5 mr-3 flex-shrink-0"></i>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">Trailer</span>
                       </div>
@@ -730,7 +842,7 @@ const ProductionDetailPage = () => {
                       rel="noopener noreferrer"
                       className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
                     >
-                      <i className="fas fa-film text-yellow-600 w-5 mr-3"></i>
+                      <i className="fas fa-film text-yellow-600 w-5 mr-3 flex-shrink-0"></i>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">IMDb</span>
                       </div>
@@ -744,7 +856,7 @@ const ProductionDetailPage = () => {
                       rel="noopener noreferrer"
                       className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
                     >
-                      <i className="fas fa-video text-purple-600 w-5 mr-3"></i>
+                      <i className="fas fa-video text-purple-600 w-5 mr-3 flex-shrink-0"></i>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">Cinemagia</span>
                       </div>
@@ -828,7 +940,7 @@ const ProductionDetailPage = () => {
                       rel="noopener noreferrer"
                       className="flex items-center p-3 rounded-md hover:bg-indigo-50 transition-colors border border-gray-200"
                     >
-                      <i className="fas fa-ticket-alt text-green-600 w-5 mr-3"></i>
+                      <i className="fas fa-ticket-alt text-green-600 w-5 mr-3 flex-shrink-0"></i>
                       <div className="flex-1">
                         <span className="text-indigo-600 font-medium">Bilete</span>
                       </div>
@@ -838,7 +950,7 @@ const ProductionDetailPage = () => {
                 </div>
               </StandardCard>
             )}            {/* Social Share Section */}
-            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
+            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-share-alt text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Distribuie:</span>
               </h3>
@@ -846,22 +958,20 @@ const ProductionDetailPage = () => {
                 title={cleanText(production.title)}
               />            </StandardCard>
 
-          {/* Related Institutions Section */}
-          {relatedInstitutions && relatedInstitutions.length > 0 && (
-            <StandardCard>
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-gray-700 flex items-start min-w-0">
+          {/* Related Institutions Section */}          {relatedInstitutions && relatedInstitutions.length > 0 && (            <StandardCard>
+              <div className="flex items-center justify-between" style={{ marginBottom: '0.25rem' }}>
+                <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0">
                   <i className="fas fa-building text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Instituții asociate ({relatedInstitutions.length})</span>
                 </h3>
-              </div>              <div className="space-y-3">
+              </div><div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 6)).map((institution, index) => (
                   <Link
                     key={`institution-${institution.id}-${index}`}
                     to={`/institutii/${institution.id}`}
-                    className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group"
+                    className="flex items-center p-2 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group"
                   >
-                    <i className="fas fa-building text-indigo-500 w-5 mr-3"></i>
+                    <i className="fas fa-building text-indigo-500 w-5 mr-3 flex-shrink-0"></i>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-gray-900 break-words group-hover:text-blue-600">
                         {cleanText(institution.name)}
@@ -895,9 +1005,10 @@ const ProductionDetailPage = () => {
               )}
             </StandardCard>
           )}{/* Detailed Information Column - wider sections that span multiple columns */}          {/* Title Variations - more compact layout */}
-          {(production.title_en || production.original_title || production.name_original || production.name_ro) && (
+          {(production.title_en || (production.title && production.title !== production.title_ro) || 
+            production.original_title || production.name_original || production.name_ro) && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-globe text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Variații ale titlului</span>
               </h3>
@@ -909,52 +1020,113 @@ const ProductionDetailPage = () => {
                     <div className="text-gray-900 italic">{cleanText(production.title_en)}</div>
                   </div>
                 )}
-                {(production.original_title || production.name_original) && (
+                {production.title && production.title !== production.title_ro && (
                   <div>
                     <div className="text-gray-500 font-medium">Titlu original:</div>
-                    <div className="text-gray-900 italic">{cleanText(production.original_title || production.name_original)}</div>
+                    <div className="text-gray-900 italic">{cleanText(production.title)}</div>
                   </div>
                 )}
-                {production.name_ro && (
+                {production.original_title && production.original_title !== production.title && (
                   <div>
-                    <div className="text-gray-500 font-medium">Denumire românească:</div>
+                    <div className="text-gray-500 font-medium">Titlu original (alt):</div>
+                    <div className="text-gray-900 italic">{cleanText(production.original_title)}</div>
+                  </div>
+                )}
+                {production.name_original && production.name_original !== production.title && production.name_original !== production.original_title && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Denumire originală:</div>
+                    <div className="text-gray-900 italic">{cleanText(production.name_original)}</div>
+                  </div>
+                )}
+                {production.name_ro && production.name_ro !== production.title_ro && (
+                  <div>
+                    <div className="text-gray-500 font-medium">Denumire română:</div>
                     <div className="text-gray-900">{cleanText(production.name_ro)}</div>
                   </div>
                 )}
               </div>
             </StandardCard>
-          )}
-
-          {/* Synopsis Section - spans across columns for better readability */}
-          {production.synopsis && production.synopsis.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
+          )}{/* Synopsis Section - spans across columns for better readability */}
+          {(production.synopsis || production.synopsis_ro || production.synopsis_en) && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                   <i className="fas fa-file-alt text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Sinopsis</span>
-                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
-                  <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.synopsis, true) }} />
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(production.synopsis_ro || production.synopsis) && (
+                  <div className="mb-4">
+                    {production.synopsis_ro && production.synopsis_en && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.synopsis_ro || production.synopsis, true) }} />
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {production.synopsis_en && production.synopsis_en !== production.synopsis && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.synopsis_en, true) }} />
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             </div>
-          )}
-
-          {/* Short Description Section */}
+          )}          {/* Short Description Section */}
           {production.short_description && production.short_description.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-6 flex items-start min-w-0">
-                  <i className="fas fa-file-text text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Descriere scurtă</span>
-                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                <i className="fas fa-file-text text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Descriere scurtă</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.short_description, true) }} />
                 </div>
               </StandardCard>
-            </div>
-          )}          {/* Description Section - spans multiple columns for readability */}
-          {production.description && production.description.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          )}{/* Description Section - spans multiple columns for readability */}
+          {(production.description || production.description_ro || production.description_en) && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                   <i className="fas fa-align-left text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Descriere</span>
-                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
-                  <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.description, true) }} />
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(production.description_ro || production.description) && (
+                  <div className="mb-4">
+                    {production.description_ro && production.description_en && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.description_ro || production.description, true) }} />
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {production.description_en && production.description_en !== production.description && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.description_en, true) }} />
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             </div>
           )}
@@ -962,7 +1134,7 @@ const ProductionDetailPage = () => {
           {/* Locul spectacolului Section */}
           {((production.venue_name && production.venue_name !== production.salaPremierei && production.venue_name !== production.premiere_venue) || 
             (production.hall_name && production.hall_name !== production.salaPremierei && production.hall_name !== production.premiere_venue) || 
-            (production.venue_country)) && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+            (production.venue_country)) && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-map-marker-alt text-indigo-500 mr-2 flex-shrink-0"></i>                <span className="break-words">Locul spectacolului</span>
               </h3>
               
@@ -987,42 +1159,65 @@ const ProductionDetailPage = () => {
                 )}
               </div>
             </StandardCard>            
-          )}
-
-          {/* Program Notes Section */}
-          {production.program_notes && production.program_notes.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          )}          {/* Program Notes Section */}
+          {(production.program_notes || production.program_notes_ro || production.program_notes_en) && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                   <i className="fas fa-file-alt text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Note de program</span>
-                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
-                  <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.program_notes, true) }} />
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(production.program_notes_ro || production.program_notes) && (
+                  <div className="mb-4">
+                    {production.program_notes_ro && production.program_notes_en && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.program_notes_ro || production.program_notes, true) }} />
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {production.program_notes_en && production.program_notes_en !== production.program_notes && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="prose prose-gray max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.program_notes_en, true) }} />
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             </div>
           )}
 
           {/* Historical Context Section */}
-          {production.historical_context && production.historical_context.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          {production.historical_context && production.historical_context.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-history text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Context istoric</span>
               </h3>              <div className="prose prose-gray max-w-none rich-text-content">
                 <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.historical_context, true) }} />
               </div>
             </StandardCard>
-          )}
-
-          {/* Critical Analysis Section */}
+          )}          {/* Critical Analysis Section */}
           {production.critical_analysis && production.critical_analysis.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">              <StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
-                  <i className="fas fa-search text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Analiză critică</span>
-                </h3>                <div className="prose prose-gray max-w-none rich-text-content">
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                <i className="fas fa-search text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Analiză critică</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.critical_analysis, true) }} />
                 </div>
               </StandardCard>
-            </div>
-          )}          {/* Reception Impact Section */}
-          {production.reception_impact && production.reception_impact.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          )}{/* Reception Impact Section */}
+          {production.reception_impact && production.reception_impact.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-chart-line text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Recepție și impact</span>
               </h3>              <div className="prose prose-gray max-w-none rich-text-content">
@@ -1034,7 +1229,7 @@ const ProductionDetailPage = () => {
           {/* Critical Reception Section */}
           {production.critical_reception && production.critical_reception.trim() && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-star text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Recepția critică</span>
               </h3>
@@ -1047,7 +1242,7 @@ const ProductionDetailPage = () => {
           {/* Press Coverage Section */}
           {production.press_coverage && production.press_coverage.trim() && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-newspaper text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Acoperire media</span>
               </h3>
@@ -1060,7 +1255,7 @@ const ProductionDetailPage = () => {
           {/* Audience Reception Section */}
           {production.audience_reception && production.audience_reception.trim() && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-users text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Recepția publicului</span>
               </h3>
@@ -1071,7 +1266,7 @@ const ProductionDetailPage = () => {
           )}
 
           {/* Awards Section */}
-          {production.awards && production.awards.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          {production.awards && production.awards.trim() && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-trophy text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Premii și recunoașteri</span>
               </h3>              <div className="prose prose-gray max-w-none rich-text-content">
@@ -1080,23 +1275,21 @@ const ProductionDetailPage = () => {
             </StandardCard>
           )}          {/* Production Notes Section */}
           {production.production_notes && production.production_notes.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
-              <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
-                  <i className="fas fa-clipboard text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Note de producție</span>
-                </h3>
-                <div className="prose prose-gray max-w-none rich-text-content">
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                <i className="fas fa-clipboard text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Note de producție</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.production_notes, true) }} />
                 </div>
               </StandardCard>
-            </div>
           )}
 
           {/* Artistic Concept Section */}
           {production.artistic_concept && production.artistic_concept.trim() && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-palette text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Concept artistic</span>
               </h3>
@@ -1109,7 +1302,7 @@ const ProductionDetailPage = () => {
           {/* Technical Requirements Section */}
           {production.technical_requirements && production.technical_requirements.trim() && (
             <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-cogs text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Cerințe tehnice</span>
               </h3>
@@ -1117,25 +1310,21 @@ const ProductionDetailPage = () => {
                 <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.technical_requirements, true) }} />
               </div>
             </StandardCard>
-          )}
-
-          {/* Tour History Section */}
+          )}          {/* Tour History Section */}
           {production.tour_history && production.tour_history.trim() && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
-              <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
-                  <i className="fas fa-route text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Istoric turnee</span>
-                </h3>
-                <div className="prose prose-gray max-w-none rich-text-content">
+            <StandardCard>
+              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                <i className="fas fa-route text-indigo-500 mr-2 flex-shrink-0"></i>
+                <span className="break-words">Istoric turnee</span>
+              </h3>
+              <div className="prose prose-gray max-w-none rich-text-content">
                   <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.tour_history, true) }} />
                 </div>
               </StandardCard>
-            </div>
           )}
 
           {/* Dynamic Fields Section */}
-          {dynamicFields && dynamicFields.length > 0 && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+          {dynamicFields && dynamicFields.length > 0 && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                 <i className="fas fa-info-circle text-indigo-500 mr-2 flex-shrink-0"></i>
                 <span className="break-words">Informații suplimentare</span>
               </h3>
@@ -1145,29 +1334,174 @@ const ProductionDetailPage = () => {
                 entityType="production"
               />
             </StandardCard>
-          )}          {/* Administrative Information - doar pentru admini și editori */}          {canManageContent() && (production.reference || production.work_ids || production.hours || production.minutes || 
+          )}          {/* Referințe critice - public section for notes, bibliography and digital library */}          {(production.notes || production.notes_ro || production.notes_en || production.bibliography || production.digital_library_url || references.length > 0) && (
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-2">
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                  <i className="fas fa-quote-left text-indigo-500 mr-2 flex-shrink-0"></i>
+                  <span className="break-words">Referințe critice</span>
+                </h3>
+                  <div className="space-y-4">                  {/* Biblioteca-digitala.ro references */}
+                  {references.length > 0 && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">                      <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-start">
+                        <i className="fas fa-book-open text-blue-600 mr-2 flex-shrink-0"></i>
+                        Referințe din Biblioteca Digitală
+                      </h4>
+                      <div className="space-y-3">
+                        {references.map((ref) => (
+                          <div key={`ref-${ref.id}`} className="bg-white rounded p-3 shadow-sm">
+                            <a
+                              href={ref.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:text-blue-800 hover:underline font-medium text-sm flex items-start"
+                            >
+                              <i className="fas fa-external-link-alt mr-2 flex-shrink-0 text-xs mt-1"></i>
+                              <span className="break-words">Vezi în Biblioteca Digitală</span>
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Additional URLs from text fields */}
+                  {(() => {
+                    const urls = [];
+                    
+                    // Add digital_library_url if exists
+                    if (production.digital_library_url) {
+                      urls.push(production.digital_library_url);
+                    }
+                    
+                    // Extract URLs from text fields
+                    const extractUrls = (text) => {
+                      if (!text) return [];
+                      const allUrls = [];
+                      
+                      // Match http:// and https:// URLs
+                      const httpRegex = /https?:\/\/[^\s<>"']+/gi;
+                      const httpMatches = text.match(httpRegex) || [];
+                      allUrls.push(...(httpMatches));
+                      
+                      // Also match www. URLs without protocol
+                      const wwwRegex = /www\.[^\s<>"']+/gi;
+                      const wwwMatches = text.match(wwwRegex) || [];
+                      wwwMatches.forEach(url => {
+                        if (!url.startsWith('http')) {
+                          allUrls.push('http://' + url);
+                        }
+                      });
+                      
+                      return allUrls;
+                    };
+                    
+                    // Collect all URLs from notes and bibliography
+                    const fieldsToCheck = [
+                      production.notes,
+                      production.notes_ro,
+                      production.notes_en,
+                      production.bibliography
+                    ];
+                    
+                    fieldsToCheck.forEach(field => {
+                      if (field) {
+                        urls.push(...extractUrls(field));
+                      }
+                    });
+                    
+                    // Deduplicate URLs
+                    const uniqueUrls = [...new Set(urls)];
+                    
+                    return uniqueUrls.length > 0 && (
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-4">                        <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center justify-start">
+                          <i className="fas fa-link text-green-600 mr-2 flex-shrink-0"></i>
+                          Link-uri către resurse digitale
+                        </h4>
+                        <div className="space-y-2">
+                          {uniqueUrls.map((url, index) => (
+                            <div key={`url-${index}`}>
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center text-green-600 hover:text-green-800 hover:underline text-sm break-all"
+                              >
+                                <i className="fas fa-external-link-alt mr-2 flex-shrink-0 text-xs"></i>
+                                <span className="break-all">{url}</span>
+                              </a>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}                  {/* Text content (without URLs) */}
+                  {(() => {
+                    // Clean URLs from text
+                    const urlRegex = /https?:\/\/[^\s<>"]+/gi;
+                    
+                    const cleanNotesRo = production.notes_ro ? production.notes_ro.replace(urlRegex, '').replace(/\n\n+/g, '\n\n').trim() : '';
+                    const cleanNotes = production.notes ? production.notes.replace(urlRegex, '').replace(/\n\n+/g, '\n\n').trim() : '';
+                    const cleanNotesEn = production.notes_en ? production.notes_en.replace(urlRegex, '').replace(/\n\n+/g, '\n\n').trim() : '';
+                    const cleanBibliography = production.bibliography ? production.bibliography.replace(urlRegex, '').replace(/\n\n+/g, '\n\n').trim() : '';
+                    
+                    const hasContent = cleanNotesRo || cleanNotes || cleanNotesEn || cleanBibliography;
+                    
+                    return hasContent && (
+                      <div className="text-sm text-gray-700 leading-relaxed space-y-4">
+                        {/* Romanian/Default Notes */}
+                        {(cleanNotesRo || cleanNotes) && (
+                          <div>
+                            {cleanNotesRo && cleanNotesEn && (
+                              <div className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">
+                                🇷🇴 Română
+                              </div>
+                            )}
+                            <div className="text-gray-700">
+                              <div dangerouslySetInnerHTML={{ __html: cleanDescription(cleanNotesRo || cleanNotes, true) }} />
+                            </div>
+                          </div>
+                        )}
+                        
+                        {/* English Notes */}
+                        {cleanNotesEn && cleanNotesEn !== cleanNotes && (
+                          <div className="pt-4 border-t border-gray-200">
+                            <div className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">
+                              🇬🇧 English
+                            </div>
+                            <div className="text-gray-700">
+                              <div dangerouslySetInnerHTML={{ __html: cleanDescription(cleanNotesEn, true) }} />
+                            </div>
+                          </div>
+                        )}
+                        
+                        {/* Bibliography */}
+                        {cleanBibliography && (
+                          <div className="pt-4 border-t border-gray-200">
+                            <div className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide flex items-center">
+                              <i className="fas fa-book mr-1"></i> Bibliografie
+                            </div>
+                            <div className="text-gray-700">
+                              <div dangerouslySetInnerHTML={{ __html: cleanDescription(cleanBibliography, true) }} />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </StandardCard>
+            </div>
+          )}
+
+          {/* Administrative Information - doar pentru admini și editori */}
+          {canManageContent() && (production.reference || production.work_ids || production.hours || production.minutes || 
             production.acts || production.budget || production.box_office || production.notes || production.internal_notes) && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
                   <i className="fas fa-cog text-indigo-500 mr-2 flex-shrink-0"></i>                  <span className="break-words">Informații administrative</span>
                 </h3>
                 
                 <div className="space-y-2 text-sm">
-                  {production.reference && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Referință:</div>
-                      <div className="text-gray-900 font-mono text-xs bg-gray-100 px-2 py-1 rounded">
-                        {cleanText(production.reference)}
-                      </div>
-                    </div>
-                  )}
-                  {production.work_ids && (
-                    <div>
-                      <div className="text-gray-500 font-medium">ID-uri lucrări:</div>
-                      <div className="text-gray-900 font-mono text-xs bg-gray-100 px-2 py-1 rounded">
-                        {cleanText(production.work_ids)}
-                      </div>
-                    </div>
-                  )}
                   {production.acts && (
                     <div>
                       <div className="text-gray-500 font-medium">Acte:</div>
@@ -1189,16 +1523,10 @@ const ProductionDetailPage = () => {
                       <div className="text-gray-500 font-medium">Buget:</div>
                       <div className="text-gray-900">{cleanText(production.budget)}</div>
                     </div>
-                  )}
-                  {production.box_office && (
+                  )}                  {production.box_office && (
                     <div>
                       <div className="text-gray-500 font-medium">Box office:</div>
                       <div className="text-gray-900">{cleanText(production.box_office)}</div>
-                    </div>
-                  )}                  {production.notes && (
-                    <div>
-                      <div className="text-gray-500 font-medium">Note:</div>
-                      <div className="text-gray-900">{cleanText(production.notes)}</div>
                     </div>
                   )}
                   {production.internal_notes && (
@@ -1218,79 +1546,13 @@ const ProductionDetailPage = () => {
                     </div>
                   )}
                 </div>
-              </StandardCard>
-            </div>
-          )}
+              </StandardCard>            </div>          )}
 
-          {/* Bibliography and Digital Library */}
-          {(production.bibliography || production.digital_library_url) && (            <StandardCard>              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
-                <i className="fas fa-book-open text-indigo-500 mr-2 flex-shrink-0"></i>                <span className="break-words">Resurse bibliografice</span>
-              </h3>
-              
-              <div className="space-y-2 text-sm">
-                {production.bibliography && (
-                  <div>
-                    <div className="text-gray-500 font-medium">Bibliografie:</div>                    <div className="prose prose-gray prose-sm max-w-none rich-text-content">
-                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.bibliography, true) }} />
-                    </div>
-                  </div>
-                )}
-                {production.digital_library_url && (
-                  <div>
-                    <div className="text-gray-500 font-medium">Bibliotecă digitală:</div>
-                    <a 
-                      href={normalizeUrl(production.digital_library_url)}
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center text-blue-600 hover:text-blue-800 font-medium"
-                    >
-                      <i className="fas fa-external-link-alt mr-2"></i>
-                      Accesează resursa
-                    </a>
-                  </div>
-                )}            
-              </div>
-            </StandardCard>
-          )}          {/* Production Statistics and Info - doar pentru admini */}
-          {canManageContent() && (production.performance_count || production.updated_at || production.created_by || 
-            production.last_edit_date || production.last_edit_user_id) && (
-            <div className="md:col-span-2 lg:col-span-2 xl:col-span-3"><StandardCard>                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
-                  <i className="fas fa-chart-bar text-indigo-500 mr-2 flex-shrink-0"></i>
-                  <span className="break-words">Statistici și informații despre înregistrare</span>
-                </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-                  {production.performance_count && (
-                    <div className="bg-blue-50 p-3 rounded-lg">
-                      <div className="text-blue-700 font-medium">Numărul de reprezentații:</div>
-                      <div className="text-blue-900 font-bold text-lg">{production.performance_count}</div>
-                    </div>
-                  )}
-                  {production.last_edit_date && (
-                    <div className="bg-yellow-50 p-3 rounded-lg">
-                      <div className="text-yellow-700 font-medium">Ultima editare:</div>
-                      <div className="text-yellow-900 font-semibold">{cleanText(production.last_edit_date)}</div>
-                    </div>
-                  )}
-                  {production.last_edit_user_id && (
-                    <div className="bg-purple-50 p-3 rounded-lg">
-                      <div className="text-purple-700 font-medium">Editat de utilizatorul:</div>
-                      <div className="text-purple-900 font-mono text-xs">#{production.last_edit_user_id}</div>
-                    </div>
-                  )}
-                  {production.created_by && (
-                    <div className="bg-indigo-50 p-3 rounded-lg">
-                      <div className="text-indigo-700 font-medium">Creat de:</div>
-                      <div className="text-indigo-900 font-mono text-xs">{production.created_by}</div>
-                    </div>
-                  )}                </div>
-              </StandardCard>
-            </div>
-          )}        {/* Related Works Section */}
+          {/* Related Works Section */}
           {relatedWorks && relatedWorks.length > 0 && (
             <StandardCard>
               <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-gray-700 flex items-start min-w-0">
+                <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0">
                   <i className="fas fa-book text-indigo-500 mr-2 flex-shrink-0"></i>
                   <span className="break-words">Lucrari asociate ({relatedWorks.length})</span>
                 </h3>
@@ -1301,7 +1563,7 @@ const ProductionDetailPage = () => {
                     to={`/lucrari/${work.id}`}
                     className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group"
                   >
-                    <i className="fas fa-book text-indigo-500 w-5 mr-3"></i>
+                    <i className="fas fa-book text-indigo-500 w-5 mr-3 flex-shrink-0"></i>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-gray-900 break-words group-hover:text-blue-600">
                         {cleanText(work.name_ro || work.title || work.name || work.name_original || '-')}
@@ -1341,7 +1603,7 @@ const ProductionDetailPage = () => {
         {/* Multi-part Production Composition */}
         {production.title && production.title.includes(';') && (
           <StandardCard>
-            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start min-w-0">
+            <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
               <i className="fas fa-list text-indigo-500 mr-2 flex-shrink-0"></i>
               <span className="break-words">Compoziția spectacolului</span>
             </h3>
@@ -1380,9 +1642,8 @@ const ProductionDetailPage = () => {
             })}
               {/* Combined distribution for all parts */}
             {relatedPersons && relatedPersons.length > 0 && (
-              <div className="mt-6 pt-4 border-t border-gray-300">
-                <h4 className="font-semibold text-gray-800 mb-3 flex items-center">
-                  <i className="fas fa-users text-indigo-600 mr-2"></i>
+              <div className="mt-6 pt-4 border-t border-gray-300">                <h4 className="font-semibold text-gray-800 mb-3 flex items-center justify-start">
+                  <i className="fas fa-users text-indigo-600 mr-2 flex-shrink-0"></i>
                   Distribuția spectacolului compus
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1418,11 +1679,8 @@ const ProductionDetailPage = () => {
                   Distribuția este comună pentru toate părțile spectacolului compus.
                 </div>
               </div>
-            )}
-
-            <div className="bg-indigo-50 rounded-lg p-4">
-              <h4 className="font-semibold text-indigo-800 mb-2 flex items-center">
-                <i className="fas fa-theater-masks text-indigo-600 mr-2"></i>
+            )}            <div className="bg-indigo-50 rounded-lg p-4">              <h4 className="font-semibold text-indigo-800 mb-2 flex items-center justify-start">
+                <i className="fas fa-theater-masks text-indigo-600 mr-2 flex-shrink-0"></i>
                 Spectacol teatral compus
               </h4>
               <div className="text-sm text-indigo-700 mb-2">
@@ -1466,7 +1724,7 @@ const ProductionDetailPage = () => {
                         className={`${canManageContent() ? 'cursor-move' : ''} ${draggedSection === 'authors' ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-center mb-3">
-                          <i className="fas fa-pen-fancy text-indigo-500 mr-2"></i>
+                          <i className="fas fa-pen-fancy text-indigo-500 mr-2 flex-shrink-0"></i>
                           <h4 className="font-semibold text-gray-800">Autori</h4>
                           {canManageContent() && (
                             <i className="fas fa-grip-vertical text-gray-400 ml-2" title="Glisează pentru a rearanja"></i>
@@ -1479,7 +1737,7 @@ const ProductionDetailPage = () => {
                               to={`/persoane/${person.id}`}
                               className="flex items-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors group border border-slate-200"
                             >
-                              <i className="fas fa-user-edit text-indigo-600 w-5 mr-3"></i>                              <div className="min-w-0 flex-1">
+                              <i className="fas fa-user-edit text-indigo-600 w-5 mr-3 flex-shrink-0"></i>                              <div className="min-w-0 flex-1">
                                 <p className="font-medium text-gray-900 break-words group-hover:text-indigo-700">
                                   {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
                                 </p>
@@ -1505,7 +1763,7 @@ const ProductionDetailPage = () => {
                         className={`${canManageContent() ? 'cursor-move' : ''} ${draggedSection === 'directors' ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-center mb-3">
-                          <i className="fas fa-video text-indigo-600 mr-2"></i>
+                          <i className="fas fa-video text-indigo-600 mr-2 flex-shrink-0"></i>
                           <h4 className="font-semibold text-gray-800">Regie</h4>
                           {canManageContent() && (
                             <i className="fas fa-grip-vertical text-gray-400 ml-2" title="Glisează pentru a rearanja"></i>
@@ -1518,7 +1776,7 @@ const ProductionDetailPage = () => {
                               to={`/persoane/${person.id}`}
                               className="flex items-center p-3 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors group border border-blue-200"
                             >
-                              <i className="fas fa-user-tie text-blue-600 w-5 mr-3"></i>                              <div className="min-w-0 flex-1">
+                              <i className="fas fa-user-tie text-blue-600 w-5 mr-3 flex-shrink-0"></i>                              <div className="min-w-0 flex-1">
                                 <p className="font-medium text-gray-900 break-words group-hover:text-blue-700">
                                   {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
                                 </p>
@@ -1552,7 +1810,7 @@ const ProductionDetailPage = () => {
                         className={`${canManageContent() ? 'cursor-move' : ''} ${draggedSection === 'technical' ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-center mb-3">
-                          <i className="fas fa-tools text-gray-600 mr-2"></i>
+                          <i className="fas fa-tools text-gray-600 mr-2 flex-shrink-0"></i>
                           <h4 className="font-semibold text-gray-800">Echipa tehnică și artistică</h4>
                           {canManageContent() && (
                             <i className="fas fa-grip-vertical text-gray-400 ml-2" title="Glisează pentru a rearanja"></i>
@@ -1564,7 +1822,7 @@ const ProductionDetailPage = () => {
                               key={`technical-${person.id}-${index}`}
                               to={`/persoane/${person.id}`}
                               className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group border border-gray-200"                            >
-                              <i className="fas fa-cog text-gray-600 w-5 mr-3"></i>
+                              <i className="fas fa-cog text-gray-600 w-5 mr-3 flex-shrink-0"></i>
                               <div className="min-w-0 flex-1">
                                 <p className="font-medium text-gray-900 break-words group-hover:text-gray-700">
                                   {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
@@ -1592,7 +1850,7 @@ const ProductionDetailPage = () => {
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center">
-                          <i className="fas fa-users-cog text-indigo-600 mr-2"></i>
+                          <i className="fas fa-users-cog text-indigo-600 mr-2 flex-shrink-0"></i>
                           <span className="font-medium text-slate-800">
                             Echipa creativă: {creativeTeam.length} membri
                           </span>
@@ -1670,7 +1928,7 @@ const ProductionDetailPage = () => {
                         className={`${canManageContent() ? 'cursor-move' : ''} ${draggedSection === 'principal-actors' ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-center mb-3">
-                          <i className="fas fa-star text-indigo-500 mr-2"></i>
+                          <i className="fas fa-star text-indigo-500 mr-2 flex-shrink-0"></i>
                           <h4 className="font-semibold text-gray-800">Actori principali</h4>
                           {canManageContent() && (
                             <i className="fas fa-grip-vertical text-gray-400 ml-2" title="Glisează pentru a rearanja"></i>
@@ -1683,7 +1941,7 @@ const ProductionDetailPage = () => {
                               to={`/persoane/${person.id}`}
                               className="flex items-center p-3 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors group border border-indigo-200"
                             >
-                              <i className="fas fa-user-astronaut text-indigo-600 w-5 mr-3"></i>                              <div className="min-w-0 flex-1">
+                              <i className="fas fa-user-astronaut text-indigo-600 w-5 mr-3 flex-shrink-0"></i>                              <div className="min-w-0 flex-1">
                                 <p className="font-medium text-gray-900 break-words group-hover:text-indigo-700">
                                   {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
                                 </p>
@@ -1712,7 +1970,7 @@ const ProductionDetailPage = () => {
                         className={`${canManageContent() ? 'cursor-move' : ''} ${draggedSection === 'cast' ? 'opacity-50' : ''}`}
                       >
                         <div className="flex items-center mb-3">
-                          <i className="fas fa-users text-slate-600 mr-2"></i>
+                          <i className="fas fa-users text-slate-600 mr-2 flex-shrink-0"></i>
                           <h4 className="font-semibold text-gray-800">Distribuția completă</h4>
                           {canManageContent() && (
                             <i className="fas fa-grip-vertical text-gray-400 ml-2" title="Glisează pentru a rearanja"></i>
@@ -1725,7 +1983,7 @@ const ProductionDetailPage = () => {
                               to={`/persoane/${person.id}`}
                               className="flex items-center p-3 bg-slate-50 rounded-lg hover:bg-slate-100 transition-colors group border border-slate-200"
                             >
-                              <i className="fas fa-user text-slate-600 w-5 mr-3"></i>                              <div className="min-w-0 flex-1">
+                              <i className="fas fa-user text-slate-600 w-5 mr-3 flex-shrink-0"></i>                              <div className="min-w-0 flex-1">
                                 <p className="font-medium text-gray-900 break-words group-hover:text-slate-700">
                                   {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
                                 </p>
@@ -1754,7 +2012,7 @@ const ProductionDetailPage = () => {
               };
 
               return (
-                <StandardCard>                  <div className="flex items-center justify-between mb-6">                    <h3 className="text-lg font-semibold text-gray-700 flex items-start min-w-0">
+                <StandardCard>                  <div className="flex items-center justify-between mb-6">                    <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0">
                       <i className="fas fa-theater-masks text-indigo-500 mr-2 flex-shrink-0"></i>
                       <span className="break-words">Distribuție</span>
                       {canManageContent() && (
@@ -1768,9 +2026,8 @@ const ProductionDetailPage = () => {
                       className="bg-slate-50 rounded-lg p-4 border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors"
                       onClick={() => setShowCast(!showCast)}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center">
-                          <i className="fas fa-theater-masks text-indigo-600 mr-2"></i>
+                      <div className="flex items-center justify-between">                        <div className="flex items-center">
+                          <i className="fas fa-theater-masks text-indigo-600 mr-2 flex-shrink-0"></i>
                           <span className="font-medium text-slate-800">
                             Distribuția: {castMembers.length} interpreți
                           </span>
@@ -1800,6 +2057,38 @@ const ProductionDetailPage = () => {
               );
             })()}
 
+            {/* Cast Text from Database - Additional cast information */}
+            {(production.cast || production.production_cast) && (
+              <StandardCard>
+                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-center justify-start min-w-0">
+                  <i className="fas fa-list-ul text-indigo-500 mr-2 flex-shrink-0"></i>
+                  <span className="break-words">Distribuție (detalii suplimentare)</span>
+                </h3>
+                
+                {production.cast && (
+                  <div className="mb-4">
+                    {production.production_cast && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">Distribuție principală</h4>
+                    )}
+                    <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.cast, true) }} />
+                    </div>
+                  </div>
+                )}
+                
+                {production.production_cast && production.production_cast !== production.cast && (
+                  <div className={production.cast ? 'mt-6 pt-6 border-t border-gray-200' : ''}>
+                    {production.cast && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">Distribuție producție</h4>
+                    )}
+                    <div className="prose prose-gray prose-sm max-w-none rich-text-content">
+                      <div dangerouslySetInnerHTML={{ __html: cleanDescription(production.production_cast, true) }} />
+                    </div>
+                  </div>
+                )}
+              </StandardCard>
+            )}
+
             {/* Other Associated Persons - Fallback for uncategorized persons */}
             {(() => {
               const creativeRoles = ['Autor', 'Regizor', 'regizor', 'sunetist', 'lumini', 'scenograf', 'scenarist', 'compozitor', 'coregraf'];
@@ -1826,7 +2115,7 @@ const ProductionDetailPage = () => {
               if (otherPersons.length === 0) return null;
 
               return (
-                <StandardCard>                  <div className="flex items-center justify-between mb-4">                    <h3 className="text-lg font-semibold text-gray-700 flex items-start min-w-0">
+                <StandardCard>                  <div className="flex items-center justify-between mb-4">                    <h3 className="text-lg font-semibold text-gray-700 flex items-center justify-start min-w-0">
                       <i className="fas fa-user text-gray-500 mr-2 flex-shrink-0"></i>
                       <span className="break-words">Alte persoane asociate</span>
                     </h3>
@@ -1838,7 +2127,7 @@ const ProductionDetailPage = () => {
                         key={`other-${person.id}-${index}`}
                         to={`/persoane/${person.id}`}
                         className="flex items-center p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors group border border-gray-200"
-                      >                        <i className="fas fa-user text-gray-500 w-5 mr-3"></i>
+                      >                        <i className="fas fa-user text-gray-500 w-5 mr-3 flex-shrink-0"></i>
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-gray-900 break-words group-hover:text-gray-700">
                             {cleanText(`${person.first_name || ''} ${person.last_name || ''}`.trim())}
@@ -1924,3 +2213,6 @@ const ProductionDetailPage = () => {
 };
 
 export default ProductionDetailPage;
+
+
+

@@ -340,11 +340,31 @@ const WorkDetailPage = () => {  const { id } = useParams();
                     <div className="text-gray-900 font-medium flex-1">{work.subgenre || work.sub_genre}</div>
                   </div>
                 )}
-                
-                {work.language && (
+                  {work.language && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Limbă:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.language}</div>
+                  </div>
+                )}
+                
+                {(work.acts || work.actsCount || work.actscount) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Acte:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.acts || work.actsCount || work.actscount}</div>
+                  </div>
+                )}
+                
+                {work.translator && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Traducător:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.translator}</div>
+                  </div>
+                )}
+                
+                {work.edition && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Ediție:</div>
+                    <div className="text-gray-900 font-medium flex-1">{work.edition}</div>
                   </div>
                 )}
 
@@ -376,9 +396,44 @@ const WorkDetailPage = () => {  const { id } = useParams();
                     <div className="text-gray-500 w-28 flex-shrink-0 font-medium">Nr. personaje:</div>
                     <div className="text-gray-900 font-medium flex-1">{work.characters_count || work.number_of_characters}</div>
                   </div>
-                )}
-              </div>
+                )}              </div>
             </StandardCard>
+            
+            {/* Titluri și traduceri */}
+            {(work.title_ro || work.title_en || work.title_original || work.original_title || work.name) && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
+                  <i className="fas fa-globe text-indigo-500 mr-2"></i>
+                  Titluri și traduceri
+                </h3>
+                <div className="space-y-2 text-sm">
+                  {work.title_ro && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Titlu românesc:</div>
+                      <div className="text-gray-900 italic">{cleanText(work.title_ro)}</div>
+                    </div>
+                  )}
+                  {work.title_en && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Titlu englez:</div>
+                      <div className="text-gray-900 italic">{cleanText(work.title_en)}</div>
+                    </div>
+                  )}
+                  {(work.title_original || work.original_title) && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Titlu original:</div>
+                      <div className="text-gray-900 italic">{cleanText(work.title_original || work.original_title)}</div>
+                    </div>
+                  )}
+                  {work.name && work.name !== work.name_original && work.name !== work.name_ro && (
+                    <div>
+                      <div className="text-gray-500 font-medium">Denumire:</div>
+                      <div className="text-gray-900 italic">{cleanText(work.name)}</div>
+                    </div>
+                  )}
+                </div>
+              </StandardCard>
+            )}
             
             {/* Publishing Details */}
             {(work.publisher || work.city || work.country || work.pages || work.isbn) && (
@@ -690,16 +745,39 @@ const WorkDetailPage = () => {  const { id } = useParams();
           </div>
           
           {/* Right Column - Detailed Information */}
-          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
-            {/* Synopsis */}
-            {work.synopsis && (
+          <div className="xl:col-span-2 space-y-4 sm:space-y-6">            {/* Synopsis - cu traduceri */}
+            {(work.synopsis || work.synopsis_ro || work.synopsis_en) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                   Sinopsis
-                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(work.synopsis)}
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(work.synopsis_ro || work.synopsis) && (
+                  <div className="mb-4">
+                    {work.synopsis_ro && work.synopsis_en && (
+                      <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.synopsis_ro || work.synopsis)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {work.synopsis_en && work.synopsis_en !== work.synopsis && (
+                  <div className="mt-4 pt-4 border-t border-gray-200">
+                    <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.synopsis_en)}
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             )}
 
@@ -892,42 +970,77 @@ const WorkDetailPage = () => {  const { id } = useParams();
                 </div>
               </StandardCard>
             )}
-            
-            {/* Description */}
-            {work.description && (
+              {/* Description - cu traduceri */}
+            {(work.description || work.description_ro || work.description_en) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-align-left text-indigo-500 mr-2"></i>
                   Descriere
-                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(work.description)}
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(work.description_ro || work.description) && (
+                  <div className="mb-4">
+                    {work.description_ro && work.description_en && (
+                      <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.description_ro || work.description)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {work.description_en && work.description_en !== work.description && (
+                  <div className="mt-4 pt-4 border-t border-gray-200">
+                    <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.description_en)}
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             )}
             
-            {/* Notes */}
-            {work.notes && (
+            {/* Notes - cu traduceri */}
+            {(work.notes || work.notes_ro || work.notes_en) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-sticky-note text-indigo-500 mr-2"></i>
                   Note
-                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(work.notes)}
-                </div>
+                </h3>
+                
+                {/* Română */}
+                {(work.notes_ro || work.notes) && (
+                  <div className="mb-4">
+                    {work.notes_ro && work.notes_en && (
+                      <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.notes_ro || work.notes)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {work.notes_en && work.notes_en !== work.notes && (
+                  <div className="mt-4 pt-4 border-t border-gray-200">
+                    <h4 className="text-xs font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(work.notes_en)}
+                    </div>
+                  </div>
+                )}
               </StandardCard>
-            )}
-
-            {/* English Description */}
-            {work.description_en && (
-              <StandardCard>
-                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                  <i className="fas fa-language text-indigo-500 mr-2"></i>
-                  Descriere în engleză
-                </h3>                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(work.description_en)}
-                </div>
-              </StandardCard>
-            )}            {/* English Short Description */}
+            )}{/* English Short Description */}
             {work.short_desc_en && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">

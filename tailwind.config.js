@@ -6,12 +6,11 @@ module.exports = {
     "./build/**/*.{js,html}",
     "./server/public/**/*.{js,html}"
   ],
-  safelist: [
-    // Core layout classes
+  safelist: [    // Core layout classes
     'container', 'mx-auto', 'px-4', 'py-2', 'py-4', 'py-6', 'py-8',
-    'flex', 'flex-col', 'flex-row', 'items-center', 'justify-center', 'justify-between',
+    'flex', 'flex-col', 'flex-row', 'items-center', 'items-baseline', 'justify-center', 'justify-between',
     'grid', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4',
-    'w-full', 'h-full', 'min-h-screen',
+    'w-full', 'h-full', 'min-h-screen', 'min-w-[140px]', 'shrink-0',
     
     // Typography
     'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-3xl',
@@ -27,11 +26,11 @@ module.exports = {
     'border', 'border-gray-200', 'border-gray-300',
     'rounded', 'rounded-lg', 'rounded-xl',
     'shadow', 'shadow-sm', 'shadow-md', 'shadow-lg',
-    
-    // Spacing
+      // Spacing
     'p-2', 'p-4', 'p-6', 'px-2', 'px-4', 'px-6', 'py-2', 'py-4', 'py-6',
     'm-2', 'm-4', 'mx-2', 'mx-4', 'my-2', 'my-4',
-    'mb-2', 'mb-4', 'mb-6', 'mt-2', 'mt-4', 'mt-6',
+    'mb-1', 'mb-2', 'mb-4', 'mb-6', 'mt-2', 'mt-4', 'mt-6',
+    'gap-0.5', 'gap-1', 'gap-2', 'space-y-0.5', 'space-y-1', 'space-y-2',
     
     // Interactive states
     'hover:bg-gray-100', 'hover:text-blue-600', 'hover:shadow-md',
@@ -119,11 +118,15 @@ module.exports = {
       spacing: {
         '18': '4.5rem',
         '88': '22rem',
-      },
-      boxShadow: {
-        'card': '0 2px 4px rgba(0, 0, 0, 0.05), 0 8px 16px rgba(0, 0, 0, 0.05)',
-        'dropdown': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-        'button': '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)',
+      },      boxShadow: {
+        'sm': '0 1px 3px 0 rgba(156, 163, 175, 0.15), 0 1px 2px 0 rgba(156, 163, 175, 0.1)',
+        'DEFAULT': '0 1px 3px 0 rgba(156, 163, 175, 0.15), 0 1px 2px 0 rgba(156, 163, 175, 0.1)',
+        'md': '0 4px 6px -1px rgba(156, 163, 175, 0.2), 0 2px 4px -1px rgba(156, 163, 175, 0.15)',
+        'lg': '0 10px 15px -3px rgba(156, 163, 175, 0.25), 0 4px 6px -2px rgba(156, 163, 175, 0.2)',
+        'xl': '0 20px 25px -5px rgba(156, 163, 175, 0.3), 0 10px 10px -5px rgba(156, 163, 175, 0.25)',
+        'card': '0 2px 4px rgba(156, 163, 175, 0.1), 0 8px 16px rgba(156, 163, 175, 0.1)',
+        'dropdown': '0 4px 6px -1px rgba(156, 163, 175, 0.2), 0 2px 4px -1px rgba(156, 163, 175, 0.15)',
+        'button': '0 1px 3px 0 rgba(156, 163, 175, 0.15), 0 1px 2px 0 rgba(156, 163, 175, 0.1)',
       },
       animation: {
         'fadeInUp': 'fadeInUp 0.3s ease-out forwards',

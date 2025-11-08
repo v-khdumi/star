@@ -62,7 +62,7 @@ const InstitutionsPage = () => {
   const [institutionTypes, setInstitutionTypes] = useState([]);
   const [cities, setCities] = useState([]);
   const [countries, setCountries] = useState([]);
-  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '', hasImages: false });
+  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '' });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -307,11 +307,13 @@ const InstitutionsPage = () => {
           setInstitutions(finalInstitutions);
           setTotal(institutionsWithImages.length);
           console.log(`✅ hasImages filter complete: ${institutionsWithImages.length} institutions with images found`);
-          
-        } else {
+            } else {
           // Normal mode: show institutions immediately, load images in background
-          finalInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          // ✅ FIX: Backend already paginated! Don't paginate again!
+          finalInstitutions = institutionsWithImages; // Already contains ONLY current page items
           setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
+          
+          console.log(`✅ Setting ${finalInstitutions.length} institutions for page ${currentPage}`);
           
           // Set institutions immediately (without images)
           setInstitutions(finalInstitutions);
@@ -516,12 +518,10 @@ const InstitutionsPage = () => {
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Instituții', to: '/institutii' },
-  ];
-  return (
+  ];  return (
     <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Instituții"
-      subtitle="Descoperă teatrele, operele și alte instituții de artă din România"
       icon="fas fa-building"
       breadcrumbs={breadcrumbs}
     >      {/* Centered Add Button */}
@@ -539,52 +539,56 @@ const InstitutionsPage = () => {
         </div>
       )}
 
-      <div className="pb-6">{/* Ultra compact search bar */}
-        <div className="mb-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            {/* Search input - ultra compact */}
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                name="name"
-                value={filters.name}
-                onChange={handleFilterChange}
-                placeholder="Caută instituții..."
-                className="w-full py-2 pl-8 pr-8 text-sm rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
-                <i className="fas fa-search text-xs"></i>
+      <div className="pb-6">
+        {/* Subtitle above search bar */}
+        <div className="mb-3 text-center">
+          <p className="text-sm text-gray-600">Descoperă instituțiile teatrale din România</p>
+        </div>        {/* Compact search bar */}
+        <div className="mb-1 px-4 xl:px-12 2xl:px-16">
+          <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
+            <div className="p-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  name="search"
+                  value={filters.search}
+                  onChange={handleFilterChange}
+                  placeholder="Caută instituții..."
+                  className="w-full h-[32px] px-8 text-sm leading-5 rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                {filters.search && (
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ ...filters, search: '' })}
+                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <i className="fas fa-times text-xs"></i>
+                  </button>
+                )}
               </div>
-              {filters.name && (
-                <button
-                  type="button"
-                  onClick={() => setFilters({ ...filters, name: '' })}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <i className="fas fa-times text-xs"></i>
-                </button>
-              )}
             </div>
-          </div>
-        </div>        {/* Content wrapper with better centering and responsive max-width */}
+          </StandardCard>
+        </div>
+
+        {/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
-              <div className="sticky top-4">
-                <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
-                  <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
+                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
                   </div>
                   
                   {/* Manual compact filters implementation */}
                   <div className="space-y-3">
-                    {/* Type Filter */}
-                    <div>
+                    {/* Type Filter */}                    <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
                         <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
                         Tip instituție
@@ -593,7 +597,7 @@ const InstitutionsPage = () => {
                         name="type"
                         value={filters.type}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate tipurile</option>
                         {institutionTypes.map(type => (
@@ -612,7 +616,7 @@ const InstitutionsPage = () => {
                         name="city"
                         value={filters.city}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate orașele</option>
                         {cities.map(city => (
@@ -630,52 +634,33 @@ const InstitutionsPage = () => {
                         name="country"
                         value={filters.country}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate țările</option>
                         {countries.map(country => (
                           <option key={country} value={country}>{country}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Has Images Filter */}
-                    <div className="flex items-center">
-                      <input
-                        type="checkbox"
-                        id="hasImages"
-                        name="hasImages"
-                        checked={filters.hasImages}
-                        onChange={(e) => setFilters({ ...filters, hasImages: e.target.checked })}
-                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                      />
-                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
-                        <i className="fas fa-image mr-1 text-gray-500"></i>
-                        Doar cu imagini
-                      </label>
+                        ))}                    </select>
                     </div>
 
                     {/* Reset Button */}
                     <button
                       onClick={handleResetFilters}
-                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium mt-4 py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                      className="w-full text-white font-medium mt-4 py-2 rounded-md transition-colors duration-300 text-sm hover:opacity-90"
+                      style={{ background: 'rgb(44, 82, 130)' }}
                     >
                       <i className="fas fa-eraser mr-1"></i>
-                      Reseteaza filtrele
+                      Resetează filtrele
                     </button>
                   </div>
                 </StandardCard>
               </div>
-            </div>
-
-            {/* Compact Main Content */}
+            </div>            {/* Compact Main Content */}
             <div className="flex-1 min-w-0">
               {/* Compact Status Bar */}
-              <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                  <div className="flex items-center gap-3">
+              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
+                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
                     {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">                      <StandardButton
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
                         size="sm"
                         variant={showFilters ? 'primary' : 'secondary'}
@@ -698,10 +683,9 @@ const InstitutionsPage = () => {
                       </div>
                     )}
                   </div>
-                  <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">
-                    {/* View Mode Toggle */}
+                  <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
                           onClick={() => setViewMode('cards')}
                           size="sm"
                           variant={viewMode === 'cards' ? 'primary' : 'secondary'}
@@ -720,11 +704,9 @@ const InstitutionsPage = () => {
                           Lista
                         </StandardButton>
                       </div>
-                    </div>
-
-                    {/* Sorting - styled like view toggle with Recently added option */}
+                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">                        <StandardButton
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
                           onClick={() => setSort('nameAsc')}
                           size="sm"
                           variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
@@ -897,14 +879,12 @@ const InstitutionsPage = () => {
                               calculatedImageUrl: imageUrl
                             });
                           }
-                          
-                          return (
-                            <div 
+                            return (                            <div 
                               key={institution.id} 
-                              className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                              className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                               onClick={(e) => handleViewInstitution(institution, e)}
                             >
-                              <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-3"><div className="flex items-start gap-3 flex-1 min-w-0">
                                   {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100 relative">
                                     {imageUrl ? (
                                       <>

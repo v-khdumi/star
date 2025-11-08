@@ -1,2 +1,0 @@
-TEST FILE CREATED AT: 2025-10-12 10:40:00
-This file tests if VS Code writes are syncing to disk.

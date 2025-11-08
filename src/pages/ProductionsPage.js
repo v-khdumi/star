@@ -46,7 +46,6 @@ const ProductionsPage = () => {
   const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // Filters collapsed by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-  const [imageFilterProgress, setImageFilterProgress] = useState({ loading: false, processed: 0, total: 0 });
     // Updated filters state to match search field name
   const [filters, setFilters] = useState({
     search: '',
@@ -166,13 +165,43 @@ const ProductionsPage = () => {
         delete apiParams.hasImages; // Filter client-side instead
         console.log('🖼️ hasImages active: Fetching all productions for client-side filtering');
       }
-      
-      const response = await apiAdapter.getProductions(apiParams);
+        const response = await apiAdapter.getProductions(apiParams);
       
       if (response.success) {
         let filteredProductions = [...response.data];
+          console.log(`📊 Received ${filteredProductions.length} productions from API`);
         
-        console.log(`📊 Received ${filteredProductions.length} productions from API`);
+        // ⚠️ CRITICAL: Filter out productions with invalid IDs IMMEDIATELY
+        const beforeFilterCount = filteredProductions.length;
+        filteredProductions = filteredProductions.filter(p => {
+          const hasValidId = p.id && typeof p.id === 'number';
+          if (!hasValidId) {
+            console.error('🚫 Filtering out production with invalid ID:', {
+              id: p.id,
+              type: typeof p.id,
+              title: p.title || p.title_ro || 'no title',
+              production: p
+            });
+          }
+          return hasValidId;
+        });
+        
+        if (beforeFilterCount !== filteredProductions.length) {
+          console.warn(`⚠️ Filtered out ${beforeFilterCount - filteredProductions.length} productions with invalid IDs`);
+          console.log(`✅ Remaining valid productions: ${filteredProductions.length}`);
+        }
+        
+        // Debug: Check first 3 valid productions
+        if (filteredProductions.length > 0) {
+          console.log('🔍 Sample VALID productions (first 3):', 
+            filteredProductions.slice(0, 3).map(p => ({ 
+              id: p.id, 
+              title: p.title, 
+              hasId: !!p.id,
+              idType: typeof p.id 
+            }))
+          );
+        }
         
         // Apply client-side filtering for search with diacritics (if search term exists)
         if (filters.search && filters.search.trim()) {
@@ -228,37 +257,32 @@ const ProductionsPage = () => {
           );
           console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
         }        // 🚀 OPTIMIZED: Show productions immediately, load images progressively in batches
-        console.log('🖼️ Starting progressive image loading for productions...');
-        
-        // Apply "Has Images" filter logic (optimized for performance)
+        console.log('🖼️ Starting progressive image loading for productions...');        // 🚀 OPTIMIZED: Progressive image loading - INSTANT display, background verification
         if (filters.hasImages) {
-          console.log('🖼️ hasImages filter active - using optimized progressive approach...');
-          console.log(`🔍 Will check images for ${filteredProductions.length} productions (after other filters)`);
+          console.log('🖼️ hasImages filter active - using progressive approach...');
           
-          // Initialize progress tracking
-          setImageFilterProgress({ loading: true, processed: 0, total: filteredProductions.length });
-          
-          // First: Show loading state immediately
+          // First: Clear display and show loading state INSTANTLY
           setProductions([]);
           setTotal(0);
-          setLoading(false); // Allow UI to show progress
+          setLoading(false); // UI appears instantly with "no items" state!
           
-          // Second: Load images progressively in optimized batches
+          // Second: Load images progressively and filter as we go
           const productionsWithImages = [];
-          const imagesBatchSize = 20; // Process 20 productions at a time for better throughput
-          const timeoutMs = 5000; // 5 second timeout per request
-            for (let i = 0; i < filteredProductions.length; i += imagesBatchSize) {
-            const batch = filteredProductions.slice(i, i + imagesBatchSize);
+          const batchSize = 15; // Check 15 productions at once
+          
+          for (let i = 0; i < filteredProductions.length; i += batchSize) {
+            const batch = filteredProductions.slice(i, i + batchSize);
             
-            // Add timeout protection for each batch
             const batchPromises = batch.map(async (production) => {
               const timeoutPromise = new Promise((_, reject) => 
-                setTimeout(() => reject(new Error('timeout')), timeoutMs)
+                setTimeout(() => reject(new Error('timeout')), 8000)
               );
               
               const imagePromise = apiClient.get(`/images/gallery/production/${production.id}`)
                 .then(galleryResponse => {
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                  if (galleryResponse.data.success && 
+                      galleryResponse.data.images && 
+                      galleryResponse.data.images.length > 0) {
                     const gallery = galleryResponse.data.images;
                     return {
                       ...production,
@@ -276,10 +300,10 @@ const ProductionsPage = () => {
               try {
                 return await Promise.race([imagePromise, timeoutPromise]);
               } catch (error) {
-                console.warn(`⏱️ Timeout checking images for production ${production.id}`);
                 return { ...production, hasImages: false };
               }
-            });            
+            });
+            
             const batchResults = await Promise.allSettled(batchPromises);
             const batchProductionsWithImages = batchResults
               .filter(result => result.status === 'fulfilled')
@@ -288,73 +312,97 @@ const ProductionsPage = () => {
             
             productionsWithImages.push(...batchProductionsWithImages);
             
-            // Update progress
-            const processed = Math.min(i + imagesBatchSize, filteredProductions.length);
-            setImageFilterProgress({ loading: true, processed, total: filteredProductions.length });
-            
-            // Update display progressively every batch - show ALL productions found so far
-            setProductions([...productionsWithImages]);
+            // Update display progressively
+            const displayProductions = productionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+            setProductions(displayProductions);
             setTotal(productionsWithImages.length);
             
-            console.log(`🖼️ Batch ${Math.floor(i / imagesBatchSize) + 1}/${Math.ceil(filteredProductions.length / imagesBatchSize)} complete. Found ${batchProductionsWithImages.length} productions with images. Total so far: ${productionsWithImages.length}/${processed} checked`);
+            console.log(`🖼️ Batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(filteredProductions.length / batchSize)} complete. Found ${batchProductionsWithImages.length} productions with images. Total so far: ${productionsWithImages.length}`);
             
-            // Minimal delay to prevent overwhelming the server
-            await new Promise(resolve => setTimeout(resolve, 25));
+            await new Promise(resolve => setTimeout(resolve, 100));
           }
           
           // Final update
-          setProductions(productionsWithImages);
+          const finalProductions = productionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          setProductions(finalProductions);
           setTotal(productionsWithImages.length);
-          setImageFilterProgress({ loading: false, processed: filteredProductions.length, total: filteredProductions.length });
-          console.log(`✅ hasImages filter complete: ${productionsWithImages.length} productions with images found out of ${filteredProductions.length} checked`);
-        }else {
+          console.log(`✅ hasImages filter complete: ${productionsWithImages.length} productions with images found`);
+            } else {
           // Normal mode: show productions immediately, load images in background
           setTotal(response.pagination?.total || response.total || filteredProductions.length);
+            // ✅ FIX: Backend already paginated! Don't paginate again!
+          // filteredProductions already contains ONLY the current page items
+          // NO NEED to slice again - that causes double pagination!
           
-          // Paginate the filtered productions
-          const paginatedProductions = filteredProductions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+          // Validate IDs before setting state
+          const validatedProductions = filteredProductions.map(p => {
+            if (!p.id || typeof p.id !== 'number') {
+              console.error('⚠️ Production with invalid ID detected:', p);
+              return { ...p, id: null, _invalidId: true }; // Mark as invalid
+            }
+            return p;
+          }).filter(p => !p._invalidId); // Remove invalid productions
+          
+          if (validatedProductions.length !== filteredProductions.length) {
+            console.warn(`⚠️ Filtered out ${filteredProductions.length - validatedProductions.length} productions with invalid IDs`);
+          }
+          
+          console.log(`✅ Setting ${validatedProductions.length} productions for page ${currentPage}`);
           
           // Set productions immediately (without images)
-          setProductions(paginatedProductions);
-          setLoading(false);
+          setProductions(validatedProductions);
+          setLoading(false);// Load images in background WITHOUT updating state progressively
+          // This prevents ID loss during state updates
+          console.log('🖼️ Loading images in background (non-blocking)...');
           
-          // Load images progressively in batches of 5
-          console.log('🖼️ Loading images progressively in background...');
-          const batchSize = 5;
-          for (let i = 0; i < paginatedProductions.length; i += batchSize) {
-            const batch = paginatedProductions.slice(i, i + batchSize);
-            await Promise.all(
-              batch.map(async (production) => {
-                try {
-                  const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
-                  if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
-                    const gallery = galleryResponse.data.images;
-                    production.image = gallery[0].url;
-                    production.image_url = gallery[0].url;
-                    production.images = gallery.map(img => ({ url: img.url }));
-                    production.gallery = gallery;
-                    
-                    // Update state progressively
-                    setProductions(prevProductions => {
-                      const updated = [...prevProductions];
-                      const prodIndex = updated.findIndex(p => p.id === production.id);
-                      if (prodIndex !== -1) {
-                        updated[prodIndex] = { ...production };
-                      }
-                      return updated;
-                    });
-                  }
-                } catch (imageError) {
-                  // Silently fail
-                }
-              })
-            );
-          }
-          console.log('✅ Progressive image loading complete');
+          // Load images asynchronously but don't update state until all are loaded
+          const imageLoadPromises = validatedProductions.map(async (production) => {
+            // Skip if ID is invalid
+            if (!production.id || typeof production.id !== 'number') {
+              console.warn('⚠️ Skipping image load for production with invalid ID:', production);
+              return production;
+            }
+            
+            try {
+              const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
+              if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
+                const gallery = galleryResponse.data.images;
+                // Return production with images added
+                return {
+                  ...production, // Keep ALL original data including ID
+                  image: gallery[0].url,
+                  image_url: gallery[0].url,
+                  images: gallery.map(img => ({ url: img.url })),
+                  gallery: gallery
+                };
+              }
+            } catch (imageError) {
+              // Silently fail - don't log 404s for missing images
+              if (imageError.response?.status !== 404) {
+                console.warn('⚠️ Image load error for production:', production.id, imageError.message);
+              }
+            }
+            return production; // Return unchanged if no images or error
+          });
           
-          // Count productions with images on this page
-          const productionsWithImagesCount = paginatedProductions.filter(prod => prod.image || prod.image_url);
-          console.log(`📊 PRODUCTIONS WITH IMAGES on this page: ${productionsWithImagesCount.length}/${paginatedProductions.length}`);
+          // Wait for all images to load, then update state ONCE
+          Promise.all(imageLoadPromises).then(productionsWithImages => {
+            console.log('✅ Background image loading complete');
+            
+            // Verify all IDs are still present
+            const missingIds = productionsWithImages.filter(p => !p.id || typeof p.id !== 'number');
+            if (missingIds.length > 0) {
+              console.error('❌ CRITICAL: IDs were lost during image loading!', missingIds);
+            } else {
+              console.log('✅ All IDs preserved during image loading');
+            }
+            
+            // Update state once with all images loaded
+            setProductions(productionsWithImages);
+            
+            const productionsWithImagesCount = productionsWithImages.filter(prod => prod.image || prod.image_url);
+            console.log(`📊 PRODUCTIONS WITH IMAGES on this page: ${productionsWithImagesCount.length}/${productionsWithImages.length}`);
+          });
         }
       } else {
         console.error('❌ API response not successful:', response);
@@ -375,11 +423,10 @@ const ProductionsPage = () => {
   useEffect(() => {
     loadProductions();
   }, [loadProductions]);
-    // Handle filter changes
+  // Handle filter changes
   const handleFilterChange = (e) => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };
     // Handle reset filters
   const handleResetFilters = () => {
@@ -393,7 +440,6 @@ const ProductionsPage = () => {
       hasImages: false
     });
     setCurrentPage(1);
-    setImageFilterProgress({ loading: false, processed: 0, total: 0 }); // Reset progress
   };const handleViewProduction = useCallback((production, e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -418,29 +464,31 @@ const ProductionsPage = () => {
       console.error('❌ Navigation error:', error);
     }
   }, [navigate]);
-    // Handle add production
+  // Handle add production
   const handleAdd = async () => {
     try {
-      // Check if separate pages are enabled
-      const backendUrl = 'http://localhost:3002/api/homepage/settings';
-      let response = await fetch(backendUrl);
-      let data = await response.json();
+      // Check if separate pages are enabled using apiAdapter
+      console.log('🔍 Checking homepage settings for use_separate_pages...');
+      const settingsResponse = await apiAdapter.getHomepageSettings();
       
-      // Fallback to proxy if direct call fails
-      if (!response.ok) {
-        response = await fetch(`/api/homepage/settings?_t=${Date.now()}`);
-        data = await response.json();
-      }
-      
-      const useSeparatePages = data.data?.use_separate_pages === true;
-      
-      if (useSeparatePages) {
-        // Navigate to add page instead of modal
-        navigate('/spectacole/nou');
-        return;
+      if (settingsResponse.success) {
+        const useSeparatePages = settingsResponse.data?.use_separate_pages === true;
+        console.log('✅ Homepage settings retrieved:', { use_separate_pages: useSeparatePages });
+        
+        if (useSeparatePages) {
+          // Navigate to add page instead of modal
+          console.log('🚀 Navigating to separate add page: /spectacole/nou');
+          navigate('/spectacole/nou');
+          return;
+        } else {
+          console.log('📝 Opening modal form (use_separate_pages is false)');
+        }
+      } else {
+        console.warn('⚠️ Settings response not successful, defaulting to modal');
       }
     } catch (error) {
-      console.error('Error checking settings:', error);
+      console.error('❌ Error checking settings:', error);
+      // Continue to show modal on error
     }
     
     // Show modal if separate pages are disabled or error occurred
@@ -453,22 +501,57 @@ const ProductionsPage = () => {
     // Navigate to inline edit page instead of showing modal
     navigate(`/spectacole/${production.id}/edit`);
   };
-  
   // Handle delete production
   const handleDelete = async (id) => {
     if (!canManageContent()) return;
     
-    if (!window.confirm('Sigur doriți să ștergeți acest spectacol?')) {
+    // Validate production ID before proceeding
+    if (!id || id === 'undefined' || id === 'null' || typeof id !== 'number') {
+      console.error('❌ Cannot delete production: Invalid ID provided', { 
+        id, 
+        type: typeof id,
+        isNumber: typeof id === 'number',
+        isNull: id === null,
+        isUndefined: id === undefined
+      });
+      setError('Eroare: ID spectacol invalid. Acest spectacol a fost probabil deja șters. Vă rugăm să reîncărcați pagina (F5).');
+      setTimeout(() => setError(''), 8000);
+      // Force reload productions to clear stale data
+      setTimeout(() => loadProductions(), 1000);
+      return;
+    }
+    
+    console.log('🗑️ Delete requested for production ID:', id, 'Type:', typeof id);
+    
+    // Check if production still exists in current state
+    const productionExists = productions.find(p => p.id === id);
+    if (!productionExists) {
+      console.error('❌ Production not found in current state:', id);
+      setError('Spectacolul nu a fost găsit în lista curentă. Se reîncarcă lista...');
+      setTimeout(() => setError(''), 5000);
+      loadProductions();
+      return;
+    }
+    
+    if (!window.confirm(`Sigur doriți să ștergeți spectacolul "${productionExists.title_ro || productionExists.title || 'fără titlu'}"?`)) {
+      console.log('❌ Delete cancelled by user');
       return;
     }
     
     try {
-      console.log('🗑️ Deleting production:', id);
+      console.log('🗑️ Deleting production:', id, '- Title:', productionExists.title_ro || productionExists.title);
       const response = await apiAdapter.deleteProduction(id);
       if (response.success) {
         setSuccess('Spectacol șters cu succes');
-        setCurrentPage(1);
-        loadProductions();
+        
+        // Remove from local state immediately to prevent double-click
+        setProductions(prevProductions => prevProductions.filter(p => p.id !== id));
+        
+        // Reload to get fresh data from server
+        setTimeout(() => {
+          setCurrentPage(1);
+          loadProductions();
+        }, 500);
         
         // Clear success message after 5 seconds
         setTimeout(() => {
@@ -477,7 +560,7 @@ const ProductionsPage = () => {
       }
     } catch (err) {
       console.error('❌ Error deleting production:', err);
-      setError('Eroare la ștergerea spectacolului');
+      setError(err.response?.data?.message || 'Eroare la ștergerea spectacolului');
       
       // Clear error message after 3 seconds
       setTimeout(() => {
@@ -567,9 +650,8 @@ const ProductionsPage = () => {
     cities: cities.length,
     institutions: institutions.length
   });
-    return (<StandardPageLayout      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
+  return (<StandardPageLayout      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Spectacole"
-      subtitle="Explorează spectacolele din baza de date"
       icon="fas fa-theater-masks"
       breadcrumbs={breadcrumbs}
     >      {/* Centered Add Button */}
@@ -585,51 +667,50 @@ const ProductionsPage = () => {
             Adaugă spectacol
           </StandardButton>
         </div>
-      )}
-
-      <div className="pb-6">
-        {/* Ultra compact search bar */}
-        <div className="mb-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            {/* Search input - ultra compact */}
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                name="search"
-                value={filters.search}
-                onChange={handleFilterChange}
-                placeholder="Caută spectacole..."
-                className="w-full py-2 pl-8 pr-8 text-sm rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
-                <i className="fas fa-search text-xs"></i>
+      )}      <div className="pb-6">
+        {/* Subtitle above search */}
+        <div className="mb-3 text-center">
+          <p className="text-sm text-gray-600">Explorează spectacolele din baza de date</p>
+        </div>        {/* Compact search bar */}
+        <div className="mb-1 px-4 xl:px-12 2xl:px-16">
+          <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
+            <div className="p-2">
+              <div className="relative">
+                <input
+                  type="text"
+                  name="search"
+                  value={filters.search}
+                  onChange={handleFilterChange}
+                  placeholder="Caută spectacole..."
+                  className="w-full h-[32px] px-8 text-sm leading-5 rounded-md border border-gray-300 bg-white shadow-sm text-gray-900 placeholder:text-gray-500 focus:ring-1 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-gray-400">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                {filters.search && (
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ ...filters, search: '' })}
+                    className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <i className="fas fa-times text-xs"></i>
+                  </button>
+                )}
               </div>
-              {filters.search && (
-                <button
-                  type="button"
-                  onClick={() => setFilters({ ...filters, search: '' })}
-                  className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <i className="fas fa-times text-xs"></i>
-                </button>
-              )}
             </div>
-          </div>
-        </div>        {/* Content wrapper with better centering and responsive max-width */}
+          </StandardCard>
+        </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           <div className="flex flex-col lg:flex-row gap-6">
             {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>
-              <div className="sticky top-4">
-                <StandardCard className="shadow-lg border border-primary-200 rounded-lg bg-white overflow-hidden">
-                  <div className="bg-primary-50 -mx-4 -mt-4 px-4 py-3 mb-4 border-b border-primary-100">
-                    <h3 className="text-base font-semibold text-primary-800 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-primary-600 text-sm"></i>
+            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
+                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
                       <span>Filtre avansate</span>
                     </h3>
                   </div>
-                  
-                  {/* Manual compact filters implementation */}
+                    {/* Manual compact filters implementation */}
                   <div className="space-y-3">
                     {/* Genre Filter */}
                     <div>
@@ -641,7 +722,7 @@ const ProductionsPage = () => {
                         name="genre"
                         value={filters.genre}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
                         <option value="">Toate genurile</option>
                         {genres.map(genre => (
                           <option key={genre} value={genre}>{genre}</option>
@@ -659,7 +740,7 @@ const ProductionsPage = () => {
                         name="type"
                         value={filters.type}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
                         <option value="">Toate tipurile</option>
                         {types.map(type => (
                           <option key={type} value={type}>{type}</option>
@@ -677,7 +758,7 @@ const ProductionsPage = () => {
                         name="city"
                         value={filters.city}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate orașele</option>
                         {cities.map(city => (
@@ -696,7 +777,7 @@ const ProductionsPage = () => {
                         name="institution"
                         value={filters.institution}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       >
                         <option value="">Toate instituțiile</option>
                         {institutions.map(institution => (
@@ -714,35 +795,15 @@ const ProductionsPage = () => {
                         name="year"
                         value={filters.year}
                         onChange={handleFilterChange}
-                        placeholder="ex: 2023"
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        placeholder="ex: 2023"                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
                       />
-                    </div>
-
-                    {/* Has Images Filter */}
-                    <div className="flex items-center">
-                      <input
-                        type="checkbox"
-                        id="hasImages"
-                        name="hasImages"
-                        checked={filters.hasImages}
-                        onChange={(e) => {
-                          setFilters({ ...filters, hasImages: e.target.checked });
-                          setImageFilterProgress({ loading: false, processed: 0, total: 0 });
-                          setCurrentPage(1);
-                        }}
-                        className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                      />
-                      <label htmlFor="hasImages" className="ml-2 text-xs font-medium text-gray-700">
-                        <i className="fas fa-image mr-1 text-gray-500"></i>
-                        Doar cu imagini
-                      </label>
                     </div>
 
                     {/* Reset Button */}
                     <button
                       onClick={handleResetFilters}
-                      className="w-full bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium mt-4 py-2 rounded-md transition-colors duration-300 border border-primary-200 text-sm"
+                      className="w-full text-white font-medium mt-4 py-2 rounded-md transition-colors duration-300 text-sm hover:opacity-90"
+                      style={{ background: 'rgb(44, 82, 130)' }}
                     >
                       <i className="fas fa-eraser mr-1"></i>
                       Resetează filtrele
@@ -750,15 +811,11 @@ const ProductionsPage = () => {
                   </div>
                 </StandardCard>
               </div>
-            </div>
-
-            {/* Main Content */}
-            <div className="flex-1 min-w-0">
-              {/* Compact Status Bar */}
-              <StandardCard className="mb-4 p-4 shadow-md border border-primary-200 rounded-lg bg-white">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                  <div className="flex items-center gap-3">                    {/* Filter toggle button */}
-                    <div className="flex border border-primary-300 rounded-md overflow-hidden">
+            </div>            {/* Main Content */}
+            <div className="flex-1 min-w-0">              {/* Ultra Compact Status Bar */}
+              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
+                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">                    {/* Filter toggle button */}
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
                       <StandardButton
                         onClick={() => setShowFilters(!showFilters)}
                         size="sm"
@@ -784,7 +841,7 @@ const ProductionsPage = () => {
                   </div>
                     <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
                         <StandardButton
                           onClick={() => setViewMode('cards')}
                           size="sm"
@@ -806,7 +863,7 @@ const ProductionsPage = () => {
                       </div>
                     </div>{/* Sorting - styled like view toggle with Recently added option */}
                     <div className="flex items-center">
-                      <div className="flex border border-primary-300 rounded-md overflow-hidden">
+                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
                         <StandardButton
                           onClick={() => setSort('titleAsc')}
                           size="sm"
@@ -861,31 +918,6 @@ const ProductionsPage = () => {
                 </StandardAlert>
               )}
 
-              {/* Image Filter Progress Indicator */}
-              {filters.hasImages && imageFilterProgress.loading && (
-                <StandardCard className="mb-4 p-4 bg-blue-50 border-blue-200">
-                  <div className="flex items-center space-x-3">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium text-blue-800">
-                        Căutăm spectacole cu imagini...
-                      </p>
-                      <div className="mt-2 bg-blue-200 rounded-full h-2">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                          style={{
-                            width: `${imageFilterProgress.total > 0 ? (imageFilterProgress.processed / imageFilterProgress.total) * 100 : 0}%`
-                          }}
-                        ></div>
-                      </div>
-                      <p className="text-xs text-blue-600 mt-1">
-                        {imageFilterProgress.processed} din {imageFilterProgress.total} verificate
-                      </p>
-                    </div>
-                  </div>
-                </StandardCard>
-              )}
-
               <StandardCard className="mb-8">
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
@@ -928,20 +960,42 @@ const ProductionsPage = () => {
                                     <i className="fas fa-theater-masks text-4xl"></i>
                                   </div>
                                 );
-                              })()}
-                              {canEditContent() && (
+                              })()}                              {canEditContent() && (
                                 <div className="absolute top-1 right-1 flex space-x-1">
                                   <StandardButton
-                                    onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
+                                    onClick={(e) => { 
+                                      e.stopPropagation(); 
+                                      console.log('🔍 Edit button clicked for production:', production.id, production);
+                                      handleEdit(production); 
+                                    }}
                                     variant="ghost"
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
                                     icon="fas fa-edit"
                                   >
                                     Editează
-                                  </StandardButton>
-                                  <StandardButton
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
+                                  </StandardButton>                                  <StandardButton
+                                    onClick={(e) => { 
+                                      e.stopPropagation(); 
+                                      console.log('🗑️ Card Delete button clicked for production:', {
+                                        id: production.id,
+                                        type: typeof production.id,
+                                        title: production.title_ro || production.title,
+                                        fullObject: production
+                                      });
+                                      
+                                      // Strict validation
+                                      if (!production.id || typeof production.id !== 'number') {
+                                        console.error('❌ Production ID is missing or invalid!', {
+                                          id: production.id,
+                                          type: typeof production.id,
+                                          production: production
+                                        });
+                                        alert('Eroare: ID spectacol lipsește sau este invalid. Acest spectacol a fost probabil deja șters.\n\nApăsați F5 pentru a reîncărca pagina.');
+                                        return;
+                                      }
+                                      handleDelete(production.id); 
+                                    }}
                                     variant="ghost"
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[28px] min-w-[28px] flex items-center justify-center p-1"
@@ -984,13 +1038,11 @@ const ProductionsPage = () => {
                             </div>
                           </StandardCard>
                         ))}
-                      </div>) : (
-                      // List View - Mobile optimized
-                      <div className="p-2 sm:p-3 space-y-1">
-                        {productions.map((production) => (
+                      </div>) : (                      // List View - Mobile optimized
+                      <div className="p-2 sm:p-3 space-y-1">                        {productions.map((production) => (
                           <div 
                             key={production.id} 
-                            className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
+                            className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                             onClick={(e) => handleViewProduction(production, e)}
                           >
                             <div className="flex items-start justify-between gap-2 sm:gap-3">                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">                                {/* Image/Logo - Responsive sizing */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
@@ -1049,19 +1101,41 @@ const ProductionsPage = () => {
                                     )}
                                   </div>
                                 </div>
-                              </div>
-                                {/* Action Buttons - Compact vertical stack for mobile */}
+                              </div>                              {/* Action Buttons - Compact vertical stack for mobile */}
                               {canEditContent() && (
                                 <div className="flex flex-col gap-0.5 flex-shrink-0"><button
-                                    onClick={(e) => { e.stopPropagation(); handleEdit(production); }}
+                                    onClick={(e) => { 
+                                      e.stopPropagation(); 
+                                      console.log('🔍 List Edit button clicked for production:', production.id, production);
+                                      handleEdit(production); 
+                                    }}
                                     className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-blue-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Editează"
                                   >
                                     <i className="fas fa-edit text-xs mr-1"></i>
                                     Editează
-                                  </button>
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(production.id); }}
+                                  </button>                                  <button
+                                    onClick={(e) => { 
+                                      e.stopPropagation(); 
+                                      console.log('🗑️ List Delete button clicked for production:', {
+                                        id: production.id,
+                                        type: typeof production.id,
+                                        title: production.title_ro || production.title,
+                                        fullObject: production
+                                      });
+                                      
+                                      // Strict validation
+                                      if (!production.id || typeof production.id !== 'number') {
+                                        console.error('❌ Production ID is missing or invalid in list view!', {
+                                          id: production.id,
+                                          type: typeof production.id,
+                                          production: production
+                                        });
+                                        alert('Eroare: ID spectacol lipsește sau este invalid. Acest spectacol a fost probabil deja șters.\n\nApăsați F5 pentru a reîncărca pagina.');
+                                        return;
+                                      }
+                                      handleDelete(production.id); 
+                                    }}
                                     className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-red-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Șterge"
                                   >

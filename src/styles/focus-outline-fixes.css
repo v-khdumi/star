@@ -1,102 +1,127 @@
 /* =========================================================================
-   FOCUS OUTLINE FIXES - Rezolvă problemele cu conturul întunecat
+   FOCUS OUTLINE FIXES - NO BLACK OUTLINES EVER!
    ========================================================================= */
 
 /* 
-  Acest fișier conține fix-uri specifice pentru problemele cu outline-ul 
-  întunecat care apare la focus pe diverse elemente din aplicație.
+  IMPORTANT: Eliminăm TOATE outline-urile negre PERMANENT
+  Outline albastru apare DOAR când navighezi cu Tab (keyboard)
 */
 
-/* Fix pentru Tailwind CSS outline transparent (#0000) care apare ca negru */
-*:focus, 
+/* NUCLEAR OPTION: Remove ALL outlines globally - NO EXCEPTIONS */
+*,
+*::before,
+*::after,
+html, body, div, span, p, a, button, input, textarea, select,
+nav, section, article, aside, header, footer, main {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-style: none !important;
+  outline-color: transparent !important;
+}
+
+/* Additional safety net for any element that might have an outline */
+* {
+  outline: 0 !important;
+}
+
+/* ONLY show outline on keyboard navigation (Tab key) */
 *:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.5) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
-/* Fix pentru elementele specifice care primesc focus */
-button:focus, 
-a:focus, 
-input:focus, 
-textarea:focus, 
-select:focus,
-[tabindex]:focus,
-[role="button"]:focus {
+/* Fix pentru elementele specifice care primesc focus cu Tab */
+button:focus-visible, 
+a:focus-visible, 
+input:focus-visible, 
+textarea:focus-visible, 
+select:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.4) !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
-/* Fix pentru div-uri cu background gri (problema raportată de utilizator) */
-div.bg-gray-50:focus,
-div.bg-gray-100:focus,
-div.bg-gray-200:focus,
-.bg-gray-50:focus,
-.bg-gray-100:focus,
-.bg-gray-200:focus {
+/* NO outline on mouse click */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+div:focus:not(:focus-visible),
+[tabindex]:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Fix pentru div-uri cu background gri (doar keyboard focus) */
+div.bg-gray-50:focus-visible,
+div.bg-gray-100:focus-visible,
+div.bg-gray-200:focus-visible,
+.bg-gray-50:focus-visible,
+.bg-gray-100:focus-visible,
+.bg-gray-200:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.4) !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
 /* Fix pentru componente informative cu clase multiple */
-.bg-gray-50.rounded:focus,
-.bg-gray-100.rounded:focus,
-div.bg-gray-50.p-2:focus,
-div.bg-gray-50.rounded.p-2:focus,
-.text-gray-600.bg-gray-50:focus,
-.text-xs.text-gray-600.bg-gray-50:focus {
+.bg-gray-50.rounded:focus-visible,
+.bg-gray-100.rounded:focus-visible,
+div.bg-gray-50.p-2:focus-visible,
+div.bg-gray-50.rounded.p-2:focus-visible,
+.text-gray-600.bg-gray-50:focus-visible,
+.text-xs.text-gray-600.bg-gray-50:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.6) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15) !important;
 }
 
 /* Fix pentru elemente cu background întunecat */
-.bg-gray-900 *:focus,
-.bg-black *:focus,
-[class*="bg-gray-9"] *:focus,
-[class*="bg-primary"] *:focus {
+.bg-gray-900 *:focus-visible,
+.bg-black *:focus-visible,
+[class*="bg-gray-9"] *:focus-visible,
+[class*="bg-primary"] *:focus-visible {
   outline: 2px solid rgba(147, 197, 253, 0.8) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.2) !important;
 }
 
 /* Override pentru clase Tailwind problematice */
-.focus\:outline-none:focus,
-.outline-none:focus {
+.focus\:outline-none:focus-visible,
+.outline-none:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.3) !important;
   outline-offset: 1px !important;
 }
 
 /* Fix pentru hover states care primesc focus */
-.hover\:bg-gray-50:focus,
-.hover\:bg-primary-50:focus,
-.transition-colors:focus {
+.hover\:bg-gray-50:focus-visible,
+.hover\:bg-primary-50:focus-visible,
+.transition-colors:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.5) !important;
   outline-offset: 1px !important;
 }
 
-/* Fix universal pentru orice element care poate primi focus */
-*[tabindex="0"]:focus,
-*[onclick]:focus,
-div:focus {
+/* Fix universal pentru orice element care poate primi focus cu Tab */
+*[tabindex="0"]:focus-visible,
+*[onclick]:focus-visible,
+div:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.5) !important;
   outline-offset: 1px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
 /* Asigură că elementele cu focus ring sunt vizibile */
-.focus\:ring-2:focus,
-.focus\:ring-primary-500:focus,
-.focus\:ring-blue-500:focus {
+.focus\:ring-2:focus-visible,
+.focus\:ring-primary-500:focus-visible,
+.focus\:ring-blue-500:focus-visible {
   outline: 2px solid rgba(59, 130, 246, 0.4) !important;
   outline-offset: 1px !important;
 }
 
 /* Fix pentru Safari și Webkit browsers */
 @supports (-webkit-appearance: none) {
-  *:focus {
+  *:focus-visible {
     outline: 2px solid rgba(59, 130, 246, 0.5) !important;
     outline-offset: 2px !important;
     -webkit-box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
@@ -106,7 +131,7 @@ div:focus {
 
 /* Media query pentru high contrast mode */
 @media (prefers-contrast: high) {
-  *:focus {
+  *:focus-visible {
     outline: 3px solid #0066ff !important;
     outline-offset: 2px !important;
     box-shadow: 0 0 0 5px rgba(0, 102, 255, 0.3) !important;

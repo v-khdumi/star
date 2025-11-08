@@ -779,9 +779,8 @@ const ProfileModal = ({ work, open, onClose }) => {
                       onClick={() => navigate(`/spectacole/${production.id}`)}
                     >
                       <i className="fas fa-theater-masks text-indigo-500 w-4 mr-2"></i>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 truncate">
-                          {production.title}
+                      <div className="flex-1 min-w-0">                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {production.title_ro || production.title}
                         </p>
                         {production.institution_name && (
                           <p className="text-xs text-gray-500">{production.institution_name}</p>

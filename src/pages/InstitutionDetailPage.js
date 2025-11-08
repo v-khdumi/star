@@ -305,13 +305,33 @@ const InstitutionDetailPage = () => {
                       })()}
                     </div>
                   </div>
-                )}
-                  {(institution.short_name || institution.shortName || institution.abbreviation) && (
+                )}                {(institution.short_name || institution.shortName || institution.abbreviation) && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Nume scurt:</div>
                     <div className="text-gray-900 font-medium flex-1">
                       {institution.short_name || institution.shortName || institution.abbreviation}
                     </div>
+                  </div>
+                )}
+                
+                {institution.full_name && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Nume complet:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.full_name}</div>
+                  </div>
+                )}
+                
+                {institution.name_ro && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Nume românesc:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.name_ro}</div>
+                  </div>
+                )}
+                
+                {institution.acronym && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Acronim:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.acronym}</div>
                   </div>
                 )}
                 
@@ -355,17 +375,31 @@ const InstitutionDetailPage = () => {
                     </div>
                   </div>
                 )}
-                
-                {(institution.founded_year || institution.foundedYear || institution.yearFounded) && (
+                  {(institution.founded_year || institution.foundedYear || institution.yearFounded || institution.founding_year) && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">An înființare:</div>
                     <div className="text-gray-900 font-medium flex-1">
-                      {institution.founded_year || institution.foundedYear || institution.yearFounded}
+                      {institution.founded_year || institution.foundedYear || institution.yearFounded || institution.founding_year}
                     </div>
                   </div>
                 )}
                 
-                {(institution.legal_status || institution.legalStatus) && (
+                {institution.founding_date && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Data înființării:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.founding_date}</div>
+                  </div>
+                )}
+                
+                {(institution.closure_year || institution.closed_year || institution.dissolved_year) && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">An închidere:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {institution.closure_year || institution.closed_year || institution.dissolved_year}
+                    </div>
+                  </div>
+                )}
+                  {(institution.legal_status || institution.legalStatus) && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Statut juridic:</div>
                     <div className="text-gray-900 font-medium flex-1">
@@ -373,18 +407,46 @@ const InstitutionDetailPage = () => {
                     </div>
                   </div>                )}
                 
+                {institution.is_public !== undefined && institution.is_public !== null && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Tip instituție:</div>
+                    <div className="text-gray-900 font-medium flex-1">
+                      {institution.is_public ? 'Publică' : 'Privată'}
+                    </div>
+                  </div>
+                )}
+                
+                {institution.institution_type && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Categorie:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.institution_type}</div>
+                  </div>
+                )}
+                
+                {institution.category && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Categorie:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.category}</div>
+                  </div>
+                )}
+                
+                {institution.accreditation && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Acreditare:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.accreditation}</div>
+                  </div>
+                )}
+                
                 {institution.subordination && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Subordonare:</div>
                     <div className="text-gray-900 font-medium flex-1">{institution.subordination}</div>
                   </div>
-                )}
-
-                {(institution.capacity || institution.theatre_capacity) && (
+                )}                {(institution.capacity || institution.theatre_capacity || institution.number_of_seats) && (
                   <div className="flex items-start">
                     <div className="text-gray-500 w-28 flex-shrink-0">Capacitate:</div>
                     <div className="text-gray-900 font-medium flex-1">
-                      {institution.capacity || institution.theatre_capacity} locuri
+                      {institution.capacity || institution.theatre_capacity || institution.number_of_seats} locuri
                     </div>
                   </div>
                 )}
@@ -431,13 +493,26 @@ const InstitutionDetailPage = () => {
                       <div className="text-gray-900 font-medium flex-1">{institution.city}</div>
                     </div>
                   )}
-                  
-                  {institution.county && (
-                    <div className="flex items-start">
-                      <div className="text-gray-500 w-28 flex-shrink-0">Județ:</div>
-                      <div className="text-gray-900 font-medium flex-1">{institution.county}</div>
-                    </div>
-                  )}
+                      {institution.county && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Județ:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.county}</div>
+                  </div>
+                )}
+                
+                {institution.region && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Regiune:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.region}</div>
+                  </div>
+                )}
+                
+                {institution.location && (
+                  <div className="flex items-start">
+                    <div className="text-gray-500 w-28 flex-shrink-0">Locație:</div>
+                    <div className="text-gray-900 font-medium flex-1">{institution.location}</div>
+                  </div>
+                )}
                   
                   {institution.country && (
                     <div className="flex items-start">
@@ -545,28 +620,75 @@ const InstitutionDetailPage = () => {
             {/* Share */}
             {/* Moved to right column for consistency */}
           </div>          {/* Right Column - Detailed and Related Information */}
-          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
-            {/* Description */}
-            {institution.description && (
+          <div className="xl:col-span-2 space-y-4 sm:space-y-6">            {/* Description */}
+            {(institution.description || institution.description_ro) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
                   Descriere
                 </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(institution.description)}
-                </div>
+                
+                {/* Română */}
+                {(institution.description_ro || institution.description) && (
+                  <div className="mb-4">
+                    {institution.description_ro && institution.description_en && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(institution.description_ro || institution.description)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {institution.description_en && institution.description_en !== institution.description && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(institution.description_en)}
+                    </div>
+                  </div>
+                )}
               </StandardCard>
-            )}            {/* Description in English */}
-            {institution.description_en && (
+            )}
+            
+            {/* Narrative/Story */}
+            {(institution.narrative || institution.narrative_en) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                  <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
-                  Descriere în engleză
+                  <i className="fas fa-book-open text-indigo-500 mr-2"></i>
+                  Povestea instituției
                 </h3>
-                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
-                  {cleanText(institution.description_en)}
-                </div>
+                
+                {/* Română */}
+                {institution.narrative && (
+                  <div className="mb-4">
+                    {institution.narrative && institution.narrative_en && (
+                      <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                        <i className="fas fa-flag mr-1"></i> Română
+                      </h4>
+                    )}
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(institution.narrative)}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Engleză */}
+                {institution.narrative_en && institution.narrative_en !== institution.narrative && (
+                  <div className="mt-6 pt-6 border-t border-gray-200">
+                    <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                      <i className="fas fa-flag mr-1"></i> English
+                    </h4>
+                    <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                      {cleanText(institution.narrative_en)}
+                    </div>
+                  </div>
+                )}
               </StandardCard>
             )}
 
@@ -679,6 +801,19 @@ const InstitutionDetailPage = () => {
                 </h3>
                 <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
                   {cleanText(institution.educational_programs)}
+                </div>
+              </StandardCard>
+            )}
+            
+            {/* Special Programs */}
+            {institution.special_programs && (
+              <StandardCard>
+                <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
+                  <i className="fas fa-star text-indigo-500 mr-2"></i>
+                  Programe speciale
+                </h3>
+                <div className="text-gray-700 text-sm leading-relaxed whitespace-pre-line">
+                  {cleanText(institution.special_programs)}
                 </div>
               </StandardCard>
             )}
@@ -843,10 +978,8 @@ const InstitutionDetailPage = () => {
                   )}
                 </div>
               </StandardCard>
-            )}
-
-            {/* Bibliography and Notes */}
-            {(institution.bibliography || institution.notes) && (
+            )}            {/* Bibliography and Notes */}
+            {(institution.bibliography || institution.notes || institution.notes_ro || institution.notes_en) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
@@ -862,28 +995,71 @@ const InstitutionDetailPage = () => {
                     </div>
                   )}
                   
-                  {institution.notes && (
+                  {(institution.notes || institution.notes_ro || institution.notes_en) && (
                     <div>
                       <div className="text-gray-500 font-medium mb-2">Note:</div>
-                      <div className="text-gray-700 leading-relaxed whitespace-pre-line">
-                        {cleanText(institution.notes)}
-                      </div>
+                      
+                      {/* Română */}
+                      {(institution.notes_ro || institution.notes) && (
+                        <div className="mb-4">
+                          {institution.notes_ro && institution.notes_en && (
+                            <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                              <i className="fas fa-flag mr-1"></i> Română
+                            </h4>
+                          )}
+                          <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                            {cleanText(institution.notes_ro || institution.notes)}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* Engleză */}
+                      {institution.notes_en && institution.notes_en !== institution.notes && (
+                        <div className="mt-4 pt-4 border-t border-gray-200">
+                          <h4 className="text-sm font-semibold text-gray-600 mb-2">
+                            <i className="fas fa-flag mr-1"></i> English
+                          </h4>
+                          <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                            {cleanText(institution.notes_en)}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               </StandardCard>
-            )}
-
-            {/* Social Media and External Links */}
+            )}            {/* Social Media and External Links */}
             {(institution.facebook || institution.facebook_url || institution.instagram || institution.instagram_url || 
               institution.twitter || institution.twitter_url || institution.youtube || institution.youtube_url || 
-              institution.linkedin_url || institution.wikipedia_url || institution.digital_library_url) && (
+              institution.linkedin_url || institution.wikipedia_url || institution.digital_library_url ||
+              institution.social_media || institution.logo_url) && (
               <StandardCard>
                 <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
                   <i className="fas fa-link text-indigo-500 mr-2"></i>
                   Social media și linkuri externe
                 </h3>
                 <div className="space-y-3 text-sm">
+                  {institution.logo_url && (
+                    <div className="mb-4 pb-4 border-b border-gray-200">
+                      <div className="text-gray-500 font-medium mb-2">Logo oficial:</div>
+                      <img 
+                        src={institution.logo_url}
+                        alt="Logo instituție"
+                        className="max-h-20 object-contain"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    </div>
+                  )}
+                  
+                  {institution.social_media && (
+                    <div className="mb-4 pb-4 border-b border-gray-200">
+                      <div className="text-gray-500 font-medium mb-2">Social Media:</div>
+                      <div className="text-gray-700 leading-relaxed whitespace-pre-line">
+                        {cleanText(institution.social_media)}
+                      </div>
+                    </div>
+                  )}
+                  
                   {(institution.facebook || institution.facebook_url) && (
                     <div className="flex items-start">
                       <div className="text-gray-500 w-24 flex-shrink-0">Facebook:</div>

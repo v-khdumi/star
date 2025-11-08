@@ -18,16 +18,15 @@ const SafeImage = ({
   timeout = 3000, // Configurable timeout
   ...props 
 }) => {
-  
-  // Transform relative API URLs to absolute URLs pointing to backend
+    // Transform relative API URLs to absolute URLs pointing to backend
   const transformSrc = (srcUrl) => {
     if (!srcUrl) return srcUrl;
     
     // If it's a relative URL that starts with /api/
     if (srcUrl.startsWith('/api/')) {
-      // In development, point to backend on port 3001
+      // In development, keep it relative to use the proxy
       if (process.env.NODE_ENV === 'development') {
-        return `http://localhost:3001${srcUrl}`;
+        return srcUrl;
       }
       // In production, keep relative (assuming same origin)
       return srcUrl;
@@ -89,7 +88,7 @@ const SafeImage = ({
       });
     }, timeout);
     
-  }, [src, fallbackSrc, timeout]);
+  }, [src, fallbackSrc, timeout, hasTriedFallback]);
   // Check for problematic domains and use fallback immediately
   useEffect(() => {
     if (src && typeof src === 'string' && src.startsWith('http')) {

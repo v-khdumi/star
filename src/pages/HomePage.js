@@ -6,8 +6,10 @@ import apiAdapter from '../services/apiAdapter';
 import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
 
+// BUILD VERSION: 2025-10-17-1050 - Removed "Ultimele adăugări", added shadow borders
+// Changes: Consistent shadow-sm border-gray-200 on search card and stats
+const BUILD_VERSION = '2025-10-17-1050';
 const HomePage = () => {
-  const [latestItems, setLatestItems] = useState([]);  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [homepageSettings, setHomepageSettings] = useState(null);
   const navigate = useNavigate();
@@ -17,23 +19,18 @@ const HomePage = () => {
     persons: 0,
     institutions: 0
   });
-  console.log('HomePage component loaded successfully');
+  console.log('HomePage component loaded successfully - Build:', BUILD_VERSION);
   
   // Flag pentru a preveni execuții duble în StrictMode
   const [hasInitialized, setHasInitialized] = useState(false);
   
   useEffect(() => {
     if (hasInitialized) return;
-    
-    const fetchData = async () => {
+      const fetchData = async () => {
       try {
         // Get homepage settings for background image
         const settings = await homepageService.getSettings();
         setHomepageSettings(settings);
-        
-        // Get latest items
-        const items = await homepageService.getLatestItems(6);
-        setLatestItems(items);
         
         // Get stats using API adapter
         const statsData = await apiAdapter.getStatistics();
@@ -43,7 +40,6 @@ const HomePage = () => {
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
-        setLoading(false);
         setHasInitialized(true);
       }
     };
@@ -133,11 +129,8 @@ const HomePage = () => {
                 Explorează colecția digitală completă a artelor spectacolului din România — într-o experiență modernă și accesibilă.
               </p>
             </div>
-            
-            {/* Right column - Search & Stats */}
-            <div className="relative mt-8 md:mt-0">
-              <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-primary-200 opacity-50 blur-3xl"></div>
-                {/* Search card */}              <div className="relative bg-white rounded-xl p-4 sm:p-5 shadow-modern-lg border border-gray-100 search-card-elevated">
+              {/* Right column - Search & Stats */}
+            <div className="relative mt-8 md:mt-0">              <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-primary-200 opacity-50 blur-3xl"></div>              {/* Search card with prominent shadow */}              <div className="relative bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-gray-200 search-card-elevated">
                 <h3 className="text-base sm:text-lg font-medium text-primary-800 mb-3 sm:mb-4 text-center sm:text-left">
                   <i className="fas fa-search mr-2 text-primary-600"></i>
                   Caută în arhivă
@@ -174,16 +167,14 @@ const HomePage = () => {
                       { value: stats.productions, label: "Spectacole", icon: "fa-theater-masks", color: "red" },
                       { value: stats.works, label: "Lucrări", icon: "fa-book-open", color: "blue" },
                       { value: stats.persons, label: "Persoane", icon: "fa-users", color: "green" },
-                      { value: stats.institutions, label: "Instituții", icon: "fa-building", color: "purple" }
-                    ].map((stat, i) => (
-                      <div key={i} className="px-2 sm:px-3 py-2 sm:py-3 rounded-lg bg-gradient-to-b from-white to-gray-50 hover:shadow-modern-md transition-all duration-200 border border-gray-100 text-center group stats-card-hover">
+                      { value: stats.institutions, label: "Instituții", icon: "fa-building", color: "purple" }                    ].map((stat, i) => (
+                      <div key={i} className="px-2 sm:px-3 py-2 sm:py-3 rounded-lg bg-gradient-to-b from-white to-gray-50 hover:shadow-md transition-all duration-200 shadow-sm border border-gray-200 text-center group stats-card-hover">
                         <div className="text-xs text-primary-600 mb-1 opacity-75 group-hover:opacity-100 font-medium">
                           {stat.label}
-                        </div>
-                        <div className="flex items-center justify-center space-x-1 sm:space-x-2">
+                        </div><div className="flex items-center justify-center space-x-1 sm:space-x-2">
                           <i className={`fas ${stat.icon} text-${stat.color}-400 group-hover:text-${stat.color}-500 transition-colors text-sm sm:text-base`}></i>
                           <div className="text-lg sm:text-xl font-bold text-gray-800 group-hover:text-primary-700 transition-colors">
-                            {loading ? '-' : (stat.value || 0).toLocaleString()}
+                            {(stat.value || 0).toLocaleString()}
                           </div>
                         </div>
                       </div>
@@ -203,16 +194,15 @@ const HomePage = () => {
             Platforma STAR oferă acces la informații detaliate despre activitatea teatrală și muzicală din România.
           </p>
         </div>
-        
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
           {features.map((feature, index) => (            <Link 
               to={feature.link} 
               key={index} 
               className="block group feature-card-hover"
             >              <StandardCard
-                className="h-full hover:shadow-modern-xl transition-all duration-300 transform group-hover:-translate-y-2 overflow-hidden border-t-4 !shadow-modern-sm"
+                className="h-full hover:shadow-xl transition-all duration-300 transform group-hover:-translate-y-2 overflow-hidden border-t-4"
                 style={{ borderTopColor: feature.color.replace('bg-', 'rgb(var(--color-') + '-rgb))' }}
-              >                <div className={`${feature.color} w-14 h-14 rounded-full mb-4 flex items-center justify-center text-white text-xl !shadow-none group-hover:scale-110 transition-transform duration-300 floating-action`}>
+              ><div className={`${feature.color} w-14 h-14 rounded-full mb-4 flex items-center justify-center text-white text-xl !shadow-none group-hover:scale-110 transition-transform duration-300 floating-action`}>
                   <i className={feature.icon}></i>
                 </div>
                 <h3 className="text-xl font-semibold mb-3 text-gray-800">{feature.title}</h3>
@@ -223,10 +213,8 @@ const HomePage = () => {
               </StandardCard>
             </Link>          ))}
         </div>
-      </section>
-
-      {/* Production Showcase Section - Featuring production.png */}
-      <section className="mb-12 production-showcase rounded-xl p-8 shadow-modern-lg">
+      </section>      {/* Production Showcase Section - Featuring production.png */}
+      <section className="mb-12 production-showcase rounded-xl p-8 shadow-sm border border-gray-200 bg-white">
         <div className="grid md:grid-cols-2 gap-8 items-center">
           <div className="space-y-6">
             <div className="inline-flex items-center px-3 py-1 rounded-full bg-primary-100 text-primary-800 text-sm font-medium">
@@ -289,62 +277,10 @@ const HomePage = () => {
             
             {/* Decorative elements */}
             <div className="absolute -top-4 -right-4 w-24 h-24 bg-primary-100 rounded-full opacity-50 blur-xl"></div>
-            <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>
-          </div>
+            <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>          </div>
         </div>
-      </section>
-
-      {/* Latest items section - Date noi introduse */}
-      {latestItems.length > 0 && (
-        <section className="mb-12">
-          <div className="text-center mb-8">
-            <h2 className="text-2xl md:text-3xl font-bold text-gray-800 mb-3">Ultimele adăugări</h2>
-            <p className="max-w-2xl mx-auto text-gray-600">
-              Cele mai recente spectacole, lucrări și informații adăugate în baza noastră de date
-            </p>
-          </div>
-          
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {latestItems.map((item, index) => (
-              <Link 
-                to={`/${item.type}/${item.id}`} 
-                key={index}
-                className="block group"
-              >
-                <StandardCard className="h-full hover:shadow-modern-xl transition-all duration-300 transform group-hover:-translate-y-1">
-                  <div className="flex items-start space-x-3 mb-3">
-                    <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center text-primary-600">
-                      <i className={`fas ${
-                        item.type === 'spectacole' ? 'fa-theater-masks' :
-                        item.type === 'lucrari' ? 'fa-book' :
-                        item.type === 'persoane' ? 'fa-user' :
-                        'fa-building'
-                      }`}></i>
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-gray-800 group-hover:text-primary-600 transition-colors">
-                        {item.title || item.name}
-                      </h3>
-                      <p className="text-sm text-gray-500 mt-1">
-                        {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
-                      </p>
-                    </div>
-                  </div>
-                  {item.description && (
-                    <p className="text-sm text-gray-600 line-clamp-2">{item.description}</p>
-                  )}
-                  <div className="mt-3 text-xs text-gray-400">
-                    Adăugat recent
-                  </div>
-                </StandardCard>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Call to action - modernized */}
-      <StandardCard className="text-center bg-gradient-to-r from-gray-800 to-gray-900 border-0 text-white shadow-modern-2xl rounded-xl mb-16 cta-enhanced-shadow">
+      </section>      {/* Call to action - modernized with prominent shadow */}
+      <StandardCard className="text-center bg-gradient-to-r from-gray-800 to-gray-900 text-white shadow-sm border border-gray-700 rounded-xl mb-16">
         <h2 className="text-2xl font-bold mb-4">Doriți să contribuiți la baza de date?</h2>
         <p className="text-gray-300 mb-6 max-w-2xl mx-auto">
           Sprijiniți documentarea artelor spectacolului din România prin contribuții la repertoriul STAR.
