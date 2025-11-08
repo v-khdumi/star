@@ -204,60 +204,11 @@ const ProductionsPage = () => {
           );
         }
         
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.search && filters.search.trim()) {
-          const searchTerm = normalizeText(filters.search.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredProductions = filteredProductions.filter(production => {
-            const title = normalizeText(production.title || '');
-            const description = normalizeText(production.description || '');
-            const institution = normalizeText(production.institution_name || '');
-            const director = normalizeText(production.director || '');
-            
-            return title.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   institution.includes(searchTerm) ||
-                   director.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
-        }
-          // Apply additional client-side filters
-        if (filters.genre && filters.genre.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
-          );
-          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
-        }
+        // ✅ REMOVED CLIENT-SIDE FILTERING - Backend already handles all filters!
+        // The backend query handles search, genre, type, city, year, institution filters
+        // Client-side filtering was causing pagination to break
         
-        if (filters.type && filters.type.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.city && filters.city.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.year && filters.year.trim()) {
-          filteredProductions = filteredProductions.filter(production => {
-            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
-            return premiereYear && premiereYear.toString() === filters.year;
-          });
-          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
-        }
-          if (filters.institution && filters.institution.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
-          );
-          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
-        }        // 🚀 OPTIMIZED: Show productions immediately, load images progressively in batches
+// 🚀 OPTIMIZED: Show productions immediately, load images progressively in batches
         console.log('🖼️ Starting progressive image loading for productions...');        // 🚀 OPTIMIZED: Progressive image loading - INSTANT display, background verification
         if (filters.hasImages) {
           console.log('🖼️ hasImages filter active - using progressive approach...');
