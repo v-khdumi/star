@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
@@ -21,6 +21,7 @@ const ProductionsPage = () => {
   console.log('ProductionsPage component loaded successfully');
   
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, getUserInstitution } = useAuth();
   const { canManageContent, canEditContent } = useContentAccess();
   const { handleFormSubmission } = useContentApproval();
@@ -47,19 +48,19 @@ const ProductionsPage = () => {
   const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // Filters collapsed by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-    // Updated filters state to match search field name
+    // Updated filters state to match search field name - initialize from URL params
   const [filters, setFilters] = useState({
-    search: '',
-    genre: '',
-    type: '',
-    city: '',
-    year: '',
-    institution: '',
-    hasImages: false
+    search: searchParams.get('search') || '',
+    genre: searchParams.get('genre') || '',
+    type: searchParams.get('type') || '',
+    city: searchParams.get('city') || '',
+    year: searchParams.get('year') || '',
+    institution: searchParams.get('institution') || '',
+    hasImages: searchParams.get('hasImages') === 'true'
   });
   
   // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(parseInt(searchParams.get('page')) || 1);
   const [itemsPerPage] = useState(20);
     // Admin functionality states
   const [editProduction, setEditProduction] = useState(null);
@@ -377,20 +378,45 @@ const ProductionsPage = () => {
   }, [loadProductions]);
   // Handle filter changes
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
+    const newFilters = { ...filters, [e.target.name]: e.target.value };
+    setFilters(newFilters);
     setCurrentPage(1); // Reset to first page when filters change
+    
+    // Update URL params
+    updateURLParams(newFilters, 1);
   };
   
   // Handle react-select filter changes
   const handleSelectFilterChange = (selectedOption, actionMeta) => {
     const value = selectedOption ? selectedOption.value : '';
-    setFilters({ ...filters, [actionMeta.name]: value });
+    const newFilters = { ...filters, [actionMeta.name]: value };
+    setFilters(newFilters);
     setCurrentPage(1); // Reset to first page when filters change
+    
+    // Update URL params
+    updateURLParams(newFilters, 1);
+  };
+  
+  // Update URL search params
+  const updateURLParams = (newFilters, page) => {
+    const params = new URLSearchParams();
+    
+    // Add filters to URL if they have values
+    if (newFilters.search) params.set('search', newFilters.search);
+    if (newFilters.genre) params.set('genre', newFilters.genre);
+    if (newFilters.type) params.set('type', newFilters.type);
+    if (newFilters.city) params.set('city', newFilters.city);
+    if (newFilters.year) params.set('year', newFilters.year);
+    if (newFilters.institution) params.set('institution', newFilters.institution);
+    if (newFilters.hasImages) params.set('hasImages', 'true');
+    if (page && page > 1) params.set('page', page.toString());
+    
+    setSearchParams(params);
   };
   
   // Handle reset filters
   const handleResetFilters = () => {
-    setFilters({
+    const newFilters = {
       search: '',
       genre: '',
       type: '',
@@ -398,8 +424,18 @@ const ProductionsPage = () => {
       year: '',
       institution: '',
       hasImages: false
-    });
+    };
+    setFilters(newFilters);
     setCurrentPage(1);
+    
+    // Clear URL params
+    setSearchParams(new URLSearchParams());
+  };
+  
+  // Handle page change with URL update
+  const handlePageChange = (newPage) => {
+    setCurrentPage(newPage);
+    updateURLParams(filters, newPage);
   };
   
 const handleViewProduction = useCallback((production, e) => {
@@ -1157,7 +1193,7 @@ const handleViewProduction = useCallback((production, e) => {
                     {/* Pagination */}
                     {total > itemsPerPage && (
                       <div className="flex justify-center items-center mt-6 space-x-2">                        <StandardButton
-                          onClick={() => setCurrentPage(currentPage - 1)}
+                          onClick={() => handlePageChange(currentPage - 1)}
                           disabled={currentPage === 1}
                           variant="ghost"
                           size="sm"
@@ -1191,7 +1227,7 @@ const handleViewProduction = useCallback((production, e) => {
                               ) : (
                                 <button
                                   key={`page-${index}-${page}`}
-                                  onClick={() => setCurrentPage(page)}
+                                  onClick={() => handlePageChange(page)}
                                   className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
                                     currentPage === page
                                       ? 'bg-primary-600 text-white'
@@ -1205,7 +1241,7 @@ const handleViewProduction = useCallback((production, e) => {
                           })()}
                         </div>
                           <StandardButton
-                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / itemsPerPage)))}
+                          onClick={() => handlePageChange(Math.min(currentPage + 1, Math.ceil(total / itemsPerPage)))}
                           disabled={currentPage === Math.ceil(total / itemsPerPage)}
                           variant="ghost"
                           size="sm"
