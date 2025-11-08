@@ -5,6 +5,7 @@ import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
 import externalImageService from '../services/externalImageService';
+import Select from 'react-select';
 
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
@@ -428,7 +429,15 @@ const ProductionsPage = () => {
     setFilters({ ...filters, [e.target.name]: e.target.value });
     setCurrentPage(1); // Reset to first page when filters change
   };
-    // Handle reset filters
+  
+  // Handle react-select filter changes
+  const handleSelectFilterChange = (selectedOption, actionMeta) => {
+    const value = selectedOption ? selectedOption.value : '';
+    setFilters({ ...filters, [actionMeta.name]: value });
+    setCurrentPage(1); // Reset to first page when filters change
+  };
+  
+  // Handle reset filters
   const handleResetFilters = () => {
     setFilters({
       search: '',
@@ -440,7 +449,9 @@ const ProductionsPage = () => {
       hasImages: false
     });
     setCurrentPage(1);
-  };const handleViewProduction = useCallback((production, e) => {
+  };
+  
+const handleViewProduction = useCallback((production, e) => {
     e.preventDefault();
     e.stopPropagation();
     
@@ -718,16 +729,27 @@ const ProductionsPage = () => {
                         <i className="fas fa-masks-theater mr-1 text-gray-500"></i>
                         Gen
                       </label>
-                      <select
+                      <Select
                         name="genre"
-                        value={filters.genre}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
-                        <option value="">Toate genurile</option>
-                        {genres.map(genre => (
-                          <option key={genre} value={genre}>{genre}</option>
-                        ))}
-                      </select>
+                        value={filters.genre ? { value: filters.genre, label: filters.genre } : null}
+                        onChange={handleSelectFilterChange}
+                        options={genres.map(genre => ({ value: genre, label: genre }))}
+                        isClearable
+                        placeholder="Toate genurile"
+                        className="text-sm"
+                        styles={{
+                          control: (base) => ({
+                            ...base,
+                            minHeight: '38px',
+                            borderColor: '#d1d5db',
+                            boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                            '&:hover': { borderColor: '#9ca3af' }
+                          }),
+                          option: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          singleValue: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          input: (base) => ({ ...base, fontSize: '0.875rem' })
+                        }}
+                      />
                     </div>
 
                     {/* Type Filter */}
@@ -736,16 +758,27 @@ const ProductionsPage = () => {
                         <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
                         Tip spectacol
                       </label>
-                      <select
+                      <Select
                         name="type"
-                        value={filters.type}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
-                        <option value="">Toate tipurile</option>
-                        {types.map(type => (
-                          <option key={type} value={type}>{type}</option>
-                        ))}
-                      </select>
+                        value={filters.type ? { value: filters.type, label: filters.type } : null}
+                        onChange={handleSelectFilterChange}
+                        options={types.map(type => ({ value: type, label: type }))}
+                        isClearable
+                        placeholder="Toate tipurile"
+                        className="text-sm"
+                        styles={{
+                          control: (base) => ({
+                            ...base,
+                            minHeight: '38px',
+                            borderColor: '#d1d5db',
+                            boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                            '&:hover': { borderColor: '#9ca3af' }
+                          }),
+                          option: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          singleValue: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          input: (base) => ({ ...base, fontSize: '0.875rem' })
+                        }}
+                      />
                     </div>
 
                     {/* City Filter */}
@@ -754,17 +787,27 @@ const ProductionsPage = () => {
                         <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
                         Oraș
                       </label>
-                      <select
+                      <Select
                         name="city"
-                        value={filters.city}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate orașele</option>
-                        {cities.map(city => (
-                          <option key={city} value={city}>{city}</option>
-                        ))}
-                      </select>
+                        value={filters.city ? { value: filters.city, label: filters.city } : null}
+                        onChange={handleSelectFilterChange}
+                        options={cities.map(city => ({ value: city, label: city }))}
+                        isClearable
+                        placeholder="Toate orașele"
+                        className="text-sm"
+                        styles={{
+                          control: (base) => ({
+                            ...base,
+                            minHeight: '38px',
+                            borderColor: '#d1d5db',
+                            boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                            '&:hover': { borderColor: '#9ca3af' }
+                          }),
+                          option: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          singleValue: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          input: (base) => ({ ...base, fontSize: '0.875rem' })
+                        }}
+                      />
                     </div>
 
                     {/* Institution Filter */}
@@ -773,17 +816,27 @@ const ProductionsPage = () => {
                         <i className="fas fa-building mr-1 text-gray-500"></i>
                         Instituție
                       </label>
-                      <select
+                      <Select
                         name="institution"
-                        value={filters.institution}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate instituțiile</option>
-                        {institutions.map(institution => (
-                          <option key={institution} value={institution}>{institution}</option>
-                        ))}
-                      </select>
+                        value={filters.institution ? { value: filters.institution, label: filters.institution } : null}
+                        onChange={handleSelectFilterChange}
+                        options={institutions.map(institution => ({ value: institution, label: institution }))}
+                        isClearable
+                        placeholder="Toate instituțiile"
+                        className="text-sm"
+                        styles={{
+                          control: (base) => ({
+                            ...base,
+                            minHeight: '38px',
+                            borderColor: '#d1d5db',
+                            boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+                            '&:hover': { borderColor: '#9ca3af' }
+                          }),
+                          option: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          singleValue: (base) => ({ ...base, fontSize: '0.875rem' }),
+                          input: (base) => ({ ...base, fontSize: '0.875rem' })
+                        }}
+                      />
                     </div>                    {/* Year Filter */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">

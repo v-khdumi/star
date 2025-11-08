@@ -1133,11 +1133,16 @@ router.get('/productions', optionalAuth, async (req, res) => {
       paramIndex++;
     }
 
-    // Add year filter
+    // Add year filter - handle both date and text formats, including premiere_year field
     if (year) {
-      query += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${paramIndex}`;
-      params.push(year);
-      paramIndex++;
+      query += ` AND (
+        EXTRACT(YEAR FROM p.premiere_date::date) = $${paramIndex}
+        OR p.premiere_year = $${paramIndex}
+        OR p.year = $${paramIndex}
+        OR CAST(p.premiere_date AS TEXT) LIKE $${paramIndex + 1}
+      )`;
+      params.push(year, `${year}%`);
+      paramIndex += 2;
     }    // Add institution name filter (in addition to institution_id)
     if (institution) {
       query += ` AND i.name ILIKE $${paramIndex}`;
@@ -1297,11 +1302,16 @@ router.get('/productions', optionalAuth, async (req, res) => {
       countParamIndex++;
     }
 
-    // Add year filter to count query
+    // Add year filter to count query - handle both date and text formats
     if (year) {
-      countQuery += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${countParamIndex}`;
-      countParams.push(year);
-      countParamIndex++;
+      countQuery += ` AND (
+        EXTRACT(YEAR FROM p.premiere_date::date) = $${countParamIndex}
+        OR p.premiere_year = $${countParamIndex}
+        OR p.year = $${countParamIndex}
+        OR CAST(p.premiere_date AS TEXT) LIKE $${countParamIndex + 1}
+      )`;
+      countParams.push(year, `${year}%`);
+      countParamIndex += 2;
     }    // Add institution name filter to count query
     if (institution) {
       countQuery += ` AND i.name ILIKE $${countParamIndex}`;
