@@ -1065,14 +1065,14 @@ const handleViewProduction = useCallback((production, e) => {
                               </div>
                               
                               <div className="text-xs text-gray-600 mt-1 space-y-0.5">
-                                {production.year && (
-                                  <p><i className="fas fa-calendar mr-1"></i>An: {production.year}</p>
+                                {production.premiere_date && (
+                                  <p><i className="fas fa-calendar mr-1"></i>{new Date(production.premiere_date).toLocaleDateString('ro-RO')}</p>
                                 )}
                                 {production.institution_name && (
                                   <p className="line-clamp-1"><i className="fas fa-building mr-1"></i>{production.institution_name}</p>
                                 )}
-                                {production.city && (
-                                  <p><i className="fas fa-map-marker-alt mr-1"></i>{production.city}</p>
+                                {production.work_title && (
+                                  <p className="line-clamp-1"><i className="fas fa-book mr-1"></i>{production.work_title}</p>
                                 )}
                               </div>
                             </div>
@@ -1114,19 +1114,9 @@ const handleViewProduction = useCallback((production, e) => {
                                     {production.title}
                                   </h3>
                                   <div className="space-y-0.5">
-                                    {production.genre && (
+                                    {production.premiere_date && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Gen:</span> {production.genre}
-                                      </p>
-                                    )}
-                                    {production.type && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Tip:</span> {production.type}
-                                      </p>
-                                    )}
-                                    {production.year && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">An:</span> {production.year}
+                                        <span className="font-medium">Data premierei:</span> {new Date(production.premiere_date).toLocaleDateString('ro-RO')}
                                       </p>
                                     )}
                                     {production.institution_name && (
@@ -1134,9 +1124,19 @@ const handleViewProduction = useCallback((production, e) => {
                                         <span className="font-medium">Instituție:</span> {production.institution_name}
                                       </p>
                                     )}
-                                    {production.city && (
+                                    {production.work_title && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Oraș:</span> {production.city}
+                                        <span className="font-medium">Lucrare:</span> {production.work_title}
+                                      </p>
+                                    )}
+                                    {production.director && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Regie:</span> {production.director}
+                                      </p>
+                                    )}
+                                    {production.music && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Muzică:</span> {production.music}
                                       </p>
                                     )}
                                   </div>
