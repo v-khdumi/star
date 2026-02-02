@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
+import SearchableSelect from './SearchableSelect';
 
 const VocabularyRequestDropdown = ({
   label = "Item", // Default value to prevent undefined errors
@@ -69,34 +70,29 @@ const VocabularyRequestDropdown = ({
   };  return (
     <div>
       {!hideLabel && (
-        <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || (compact ? 'text-xs' : 'text-sm')}`}>
+        <label className={`block text-left font-medium text-gray-700 mb-1 ${labelSizeOverride || (compact ? 'text-xs' : 'text-sm')}`}>
           {label} {required && <span className="text-red-500">*</span>}
         </label>
       )}
       
       <div className="relative">
-        <select
+        <SearchableSelect
           name={name}
           value={value}
-          onChange={onChange}
-          disabled={disabled}
-          required={required}
-          className={`w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || (compact ? 'text-xs' : 'text-sm')} ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}`}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          onChange={(e) => onChange(e)}
+          options={options}
+          placeholder={placeholder}
+          className={`${textSizeOverride || (compact ? 'text-xs' : 'text-sm')}`}
+          emptyMessage="Nicio opțiune disponibilă"
+          icon={disabled ? 'fa-lock' : null}
+        />
         
         {/* Request new vocabulary button - only show for editors/admins */}
         {(isEditor() || isAdmin()) && !disabled && (
           <button
             type="button"
             onClick={() => setShowRequestModal(true)}
-            className="absolute right-8 top-1/2 transform -translate-y-1/2 text-blue-600 hover:text-blue-800 text-xs"
+            className="absolute right-8 top-1/2 transform -translate-y-1/2 text-blue-600 hover:text-blue-800 text-xs z-10"
             title={`Cere ${label ? label.toLowerCase() : 'item'} nou`}
           >
             <i className="fas fa-plus-circle"></i>

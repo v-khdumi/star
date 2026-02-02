@@ -16,9 +16,7 @@ const WorkExternalLinksTab = ({
     <div className="space-y-4 h-full">
       <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
       </h3>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div>          <FormInput
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">        <div>          <FormInput
             label="Wikipedia"
             name="wikipedia_url"
             value={formData.wikipedia_url}
@@ -35,6 +33,28 @@ const WorkExternalLinksTab = ({
               className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 mt-1"
             >
               →
+              Verifică link
+            </a>
+          )}
+        </div>
+        
+        <div>          <FormInput
+            label="Bibliotecă Digitală"
+            name="digital_library_url"
+            value={formData.digital_library_url}
+            onChange={handleChange}
+            placeholder="https://biblioteca-digitala.ro/..."
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
+          />          {formData.digital_library_url && (
+            <a 
+              href={formatUrl(formData.digital_library_url, '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 mt-1"
+            >
+              <i className="fas fa-external-link-alt text-xs"></i>
               Verifică link
             </a>
           )}
@@ -76,11 +96,11 @@ const WorkExternalLinksTab = ({
         </div>
         
         <div>          <FormInput
-            label="Amazon"
-            name="amazon_url"
-            value={formData.amazon_url}
+            label="Website"
+            name="website_url"
+            value={formData.website_url}
             onChange={handleChange}
-            placeholder="https://www.amazon.com/..."
+            placeholder="https://www.example.com/..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}
@@ -111,32 +131,39 @@ const WorkExternalLinksTab = ({
         </div>
 
         <div>          <FormInput
-            label="Bibliotecă Digitală"
-            name="digital_library_url"
-            value={formData.digital_library_url}
+            label="IMDB"
+            name="imdb_url"
+            value={formData.imdb_url}
             onChange={handleChange}
-            placeholder="https://digital.lib.ro/..."
+            placeholder="https://www.imdb.com/..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
             compact={true}
           />
         </div>
-      </div>
-      
-      <div className="pt-3 border-t border-gray-200">        <FormInput
-          label="Alte linkuri (unul pe linie)"
-          name="other_urls_text"
-          type="textarea"
-          value={formData.other_urls_text}
-          onChange={handleChange}
-          placeholder="https://example.com/article1&#10;https://example.com/article2"
-          textareaRows={3}
-          maxRows={10}
-          autoResize={true}
-          textSizeOverride={textSizeOverride}
-          labelSizeOverride={labelSizeOverride}
-          compact={true}
-        />
+        
+        <div>          <FormInput
+            label="Academia.edu"
+            name="academia_url"
+            value={formData.academia_url}
+            onChange={handleChange}
+            placeholder="https://www.academia.edu/..."
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
+          />
+        </div>
+        
+        <div>          <FormInput
+            label="Podcast"
+            name="podcast_url"
+            value={formData.podcast_url}
+            onChange={handleChange}
+            placeholder="https://podcasts.example.com/..."
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
+          />        </div>
       </div>
     </div>
   );

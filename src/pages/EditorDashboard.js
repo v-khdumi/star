@@ -37,25 +37,66 @@ const EditorDashboard = () => {
 
   const loadIncompleteContent = useCallback(async () => {
     try {
-      const incompleteData = [];
+      console.log('🔍 [EditorDashboard] Loading incomplete content...');
+        const incompleteData = [];
       
-      // Load incomplete data for each content type
-      const contentTypes = ['persons', 'productions', 'works'];
+      // Load incomplete data for each content type with detailed logging
+      // Note: 'works' removed because __work table doesn't exist in database
+      const contentTypes = ['persons', 'productions'];
       
       for (const type of contentTypes) {
         try {
-          const response = await editorApi.getIncompleteContent(type, 3);
-          if (response.success && response.data) {
-            incompleteData.push(...response.data);
+          console.log(`🔍 [EditorDashboard] Fetching incomplete ${type}...`);
+          const response = await editorApi.getIncompleteContent(type, 50); // Increase limit for testing
+          
+          console.log(`📊 [EditorDashboard] Response for ${type}:`, response);
+          
+          if (response.success && response.data && Array.isArray(response.data)) {
+            console.log(`✅ [EditorDashboard] Found ${response.data.length} incomplete ${type}`);
+            // Add type field to each item for proper categorization
+            const enrichedData = response.data.map(item => ({
+              ...item,
+              type: type,
+              content_type: type === 'persons' ? 'Persoană' : 
+                           type === 'productions' ? 'Producție' : 'Lucrare'
+            }));
+            incompleteData.push(...enrichedData);
+          } else {
+            console.warn(`⚠️ [EditorDashboard] No data or invalid response for ${type}:`, response);
           }
         } catch (err) {
-          console.warn(`Error loading incomplete ${type}:`, err);
+          console.error(`❌ [EditorDashboard] Error loading incomplete ${type}:`, err);
         }
       }
 
+      console.log(`📊 [EditorDashboard] Total incomplete content items: ${incompleteData.length}`);
+      console.log(`📊 [EditorDashboard] Incomplete content data:`, incompleteData);
+      
       setIncompleteContent(incompleteData);
+      
+      // Also try to get comprehensive stats for better debugging
+      try {
+        console.log('🔍 [EditorDashboard] Fetching comprehensive incomplete stats...');
+        const statsResponse = await editorApi.getIncompleteContentStats();
+        console.log('📊 [EditorDashboard] Comprehensive stats response:', statsResponse);
+        
+        if (statsResponse.success && statsResponse.data) {
+          console.log('📊 [EditorDashboard] Breakdown stats:', statsResponse.data.breakdown);
+          console.log('📊 [EditorDashboard] Overall stats:', statsResponse.data.overall);
+          
+          // If we have stats but no individual items, there might be a query issue
+          const totalIncomplete = statsResponse.data.overall.incomplete || 0;
+          if (totalIncomplete > 0 && incompleteData.length === 0) {
+            console.warn('⚠️ [EditorDashboard] Stats show incomplete content but no individual items found!');
+            console.warn('⚠️ [EditorDashboard] This suggests a query or permissions issue.');
+          }
+        }
+      } catch (statsError) {
+        console.error('❌ [EditorDashboard] Error fetching comprehensive stats:', statsError);
+      }
+
     } catch (error) {
-      console.error('Error loading incomplete content:', error);
+      console.error('❌ [EditorDashboard] Error loading incomplete content:', error);
     }
   }, []);
 
@@ -232,18 +273,17 @@ const EditorDashboard = () => {
       </div>
     );
   }
-
   return (
     <div className="container mx-auto px-4 py-6">
-      {/* Header */}
-      <div className="mb-6">
+      {/* Header - Aligned to Left */}
+      <div className="mb-6 flex justify-start">
         <div className="flex items-center">
           <div className="bg-blue-100 p-3 rounded-lg mr-4">
             <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
           </div>
-          <div>
+          <div className="text-left">
             <h2 className="text-2xl font-bold text-gray-900">Dashboard editor</h2>
             <p className="text-gray-600">
               {getUserInstitutionName() || 'Instituția dumneavoastră'}
@@ -268,174 +308,176 @@ const EditorDashboard = () => {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Institution Statistics - Mobile Optimized */}
+      )}      {/* Institution Statistics - Compact & Modern */}
       {institutionStats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white rounded-lg shadow-sm p-6 text-center border">
-            <div className="bg-blue-100 p-3 rounded-lg w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
-              </svg>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+          {/* Persoane Card - Compact */}
+          <div className="bg-white rounded-lg shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 p-4">
+            <div className="flex items-center space-x-3">
+              <div className="bg-gradient-to-br from-blue-100 to-blue-200 p-3 rounded-lg shadow-sm">
+                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-gray-500 mb-0.5">Persoane</p>
+                <h3 className="text-2xl font-bold text-gray-900">{institutionStats.content?.persons || 0}</h3>
+              </div>
+              <Link 
+                to="/persoane" 
+                className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors shadow-sm group"
+                title="Vezi toate"
+              >
+                <svg className="w-4 h-4 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
             </div>
-            <h3 className="text-3xl font-bold text-gray-900 mb-2">{institutionStats.content?.persons || 0}</h3>
-            <p className="text-gray-600 mb-4 text-base">Persoane</p>
-            <Link 
-              to="/persoane" 
-              className="inline-flex items-center px-4 py-2 bg-blue-100 text-blue-700 rounded-lg text-sm hover:bg-blue-200 transition-colors"
-            >
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              Vezi toate
-            </Link>
           </div>
 
-          <div className="bg-white rounded-lg shadow-sm p-6 text-center border">
-            <div className="bg-green-100 p-3 rounded-lg w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
+          {/* Spectacole Card - Compact */}
+          <div className="bg-white rounded-lg shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 p-4">
+            <div className="flex items-center space-x-3">
+              <div className="bg-gradient-to-br from-green-100 to-green-200 p-3 rounded-lg shadow-sm">
+                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-gray-500 mb-0.5">Spectacole</p>
+                <h3 className="text-2xl font-bold text-gray-900">{institutionStats.content?.productions || 0}</h3>
+              </div>
+              <Link 
+                to="/spectacole" 
+                className="p-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors shadow-sm group"
+                title="Vezi toate"
+              >
+                <svg className="w-4 h-4 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
             </div>
-            <h3 className="text-3xl font-bold text-gray-900 mb-2">{institutionStats.content?.productions || 0}</h3>
-            <p className="text-gray-600 mb-4 text-base">Spectacole</p>
-            <Link 
-              to="/spectacole" 
-              className="inline-flex items-center px-4 py-2 bg-green-100 text-green-700 rounded-lg text-sm hover:bg-green-200 transition-colors"
-            >
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              Vezi toate
-            </Link>
           </div>
 
-          <div className="bg-white rounded-lg shadow-sm p-6 text-center border">
-            <div className="bg-purple-100 p-3 rounded-lg w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <svg className="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-              </svg>
+          {/* Lucrări Card - Compact */}
+          <div className="bg-white rounded-lg shadow-md hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 p-4">
+            <div className="flex items-center space-x-3">
+              <div className="bg-gradient-to-br from-purple-100 to-purple-200 p-3 rounded-lg shadow-sm">
+                <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-gray-500 mb-0.5">Lucrări</p>
+                <h3 className="text-2xl font-bold text-gray-900">{institutionStats.content?.works || 0}</h3>
+              </div>
+              <Link 
+                to="/lucrari" 
+                className="p-2 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors shadow-sm group"
+                title="Vezi toate"
+              >
+                <svg className="w-4 h-4 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
             </div>
-            <h3 className="text-3xl font-bold text-gray-900 mb-2">{institutionStats.content?.works || 0}</h3>
-            <p className="text-gray-600 mb-4 text-base">Lucrări</p>
-            <Link 
-              to="/lucrari" 
-              className="inline-flex items-center px-4 py-2 bg-purple-100 text-purple-700 rounded-lg text-sm hover:bg-purple-200 transition-colors"
-            >
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              Vezi toate
-            </Link>
-          </div>
-
-          <div className="bg-white rounded-lg shadow-sm p-6 text-center border">
-            <div className="bg-yellow-100 p-3 rounded-lg w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-              </svg>
-            </div>
-            <h3 className="text-3xl font-bold text-gray-900 mb-2">{incompleteContent.length}</h3>
-            <p className="text-gray-600 mb-4 text-base">Incomplete</p>
-            <small className="text-gray-500 text-sm block">Necesită atenție</small>
           </div>
         </div>
-      )}      {/* Content Areas - Mobile Responsive */}
+      )}{/* Content Areas - Mobile Responsive */}
       <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-6 lg:gap-6">        {/* Quick Actions */}
-        <div className="lg:col-span-1 bg-white rounded-lg shadow-sm border">
-          <div className="px-6 py-4 border-b">
-            <h5 className="text-lg font-semibold text-gray-900">Acțiuni rapide</h5>
-          </div>
-          <div className="p-6 space-y-3">
-            <button 
-              onClick={() => {
-                setEditMode(false);
-                setEditingItem(null);
-                setShowPersonForm(true);
-              }}
-              className="flex items-center justify-center w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-base font-medium"
+        <div className="lg:col-span-1 bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow">
+          <div className="px-4 py-2.5 border-b">
+            <div className="flex justify-between items-center">
+              <div>
+                <h5 className="text-base font-semibold text-gray-900">Acțiuni rapide</h5>
+                <small className="text-xs text-gray-500">Gestionare conținut</small>
+              </div>            </div>
+          </div>          <div className="p-4 h-[600px] overflow-y-auto">
+            <div className="space-y-2">
+              {/* Modern Premium Add Buttons - Navigate to Forms */}
+              <Link
+              to="/persoane/nou"
+              className="group relative w-full px-3 py-2 bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 text-white rounded-lg hover:from-blue-600 hover:via-blue-700 hover:to-blue-800 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-0.5 flex items-center justify-start text-sm font-medium overflow-hidden"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+              <svg className="w-4 h-4 mr-2 relative z-10 group-hover:scale-110 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              Adaugă Persoană
-            </button>
-            <button 
-              onClick={() => {
-                setEditMode(false);
-                setEditingItem(null);
-                setShowProductionForm(true);
-              }}
-              className="flex items-center justify-center w-full px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-base font-medium"
+              <span className="relative z-10">Adaugă Persoană</span>
+            </Link>
+            
+            <Link 
+              to="/spectacole/nou"
+              className="group relative w-full px-3 py-2 bg-gradient-to-br from-green-500 via-green-600 to-green-700 text-white rounded-lg hover:from-green-600 hover:via-green-700 hover:to-green-800 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-0.5 flex items-center justify-start text-sm font-medium overflow-hidden"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+              <svg className="w-4 h-4 mr-2 relative z-10 group-hover:scale-110 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              Adaugă Producție
-            </button>
-            <button 
-              onClick={() => {
-                setEditMode(false);
-                setEditingItem(null);
-                setShowWorkForm(true);
-              }}
-              className="flex items-center justify-center w-full px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-base font-medium"
+              <span className="relative z-10">Adaugă Producție</span>
+            </Link>
+            
+            <Link 
+              to="/lucrari/nou"
+              className="group relative w-full px-3 py-2 bg-gradient-to-br from-purple-500 via-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-600 hover:via-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-0.5 flex items-center justify-start text-sm font-medium overflow-hidden"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+              <svg className="w-4 h-4 mr-2 relative z-10 group-hover:scale-110 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              Adaugă Lucrare
-            </button>
-            <hr className="my-4" />
+              <span className="relative z-10">Adaugă Lucrare</span>
+            </Link>
+            
+            <div className="my-3 border-t border-gray-200"></div>
+            
+            {/* Modern Premium View All Links - Enhanced Shadows */}
             <Link 
               to="/persoane" 
-              className="flex items-center justify-center w-full px-4 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-base"
+              className="group w-full px-3 py-2 bg-white text-gray-700 rounded-lg hover:bg-gradient-to-r hover:from-blue-50 hover:to-blue-100 hover:text-blue-700 transition-all duration-300 flex items-center justify-start text-sm font-medium shadow-md hover:shadow-lg hover:-translate-y-0.5"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <svg className="w-4 h-4 mr-2 text-gray-500 group-hover:text-blue-600 group-hover:scale-110 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              Vezi toate persoanele
+              <span>Vezi toate persoanele</span>
             </Link>
+            
             <Link 
               to="/spectacole" 
-              className="flex items-center justify-center w-full px-4 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-base"
+              className="group w-full px-3 py-2 bg-white text-gray-700 rounded-lg hover:bg-gradient-to-r hover:from-green-50 hover:to-green-100 hover:text-green-700 transition-all duration-300 flex items-center justify-start text-sm font-medium shadow-md hover:shadow-lg hover:-translate-y-0.5"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <svg className="w-4 h-4 mr-2 text-gray-500 group-hover:text-green-600 group-hover:scale-110 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
               </svg>
-              Vezi toate producțiile
+              <span>Vezi toate producțiile</span>
             </Link>
+            
             <Link 
               to="/lucrari" 
-              className="flex items-center justify-center w-full px-4 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors text-base"
+              className="group w-full px-3 py-2 bg-white text-gray-700 rounded-lg hover:bg-gradient-to-r hover:from-purple-50 hover:to-purple-100 hover:text-purple-700 transition-all duration-300 flex items-center justify-start text-sm font-medium shadow-md hover:shadow-lg hover:-translate-y-0.5"
             >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <svg className="w-4 h-4 mr-2 text-gray-500 group-hover:text-purple-600 group-hover:scale-110 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
               </svg>
-              Vezi toate lucrările
+              <span>Vezi toate lucrările</span>
             </Link>
+            </div>
           </div>
-        </div>        {/* Recent Activity */}
-        <div className="lg:col-span-3 bg-white rounded-lg shadow-sm border">
-          <div className="px-6 py-4 border-b">
+        </div>
+        <div className="lg:col-span-3 bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow">
+          <div className="px-4 py-2.5 border-b">
             <div className="flex justify-between items-center">
-              <h5 className="text-lg font-semibold text-gray-900">Conținut instituție</h5>
+              <div>
+                <h5 className="text-base font-semibold text-gray-900">Conținut instituție</h5>
+                <small className="text-xs text-gray-500">Tot conținutul din instituție</small>
+              </div>
               <span className="text-sm text-gray-500">
                 {filteredContent.length} {filteredContent.length === 1 ? 'element' : 'elemente'}
               </span>
             </div>
-          </div>
-          
-          {/* Search and Filter Controls */}
-          <div className="px-6 py-3 bg-gray-50 border-b">
-            <div className="space-y-3">
+          </div>          
+          {/* Search and Filter Controls - COMPACT */}
+          <div className="px-4 py-2 bg-gray-50 border-b">
+            <div className="space-y-2">
               {/* Search Input */}
               <div className="relative">
                 <input
@@ -443,20 +485,20 @@ const EditorDashboard = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Caută în conținut..."
-                  className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full pl-8 pr-3 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm"
                 />
-                <svg className="w-4 h-4 text-gray-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 text-gray-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
               </div>
               
               {/* Filter and Sort Controls */}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {/* Content Type Filter */}
                 <select
                   value={searchType}
                   onChange={(e) => setSearchType(e.target.value)}
-                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="px-2.5 py-1 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm bg-white"
                 >
                   <option value="all">Toate tipurile</option>
                   <option value="person">Persoane</option>
@@ -468,19 +510,18 @@ const EditorDashboard = () => {
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="px-2.5 py-1 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm bg-white"
                 >
                   <option value="created_at">Data creării</option>
                   <option value="title">Titlu</option>
                   <option value="director">Regizor</option>
                   <option value="author">Autor</option>
                   <option value="premiere_date">Data premierei</option>
-                </select>
-                
+                </select>                
                 {/* Sort Order */}
                 <button
                   onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-                  className="px-3 py-1.5 text-xs border border-gray-300 rounded-md hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="px-2.5 py-1 text-xs border border-gray-300 rounded-md hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent shadow-sm bg-white"
                   title={sortOrder === 'desc' ? 'Sortat descrescător' : 'Sortat crescător'}
                 >
                   {sortOrder === 'desc' ? '↓' : '↑'}
@@ -495,18 +536,17 @@ const EditorDashboard = () => {
                       setSortBy('created_at');
                       setSortOrder('desc');
                     }}
-                    className="px-3 py-1.5 text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md transition-colors"
+                    className="px-2.5 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-md transition-colors shadow-sm"
                   >
                     ✕ Reset
                   </button>
                 )}
               </div>
-            </div>
-          </div>
+            </div>          </div>
           
-          <div className="p-6">
+          <div className="p-4 h-[600px]">
             {filteredContent.length > 0 ? (
-              <div className="max-h-96 overflow-y-auto space-y-3">
+              <div className="space-y-3 h-full overflow-y-auto">
                 {filteredContent.map((activity, index) => (
                   <div key={index} className="border-b border-gray-100 pb-3 last:border-b-0">
                     <div className="flex justify-between items-start">
@@ -546,27 +586,26 @@ const EditorDashboard = () => {
                       </div>
                     </div>
                   </div>
-                ))}
-              </div>
+                ))}              </div>
             ) : (
-              <div className="text-center py-8">
-                <p className="text-gray-500">Nu există conținut în această instituție</p>
+              <div className="text-center py-6 bg-gray-50 rounded">
+                <p className="text-gray-500 text-sm">Nu există conținut în această instituție</p>
               </div>
             )}
           </div>
-        </div>        {/* Incomplete Content */}
-        <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border">
-          <div className="px-6 py-4 border-b">
+        </div>{/* Incomplete Content */}
+        <div className="lg:col-span-2 bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow">
+          <div className="px-4 py-2.5 border-b">
             <div className="flex justify-between items-center">
               <div>
-                <h5 className="text-lg font-semibold text-gray-900">Conținut incomplet</h5>
-                <small className="text-sm text-gray-500">Necesită completare</small>
+                <h5 className="text-base font-semibold text-gray-900">Conținut incomplet</h5>
+                <small className="text-xs text-gray-500">Necesită completare</small>
               </div>
               <span className="text-sm text-gray-500">
                 {incompleteContent.length} {incompleteContent.length === 1 ? 'element' : 'elemente'}
               </span>
             </div>
-          </div>          <div className="p-4 h-[600px]">
+          </div><div className="p-4 h-[600px]">
             {incompleteContent.length > 0 ? (
               <div className="space-y-2 h-full overflow-y-auto">                {incompleteContent.map((item, index) => (
                   <div key={index} className="bg-gradient-to-r from-yellow-50 to-orange-50 border border-yellow-200 rounded-lg p-3 hover:from-yellow-100 hover:to-orange-100 transition-all duration-200">
@@ -646,11 +685,9 @@ const EditorDashboard = () => {
             )}
           </div>
         </div>
-      </div>
-
-      {/* Additional Information */}
+      </div>      {/* Additional Information */}
       <div className="mt-8">
-        <div className="bg-gray-50 rounded-lg border p-6">
+        <div className="bg-gray-50 rounded-lg shadow-md p-6">
           <div className="text-center">
             <h6 className="text-base font-semibold text-gray-600 mb-3">Informații pentru editori</h6>
             <p className="text-sm text-gray-600">

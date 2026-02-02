@@ -125,15 +125,14 @@ router.get('/posts/:slug', async (req, res) => {
     
     // Increment view count
     await pool.query('UPDATE blog_posts SET view_count = view_count + 1 WHERE id = $1', [result.rows[0].id]);
-    
-    // Get gallery images for the blog post
+      // Get gallery images for the blog post
     const galleryResult = await pool.query(`
-      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
+      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi."rank",
              df.filename_download, df.title as file_title, df.type, df.filesize
       FROM blog_post_images bpi
       LEFT JOIN directus_files df ON bpi.image_id = df.id::text
       WHERE bpi.blog_post_id = $1
-      ORDER BY bpi.rank ASC
+      ORDER BY bpi."rank" ASC
     `, [result.rows[0].id]);
     
     // Get related posts (same category, excluding current post)

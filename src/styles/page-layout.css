@@ -1,0 +1,126 @@
+/* =========================================================================
+   PAGE LAYOUT - Essential CSS for StandardPageLayout.js
+   Fixes footer positioning and content spacing issues
+   ========================================================================= */
+
+/* Page wrapper - Ensures proper flex container behavior */
+.page-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 64px); /* Subtract header height */
+  position: relative;
+}
+
+/* Page content - Main content area that grows to push footer down */
+.page-content {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  position: relative;
+  min-height: calc(100vh - 200px); /* Ensure content takes most of viewport height minus header/footer */
+}
+
+/* Ensure proper spacing between header and content */
+.page-header-content {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .page-header-content {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-header-content {
+    padding-top: 2.5rem;
+    padding-bottom: 2.5rem;
+  }
+}
+
+/* Fix for pages without title (like HomePage) */
+.page-wrapper:not(:has(.page-header-content)) .page-content {
+  padding-top: 2rem;
+}
+
+/* Ensure content containers don't collapse */
+.page-content > div {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%; /* Take full height of parent */
+}
+
+/* Fix for list pages - ensure cards take full height */
+.page-content .h-full {
+  min-height: 600px; /* Minimum height for list cards */
+}
+
+/* Fix footer positioning - should be at bottom of page wrapper, not viewport */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  flex: 1 1 auto;
+}
+
+/* Main app wrapper should be flex container */
+#root > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  flex: 1 1 auto;
+}
+
+/* Header should be fixed height */
+header {
+  flex-shrink: 0;
+}
+
+/* Main content area should grow */
+main.flex-grow {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Footer should be at bottom */
+footer {
+  flex-shrink: 0;
+  margin-top: auto;
+}
+
+/* Fix white space issues */
+.page-wrapper > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Ensure proper padding on all screen sizes */
+.page-content {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Mobile responsiveness */
+@media (max-width: 640px) {
+  .page-wrapper {
+    min-height: calc(100vh - 56px); /* Smaller header on mobile */
+  }
+  
+  .page-content {
+    min-height: calc(100vh - 150px);
+  }
+  
+  .page-content .h-full {
+    min-height: 400px; /* Smaller minimum on mobile */
+  }
+}

@@ -179,6 +179,8 @@ router.get('/persons', async (req, res) => {
 });
 
 // Get duplicate productions
+// IMPORTANT: Productions with same title are NOT duplicates by default!
+// A duplicate is when: same title + same institution + same premiere year
 router.get('/productions', async (req, res) => {
   try {    console.log('🔍 Detecting duplicate productions...');
     
@@ -190,7 +192,10 @@ router.get('/productions', async (req, res) => {
       WHERE table_name = '__production' 
       ORDER BY ordinal_position
     `);
-    console.log('🔧 Production table columns:', prodStructureQuery.rows.map(r => r.column_name));    // EXACT SAME LOGIC AS SUMMARY - find all productions with exact title matches
+    console.log('🔧 Production table columns:', prodStructureQuery.rows.map(r => r.column_name));
+    
+    // REAL DUPLICATE LOGIC: same title + same institution + same premiere year
+    // Different theaters can stage the same play - that's NOT a duplicate!
     const query = `
       SELECT DISTINCT
         p1.id as id1,
@@ -199,20 +204,35 @@ router.get('/productions', async (req, res) => {
         p2.title as title2,
         p1.premiere_date as premiere1,
         p2.premiere_date as premiere2,
+        p1.premiere_year as premiere_year1,
+        p2.premiere_year as premiere_year2,
         i1.name as institution1,
         i2.name as institution2,
+        p1.institution_id as institution_id1,
+        p2.institution_id as institution_id2,
         p1.description as description1,
         p2.description as description2,
-        10 as similarity_score  -- Fixed score for all exact matches
+        10 as similarity_score
       FROM __production p1
       JOIN __production p2 ON p1.id < p2.id 
       LEFT JOIN __institution i1 ON p1.institution_id = i1.id
       LEFT JOIN __institution i2 ON p2.institution_id = i2.id
       WHERE p1.title IS NOT NULL 
         AND p2.title IS NOT NULL
-        AND LENGTH(TRIM(p1.title)) > 3  -- Skip very short titles
+        AND LENGTH(TRIM(p1.title)) > 3
         AND LENGTH(TRIM(p2.title)) > 3
         AND LOWER(TRIM(p1.title)) = LOWER(TRIM(p2.title))
+        -- MUST be same institution (or both NULL)
+        AND (
+          (p1.institution_id = p2.institution_id)
+          OR (p1.institution_id IS NULL AND p2.institution_id IS NULL)
+        )
+        -- MUST be same premiere year (or very close, or both NULL)
+        AND (
+          (p1.premiere_year = p2.premiere_year)
+          OR (p1.premiere_year IS NULL AND p2.premiere_year IS NULL)
+          OR (ABS(COALESCE(p1.premiere_year, 0) - COALESCE(p2.premiere_year, 0)) <= 1)
+        )
       ORDER BY p1.title
       LIMIT 200
     `;
@@ -224,7 +244,7 @@ router.get('/productions', async (req, res) => {
     const duplicateGroups = [];
     const processedIds = new Set();
       for (const row of result.rows) {
-      // Include ALL exact title matches (same logic as Summary)
+      // Include productions with same title + same institution + same year (real duplicates)
       if (!processedIds.has(row.id1) && !processedIds.has(row.id2)) {
         duplicateGroups.push({
           id: `productions_${row.id1}_${row.id2}`,
@@ -234,6 +254,7 @@ router.get('/productions', async (req, res) => {
               id: row.id1,
               title: row.title1,
               premiere_date: row.premiere1,
+              premiere_year: row.premiere_year1,
               institution: row.institution1,
               description: row.description1 ? row.description1.substring(0, 150) + '...' : null
             },
@@ -241,6 +262,7 @@ router.get('/productions', async (req, res) => {
               id: row.id2,
               title: row.title2,
               premiere_date: row.premiere2,
+              premiere_year: row.premiere_year2,
               institution: row.institution2,
               description: row.description2 ? row.description2.substring(0, 150) + '...' : null
             }
@@ -276,6 +298,8 @@ router.get('/productions', async (req, res) => {
 });
 
 // Get duplicate works
+// IMPORTANT: Works with same title are NOT duplicates by default!
+// A duplicate is when: same title + same author(s)
 router.get('/works', async (req, res) => {
   try {    console.log('🔍 Detecting duplicate works...');
     
@@ -287,8 +311,20 @@ router.get('/works', async (req, res) => {
       WHERE table_name = '__work' 
       ORDER BY ordinal_position
     `);
-    console.log('🔧 Work table columns:', workStructureQuery.rows.map(r => r.column_name));    // EXACT SAME LOGIC AS SUMMARY - find all works with exact name_ro matches
+    console.log('🔧 Work table columns:', workStructureQuery.rows.map(r => r.column_name));
+    
+    // REAL DUPLICATE LOGIC: same title + same primary author
+    // Different authors can write works with same title - that's NOT a duplicate!
     const query = `
+      WITH work_authors AS (
+        SELECT 
+          wa.work_id,
+          STRING_AGG(wa.author_id::text, ',' ORDER BY wa.author_id) as author_ids,
+          STRING_AGG(CONCAT(p.first_name, ' ', p.last_name), ', ' ORDER BY wa.author_id) as author_names
+        FROM __work_author wa
+        LEFT JOIN __person p ON wa.author_id = p.id
+        GROUP BY wa.work_id
+      )
       SELECT 
         w1.id as id1,
         w2.id as id2,
@@ -302,14 +338,23 @@ router.get('/works', async (req, res) => {
         w2.language as language2,
         w1.description as description1,
         w2.description as description2,
-        10 as similarity_score  -- Fixed score for all exact matches
+        wa1.author_names as authors1,
+        wa2.author_names as authors2,
+        10 as similarity_score
       FROM __work w1
       JOIN __work w2 ON w1.id < w2.id 
+      LEFT JOIN work_authors wa1 ON w1.id = wa1.work_id
+      LEFT JOIN work_authors wa2 ON w2.id = wa2.work_id
       WHERE w1.name_ro IS NOT NULL 
         AND w2.name_ro IS NOT NULL
         AND LENGTH(TRIM(w1.name_ro)) > 2
         AND LENGTH(TRIM(w2.name_ro)) > 2
         AND LOWER(TRIM(w1.name_ro)) = LOWER(TRIM(w2.name_ro))
+        -- MUST have same authors (or both no authors)
+        AND (
+          (wa1.author_ids = wa2.author_ids)
+          OR (wa1.author_ids IS NULL AND wa2.author_ids IS NULL)
+        )
       ORDER BY w1.name_ro
       LIMIT 200
     `;
@@ -321,7 +366,7 @@ router.get('/works', async (req, res) => {
     // Group duplicates
     const duplicateGroups = [];
     const processedIds = new Set();      for (const row of result.rows) {
-      // Include ALL exact name_ro matches (same logic as Summary)
+      // Include works with same title AND same authors
       if (!processedIds.has(row.id1) && !processedIds.has(row.id2)) {
         duplicateGroups.push({
           id: `works_${row.id1}_${row.id2}`,
@@ -333,6 +378,7 @@ router.get('/works', async (req, res) => {
               original_title: row.original1,
               genre: row.genre1,
               language: row.language1,
+              authors: row.authors1,
               description: row.description1 ? row.description1.substring(0, 150) + '...' : null
             },
             {
@@ -341,6 +387,7 @@ router.get('/works', async (req, res) => {
               original_title: row.original2,
               genre: row.genre2,
               language: row.language2,
+              authors: row.authors2,
               description: row.description2 ? row.description2.substring(0, 150) + '...' : null
             }
           ],
@@ -501,17 +548,17 @@ router.get('/summary', async (req, res) => {
         return 0;
       }
     };
-    
-    const getProductionsCount = async () => {
+      const getProductionsCount = async () => {
       try {
-        // Only exact title matches for speed
+        // REAL DUPLICATE LOGIC: same title + same institution + same premiere year
+        // Different theaters can stage the same play - that's NOT a duplicate!
         const query = `
           SELECT COUNT(*) as total
           FROM (
-            SELECT LOWER(TRIM(title)) as title_lower
+            SELECT LOWER(TRIM(title)) as title_lower, institution_id, premiere_year
             FROM __production 
             WHERE title IS NOT NULL AND LENGTH(TRIM(title)) > 3
-            GROUP BY LOWER(TRIM(title))
+            GROUP BY LOWER(TRIM(title)), institution_id, premiere_year
             HAVING COUNT(*) > 1
             LIMIT 1000
           ) duplicates
@@ -524,24 +571,28 @@ router.get('/summary', async (req, res) => {
         return 0;
       }
     };
-    
-    const getWorksCount = async () => {
+      const getWorksCount = async () => {
       try {
-        // Only exact name matches for speed
+        // REAL DUPLICATE LOGIC: same title + same author(s)
+        // Different authors can write works with same title - that's NOT a duplicate!
         const query = `
           SELECT COUNT(*) as total
           FROM (
-            SELECT LOWER(name_ro) as name_lower
-            FROM __work 
-            WHERE name_ro IS NOT NULL
-            GROUP BY LOWER(name_ro)
-            HAVING COUNT(*) > 1
-            LIMIT 1000
-          ) duplicates
+            SELECT 
+              LOWER(TRIM(w.name_ro)) as name_lower,
+              STRING_AGG(wa.author_id::text, ',' ORDER BY wa.author_id) as author_ids
+            FROM __work w
+            LEFT JOIN __work_author wa ON w.id = wa.work_id
+            WHERE w.name_ro IS NOT NULL AND LENGTH(TRIM(w.name_ro)) > 2
+            GROUP BY w.id, LOWER(TRIM(w.name_ro))
+          ) work_with_authors
+          GROUP BY name_lower, author_ids
+          HAVING COUNT(*) > 1
+          LIMIT 1000
         `;
         
         const result = await pool.query(query);
-        return parseInt(result.rows[0].total);
+        return result.rows.length; // Count the number of groups with duplicates
       } catch (error) {
         console.error('Error getting works count:', error);
         return 0;

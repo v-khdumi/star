@@ -774,10 +774,9 @@ const ProfileModal = ({ person, open, onClose }) => {
                 Lucrări asociate ({relatedWorks.length})
               </h3>
               <div className="space-y-2">
-                {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (
-                  <div
+                {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (                  <div
                     key={work.id}
-                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                     onClick={() => navigate(`/lucrari/${work.id}`)}
                   >
                     <i className="fas fa-book text-indigo-500 w-4 mr-2"></i>
@@ -826,10 +825,9 @@ const ProfileModal = ({ person, open, onClose }) => {
                 Spectacole asociate ({relatedProductions.length})
               </h3>
               <div className="space-y-2">
-                {(showAllProductions ? relatedProductions : relatedProductions.slice(0, 5)).map((production, index) => (
-                  <div
+                {(showAllProductions ? relatedProductions : relatedProductions.slice(0, 5)).map((production, index) => (                  <div
                     key={production.id}
-                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                     onClick={() => navigate(`/spectacole/${production.id}`)}
                   >
                     <i className="fas fa-theater-masks text-indigo-500 w-4 mr-2"></i>
@@ -877,10 +875,9 @@ const ProfileModal = ({ person, open, onClose }) => {
                 Instituții asociate ({relatedInstitutions.length})
               </h3>
               <div className="space-y-2">
-                {relatedInstitutions.map((institution, index) => (
-                  <div
+                {relatedInstitutions.map((institution, index) => (                  <div
                     key={institution.id}
-                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                    className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                     onClick={() => navigate(`/institutii/${institution.id}`)}
                   >
                     <i className="fas fa-building text-indigo-500 w-4 mr-2"></i>

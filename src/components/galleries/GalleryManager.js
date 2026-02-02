@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { StandardCard, StandardButton } from '../common';
 import apiClient from '../../services/apiClient';
 import externalImageService from '../../services/externalImageService';
+import FileUpload from '../common/FileUpload';
+import VideoUrlInput from '../common/VideoUrlInput';
 
 const GalleryManager = ({ 
   entityType, // 'production', 'person', 'work', 'institution'
@@ -24,34 +26,28 @@ const GalleryManager = ({
   handleChange = null,
   errors = {},
   textSizeOverride = null,
-  labelSizeOverride = null,
-  // Communication with UnifiedGallery
-  setAddImagesHandler = null
-}) => {
+  labelSizeOverride = null
+}) => {  
   const { canManageContent } = useAuth();
   const [localGallery, setLocalGallery] = useState(gallery);
   const [selectedImage, setSelectedImage] = useState(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploadType, setUploadType] = useState('image'); // 'image' or 'video'
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  
+  // NEW: State pentru editarea metadatelor
+  const [editingItem, setEditingItem] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [saving, setSaving] = useState(false);
+
   // Update local gallery when prop changes
   useEffect(() => {
     setLocalGallery(gallery);
   }, [gallery]);
-
-  // Set up communication with UnifiedGallery
-  useEffect(() => {
-    if (setAddImagesHandler) {
-      setAddImagesHandler(() => () => setShowUploadModal(true));
-    }
-    return () => {
-      if (setAddImagesHandler) {
-        setAddImagesHandler(null);
-      }
-    };
-  }, [setAddImagesHandler]);
 
   // Clear messages after a delay
   useEffect(() => {
@@ -63,7 +59,6 @@ const GalleryManager = ({
       return () => clearTimeout(timer);
     }
   }, [error, success]);
-
   const handleFileUpload = async (files) => {
     if (!files || files.length === 0 || !canManageContent()) return;
     
@@ -88,34 +83,49 @@ const GalleryManager = ({
           continue;
         }
 
-        // Upload image
+        // Upload image using the correct endpoint format
         const formData = new FormData();
-        formData.append('image', file);
-        formData.append('title', file.name.replace(/\.[^/.]+$/, ''));
-        formData.append('entity_type', entityType);
-        formData.append('entity_id', entityId);
-
+        formData.append('images', file); // Note: 'images' plural to match FileUpload component
+        
         try {
-          const uploadResponse = await apiClient.post('/images/upload', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' }
-          });          if (uploadResponse.data.success) {
+          const uploadResponse = await apiClient.post(
+            `/images/upload/${entityType}/${entityId}`, 
+            formData, 
+            {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              onUploadProgress: (progressEvent) => {
+                const fileProgress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+                const totalProgress = Math.round(((i + fileProgress / 100) / files.length) * 100);
+                setUploadProgress(totalProgress);
+              }
+            }
+          );
+
+          if (uploadResponse.data.success) {
             // Backend already handles association automatically
             console.log('✅ Upload successful:', uploadResponse.data);
             
-            uploadedImages.push({
-              id: uploadResponse.data.file.id,
-              url: uploadResponse.data.file.url,
-              title: file.name.replace(/\.[^/.]+$/, ''),
-              filename: file.name,
-              size: file.size
+            const uploadedFiles = Array.isArray(uploadResponse.data.files) 
+              ? uploadResponse.data.files 
+              : [uploadResponse.data.file];
+            
+            uploadedFiles.forEach(file => {
+              uploadedImages.push({
+                id: file.id,
+                url: file.url,
+                title: file.title || file.filename?.replace(/\.[^/.]+$/, ''),
+                filename: file.filename,
+                size: file.size
+              });
             });
           }
         } catch (uploadError) {
           console.error(`Error uploading ${file.name}:`, uploadError);
+          setError(`Eroare la încărcarea fișierului ${file.name}`);
         }
+      }
 
-        setUploadProgress(Math.round(((i + 1) / files.length) * 100));
-      }      // Update gallery
+      // Update gallery
       const updatedGallery = [...localGallery, ...uploadedImages];
       console.log('🔄 GalleryManager - Updating gallery:', {
         localGalleryBefore: localGallery,
@@ -140,7 +150,34 @@ const GalleryManager = ({
       setUploading(false);
       setUploadProgress(0);
     }
-  };  const handleDeleteImage = async (imageId) => {
+  };
+
+  // Helper to check if an item is a video
+  const isVideo = (item) => {
+    return item.type === 'video' || 
+           item.platform || 
+           item.video_id || 
+           (item.url && (item.url.includes('youtube') || item.url.includes('vimeo') || item.url.includes('dailymotion')));
+  };
+
+  // Get video thumbnail URL
+  const getVideoThumbnail = (video) => {
+    if (video.thumbnail_url) return video.thumbnail_url;
+    if (video.video_id) {
+      // YouTube thumbnail
+      return `https://img.youtube.com/vi/${video.video_id}/mqdefault.jpg`;
+    }
+    if (video.url) {
+      // Try to extract video ID from URL
+      const youtubeMatch = video.url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&\s]+)/);
+      if (youtubeMatch) {
+        return `https://img.youtube.com/vi/${youtubeMatch[1]}/mqdefault.jpg`;
+      }
+    }
+    return '/images/video-placeholder.jpg';
+  };
+
+  const handleDeleteImage = async (imageId) => {
     if (!canManageContent()) return;
     
     if (!window.confirm('Sunteți sigur că doriți să ștergeți această imagine?')) return;
@@ -159,6 +196,35 @@ const GalleryManager = ({
     }
   };
 
+  // Handle deleting a video
+  const handleDeleteVideo = async (videoId) => {
+    if (!canManageContent()) return;
+    
+    if (!window.confirm('Sunteți sigur că doriți să ștergeți acest video?')) return;
+
+    try {
+      await apiClient.delete(`/videos/${videoId}`);
+      
+      const updatedGallery = localGallery.filter(item => item.id !== videoId);
+      setLocalGallery(updatedGallery);
+      onGalleryUpdate(updatedGallery);
+      
+      setSuccess('Video șters cu succes!');
+    } catch (error) {
+      console.error('Delete video error:', error);
+      setError('Eroare la ștergerea video-ului. Vă rugăm încercați din nou.');
+    }
+  };
+
+  // Handle deleting an item (image or video)
+  const handleDeleteItem = async (item) => {
+    if (isVideo(item)) {
+      await handleDeleteVideo(item.id);
+    } else {
+      await handleDeleteImage(item.id);
+    }
+  };
+
   const getEntityDisplayName = () => {
     switch (entityType) {
       case 'production': return 'spectacol';
@@ -166,6 +232,67 @@ const GalleryManager = ({
       case 'work': return 'lucrare';
       case 'institution': return 'instituție';
       default: return 'entitate';
+    }
+  };
+
+  // Handle opening edit modal
+  const handleOpenEditModal = (item) => {
+    setEditingItem(item);
+    setEditTitle(item.title || '');
+    setEditDescription(item.description || '');
+  };
+
+  // Handle saving metadata
+  const handleSaveMetadata = async () => {
+    if (!editingItem || !canManageContent()) return;
+    
+    setSaving(true);
+    setError(null);
+    
+    try {
+      const isVideo = editingItem.type === 'video' || editingItem.platform;
+      const endpoint = isVideo 
+        ? `/videos/gallery/${editingItem.id}/metadata`
+        : `/images/gallery/${editingItem.id}/metadata`;
+      
+      console.log('💾 Saving metadata:', { 
+        id: editingItem.id, 
+        title: editTitle, 
+        description: editDescription,
+        isVideo 
+      });
+      
+      const response = await apiClient.put(endpoint, {
+        title: editTitle.trim() || null,
+        description: editDescription.trim() || null
+      });
+      
+      if (response.data.success) {
+        // Update local gallery with new metadata
+        const updatedGallery = localGallery.map(item => {
+          if (item.id === editingItem.id) {
+            return {
+              ...item,
+              title: editTitle.trim() || null,
+              description: editDescription.trim() || null
+            };
+          }
+          return item;
+        });
+        
+        setLocalGallery(updatedGallery);
+        onGalleryUpdate(updatedGallery);
+        
+        setSuccess('Metadate actualizate cu succes!');
+        setEditingItem(null);
+        setEditTitle('');
+        setEditDescription('');
+      }
+    } catch (err) {
+      console.error('❌ Error saving metadata:', err);
+      setError(err.response?.data?.error || 'Eroare la salvarea metadatelor');
+    } finally {
+      setSaving(false);
     }
   };
   if (!canManageContent() && !formMode) {
@@ -228,14 +355,48 @@ const GalleryManager = ({
           </div>
         )}
 
-        {/* Upload Modal */}
+        {/* Quick Upload Buttons in Form Mode */}
+        <div className="mb-4 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-lg">
+          <h4 className="text-sm font-medium text-gray-700 mb-3 flex items-center gap-2">
+            <i className="fas fa-cloud-upload-alt text-indigo-600"></i>
+            Adaugă conținut multimedia
+          </h4>
+          <div className="flex flex-wrap gap-3">
+            <StandardButton
+              onClick={() => {
+                setUploadType('image');
+                setShowUploadModal(true);
+              }}
+              variant="secondary"
+              size="sm"
+              icon="fas fa-image"
+            >
+              Încarcă imagini
+            </StandardButton>
+            <StandardButton
+              onClick={() => {
+                setUploadType('video');
+                setShowUploadModal(true);
+              }}
+              variant="secondary"
+              size="sm"
+              icon="fas fa-video"
+            >
+              Adaugă video (YouTube, Vimeo)
+            </StandardButton>
+          </div>
+          <p className="text-xs text-gray-500 mt-2">
+            <i className="fas fa-info-circle mr-1"></i>
+            Pentru video-uri, introduceți URL-ul de pe YouTube, Vimeo sau altă platformă
+          </p>
+        </div>        {/* Upload Modal - Supports both images and videos */}
         {showUploadModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
             <div className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
               <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-semibold text-gray-900">
-                    Încarcă imagini noi
+                    {uploadType === 'video' ? 'Adaugă video' : 'Încarcă imagini noi'}
                   </h3>
                   <button
                     onClick={() => setShowUploadModal(false)}
@@ -245,34 +406,126 @@ const GalleryManager = ({
                     <i className="fas fa-times text-xl"></i>
                   </button>
                 </div>
-              </div>
-
-              <div className="p-6">
-                <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-indigo-400 transition-colors">
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*"
-                    onChange={(e) => handleFileUpload(e.target.files)}
-                    className="hidden"
-                    id="file-upload-form"
-                    disabled={uploading}
+              </div>              <div className="p-6">
+                {uploadType === 'video' ? (
+                  /* Video URL Input */
+                  <VideoUrlInput
+                    entityType={entityType}
+                    entityId={entityId}
+                    onVideoAdded={async (videoData) => {
+                      setUploading(true);
+                      try {
+                        const response = await apiClient.post(
+                          `/videos/upload/${entityType}/${entityId}`,
+                          videoData
+                        );
+                        
+                        if (response.data.success) {
+                          const newVideo = {
+                            id: response.data.video.id,
+                            url: response.data.video.url,
+                            title: response.data.video.title,
+                            description: response.data.video.description,
+                            platform: response.data.video.platform,
+                            thumbnail_url: response.data.video.thumbnail_url,
+                            type: 'video'
+                          };
+                          
+                          const updatedGallery = [...localGallery, newVideo];
+                          setLocalGallery(updatedGallery);
+                          onGalleryUpdate(updatedGallery);
+                          
+                          setSuccess('Video adăugat cu succes!');
+                          setShowUploadModal(false);
+                        }
+                      } catch (error) {
+                        console.error('❌ Video upload error:', error);
+                        setError(error.response?.data?.error || 'Eroare la adăugarea video-ului');
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                    onVideoFileUpload={async (fileData, onProgress) => {
+                      setUploading(true);
+                      setUploadProgress(0);
+                      try {
+                        const formData = new FormData();
+                        formData.append('video', fileData.file);
+                        formData.append('title', fileData.title || '');
+                        formData.append('description', fileData.description || '');
+                        
+                        const response = await apiClient.post(
+                          `/videos/file/${entityType}/${entityId}`,
+                          formData,
+                          {
+                            headers: { 'Content-Type': 'multipart/form-data' },
+                            onUploadProgress: (progressEvent) => {
+                              const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+                              setUploadProgress(progress);
+                              if (onProgress) onProgress(progress);
+                            }
+                          }
+                        );
+                        
+                        if (response.data.success) {
+                          const newVideo = {
+                            id: response.data.video.id,
+                            url: response.data.video.url,
+                            title: response.data.video.title,
+                            description: response.data.video.description,
+                            platform: response.data.video.platform,
+                            thumbnail_url: response.data.video.thumbnail_url,
+                            type: 'video'
+                          };
+                          
+                          const updatedGallery = [...localGallery, newVideo];
+                          setLocalGallery(updatedGallery);
+                          onGalleryUpdate(updatedGallery);
+                          
+                          setSuccess('Video încărcat cu succes!');
+                          setShowUploadModal(false);
+                        }
+                      } catch (error) {
+                        console.error('❌ Video file upload error:', error);
+                        setError(error.response?.data?.error || 'Eroare la încărcarea video-ului');
+                        throw error;
+                      } finally {
+                        setUploading(false);
+                        setUploadProgress(0);
+                      }
+                    }}
+                    onError={(errorMsg) => {
+                      setError(errorMsg);
+                    }}
                   />
-                  <label 
-                    htmlFor="file-upload-form" 
-                    className={`cursor-pointer ${uploading ? 'opacity-50' : ''}`}
-                  >
-                    <i className="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
-                    <p className="text-lg font-medium text-gray-700 mb-2">
-                      {uploading ? 'Se încarcă...' : 'Selectează imagini pentru încărcare'}
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Fișiere acceptate: JPG, PNG, GIF (max 10MB fiecare)
-                    </p>
-                  </label>
-                </div>
+                ) : (
+                  /* Image Upload */
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-indigo-400 transition-colors">
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      onChange={(e) => handleFileUpload(e.target.files)}
+                      className="hidden"
+                      id="file-upload-form"
+                      disabled={uploading}
+                    />
+                    <label 
+                      htmlFor="file-upload-form" 
+                      className={`cursor-pointer ${uploading ? 'opacity-50' : ''}`}
+                    >
+                      <i className="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
+                      <p className="text-lg font-medium text-gray-700 mb-2">
+                        {uploading ? 'Se încarcă...' : 'Selectează imagini pentru încărcare'}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        Fișiere acceptate: JPG, PNG, GIF (max 10MB fiecare)
+                      </p>
+                    </label>
+                  </div>
+                )}
 
-                {uploading && (
+                {uploading && uploadType === 'image' && (
                   <div className="mt-4">
                     <div className="bg-gray-200 rounded-full h-2">
                       <div 
@@ -334,7 +587,7 @@ const GalleryManager = ({
                     value={formData?.image_url || ''}
                     onChange={handleChange}
                     placeholder="https://example.com/image.jpg"
-                    className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 ${textSizeOverride || 'text-sm'}`}
+                    className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeOverride || 'text-sm'}`}
                   />
                   {errors?.image_url && (
                     <p className="mt-1 text-red-600 text-xs">{errors.image_url}</p>
@@ -417,36 +670,64 @@ const GalleryManager = ({
           </div>
         )}        {localGallery.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {localGallery.map((image, index) => (
+            {localGallery.map((item, index) => (
               <div
-                key={image.id || index}
+                key={item.id || index}
                 className={`relative group aspect-square rounded-lg overflow-hidden border-2 transition-all duration-200 cursor-pointer ${
-                  formMode && imageSourceType === 'gallery' && selectedGalleryImage?.id === image.id ? 
+                  formMode && imageSourceType === 'gallery' && selectedGalleryImage?.id === item.id ? 
                     'border-green-500 shadow-lg ring-2 ring-green-200' : 
-                  currentMainImage?.id === image.id ? 
+                  currentMainImage?.id === item.id ? 
                     'border-blue-500 shadow-lg' : 
+                  isVideo(item) ?
+                    'border-purple-300 hover:border-purple-500' :
                     'border-gray-200 hover:border-indigo-300'
                 }`}
                 onClick={() => {
-                  if (formMode && imageSourceType === 'gallery' && handleSelectFromGallery) {
-                    handleSelectFromGallery(image);
+                  if (formMode && imageSourceType === 'gallery' && handleSelectFromGallery && !isVideo(item)) {
+                    handleSelectFromGallery(item);
                   } else {
-                    setSelectedImage(image);
+                    setSelectedImage(item);
                   }
                 }}
               >
-                <img
-                  src={image.url}
-                  alt={image.title || `Gallery image ${index + 1}`}
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = externalImageService.getFallbackImage(entityType);
-                  }}
-                />
+                {/* Video or Image thumbnail */}
+                {isVideo(item) ? (
+                  <>
+                    <img
+                      src={getVideoThumbnail(item)}
+                      alt={item.title || `Video ${index + 1}`}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = '/images/video-placeholder.jpg';
+                      }}
+                    />
+                    {/* Video icon overlay */}
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="bg-black bg-opacity-50 rounded-full w-12 h-12 flex items-center justify-center">
+                        <i className="fas fa-play text-white text-lg ml-1"></i>
+                      </div>
+                    </div>
+                    {/* Video badge */}
+                    <div className="absolute top-2 right-2 bg-purple-600 text-white px-2 py-1 rounded text-xs font-medium">
+                      <i className="fas fa-video mr-1"></i>
+                      {item.platform || 'Video'}
+                    </div>
+                  </>
+                ) : (
+                  <img
+                    src={item.url}
+                    alt={item.title || `Gallery image ${index + 1}`}
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = externalImageService.getFallbackImage(entityType);
+                    }}
+                  />
+                )}
                 
                 {/* Selected for profile indicator in form mode */}
-                {formMode && imageSourceType === 'gallery' && selectedGalleryImage?.id === image.id && (
+                {formMode && imageSourceType === 'gallery' && selectedGalleryImage?.id === item.id && (
                   <div className="absolute inset-0 bg-green-500 bg-opacity-20 flex items-center justify-center">
                     <div className="bg-green-500 text-white rounded-full w-12 h-12 flex items-center justify-center">
                       <i className="fas fa-check text-lg"></i>
@@ -454,8 +735,8 @@ const GalleryManager = ({
                   </div>
                 )}
                 
-                {/* Form mode selection overlay */}
-                {formMode && imageSourceType === 'gallery' && (
+                {/* Form mode selection overlay - only for images, not videos */}
+                {formMode && imageSourceType === 'gallery' && !isVideo(item) && (
                   <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-30 transition-all duration-200 flex items-center justify-center">
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-center text-white">
                       <i className="fas fa-hand-pointer text-xl mb-1"></i>
@@ -465,7 +746,7 @@ const GalleryManager = ({
                 )}
                 
                 {/* Main image indicator */}
-                {!formMode && currentMainImage?.id === image.id && (
+                {!formMode && currentMainImage?.id === item.id && (
                   <div className="absolute top-2 left-2 bg-blue-500 text-white px-2 py-1 rounded-full text-xs font-medium">
                     <i className="fas fa-star mr-1"></i>
                     Principală
@@ -476,22 +757,21 @@ const GalleryManager = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedImage(image);
+                        setSelectedImage(item);
                       }}
                       className="bg-indigo-500 text-white p-2 rounded-full hover:bg-indigo-600 transition-colors"
-                      title="Vezi imagine"
+                      title={isVideo(item) ? "Vezi video" : "Vezi imagine"}
                     >
-                      <i className="fas fa-search"></i>
+                      <i className={isVideo(item) ? "fas fa-play" : "fas fa-search"}></i>
                     </button>
-                  )}
-                    {showMainImageSelector && currentMainImage?.id !== image.id && (
+                  )}                  {showMainImageSelector && !isVideo(item) && currentMainImage?.id !== item.id && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         // Format image data correctly for the callback
                         const imageData = {
-                          image_url: image.url || image.image_url,
-                          selectedGalleryImageId: image.id
+                          image_url: item.url || item.image_url,
+                          selectedGalleryImageId: item.id
                         };
                         onMainImageChange(imageData);
                       }}
@@ -502,20 +782,32 @@ const GalleryManager = ({
                     </button>
                   )}
                   
+                  {/* Edit metadata button */}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDeleteImage(image.id);
+                      handleOpenEditModal(item);
+                    }}
+                    className="bg-yellow-500 text-white p-2 rounded-full hover:bg-yellow-600 transition-colors"
+                    title={isVideo(item) ? "Editează titlu și descriere video" : "Editează titlu și descriere"}
+                  >
+                    <i className="fas fa-edit"></i>
+                  </button>
+                  
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteItem(item);
                     }}
                     className="bg-red-500 text-white p-2 rounded-full hover:bg-red-600 transition-colors"
-                    title="Șterge imagine"
+                    title={isVideo(item) ? "Șterge video" : "Șterge imagine"}
                   >
                     <i className="fas fa-trash"></i>
                   </button>
-                </div>{/* Image info overlay */}
-                {image.title && (
+                </div>{/* Item info overlay */}
+                {item.title && (
                   <div className="absolute bottom-0 left-0 right-0 bg-black bg-opacity-70 text-white p-2 text-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                    <p className="truncate">{image.title}</p>
+                    <p className="truncate">{item.title}</p>
                   </div>
                 )}
               </div>
@@ -548,69 +840,125 @@ const GalleryManager = ({
             </StandardButton>
           </div>
         )}
-      </StandardCard>
-
-      {/* Upload Modal */}
+      </StandardCard>      {/* Upload Modal */}
       {showUploadModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-gray-900">
-                  Încarcă imagini noi
+                  Încarcă fișiere multimedia
                 </h3>
                 <button
-                  onClick={() => setShowUploadModal(false)}
+                  onClick={() => !uploading && setShowUploadModal(false)}
                   className="text-gray-400 hover:text-gray-600 transition-colors"
                   disabled={uploading}
                 >
                   <i className="fas fa-times text-xl"></i>
                 </button>
               </div>
-            </div>
-
-            <div className="p-6">
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-gray-400 transition-colors">
-                <input
-                  type="file"
-                  id="gallery-upload"
-                  multiple
-                  accept="image/*"
-                  onChange={(e) => handleFileUpload(e.target.files)}
-                  className="hidden"
-                  disabled={uploading}
-                />
-                <label
-                  htmlFor="gallery-upload"
-                  className={`cursor-pointer flex flex-col items-center gap-4 ${
-                    uploading ? 'pointer-events-none opacity-50' : ''
+              
+              {/* Type selector */}
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUploadType('image')}
+                  className={`flex-1 px-4 py-2 text-sm rounded-md transition-colors flex items-center justify-center gap-2 ${
+                    uploadType === 'image'
+                      ? 'bg-indigo-100 text-indigo-700 border-2 border-indigo-500'
+                      : 'bg-gray-100 text-gray-600 border-2 border-gray-300 hover:bg-gray-200'
                   }`}
                 >
-                  <i className="fas fa-cloud-upload-alt text-4xl text-gray-400"></i>
-                  <div>
-                    <p className="text-lg font-medium text-gray-900 mb-1">
-                      {uploading ? 'Se încarcă...' : 'Selectează sau trage imagini aici'}
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      PNG, JPG, GIF • Maxim 10MB per imagine • Multiple imagini acceptate
-                    </p>
-                  </div>
-                </label>
-
-                {uploading && (
-                  <div className="mt-4">
-                    <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div
-                        className="bg-blue-600 h-3 rounded-full transition-all duration-300"
-                        style={{ width: `${uploadProgress}%` }}
-                      ></div>
-                    </div>
-                    <p className="text-sm text-gray-600 mt-2">
-                      Încărcare: {uploadProgress}%
-                    </p>
-                  </div>
-                )}
+                  <i className="fas fa-image"></i>
+                  Imagini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUploadType('video')}
+                  className={`flex-1 px-4 py-2 text-sm rounded-md transition-colors flex items-center justify-center gap-2 ${
+                    uploadType === 'video'
+                      ? 'bg-indigo-100 text-indigo-700 border-2 border-indigo-500'
+                      : 'bg-gray-100 text-gray-600 border-2 border-gray-300 hover:bg-gray-200'
+                  }`}
+                >
+                  <i className="fas fa-video"></i>
+                  Video
+                </button>
               </div>
+            </div>            <div className="p-6">
+              {uploadType === 'image' ? (
+                <FileUpload
+                  entityType={entityType}
+                  entityId={entityId}
+                  onUploadComplete={(uploadedFiles) => {
+                    console.log('✅ FileUpload complete:', uploadedFiles);
+                    // Update gallery with uploaded files
+                    const newImages = uploadedFiles.map(file => ({
+                      id: file.id,
+                      url: file.url,
+                      title: file.title || file.filename?.replace(/\.[^/.]+$/, ''),
+                      filename: file.filename,
+                      size: file.size,
+                      type: 'image'
+                    }));
+                    
+                    const updatedGallery = [...localGallery, ...newImages];
+                    setLocalGallery(updatedGallery);
+                    onGalleryUpdate(updatedGallery);
+                    
+                    setSuccess(`${newImages.length} imagini încărcate cu succes!`);
+                    setShowUploadModal(false);
+                  }}
+                  onError={(errorMsg) => {
+                    console.error('❌ FileUpload error:', errorMsg);
+                    setError(errorMsg);
+                  }}
+                  maxFiles={20}
+                  maxFileSize={10}
+                  accept="image/*"
+                  multiple={true}
+                />
+              ) : (
+                <VideoUrlInput
+                  onVideoAdded={async (videoData) => {
+                    setUploading(true);
+                    try {
+                      const response = await apiClient.post(
+                        `/videos/upload/${entityType}/${entityId}`,
+                        videoData
+                      );
+                      
+                      if (response.data.success) {
+                        const newVideo = {
+                          id: response.data.video.id,
+                          url: response.data.video.url,
+                          title: response.data.video.title,
+                          description: response.data.video.description,
+                          platform: response.data.video.platform,
+                          thumbnail_url: response.data.video.thumbnail_url,
+                          type: 'video'
+                        };
+                        
+                        const updatedGallery = [...localGallery, newVideo];
+                        setLocalGallery(updatedGallery);
+                        onGalleryUpdate(updatedGallery);
+                        
+                        setSuccess('Video adăugat cu succes!');
+                        setShowUploadModal(false);
+                      }
+                    } catch (err) {
+                      console.error('❌ Video add error:', err);
+                      throw new Error(err.response?.data?.message || 'Eroare la adăugarea video');
+                    } finally {
+                      setUploading(false);
+                    }
+                  }}
+                  onError={(errorMsg) => {
+                    console.error('❌ VideoUrlInput error:', errorMsg);
+                    setError(errorMsg);
+                  }}
+                />
+              )}
 
               <div className="mt-6 flex justify-end gap-3">
                 <StandardButton
@@ -624,9 +972,7 @@ const GalleryManager = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Image Preview Modal */}
+      )}      {/* Image Preview Modal */}
       {selectedImage && (
         <div className="fixed inset-0 bg-black bg-opacity-90 z-50 flex items-center justify-center p-4">
           <div className="relative max-w-5xl max-h-full">
@@ -657,6 +1003,125 @@ const GalleryManager = ({
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Edit Metadata Modal */}
+      {editingItem && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg w-full max-w-lg shadow-xl">
+            <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <i className="fas fa-edit text-yellow-500"></i>
+                Editare {editingItem.type === 'video' || editingItem.platform ? 'video' : 'imagine'}
+              </h3>
+              <button
+                onClick={() => {
+                  setEditingItem(null);
+                  setEditTitle('');
+                  setEditDescription('');
+                }}
+                className="text-gray-400 hover:text-gray-600 transition-colors"
+                disabled={saving}
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            <div className="p-6">
+              {/* Preview */}
+              <div className="mb-4 flex items-start gap-4">
+                <div className="w-24 h-24 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
+                  {editingItem.type === 'video' || editingItem.platform ? (
+                    <div className="w-full h-full flex items-center justify-center bg-gray-800">
+                      <i className="fas fa-play-circle text-white text-3xl"></i>
+                    </div>
+                  ) : (
+                    <img
+                      src={editingItem.url || editingItem.image_url}
+                      alt={editingItem.title || 'Preview'}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = externalImageService.getFallbackImage(entityType);
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="flex-1 text-sm text-gray-500">
+                  <p className="mb-1">
+                    <span className="font-medium">ID:</span> {editingItem.id}
+                  </p>
+                  {editingItem.filename && (
+                    <p className="truncate">
+                      <span className="font-medium">Fișier:</span> {editingItem.filename}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Title input */}
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <i className="fas fa-heading mr-1 text-gray-400"></i>
+                  Titlu
+                </label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder="Introduceți un titlu descriptiv..."
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  disabled={saving}
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  Titlul va fi afișat în galerie când utilizatorul face hover
+                </p>
+              </div>
+
+              {/* Description input */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <i className="fas fa-align-left mr-1 text-gray-400"></i>
+                  Descriere
+                </label>
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Introduceți o descriere detaliată..."
+                  rows={3}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"
+                  disabled={saving}
+                />
+                <p className="mt-1 text-xs text-gray-400">
+                  Descrierea apare în lightbox când imaginea este deschisă la dimensiune completă
+                </p>
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex justify-end gap-3">
+                <StandardButton
+                  onClick={() => {
+                    setEditingItem(null);
+                    setEditTitle('');
+                    setEditDescription('');
+                  }}
+                  variant="secondary"
+                  disabled={saving}
+                >
+                  Anulează
+                </StandardButton>
+                <StandardButton
+                  onClick={handleSaveMetadata}
+                  variant="primary"
+                  icon={saving ? "fas fa-spinner fa-spin" : "fas fa-save"}
+                  disabled={saving}
+                >
+                  {saving ? 'Se salvează...' : 'Salvează'}
+                </StandardButton>
+              </div>
+            </div>
           </div>
         </div>
       )}

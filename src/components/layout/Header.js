@@ -31,23 +31,22 @@ function Header() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  // Check if AI page is enabled
+  const [isMenuOpen, setIsMenuOpen] = useState(false);  // Check if AI page is enabled
   useEffect(() => {
     const checkPageStatus = async () => {      try {
         const enabled = await aiSettingsService.isPageEnabled();
         setPageEnabled(enabled);
       } catch (error) {
-        // Suppress error logging for 401 errors to avoid console spam
-        if (!error.message?.includes('401')) {
+        // Suppress error logging for 401 errors and network errors to avoid console spam
+        if (!error.message?.includes('401') && !error.message?.includes('Network Error')) {
           console.error('Error checking AI page status:', error);
         }
         setPageEnabled(false);
       }
     };    checkPageStatus();
     
-    // Poll for updates every 5 seconds for immediate response to admin changes
-    const interval = setInterval(checkPageStatus, 5000);
+    // Poll for updates every 30 seconds (reduced from 5 seconds to prevent server overload)
+    const interval = setInterval(checkPageStatus, 30000);
     return () => clearInterval(interval);
   }, []);
 
@@ -119,20 +118,17 @@ function Header() {
     { path: '/lucrari', label: 'Lucrări', icon: 'fa-book-open' },
     { path: '/persoane', label: 'Persoane', icon: 'fa-users' },
     { path: '/institutii', label: 'Instituții', icon: 'fa-building' }
-  ];
-
-  return (
-    <header className="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-40">      {/* Top colored bar */}
-      <div className="h-4" style={{ background: '#2C5282' }}>
-      </div>
-        {/* Main header */}      
-      <div className="max-w-none mx-auto px-3 sm:px-4 lg:px-6 xl:px-8 2xl:px-16">
-        <div className="flex justify-between items-center py-2.5">{/* Logo */}          <Link to="/" className="flex items-center space-x-2 sm:space-x-3 group">
+  ];  return (
+    <header className="app-header bg-white border-b border-gray-200 shadow-sm sticky top-0 z-40 w-full overflow-x-hidden" data-component="app-header">      {/* Top colored bar */}
+      <div className="h-1.5" style={{ background: '#2C5282' }}>
+      </div>        {/* Main header */}
+      <div className="w-full px-3 sm:px-4 lg:px-6 xl:px-8 box-border overflow-hidden">
+        <div className="flex items-center justify-between py-1">{/* Logo */}          <Link to="/" className="flex items-center space-x-2 group flex-shrink-0">
             <Logo size="small" className="transition-transform duration-200 group-hover:scale-105" />
             {(headerSettings.title || headerSettings.subtitle) && (
               <div className="hidden sm:block">
                 {headerSettings.title && (
-                  <h1 className="text-base sm:text-lg font-bold text-gray-800 leading-tight group-hover:text-primary-600 transition-colors duration-200">
+                  <h1 className="text-sm sm:text-base font-bold text-gray-800 leading-tight group-hover:text-primary-600 transition-colors duration-200">
                     {headerSettings.title}
                   </h1>
                 )}
@@ -143,92 +139,86 @@ function Header() {
                 )}
               </div>
             )}
-          </Link>{/* Desktop Navigation - toate pe un singur rând, frumos delimitate */}
-          <nav className="hidden lg:flex items-center">
-            <div className="flex items-center bg-gray-50 rounded-lg p-1 border border-gray-200 shadow-sm space-x-0.5">
+          </Link>          {/* Desktop Navigation - toate pe un singur rând, frumos delimitate */}
+          <nav className="hidden lg:flex items-center justify-center flex-1 px-4 xl:px-8 min-w-0">
+            <div className="flex items-center bg-gray-50 rounded-md p-0.5 border border-gray-200 shadow-sm space-x-0.5 overflow-hidden">
               {navigationItems.map((item, index) => (
                 <React.Fragment key={item.path}>
                   <Link
                     to={item.path}
-                    className={`flex items-center px-2.5 py-1.5 text-xs font-medium transition-all duration-200 rounded-md whitespace-nowrap ${
+                    className={`flex items-center px-2 py-1 text-xs font-medium transition-all duration-200 rounded whitespace-nowrap ${
                       isActivePath(item.path)
                         ? 'text-primary-700 bg-white font-semibold shadow-sm border border-primary-200'
                         : 'text-gray-600 hover:text-primary-600 hover:bg-white hover:shadow-sm'
                     }`}
                   >
-                    <i className={`fas ${item.icon} mr-1.5 ${isActivePath(item.path) ? 'text-primary-500' : 'text-gray-400'}`}></i>
+                    <i className={`fas ${item.icon} mr-1 text-[10px] ${isActivePath(item.path) ? 'text-primary-500' : 'text-gray-400'}`}></i>
                     <span>{item.label}</span>
                   </Link>                  {/* Separator între Contact și Spectacole */}
                   {item.path === '/contact' && (
-                    <div className="h-4 w-px bg-gray-300 mx-1"></div>
+                    <div className="h-3 w-px bg-gray-300 mx-0.5"></div>
                   )}
                 </React.Fragment>
               ))}
             </div>
-          </nav>
-          
+          </nav>          
           {/* User Menu & Mobile Menu Button */}
-          <div className="flex items-center space-x-3">            {/* User Section - doar Admin/Editor și Deconectare cu dimensiuni uniforme */}
+          <div className="flex items-center space-x-2 flex-shrink-0">
+            {/* User Section - doar Admin/Editor și Deconectare cu dimensiuni uniforme */}
             {user ? (
-              <div className="flex flex-col items-end space-y-1">                
+              <div className="flex items-center">                
                 {/* Admin/Editor Buttons */}                
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-1.5">
                   {/* Show Admin Panel button */}
                   {(user?.role === 'Administrator' || user?.role === 'admin' || isAdmin()) && (
                     <Link 
                       to="/admin" 
-                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-2 py-1 rounded text-xs font-medium transition-all duration-200 shadow-sm h-7"
                     >
-                      <span className="bg-purple-100 text-purple-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                        <i className="fas fa-crown text-xs"></i>
+                      <span className="bg-purple-100 text-purple-600 p-0.5 rounded mr-1 flex items-center justify-center">
+                        <i className="fas fa-crown text-[10px]"></i>
                       </span>
-                      Admin Panel
+                      Admin
                     </Link>
                   )}                
                   {/* Show Editor Panel button */}
                   {(user?.role === 'editor' || user?.role === 'Editor' || user?.role === 'moderator' || user?.role === 'Moderator' || isEditor()) && (
                     <Link 
                       to="/editor" 
-                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
+                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-2 py-1 rounded text-xs font-medium transition-all duration-200 shadow-sm h-7"
                     >
-                      <span className="bg-blue-100 text-blue-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                        <i className="fas fa-user-cog text-xs"></i>
+                      <span className="bg-blue-100 text-blue-600 p-0.5 rounded mr-1 flex items-center justify-center">
+                        <i className="fas fa-user-cog text-[10px]"></i>
                       </span>
-                      Editor Panel
+                      Editor
                     </Link>
-                  )}
-                    {/* Change Password button */}                  <button 
+                  )}                    {/* Change Password button - icon only */}
+                  <button 
                     onClick={() => setShowPasswordModal(true)}
-                    className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 p-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm w-[30px] h-[30px]"
+                    className="flex items-center justify-center bg-white text-gray-600 border border-gray-300 hover:bg-yellow-50 hover:border-yellow-400 hover:text-yellow-600 w-7 h-7 rounded transition-all duration-200 shadow-sm"
                     title="Schimbă parola"
                   >
-                    <span className="bg-yellow-100 text-yellow-600 p-0.5 rounded flex items-center justify-center">
-                      <i className="fas fa-key text-xs"></i>
-                    </span>
+                    <i className="fas fa-key text-xs"></i>
                   </button>
                   
-                  {/* Logout button */}
-                  {user && (
-                    <button 
-                      onClick={handleLogout}
-                      className="flex items-center justify-center bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 shadow-sm min-w-[90px] h-[30px]"
-                    >
-                      <span className="bg-red-100 text-red-600 p-0.5 rounded mr-1.5 flex items-center justify-center">
-                        <i className="fas fa-sign-out-alt text-xs"></i>
-                      </span>
-                      Deconectare
-                    </button>
-                  )}
+                  {/* Logout button - icon only */}
+                  <button 
+                    onClick={handleLogout}
+                    className="flex items-center justify-center bg-white text-gray-600 border border-gray-300 hover:bg-red-50 hover:border-red-400 hover:text-red-600 w-7 h-7 rounded transition-all duration-200 shadow-sm"
+                    title="Deconectare"
+                  >
+                    <i className="fas fa-sign-out-alt text-xs"></i>
+                  </button>
                 </div>
               </div>) : (
-              <div className="flex flex-col items-end space-y-1">
+              <div className="flex items-center">
               </div>
             )}
             
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="lg:hidden flex items-center justify-center w-9 h-9 rounded-md border border-gray-200 hover:bg-gray-50 transition-all duration-200 shadow-sm"
+              className="lg:hidden flex items-center justify-center w-7 h-7 rounded border border-gray-200 hover:bg-gray-50 transition-all duration-200 shadow-sm"
               aria-label="Deschide meniu"
             >
               <div className="w-5 h-5 flex flex-col justify-center items-center">

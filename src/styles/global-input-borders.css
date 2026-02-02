@@ -1,0 +1,291 @@
+/* =========================================================================
+   MODERN SHADOW-BASED INPUT STYLING - Material Design Inspired
+   ========================================================================= */
+
+/* 
+  DESIGN MODERN: Toate input-urile folosesc shadow-uri elegante, nu bordere groase gri
+  Inspirat de Material Design, SaaS modern apps, și design elegant
+*/
+
+/* Base styling for ALL inputs - subtle border + elegant shadow */
+input,
+textarea,
+select {
+  background-color: white !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important; /* Barely visible border */
+  border-radius: 0.5rem !important; /* 8px rounded corners */
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important; /* Subtle shadow */
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important; /* Smooth easing */
+  font-size: 0.9375rem !important; /* 15px - readable */
+  line-height: 1.5 !important;
+}
+
+/* Default padding - but allow Tailwind classes to override */
+input:not([class*="px-"]):not([class*="pl-"]):not([class*="pr-"]),
+textarea:not([class*="px-"]):not([class*="pl-"]):not([class*="pr-"]),
+select:not([class*="px-"]):not([class*="pl-"]):not([class*="pr-"]) {
+  padding: 0.625rem 0.875rem !important; /* 10px 14px - comfortable padding */
+}
+
+/* Respect custom padding from Tailwind (px-8, px-4, etc.) for inputs with icons */
+input[class*="px-"],
+input[class*="pl-"],
+input[class*="pr-"] {
+  /* Let Tailwind padding classes work - don't override */
+}
+
+/* Respect custom height from Tailwind (h-[32px], etc.) */
+input[class*="h-["],
+input[class*="h-8"],
+input[class*="h-10"],
+input[class*="h-12"] {
+  /* Let Tailwind height classes work - don't override padding that affects height */
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Special handling for search inputs with icons */
+input[name="search"],
+input[type="search"] {
+  /* Ensure icon is visible and properly aligned */
+}
+
+/* Override border-radius for inputs with custom rounding (rounded-md, etc.) */
+input[class*="rounded-"],
+textarea[class*="rounded-"],
+select[class*="rounded-"] {
+  /* Let Tailwind rounding classes work when explicitly set */
+}
+
+/* Hover state - lift effect with slightly stronger shadow */
+input:hover:not(:focus):not(:disabled),
+textarea:hover:not(:focus):not(:disabled),
+select:hover:not(:focus):not(:disabled) {
+  box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.08) !important; /* Elevated shadow */
+  border-color: rgba(0, 0, 0, 0.08) !important;
+  transform: translateY(-1px) !important; /* Subtle lift */
+}
+
+/* Focus state - modern glow effect (Material Design inspired) */
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none !important;
+  border-color: rgba(99, 102, 241, 0.3) !important; /* indigo-500 with transparency */
+  box-shadow: 
+    0 0 0 3px rgba(99, 102, 241, 0.1), /* Outer glow ring */
+    0 4px 6px -1px rgba(0, 0, 0, 0.1), /* Elevated shadow */
+    0 2px 4px -1px rgba(0, 0, 0, 0.06) !important; /* Base shadow */
+  transform: translateY(-1px) !important; /* Lift on focus */
+}
+
+/* Disabled state - subtle and muted */
+input:disabled,
+textarea:disabled,
+select:disabled {
+  background-color: rgba(0, 0, 0, 0.02) !important; /* Very light gray */
+  border-color: rgba(0, 0, 0, 0.04) !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+  opacity: 0.5 !important;
+  transform: none !important;
+}
+
+/* Override specific input types */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="tel"],
+input[type="url"],
+input[type="search"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="color"],
+textarea,
+select {
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Checkboxes and radio buttons - modern circular/rounded style */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.125rem !important; /* 18px */
+  height: 1.125rem !important;
+  border: 1px solid rgba(0, 0, 0, 0.15) !important;
+  border-radius: 0.375rem !important; /* 6px */
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+input[type="radio"] {
+  border-radius: 50% !important; /* Perfect circle */
+}
+
+input[type="checkbox"]:hover:not(:disabled),
+input[type="radio"]:hover:not(:disabled) {
+  box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.08) !important;
+  transform: scale(1.05) !important;
+}
+
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  background-color: rgb(99, 102, 241) !important; /* indigo-500 */
+  border-color: rgb(99, 102, 241) !important;
+  box-shadow: 
+    0 0 0 2px rgba(99, 102, 241, 0.1),
+    0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+input[type="checkbox"]:focus,
+input[type="radio"]:focus {
+  box-shadow: 
+    0 0 0 3px rgba(99, 102, 241, 0.1),
+    0 2px 4px 0 rgba(0, 0, 0, 0.08) !important;
+}
+
+/* File inputs - special dashed border style */
+input[type="file"] {
+  padding: 0.5rem !important;
+  border: 1px dashed rgba(0, 0, 0, 0.15) !important;
+  border-radius: 0.5rem !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  cursor: pointer !important;
+}
+
+input[type="file"]:hover:not(:disabled) {
+  border-color: rgba(99, 102, 241, 0.3) !important;
+  background-color: rgba(99, 102, 241, 0.02) !important;
+  box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Placeholder styling - subtle and elegant */
+input::placeholder,
+textarea::placeholder {
+  color: rgba(0, 0, 0, 0.4) !important; /* Subtle gray */
+  opacity: 1 !important;
+}
+
+/* Error state - red accent with glow */
+input.border-red-500,
+input.border-red-600,
+textarea.border-red-500,
+textarea.border-red-600,
+select.border-red-500,
+select.border-red-600,
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: rgba(239, 68, 68, 0.3) !important; /* red-500 */
+  box-shadow: 
+    0 0 0 3px rgba(239, 68, 68, 0.1),
+    0 2px 4px 0 rgba(239, 68, 68, 0.08) !important;
+}
+
+input.border-red-500:focus,
+input.border-red-600:focus,
+textarea.border-red-500:focus,
+textarea.border-red-600:focus,
+select.border-red-500:focus,
+select.border-red-600:focus {
+  box-shadow: 
+    0 0 0 3px rgba(239, 68, 68, 0.15),
+    0 4px 6px -1px rgba(239, 68, 68, 0.1),
+    0 2px 4px -1px rgba(239, 68, 68, 0.06) !important;
+}
+
+/* Success state - green accent with glow */
+input.border-green-500,
+input.border-green-600,
+textarea.border-green-500,
+textarea.border-green-600,
+select.border-green-500,
+select.border-green-600 {
+  border-color: rgba(16, 185, 129, 0.3) !important; /* green-500 */
+  box-shadow: 
+    0 0 0 3px rgba(16, 185, 129, 0.1),
+    0 2px 4px 0 rgba(16, 185, 129, 0.08) !important;
+}
+
+input.border-green-500:focus,
+input.border-green-600:focus,
+textarea.border-green-500:focus,
+textarea.border-green-600:focus,
+select.border-green-500:focus,
+select.border-green-600:focus {
+  box-shadow: 
+    0 0 0 3px rgba(16, 185, 129, 0.15),
+    0 4px 6px -1px rgba(16, 185, 129, 0.1),
+    0 2px 4px -1px rgba(16, 185, 129, 0.06) !important;
+}
+
+/* Override Tailwind gray border classes with elegant styling */
+input.border-gray-200,
+input.border-gray-300,
+input.border-gray-400,
+textarea.border-gray-200,
+textarea.border-gray-300,
+textarea.border-gray-400,
+select.border-gray-200,
+select.border-gray-300,
+select.border-gray-400 {
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Special handling for inputs in modals - ensure consistent styling */
+.modal input,
+.modal textarea,
+.modal select,
+div[class*="fixed"][class*="inset-0"] input,
+div[class*="fixed"][class*="inset-0"] textarea,
+div[class*="fixed"][class*="inset-0"] select {
+  background-color: white !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Form inputs - ensure consistent styling */
+form input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+form textarea,
+form select {
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Select dropdowns - modern arrow */
+select {
+  appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E") !important;
+  background-position: right 0.5rem center !important;
+  background-repeat: no-repeat !important;
+  background-size: 1.5em 1.5em !important;
+  padding-right: 2.5rem !important;
+}
+
+select:hover:not(:disabled) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%234b5563' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E") !important;
+}
+
+select:focus {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236366f1' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E") !important;
+}
+
+/* Textarea - minimum height and resize handle */
+textarea {
+  min-height: 5rem !important;
+  resize: vertical !important;
+}
+
+/* Mobile responsive adjustments */
+@media (max-width: 640px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important; /* Prevent zoom on iOS */
+    padding: 0.75rem !important; /* Larger touch targets */
+  }
+}

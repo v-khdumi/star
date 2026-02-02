@@ -68,20 +68,64 @@ class PersonService {
                         }));
                         throw error;
                     }
-                }
-            }
-              
-            // Separate dynamic fields from regular data and exclude id
+                }            }
+                // Separate dynamic fields from regular data and exclude id
             const { dynamicFields, id, forceDuplicateCreation, ...personData } = data;
+              // Clean data: remove empty strings and frontend-only fields
+            const cleanedData = {};
+            const frontendOnlyFields = [
+                'imageSourceType', 
+                'selectedGalleryImageId', 
+                'profileImageFromGallery',
+                'created_by',
+                'updated_by',
+                'updated_at',
+                'created_at',  // Let database set this with DEFAULT
+                'otherNames',  // Frontend-only field for person name variants
+                'variants'     // Frontend-only field for name variants array
+            ];
+            
+            for (const [key, value] of Object.entries(personData)) {
+                // Skip frontend-only fields and fields that should use database defaults
+                if (frontendOnlyFields.includes(key)) {
+                    continue;
+                }
+                
+                // Skip NULL values entirely - don't insert them at all
+                // This allows database defaults and auto-increment to work
+                if (value === null || value === '') {
+                    continue;
+                }
+                
+                // Handle array fields - only include if non-empty
+                if (key === 'countries_of_activity') {
+                    if (Array.isArray(value) && value.length > 0) {
+                        cleanedData[key] = value;
+                    }
+                    // Skip empty arrays
+                    continue;
+                }
+                
+                // Only keep non-null, non-empty values
+                cleanedData[key] = value;
+            }
+            
+            // If no columns to insert, throw error
+            if (Object.keys(cleanedData).length === 0) {
+                throw new Error('No valid data provided for person creation');
+            }
             
             // Insert person record (without ID to let PostgreSQL auto-generate)
             const personQuery = `
-                INSERT INTO __person (${Object.keys(personData).join(', ')})
-                VALUES (${Object.keys(personData).map((_, i) => `$${i + 1}`).join(', ')})
+                INSERT INTO __person (${Object.keys(cleanedData).join(', ')})
+                VALUES (${Object.keys(cleanedData).map((_, i) => `$${i + 1}`).join(', ')})
                 RETURNING *
             `;
             
-            const personResult = await pool.query(personQuery, Object.values(personData));
+            console.log('📝 Inserting person with fields:', Object.keys(cleanedData));
+            console.log('📝 Values:', Object.values(cleanedData));
+            
+            const personResult = await pool.query(personQuery, Object.values(cleanedData));
             const person = personResult.rows[0];
             
             // Save dynamic fields if any
@@ -90,11 +134,17 @@ class PersonService {
             }
             
             console.log(`✅ Person created with ID: ${person.id}`);
-            return person;
-            
+            return person;            
         } catch (error) {
             console.error('❌ Error creating person:', error);
-            throw error;
+            console.error('❌ Error details:', {
+                message: error.message,
+                code: error.code,
+                detail: error.detail,
+                table: error.table,
+                column: error.column,
+                constraint: error.constraint
+            });            throw error;
         }
     }
       static async update(id, data, options = {}) {
@@ -105,13 +155,42 @@ class PersonService {
             // Pass through search operation flag to prevent auto-creation during searches
             await TableAutoCreator.ensureColumnsExist('person', data, options);
             
-            // Separate dynamic fields from regular data
-            const { dynamicFields, ...personData } = data;
+            // Separate dynamic fields from regular data and exclude frontend-only fields
+            const { 
+                dynamicFields, 
+                id: _,
+                forceDuplicateCreation,
+                imageSourceType,
+                selectedGalleryImageId,
+                profileImageFromGallery,
+                otherNames,
+                variants,
+                ...rawPersonData 
+            } = data;
+            
+            // Clean data: convert empty strings to null
+            const personData = {};
+            for (const [key, value] of Object.entries(rawPersonData)) {
+                if (value === '' || value === undefined) {
+                    personData[key] = null;
+                } else {
+                    personData[key] = value;
+                }
+            }
             
             // 🔧 FIX: Sync name_ro to name for backward compatibility
             if (personData.name_ro && personData.name_ro !== personData.name) {
                 personData.name = personData.name_ro;
                 console.log('🔄 Auto-synced name_ro to name for backward compatibility');
+            }
+            
+            // Check if there are fields to update
+            if (Object.keys(personData).length === 0) {
+                console.log('⚠️ No regular fields to update, only handling dynamic fields');
+                if (dynamicFields && Object.keys(dynamicFields).length > 0) {
+                    await this.saveDynamicFields(id, dynamicFields);
+                }
+                return await this.findById(id);
             }
             
             // Update person record
@@ -160,13 +239,57 @@ class PersonService {
             console.error('❌ Error finding person:', error);
             throw error;
         }
-    }
-      static async findAll(limit = 100, offset = 0) {
+    }    static async findAll(limit = 100, offset = 0, imageFilter = null) {
         try {
-            const personsResult = await pool.query(
-                'SELECT * FROM __person ORDER BY id DESC LIMIT $1 OFFSET $2', 
-                [limit, offset]
-            );
+            let query = `
+                SELECT p.*, 
+                       CASE 
+                           WHEN EXISTS (
+                               SELECT 1 FROM __images i 
+                               WHERE i.person_id = p.id 
+                               AND i.image_data IS NOT NULL 
+                               AND i.image_data != ''
+                           ) THEN true 
+                           ELSE false 
+                       END as has_images,
+                       (
+                           SELECT COUNT(*) FROM __images i 
+                           WHERE i.person_id = p.id 
+                           AND i.image_data IS NOT NULL 
+                           AND i.image_data != ''
+                       ) as image_count
+                FROM __person p
+            `;
+            
+            const conditions = [];
+            const params = [];
+            let paramCount = 1;
+            
+            // Add image filter if specified
+            if (imageFilter === 'with-images') {
+                conditions.push(`EXISTS (
+                    SELECT 1 FROM __images i 
+                    WHERE i.person_id = p.id 
+                    AND i.image_data IS NOT NULL 
+                    AND i.image_data != ''
+                )`);
+            } else if (imageFilter === 'without-images') {
+                conditions.push(`NOT EXISTS (
+                    SELECT 1 FROM __images i 
+                    WHERE i.person_id = p.id 
+                    AND i.image_data IS NOT NULL 
+                    AND i.image_data != ''
+                )`);
+            }
+            
+            if (conditions.length > 0) {
+                query += ' WHERE ' + conditions.join(' AND ');
+            }
+            
+            query += ` ORDER BY p.id DESC LIMIT $${paramCount++} OFFSET $${paramCount}`;
+            params.push(limit, offset);
+            
+            const personsResult = await pool.query(query, params);
             
             return personsResult.rows;
             

@@ -1,95 +1,117 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import EntityPageLayout from '../../components/layout/EntityPageLayout';
-import { StandardAlert } from '../../components/common';
 import ProductionForm from '../../components/productions/ProductionForm';
 import apiAdapter from '../../services/apiAdapter';
 
 const AddProductionPage = () => {
   const navigate = useNavigate();
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState(null);
+  const { canManageContent } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  const handleSuccess = (newProduction) => {
-    setMessage({ 
-      type: 'success', 
-      text: `Spectacolul "${newProduction.title}" a fost adăugat cu succes!` 
-    });
-      // Redirect after 2 seconds
-    setTimeout(() => {
-      navigate('/spectacole');
-    }, 2000);
-  };
+  const handleFormSubmit = async (data) => {
+    if (!canManageContent()) {
+      setError('Nu aveți permisiunea să adăugați spectacole.');
+      return;
+    }
 
-  const handleError = (error) => {
-    setMessage({ 
-      type: 'error', 
-      text: error.message || 'Eroare la adăugarea spectacolului' 
-    });
-  };
-  const handleCancel = () => {
-    navigate(-1); // Go back to previous page
-  };
-
-  const clearMessage = () => {
-    setMessage(null);
-  };
-
-  // Handle form submission - CRITICAL FIX for onSubmit issue
-  const handleFormSubmit = async (formData) => {
-    console.log('🎭 AddProductionPage - handleFormSubmit called with:', formData);
+    setIsLoading(true);
+    setError('');
     
     try {
-      setSaving(true);
+      console.log('📝 Submitting new production:', data);
       
-      // Call API to create new production
-      const response = await apiAdapter.createProduction(formData);
+      // Create new production - call API directly
+      const response = await apiAdapter.createProduction(data);
+      console.log('✅ Production created successfully:', response);
       
-      console.log('✅ AddProductionPage - Production creation response:', response);
+      // Extract production ID from response
+      const productionId = response?.data?.id || response?.id;
       
-      if (response.success && response.data) {
-        // Success - call the success handler
-        handleSuccess(response.data);
-      } else {
-        // Handle API error response
-        throw new Error(response.error || 'Failed to create production');
+      if (!productionId) {
+        console.error('❌ No production ID returned from API:', response);
+        setError('Spectacolul a fost salvat dar nu s-a putut naviga la pagina lui.');
+        return;
       }
       
+      // Handle spectacol coupé - save coupe parts if any
+      if (data.coupe_part_ids && data.coupe_part_ids.length > 0) {
+        console.log('🎭 Saving coupe parts:', data.coupe_part_ids);
+        try {
+          await apiAdapter.put(`/productions/${productionId}/coupe-parts`, {
+            part_ids: data.coupe_part_ids
+          });
+          console.log('✅ Coupe parts saved successfully');
+        } catch (coupeError) {
+          console.error('⚠️ Error saving coupe parts:', coupeError);
+          // Don't fail the whole operation, just log the error
+        }
+      }
+      
+      setSuccess('Spectacolul a fost adăugat cu succes. Puteți continua editarea.');
+      
+      // Redirect to the edit page so user can continue filling in other tabs
+      setTimeout(() => {
+        navigate(`/spectacole/${productionId}/edit`);
+      }, 1500);
+      
     } catch (error) {
-      console.error('❌ AddProductionPage - Error creating production:', error);
-      handleError(error);
+      console.error('❌ Error creating production:', error);
+      
+      // Handle duplicate detection
+      if (error.status === 409 && error.data) {
+        setError(`Spectacol similar detectat: ${error.data.message || 'Există deja un spectacol cu acest nume.'}`);
+      } else {
+        setError(error.message || 'Eroare la salvarea spectacolului.');
+      }
     } finally {
-      setSaving(false);
+      setIsLoading(false);
     }
-  };return (
+  };
+  const handleCancel = () => {
+    navigate('/spectacole');
+  };
+
+  return (
     <EntityPageLayout
-      title="Adăugare Spectacol Nou"
-      subtitle="Completați informațiile pentru a adăuga un spectacol nou în baza de date"
+      title="Adaugă spectacol nou"
+      subtitle="Completați informațiile despre noul spectacol"
       headerActions={
         <button
           onClick={handleCancel}
-          className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition-colors"
+          className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors flex items-center gap-2"
         >
-          <i className="fas fa-arrow-left mr-2"></i>
-          Înapoi
+          <i className="fas fa-arrow-left"></i>
+          Înapoi la spectacole
         </button>
       }
     >
-      {/* Message display */}
-      {message && (
-        <StandardAlert 
-          type={message.type} 
-          message={message.text}
-          onClose={clearMessage}
-        />
-      )}      {/* Form - Direct in layout, no extra cards */}
-      <ProductionForm 
+      {/* Success Message */}
+      {success && (
+        <div className="mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded-md flex items-center gap-2">
+          <i className="fas fa-check-circle"></i>
+          {success}
+        </div>
+      )}
+
+      {/* Error Message */}
+      {error && (
+        <div className="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded-md flex items-center gap-2">
+          <i className="fas fa-exclamation-circle"></i>
+          {error}
+        </div>
+      )}
+
+      {/* Production Form */}
+      <ProductionForm
+        production={null}
+        editMode={false}
         onSubmit={handleFormSubmit}
-        onSuccess={handleSuccess}
-        onError={handleError}
         onCancel={handleCancel}
-        saving={saving}
-        setSaving={setSaving}
+        buttonText={isLoading ? 'Se salvează...' : 'Adaugă spectacolul'}
         isFullPage={true}
       />
     </EntityPageLayout>

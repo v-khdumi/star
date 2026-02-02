@@ -1,29 +1,51 @@
 // @ts-nocheck
 // @ts-ignore
 /* eslint-disable */
-// 🔥🔥🔥 v9.0 - FORCE RELOAD WITH MODULE METADATA 🔥🔥🔥
-const GENERAL_VERSION = 'v9.0-' + Date.now();
+// 🔥🔥🔥 v19.0 - FIXED ALL ENTITY FILTERS (Productions, Institutions) 🔥🔥🔥
+const GENERAL_VERSION = 'v19.0-ALL-FILTERS-FIX-' + Date.now();
 console.log('═'.repeat(80));
 console.log('🔥🔥🔥 GENERAL.JS', GENERAL_VERSION, 'MODULE LOADED! 🔥🔥🔥');
 console.log('🕐 Timestamp:', new Date().toISOString());
 console.log('📁 __filename:', __filename);
 console.log('📂 __dirname:', __dirname);
-console.log('✅ THIS MESSAGE PROVES THE NEW CODE IS EXECUTING!');
+console.log('✅ PRODUCTION FILTERS: genre, season, institution - exact match');
+console.log('✅ INSTITUTION FILTERS: city, type, organizationType - exact match');
+console.log('✅ SEASON FIX: Now properly filters Sept-June (month-aware)');
+console.log('✅ INTERVAL FIX: premiereDateFrom/To now supports year+month');
+console.log('✅ ALPHABETICAL SORT: Letters appear before numbers/special chars');
+console.log('✅ APPLIES TO: Productions, Works, Persons, Institutions');
 console.log('═'.repeat(80));
 
 const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
-const { authenticateToken, requireeditor } = require('../middleware/auth');
+const { authenticateToken, requireeditor, requireAdmin } = require('../middleware/auth');
 const ProductionService = require('../services/productionService');
 const PersonService = require('../services/personService');
 const WorkService = require('../services/workService');
 const InstitutionService = require('../services/institutionService');
 const path = require('path');
 const fs = require('fs');
-// const sharp = require('sharp'); // Available if needed for image processing
+const multer = require('multer');
+const sharp = require('sharp'); // For image processing
 
 const router = express.Router();
+
+// Configure multer for image uploads
+const upload = multer({ 
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Allow only image files
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'), false);
+    }
+  }
+});
 
 // ============= DIACRITICS NORMALIZATION HELPER =============
 // Helper function to normalize Romanian diacritics for search
@@ -66,46 +88,540 @@ console.log('🔥 ROUTE ORDER: 1) /productions/:id  2) /productions (general)');
 console.log('🔥 TIMESTAMP FOR CACHE BUSTING:', Date.now());
 console.log('🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥');
 
+// ============= PUBLIC COLOR SETTINGS =============
+// This endpoint is PUBLIC - no authentication required
+// Colors set by admin should be visible to all users
+router.get('/public/colors', async (req, res) => {
+  try {
+    console.log('🎨 Public color settings requested');
+    
+    // Ensure app_settings table exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        id SERIAL PRIMARY KEY,
+        setting_key VARCHAR(100) UNIQUE NOT NULL,
+        setting_value JSONB,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    const result = await pool.query(`
+      SELECT setting_value FROM app_settings WHERE setting_key = 'colors'
+    `);
+    
+    console.log('🎨 Colors query result:', result.rows.length > 0 ? 'Found' : 'Not found');
+    
+    if (result.rows.length === 0) {
+      console.log('🎨 No colors in database, returning null (will use defaults)');
+      res.json({
+        success: true,
+        colors: null // Will use defaults on frontend
+      });
+    } else {
+      const colors = result.rows[0].setting_value;
+      console.log('🎨 Returning saved colors, type:', typeof colors, ', keys:', colors ? Object.keys(colors).length : 0);
+      res.json({
+        success: true,
+        colors: colors
+      });
+    }  } catch (error) {
+    console.error('❌ Error fetching public color settings:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= LOOKUP VALUES ENDPOINT =============
+// Returns lookup values from database tables for forms
+router.get('/lookup/:table', async (req, res) => {
+  try {
+    const { table } = req.params;
+    console.log('📋 Lookup values requested for table:', table);
+    
+    // Map of allowed lookup tables to their actual table names
+    const allowedTables = {
+      'production_type': '__production_type',
+      'production_genre': '__production_genre',
+      'production_category': '__production_category',
+      'language': '__language',
+      'performance_type': '__performance_type',
+      'country': '__country'
+    };
+    
+    const actualTable = allowedTables[table];
+    if (!actualTable) {
+      return res.status(400).json({
+        success: false,
+        error: `Unknown lookup table: ${table}. Allowed tables: ${Object.keys(allowedTables).join(', ')}`
+      });
+    }
+    
+    // Query the lookup table
+    let query;
+    if (actualTable === '__performance_type') {
+      query = `SELECT id, name, "rank" FROM ${actualTable} ORDER BY "rank" ASC, name ASC`;
+    } else {
+      query = `SELECT id, name FROM ${actualTable} ORDER BY name ASC`;
+    }
+    
+    const result = await pool.query(query);
+    
+    console.log(`✅ Found ${result.rows.length} values for ${table}`);
+    
+    res.json({
+      success: true,
+      data: result.rows,
+      count: result.rows.length
+    });
+  } catch (error) {
+    console.error('❌ Error fetching lookup values:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= ALL LOOKUP VALUES ENDPOINT =============
+// Returns all lookup values needed for production forms
+router.get('/lookup-all', async (req, res) => {
+  try {
+    console.log('📋 All lookup values requested');
+    
+    // Fetch all lookup tables in parallel
+    const [
+      productionTypes,
+      productionGenres,
+      productionCategories,
+      languages,
+      performanceTypes
+    ] = await Promise.all([
+      pool.query('SELECT id, name FROM __production_type ORDER BY name ASC'),
+      pool.query('SELECT id, name FROM __production_genre ORDER BY name ASC'),
+      pool.query('SELECT id, name FROM __production_category ORDER BY name ASC'),
+      pool.query('SELECT id, name FROM __language ORDER BY name ASC'),
+      pool.query('SELECT id, name, "rank" FROM __performance_type ORDER BY "rank" ASC, name ASC')
+    ]);
+    
+    console.log(`✅ Lookup values: types=${productionTypes.rows.length}, genres=${productionGenres.rows.length}, categories=${productionCategories.rows.length}, languages=${languages.rows.length}, performanceTypes=${performanceTypes.rows.length}`);
+    
+    res.json({
+      success: true,
+      data: {
+        productionTypes: productionTypes.rows,
+        productionGenres: productionGenres.rows,
+        productionCategories: productionCategories.rows,
+        languages: languages.rows,
+        performanceTypes: performanceTypes.rows
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching all lookup values:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= FILE SERVING ENDPOINT =============
+
+// ============= DEEPZOOM DZI ENDPOINT =============
+// Serve DeepZoom Image (DZI) descriptor for OpenSeadragon
+router.get('/deepzoom/:id.dzi', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🔍 DeepZoom DZI request for image:', id);    // Query the file from directus_files table
+    const result = await pool.query(`
+      SELECT id, width, height, type, filename_download
+      FROM directus_files
+      WHERE id::text = $1
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      console.log('❌ Image not found:', id);
+      return res.status(404).json({ error: 'Image not found' });
+    }
+
+    const file = result.rows[0];
+    
+    // If we don't have dimensions, use defaults
+    const width = file.width || 4000;
+    const height = file.height || 3000;
+    
+    // Generate DZI XML descriptor
+    const dziXml = `<?xml version="1.0" encoding="UTF-8"?>
+<Image xmlns="http://schemas.microsoft.com/deepzoom/2008"
+       Format="jpg"
+       Overlap="1"
+       TileSize="256">
+  <Size Width="${width}" Height="${height}"/>
+</Image>`;
+
+    console.log('✅ Serving DZI descriptor for image:', id, `(${width}x${height})`);
+    
+    res.set('Content-Type', 'application/xml');
+    res.send(dziXml);
+    
+  } catch (error) {
+    console.error('❌ Error serving DZI:', error);
+    res.status(500).json({ error: 'Failed to serve DZI descriptor' });
+  }
+});
+
+// Serve DeepZoom tiles
+router.get('/deepzoom/:id_files/:level/:col_:row.jpg', async (req, res) => {
+  try {
+    const { id, level, col, row } = req.params;
+    console.log(`🔍 DeepZoom tile request: ${id} - Level:${level} Col:${col} Row:${row}`);
+    
+    // For now, we'll serve the full image
+    // In production, you would generate actual tiles using sharp or similar
+    // This is a simplified implementation that serves the full image
+    
+    // Get the original image
+    const result = await pool.query(`      SELECT data, type, filename_disk, storage
+      FROM directus_files
+      WHERE id::text = $1
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Image not found' });
+    }
+
+    const file = result.rows[0];
+    
+    // Try to serve from binary data first
+    if (file.data && file.data.length > 0) {
+      res.set('Content-Type', 'image/jpeg');
+      return res.send(file.data);
+    }
+    
+    // Fallback: try to find on disk
+    const possiblePaths = [
+      path.join(__dirname, '../../uploads', file.filename_disk || id),
+      path.join(__dirname, '../../../directus/uploads', file.filename_disk || id),
+      path.join('/var/directus/uploads', file.filename_disk || id),
+      path.join('/app/directus/uploads', file.filename_disk || id)
+    ];
+
+    for (const filePath of possiblePaths) {
+      if (fs.existsSync(filePath)) {
+        console.log('✅ Found tile image on disk:', filePath);
+        return res.sendFile(filePath);
+      }
+    }
+    
+    // If not found, return 404
+    console.log('❌ Tile image not found');
+    return res.status(404).json({ error: 'Tile image not found' });
+    
+  } catch (error) {
+    console.error('❌ Error serving DeepZoom tile:', error);
+    res.status(500).json({ error: 'Failed to serve tile' });
+  }
+});
+
 // ============= FILE SERVING ENDPOINT =============
 
 // Serve files from directus_files table
 router.get('/files/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    console.log('📁 Serving file:', id);
-    
-    // Query the file from directus_files
+    console.log('📁 Serving file:', id);    // Query the file from directus_files table - include disk location info
     const result = await pool.query(`
-      SELECT data, type, filename_download, filesize
+      SELECT data, type, filename_download, filename_disk, filesize, storage
       FROM directus_files
-      WHERE id = $1
+      WHERE id::text = $1
     `, [id]);
     
     if (result.rows.length === 0) {
       console.log('❌ File not found:', id);
       return res.status(404).json({ error: 'File not found' });
-    }
-    
-    const file = result.rows[0];
-    
-    // Check if file has data
-    if (!file.data || file.data.length === 0) {
-      console.log('❌ File has no binary data:', id);
-      return res.status(404).json({ error: 'File has no data' });
-    }
-    
-    // Set appropriate headers
+    }    const file = result.rows[0];
     const mimeType = file.type || 'application/octet-stream';
     const filename = file.filename_download || `file-${id}`;
     
-    res.setHeader('Content-Type', mimeType);
-    res.setHeader('Content-Length', file.filesize || file.data.length);
-    res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+    // File has binary data - serve it directly
+    if (file.data && file.data.length > 0) {
+      // Check if file is TIFF - convert to JPEG for browser compatibility
+      if (mimeType.includes('tiff') || mimeType.includes('tif')) {
+        console.log(`🔄 Converting TIFF to JPEG: ${id} - ${filename}`);
+        try {
+          const jpegBuffer = await sharp(file.data)
+            .jpeg({ quality: 90, mozjpeg: true })
+            .toBuffer();
+          
+          res.setHeader('Content-Type', 'image/jpeg');
+          res.setHeader('Content-Length', jpegBuffer.length);
+          res.setHeader('Cache-Control', 'public, max-age=31536000');
+          res.setHeader('X-Original-Format', 'image/tiff'); // Track conversion
+          
+          console.log(`✅ Converted TIFF to JPEG from DB: ${id} - ${filename} (${file.data.length} → ${jpegBuffer.length} bytes)`);
+          return res.send(jpegBuffer);
+        } catch (conversionError) {
+          console.error('❌ TIFF conversion failed, serving original:', conversionError);
+          // Fallback to original if conversion fails
+        }
+      }
+      
+      // Serve from database (non-TIFF or fallback)
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Length', file.filesize || file.data.length);
+      res.setHeader('Cache-Control', 'public, max-age=31536000'); // Cache for 1 year
+      
+      console.log(`✅ Serving file from DB: ${id} - ${filename} (${mimeType}, ${file.data.length} bytes)`);
+      return res.send(file.data);
+    }      // File has no binary data in DB - try to search in production database first
+    console.log(`⚠️ File has no binary data in REDACTED_v2`);
+    console.log(`🔍 STEP 1: Attempting to search in production database (${process.env.PRODUCTION_DB_NAME || 'production_arts'})...`);
     
-    console.log(`✅ Serving file ${id}: ${filename} (${mimeType}, ${file.data.length} bytes)`);
+    try {
+      console.log(`🔍 STEP 2: Importing getProductionPool...`);
+      const { getProductionPool } = require('../config/database');
+      console.log(`🔍 STEP 3: Calling getProductionPool()...`);
+      const productionPool = getProductionPool();
+      console.log(`🔍 STEP 4: Production pool result:`, productionPool ? 'AVAILABLE ✅' : 'NULL ❌');
+        if (productionPool) {
+        console.log(`🔍 STEP 5: Production pool IS available, executing query...`);
+        console.log(`🔍 STEP 6: Querying images table for file id: ${id}`);
+          const productionQuery = `
+          SELECT 
+            id,
+            filename_disk,
+            filename_download,
+            type,
+            filesize,
+            data
+          FROM directus_files 
+          WHERE id::text = $1
+          LIMIT 1
+        `;
+        
+        console.log(`🔍 STEP 7: Executing production query on directus_files table...`);
+        const productionResult = await productionPool.query(productionQuery, [id]);
+        console.log(`🔍 STEP 8: Production query returned ${productionResult.rows.length} rows`);
+        
+        if (productionResult.rows.length > 0) {
+          const prodFile = productionResult.rows[0];
+          console.log(`🔍 STEP 9: Found file in production_arts_v2!`);
+          console.log(`✅ Found file in production_arts_v2: ${prodFile.filename_download}`);
+          console.log(`   - Data is null: ${prodFile.data === null}`);
+          console.log(`   - Data length: ${prodFile.data ? prodFile.data.length : 0}`);
+          
+          if (prodFile.data && prodFile.data.length > 0) {
+            console.log(`✅✅✅ SUCCESS! Serving file from production_arts_v2: ${prodFile.filename_download} (${prodFile.data.length} bytes)`);
+            
+            const prodMimeType = prodFile.type || 'application/octet-stream';
+            
+            // Check if file is TIFF - convert to JPEG for browser compatibility
+            if (prodMimeType.includes('tiff') || prodMimeType.includes('tif')) {
+              console.log(`🔄 Converting TIFF to JPEG from production_arts_v2: ${prodFile.filename_download}`);
+              try {
+                const jpegBuffer = await sharp(prodFile.data)
+                  .jpeg({ quality: 90, mozjpeg: true })
+                  .toBuffer();
+                
+                res.setHeader('Content-Type', 'image/jpeg');
+                res.setHeader('Content-Length', jpegBuffer.length);
+                res.setHeader('Cache-Control', 'public, max-age=31536000');
+                res.setHeader('X-Original-Format', 'image/tiff');
+                res.setHeader('X-Source', 'production_arts_v2');
+                
+                console.log(`✅ Converted TIFF to JPEG from production_arts_v2: ${prodFile.filename_download} (${prodFile.data.length} → ${jpegBuffer.length} bytes)`);
+                return res.send(jpegBuffer);
+              } catch (conversionError) {
+                console.error('❌ TIFF conversion failed from production_arts_v2:', conversionError);
+              }
+            }
+            
+            // Serve non-TIFF file from production_arts_v2
+            res.setHeader('Content-Type', prodMimeType);
+            res.setHeader('Content-Length', prodFile.filesize || prodFile.data.length);
+            res.setHeader('Cache-Control', 'public, max-age=31536000');
+            res.setHeader('X-Source', 'production_arts_v2');
+            
+            console.log(`✅ Serving file from production_arts_v2: ${prodFile.filename_download} (${prodMimeType}, ${prodFile.data.length} bytes)`);
+            return res.send(prodFile.data);
+          } else {
+            console.log(`⚠️ File found in production_arts_v2 but no binary data either`);
+          }
+        } else {
+          console.log(`⚠️ File not found in production_arts_v2`);
+        }
+      } else {
+        console.warn(`⚠️ STEP 5 FAILED: Production pool is NULL - not available for queries`);
+      }
+    } catch (prodError) {
+      console.error(`❌ STEP ERROR: Error querying production_arts_v2:`, prodError);
+      console.error(`   Error message:`, prodError.message);
+    }
     
-    // Send the binary data
-    res.send(file.data);
+    // If still not found in production_arts_v2, try to serve from disk
+    if (file.filename_disk) {      // Try multiple possible upload directories
+      const possibleDirs = [
+        path.join(__dirname, '..', 'uploads'),           // server/uploads
+        path.join(__dirname, '..', '..', 'uploads'),     // frontend/uploads
+        path.join(__dirname, '..', '..', '..', 'uploads'), // project root/uploads
+        path.join(__dirname, '..', '..', 'public', 'uploads'), // frontend/public/uploads
+        'C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\STAR\\frontend\\uploads', // Absolute path
+        'C:\\Users\\aadmin\\Downloads\\APLICATIA-VECHE\\STAR\\frontend\\public\\uploads', // Absolute public/uploads
+        '/var/www/directus/uploads',                     // Directus default on Linux
+        'C:\\directus\\uploads'                          // Directus default on Windows
+      ];
+      
+      console.log(`🔍 File has no binary data, searching in ${possibleDirs.length} possible locations for: ${file.filename_disk}`);for (const uploadsDir of possibleDirs) {
+        const filePath = path.join(uploadsDir, file.filename_disk);
+        console.log(`   🔎 Checking: ${filePath}`);
+        
+        if (fs.existsSync(filePath)) {
+          console.log(`   ✅ FOUND at: ${filePath}`);
+          // Check if file is TIFF - convert to JPEG for browser compatibility
+          if (mimeType.includes('tiff') || mimeType.includes('tif')) {
+            console.log(`🔄 Converting TIFF to JPEG from disk: ${filePath}`);
+            try {
+              const jpegBuffer = await sharp(filePath)
+                .jpeg({ quality: 90, mozjpeg: true })
+                .toBuffer();
+              
+              res.setHeader('Content-Type', 'image/jpeg');
+              res.setHeader('Content-Length', jpegBuffer.length);
+              res.setHeader('Cache-Control', 'public, max-age=31536000');
+              res.setHeader('X-Original-Format', 'image/tiff'); // Track conversion
+              
+              console.log(`✅ Converted TIFF to JPEG from disk: ${filePath} (${jpegBuffer.length} bytes)`);
+              return res.send(jpegBuffer);
+            } catch (conversionError) {
+              console.error('❌ TIFF conversion failed, serving original:', conversionError);
+              // Fallback to original if conversion fails
+            }
+          }
+          
+          // Serve from disk (non-TIFF or fallback)
+          res.setHeader('Content-Type', mimeType);
+          res.setHeader('Cache-Control', 'public, max-age=31536000');
+          
+          console.log(`✅ Serving file from disk: ${filePath} (${mimeType})`);
+          return res.sendFile(filePath);
+        }
+      }
+        console.log(`⚠️ File not found in any of ${possibleDirs.length} directories: ${file.filename_disk}`);
+      console.log(`📋 Searched locations:`);
+      possibleDirs.forEach((dir, idx) => {
+        console.log(`   ${idx + 1}. ${path.join(dir, file.filename_disk)}`);
+      });
+    }
+      // Try external images path (e.g., /var/www/fotoNew for production images)
+    const externalImagesPath = process.env.EXTERNAL_IMAGES_PATH || '/var/www/fotoNew';
+    if (externalImagesPath) {
+      console.log(`🔍 Checking external images path: ${externalImagesPath}`);
+      
+      // Get the base name from filename_disk (without extension) for external lookup
+      const filenameDiskBase = file.filename_disk ? 
+        file.filename_disk.replace(/\.[^/.]+$/, '') : null;
+      
+      console.log(`   Looking for id: ${id}, filename_disk base: ${filenameDiskBase}`);
+      
+      // Try various filename patterns - both with id and filename_disk
+      const possibleExternalPaths = [];
+      
+      // First try with filename_disk in /var/www/fotoNew structure
+      if (filenameDiskBase) {
+        possibleExternalPaths.push(
+          path.join(externalImagesPath, `${filenameDiskBase}_original.jpg`),
+          path.join(externalImagesPath, `${filenameDiskBase}_original.JPG`),
+          path.join(externalImagesPath, `${filenameDiskBase}.jpg`),
+          path.join(externalImagesPath, `${filenameDiskBase}.JPG`),
+          path.join(externalImagesPath, `${filenameDiskBase}.tif`),
+          path.join(externalImagesPath, `${filenameDiskBase}.TIF`)
+        );
+      }
+      
+      // Also try with id (UUID) as fallback
+      possibleExternalPaths.push(
+        path.join(externalImagesPath, `${id}_original.jpg`),
+        path.join(externalImagesPath, `${id}_original.JPG`),
+        path.join(externalImagesPath, `${id}.jpg`),
+        path.join(externalImagesPath, `${id}.JPG`),
+        path.join(externalImagesPath, `${id}.tif`),
+        path.join(externalImagesPath, `${id}.TIF`)
+      );
+      
+      for (const extPath of possibleExternalPaths) {
+        if (fs.existsSync(extPath)) {
+          console.log(`   ✅ FOUND at external path: ${extPath}`);
+          
+          const isTiff = extPath.toLowerCase().endsWith('.tif');
+          
+          if (isTiff) {
+            console.log(`🔄 Converting TIFF to JPEG from external path: ${extPath}`);
+            try {
+              const jpegBuffer = await sharp(extPath)
+                .jpeg({ quality: 85, mozjpeg: true })
+                .toBuffer();
+              
+              res.setHeader('Content-Type', 'image/jpeg');
+              res.setHeader('Content-Length', jpegBuffer.length);
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+              res.setHeader('X-Original-Format', 'image/tiff');
+              res.setHeader('X-Source', 'external-images');
+              
+              console.log(`✅ Converted TIFF to JPEG from external: ${extPath} (${jpegBuffer.length} bytes)`);
+              return res.send(jpegBuffer);
+            } catch (conversionError) {
+              console.error('❌ TIFF conversion failed from external:', conversionError);
+            }
+          } else {
+            res.setHeader('Content-Type', 'image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            res.setHeader('X-Source', 'external-images');
+            
+            console.log(`✅ Serving file from external path: ${extPath}`);
+            return res.sendFile(extPath);
+          }
+        }
+      }
+      
+      console.log(`⚠️ File not found in external images path with any pattern`);
+    }
+    
+    // Neither in DB nor on disk - return placeholder yellow image
+    console.log('⚠️ File has no data, returning yellow placeholder for:', id);
+    
+    // Create a simple yellow placeholder image (1x1 pixel)
+    const yellowPixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+    
+    // For better visibility, let's create a proper yellow placeholder with Sharp
+    try {
+      const placeholderBuffer = await sharp({
+        create: {
+          width: 400,
+          height: 300,
+          channels: 3,
+          background: { r: 255, g: 223, b: 0 } // Yellow color
+        }
+      })
+      .png()
+      .toBuffer();
+      
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Content-Length', placeholderBuffer.length);
+      res.setHeader('Cache-Control', 'no-cache'); // Don't cache placeholders
+      res.setHeader('X-Placeholder', 'true'); // Mark as placeholder
+      
+      console.log('✅ Returning yellow placeholder image');
+      return res.send(placeholderBuffer);
+    } catch (placeholderError) {
+      console.error('❌ Failed to create placeholder, returning 1x1 yellow pixel:', placeholderError);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Content-Length', yellowPixel.length);
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('X-Placeholder', 'true');
+      return res.send(yellowPixel);
+    }
     
   } catch (error) {
     console.error('❌ Error serving file:', error);
@@ -204,13 +720,11 @@ const optionalAuth = (req, res, next) => {
 
 // ============= IMAGE SERVING ENDPOINT =============
 
-// Serve images by ID from directus_files (database) or fallback to filesystem
+// Serve images by ID from directus_files table (database) or fallback to filesystem
 router.get('/files/:imageId', async (req, res) => {
   try {
     const { imageId } = req.params;
-    console.log('🖼️ Serving image from DB or filesystem:', imageId);
-
-    // First, try to get image from database (directus_files)
+    console.log('🖼️ Serving image from DB or filesystem:', imageId);    // First, try to get image from database (directus_files table)
     const dbQuery = `
       SELECT 
         id,
@@ -222,7 +736,7 @@ router.get('/files/:imageId', async (req, res) => {
       WHERE id::text = $1
       LIMIT 1
     `;
-      const dbResult = await pool.query(dbQuery, [imageId]);
+    const dbResult = await pool.query(dbQuery, [imageId]);
     
     if (dbResult.rows.length > 0) {
       const file = dbResult.rows[0];
@@ -247,10 +761,8 @@ router.get('/files/:imageId', async (req, res) => {
         if (mimeType === 'image/tiff' || file.filename_download.toLowerCase().match(/\.tiff?$/)) {
           console.log(`⚠️ TIFF image detected: ${file.filename_download}`);
           console.log(`🔄 Attempting to find JPG version...`);
-          
-          // Try to find a JPG version with similar name
-          const baseFilename = file.filename_download.replace(/\.(tif|tiff)$/i, '');
-          const jpgQuery = `
+            // Try to find a JPG version with similar name
+          const baseFilename = file.filename_download.replace(/\.(tif|tiff)$/i, '');          const jpgQuery = `
             SELECT id, filename_download, type as mime_type, filesize, data
             FROM directus_files
             WHERE (filename_download ILIKE $1 OR filename_download ILIKE $2)
@@ -296,16 +808,148 @@ router.get('/files/:imageId', async (req, res) => {
           'Content-Disposition': `inline; filename="${file.filename_download}"`
         });
         
-        return res.send(file.data);
-      } else {
+        return res.send(file.data);      } else {
         console.log(`⚠️ Image found in DB but no binary data for: ${imageId} (${file.filename_download})`);
-        console.log(`   - This image needs to be re-imported with binary data`);
-        // Image exists in DB but has no binary data - serve placeholder immediately
-        const placeholderPath = path.join(__dirname, '../../public/images/profile-placeholder.jpg');
-        if (fs.existsSync(placeholderPath)) {
-          console.log('📷 Serving placeholder image for missing binary data');
-          return res.sendFile(placeholderPath);
+          // 🆕 Try to find image in production database
+        console.log(`🔍 STEP 1: Attempting to search in production database (${process.env.PRODUCTION_DB_NAME || 'production_arts'})...`);
+        console.log(`🔍 STEP 2: Importing getProductionPool...`);
+        const { getProductionPool } = require('../config/database');
+        console.log(`🔍 STEP 3: Calling getProductionPool()...`);
+        const productionPool = getProductionPool();
+        console.log(`🔍 STEP 4: Production pool result:`, productionPool ? 'AVAILABLE ✅' : 'NULL ❌');        console.log(`🔍 STEP 4: Production pool result:`, productionPool ? 'AVAILABLE ✅' : 'NULL ❌');
+        
+        if (productionPool) {
+          console.log(`🔍 STEP 5: Production pool IS available, executing query...`);            console.log(`🔍 STEP 5: Production pool IS available, executing query...`);
+          try {            console.log(`🔍 STEP 6: Querying production_arts_v2 for imageId: ${imageId}`);
+            const productionQuery = `
+              SELECT 
+                id,
+                filename_download,
+                type as mime_type,
+                filesize,                data
+              FROM directus_files 
+              WHERE id::text = $1
+              LIMIT 1            `;
+            
+            console.log(`🔍 STEP 7: Executing production query on directus_files table...`);
+            const productionResult = await productionPool.query(productionQuery, [imageId]);
+            console.log(`🔍 STEP 8: Production query returned ${productionResult.rows.length} rows`);console.log(`🔍 STEP 8: Production query returned ${productionResult.rows.length} rows`);
+            
+            if (productionResult.rows.length > 0) {
+              const prodFile = productionResult.rows[0];
+              console.log(`🔍 STEP 9: Found image in production_arts_v2!`);
+              console.log(`✅ Found image in production_arts_v2: ${prodFile.filename_download}`);
+              console.log(`   - Data is null: ${prodFile.data === null}`);
+              console.log(`   - Data length: ${prodFile.data ? prodFile.data.length : 0}`);
+              
+              if (prodFile.data && prodFile.data.length > 0) {
+                console.log(`✅✅✅ SUCCESS! Serving image from production_arts_v2: ${prodFile.filename_download} (${prodFile.data.length} bytes)`);
+                
+                // Ensure we have the correct mime type
+                let mimeType = prodFile.mime_type || 'image/jpeg';
+                if (prodFile.filename_download && prodFile.filename_download.toLowerCase().endsWith('.tif')) {
+                  mimeType = 'image/tiff';
+                }
+                
+                // Handle TIFF images
+                if (mimeType === 'image/tiff' || prodFile.filename_download.toLowerCase().match(/\.tiff?$/)) {
+                  console.log(`⚠️ TIFF image detected: ${prodFile.filename_download}`);                  console.log(`🔄 Attempting to find JPG version in production_arts_v2...`);
+                    const baseFilename = prodFile.filename_download.replace(/\.(tif|tiff)$/i, '');
+                  const jpgQuery = `
+                    SELECT id, filename_download, type as mime_type, filesize, data
+                    FROM directus_files
+                    WHERE (filename_download ILIKE $1 OR filename_download ILIKE $2)
+                      AND type LIKE 'image/%'
+                      AND type NOT LIKE '%tiff%'
+                      AND data IS NOT NULL
+                    ORDER BY filesize DESC
+                    LIMIT 1
+                  `;
+                  
+                  const jpgResult = await productionPool.query(jpgQuery, [`${baseFilename}.jpg`, `${baseFilename}.jpeg`]);
+                  
+                  if (jpgResult.rows.length > 0) {
+                    const jpgFile = jpgResult.rows[0];
+                    console.log(`✅ Found JPG version in production_arts_v2: ${jpgFile.filename_download}`);
+                    
+                    res.set({
+                      'Content-Type': jpgFile.mime_type || 'image/jpeg',
+                      'Content-Length': jpgFile.data.length,
+                      'Cache-Control': 'public, max-age=31536000',
+                      'ETag': jpgFile.id,
+                      'Content-Disposition': `inline; filename="${jpgFile.filename_download}"`
+                    });
+                    
+                    return res.send(jpgFile.data);
+                  }
+                  
+                  console.log(`❌ No JPG version found in production_arts_v2 for TIFF: ${prodFile.filename_download}`);
+                  return res.status(415).json({ 
+                    error: 'TIFF images not supported', 
+                    message: 'Browser cannot display TIFF images. Please upload JPG/PNG version.',
+                    filename: prodFile.filename_download
+                  });
+                }
+                
+                // Set appropriate headers and serve image
+                res.set({
+                  'Content-Type': mimeType,
+                  'Content-Length': prodFile.data.length,
+                  'Cache-Control': 'public, max-age=31536000',
+                  'ETag': imageId,
+                  'Content-Disposition': `inline; filename="${prodFile.filename_download}"`
+                });
+                
+                return res.send(prodFile.data);
+              }
+            } else {              console.log(`⚠️ Image not found in production_arts_v2 either`);
+            }
+          } catch (prodError) {
+            console.error(`❌ STEP ERROR: Error querying production_arts_v2:`, prodError);
+            console.error(`   Error message:`, prodError.message);
+            console.error(`   Error stack:`, prodError.stack);
+          }
+        } else {
+          console.warn(`⚠️ STEP 5 FAILED: Production pool is NULL - not available for queries`);
         }
+        
+        // If still not found, try disk search
+        console.log(`   - Searching on disk for: ${file.filename_download}`);
+        
+        // Try to find the image on disk before falling back to placeholder
+        const possiblePaths = [
+          path.join(__dirname, '../../uploads', file.filename_download),
+          path.join(__dirname, '../../server/data/uploads', file.filename_download),
+          path.join(__dirname, '../uploads', file.filename_download)
+        ];
+        
+        for (const diskPath of possiblePaths) {
+          if (fs.existsSync(diskPath)) {
+            console.log(`✅ Found image on disk: ${diskPath}`);
+            const ext = path.extname(diskPath).toLowerCase();
+            const mimeTypes = {
+              '.jpg': 'image/jpeg',
+              '.jpeg': 'image/jpeg',
+              '.png': 'image/png',
+              '.gif': 'image/gif',
+              '.webp': 'image/webp',
+              '.tif': 'image/tiff',
+              '.tiff': 'image/tiff'
+            };
+            
+            res.set({
+              'Content-Type': mimeTypes[ext] || 'image/jpeg',
+              'Cache-Control': 'public, max-age=31536000',
+              'ETag': imageId
+            });
+            
+            return res.sendFile(diskPath);
+          }
+        }
+        
+        console.log(`📷 Image not found on disk, generating yellow placeholder`);
+        // Generate yellow placeholder image (400x300 px)
+        return generatePlaceholderImage(res, file.filename_download);
       }
     } else {
       console.log(`❌ Image ID not found in database: ${imageId}`);
@@ -359,28 +1003,215 @@ router.get('/files/:imageId', async (req, res) => {
       
       return res.sendFile(imagePath);
     }
+      // Try external images path (e.g., /var/www/fotoNew for production images)
+    const externalImagesPath = process.env.EXTERNAL_IMAGES_PATH || '/var/www/fotoNew';
+    if (externalImagesPath) {
+      console.log(`🔍 Checking external images path for: ${imageId}`);
+      
+      // Try various filename patterns
+      const possibleExternalPaths = [
+        path.join(externalImagesPath, `${imageId}_original.jpg`),
+        path.join(externalImagesPath, `${imageId}_original.JPG`),
+        path.join(externalImagesPath, `${imageId}.jpg`),
+        path.join(externalImagesPath, `${imageId}.JPG`),
+        path.join(externalImagesPath, `${imageId}.tif`),
+        path.join(externalImagesPath, `${imageId}.TIF`)
+      ];
+      
+      for (const extPath of possibleExternalPaths) {
+        if (fs.existsSync(extPath)) {
+          console.log(`   ✅ FOUND at external path: ${extPath}`);
+          
+          const isTiff = extPath.toLowerCase().endsWith('.tif');
+          
+          if (isTiff) {
+            console.log(`🔄 Converting TIFF to JPEG from external path: ${extPath}`);
+            try {
+              const jpegBuffer = await sharp(extPath)
+                .jpeg({ quality: 85, mozjpeg: true })
+                .toBuffer();
+              
+              res.set({
+                'Content-Type': 'image/jpeg',
+                'Content-Length': jpegBuffer.length,
+                'Cache-Control': 'public, max-age=86400',
+                'X-Original-Format': 'image/tiff',
+                'X-Source': 'external-images'
+              });
+              
+              console.log(`✅ Converted TIFF to JPEG from external: ${extPath} (${jpegBuffer.length} bytes)`);
+              return res.send(jpegBuffer);
+            } catch (conversionError) {
+              console.error('❌ TIFF conversion failed from external:', conversionError);
+            }
+          } else {
+            res.set({
+              'Content-Type': 'image/jpeg',
+              'Cache-Control': 'public, max-age=86400',
+              'X-Source': 'external-images'
+            });
+            
+            console.log(`✅ Serving file from external path: ${extPath}`);
+            return res.sendFile(extPath);
+          }
+        }
+      }
+      
+      console.log(`⚠️ File not found in external images path for: ${imageId}`);
+    }
 
     // If image not found anywhere, serve a placeholder
-    console.log('⚠️ Image not found in DB or filesystem, serving placeholder for:', imageId);
-    
-    // Return placeholder image path
-    const placeholderPath = path.join(__dirname, '../public/images/profile-placeholder.jpg');
-    
-    if (fs.existsSync(placeholderPath)) {
-      return res.sendFile(placeholderPath);
-    } else {
-      // If no placeholder exists, return a 1x1 transparent pixel
-      const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
-      res.set({
-        'Content-Type': 'image/png',
-        'Content-Length': pixel.length,
-        'Cache-Control': 'public, max-age=86400' // Cache for 1 day
-      });
-      return res.send(pixel);
-    }
+    console.log('⚠️ Image not found in DB or filesystem, generating yellow placeholder for:', imageId);
+    return generatePlaceholderImage(res, imageId);
   } catch (error) {
     console.error('❌ Error serving image from DB/filesystem:', error);
     res.status(500).json({ error: 'Failed to serve image' });
+  }
+});
+
+// Helper function to generate yellow placeholder image
+function generatePlaceholderImage(res, text = 'No Image') {
+  // Create a simple SVG placeholder
+  const svg = `
+<svg width="400" height="300" xmlns="http://www.w3.org/2000/svg">
+  <rect width="400" height="300" fill="#FFD700"/>
+  <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" 
+        font-family="Arial, sans-serif" font-size="16" fill="#333">
+    ${text.substring(0, 30)}
+  </text>
+  <text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" 
+        font-family="Arial, sans-serif" font-size="12" fill="#666">
+    Imagine indisponibilă
+  </text>
+</svg>`;
+
+  res.set({
+    'Content-Type': 'image/svg+xml',
+    'Cache-Control': 'public, max-age=3600', // Cache for 1 hour
+    'Content-Length': Buffer.byteLength(svg)
+  });
+  
+  return res.send(svg);
+}
+
+// ============= EXTERNAL IMAGE ENDPOINT =============
+// Serve images from external folder structure
+// On Linux: direct access to /var/www/fotoNew
+// On Windows (dev): SFTP proxy to remote server
+router.get('/external-image/:productionId/:filename', async (req, res) => {
+  try {
+    const { productionId, filename } = req.params;
+    const isWindows = process.platform === 'win32';
+    
+    // Security: sanitize filename to prevent directory traversal
+    const sanitizedFilename = path.basename(filename);
+    
+    console.log(`🖼️ Serving external image: production ${productionId}, file ${sanitizedFilename}`);
+    console.log(`   Mode: ${isWindows ? 'SFTP Proxy (Windows dev)' : 'Direct (Linux)'}`);
+    
+    let imageBuffer = null;
+    let filePath = null;
+    
+    if (isWindows) {
+      // ======= WINDOWS DEV MODE: Use SFTP to fetch from remote server =======
+      try {
+        const { readRemoteFile, remotePathExists } = require('../config/sftp-client');
+        
+        // Remote path on Linux server
+        const remotePath = `/var/www/fotoNew/${productionId}/${sanitizedFilename}`;
+        console.log(`   SFTP Remote path: ${remotePath}`);
+        
+        // Check if file exists on remote
+        const exists = await remotePathExists(remotePath);
+        if (!exists) {
+          console.log(`❌ Remote file not found: ${remotePath}`);
+          return res.status(404).json({ error: 'Image not found on remote server' });
+        }
+        
+        // Read file from remote server
+        imageBuffer = await readRemoteFile(remotePath);
+        filePath = remotePath;
+        console.log(`✅ Fetched from remote: ${imageBuffer.length} bytes`);
+        
+      } catch (sftpError) {
+        console.error('❌ SFTP Error:', sftpError.message);
+        
+        // Fallback: try local folder (in case images were synced)
+        const localPath = path.join(__dirname, '../../uploads/fotoNew', String(productionId), sanitizedFilename);
+        if (fs.existsSync(localPath)) {
+          console.log(`⚠️ SFTP failed, using local fallback: ${localPath}`);
+          imageBuffer = fs.readFileSync(localPath);
+          filePath = localPath;
+        } else {
+          return res.status(404).json({ 
+            error: 'Image not found',
+            details: `SFTP error: ${sftpError.message}` 
+          });
+        }
+      }
+    } else {
+      // ======= LINUX PRODUCTION MODE: Direct file access =======
+      const externalImagesPath = process.env.EXTERNAL_IMAGES_PATH || '/var/www/fotoNew';
+      filePath = path.join(externalImagesPath, String(productionId), sanitizedFilename);
+      
+      console.log(`   Local path: ${filePath}`);
+      
+      if (!fs.existsSync(filePath)) {
+        console.log(`❌ External image not found: ${filePath}`);
+        return res.status(404).json({ error: 'Image not found' });
+      }
+      
+      console.log(`✅ Found external image: ${filePath}`);
+      imageBuffer = fs.readFileSync(filePath);
+    }
+    
+    // Handle TIFF conversion
+    const isTiff = filePath.toLowerCase().endsWith('.tif') || filePath.toLowerCase().endsWith('.tiff');
+    
+    if (isTiff) {
+      console.log(`🔄 Converting TIFF to JPEG`);
+      try {
+        const jpegBuffer = await sharp(imageBuffer)
+          .jpeg({ quality: 85, mozjpeg: true })
+          .toBuffer();
+        
+        res.set({
+          'Content-Type': 'image/jpeg',
+          'Content-Length': jpegBuffer.length,
+          'Cache-Control': 'public, max-age=86400',
+          'X-Original-Format': 'image/tiff',
+          'X-Source': isWindows ? 'sftp-proxy' : 'external-folder'
+        });
+        
+        return res.send(jpegBuffer);
+      } catch (convError) {
+        console.error('TIFF conversion error:', convError);
+        return res.status(500).json({ error: 'Image conversion failed' });
+      }
+    }
+    
+    // Determine content type
+    const ext = path.extname(filePath).toLowerCase();
+    const contentTypes = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp'
+    };
+    
+    res.set({
+      'Content-Type': contentTypes[ext] || 'image/jpeg',
+      'Content-Length': imageBuffer.length,
+      'Cache-Control': 'public, max-age=86400',
+      'X-Source': isWindows ? 'sftp-proxy' : 'external-folder'
+    });
+    
+    return res.send(imageBuffer);
+    
+  } catch (error) {
+    console.error('Error serving external image:', error);
+    res.status(500).json({ error: error.message });
   }
 });
 
@@ -415,26 +1246,36 @@ router.get('/images/:imageId', async (req, res) => {
         break;
       }
     }
-
+      // If not found in uploads, try external images path
+    if (!imagePath) {
+      const externalImagesPath = process.env.EXTERNAL_IMAGES_PATH || '/var/www/fotoNew';
+      if (externalImagesPath) {
+        console.log(`🔍 Checking external images path for hash: ${imageId}`);
+        
+        // Try various filename patterns used in legacy system
+        const possibleExternalPaths = [
+          path.join(externalImagesPath, `${imageId}_original.jpg`),
+          path.join(externalImagesPath, `${imageId}_original.JPG`),
+          path.join(externalImagesPath, `${imageId}.jpg`),
+          path.join(externalImagesPath, `${imageId}.JPG`),
+          path.join(externalImagesPath, `${imageId}.tif`),
+          path.join(externalImagesPath, `${imageId}.TIF`)
+        ];
+        
+        for (const extPath of possibleExternalPaths) {
+          if (fs.existsSync(extPath)) {
+            imagePath = extPath;
+            console.log(`   ✅ FOUND at external path: ${extPath}`);
+            break;
+          }
+        }
+      }
+    }
+    
     // If image not found, serve a placeholder
     if (!imagePath) {
-      console.log('⚠️ Image not found, serving placeholder for:', imageId);
-      
-      // Return placeholder image path
-      const placeholderPath = path.join(__dirname, '../public/images/profile-placeholder.jpg');
-      
-      if (fs.existsSync(placeholderPath)) {
-        return res.sendFile(placeholderPath);
-      } else {
-        // If no placeholder exists, return a 1x1 transparent pixel
-        const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
-        res.set({
-          'Content-Type': 'image/png',
-          'Content-Length': pixel.length,
-          'Cache-Control': 'public, max-age=86400' // Cache for 1 day
-        });
-        return res.send(pixel);
-      }
+      console.log('⚠️ Image not found, generating yellow placeholder for:', imageId);
+      return generatePlaceholderImage(res, imageId);
     }
 
     // Serve the found image
@@ -447,8 +1288,33 @@ router.get('/images/:imageId', async (req, res) => {
       '.jpeg': 'image/jpeg',
       '.png': 'image/png',
       '.gif': 'image/gif',
-      '.webp': 'image/webp'
+      '.webp': 'image/webp',
+      '.tif': 'image/tiff',
+      '.tiff': 'image/tiff'
     };
+    
+    // If TIFF, convert to JPEG on-the-fly
+    if (ext === '.tif' || ext === '.tiff') {
+      console.log(`🔄 Converting TIFF to JPEG: ${imagePath}`);
+      try {
+        const jpegBuffer = await sharp(imagePath)
+          .jpeg({ quality: 85, mozjpeg: true })
+          .toBuffer();
+        
+        res.set({
+          'Content-Type': 'image/jpeg',
+          'Content-Length': jpegBuffer.length,
+          'Cache-Control': 'public, max-age=86400',
+          'X-Original-Format': 'image/tiff',
+          'ETag': imageId
+        });
+        
+        return res.send(jpegBuffer);
+      } catch (conversionError) {
+        console.error('❌ TIFF conversion failed:', conversionError);
+        return generatePlaceholderImage(res, imageId);
+      }
+    }
     
     const contentType = mimeTypes[ext] || 'image/jpeg';
     
@@ -546,182 +1412,708 @@ function filterDuplicateImages(images) {
 }
 
 // ============= PRODUCTION GALLERY ENDPOINT =============
-// Get gallery images for a production
+// Get gallery images for a production (from REDACTED_v2 and local uploads)
 router.get('/images/gallery/production/:id', async (req, res) => {
+  console.log('\n=== PRODUCTION GALLERY ENDPOINT ===');
+  console.log('Production ID:', req.params.id);
+  
   try {
-    const { id } = req.params;
-    console.log('🖼️ Getting gallery images for production:', id);
+    const productionId = parseInt(req.params.id);
     
-    // Query all images associated with this production that have binary data
-    const result = await pool.query(`
-      SELECT pi.id, pi.image_id, pi.title, pi.description, pi.position, pi.rank,
-             f.filename_download, f.type as mime_type, f.filesize
+    if (!productionId || isNaN(productionId)) {
+      console.log('Invalid production ID');
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid production ID'
+      });
+    }    const fs = require('fs');
+    const path = require('path');
+    const uploadsDir = path.join(__dirname, '../uploads/images');
+    
+    // Determine external images path based on OS
+    // On Windows, use a local test folder; on Linux, use the production path
+    const isWindows = process.platform === 'win32';
+    let externalImagesPath = process.env.EXTERNAL_IMAGES_PATH;
+    if (!externalImagesPath) {
+      if (isWindows) {
+        // On Windows, try a local test folder structure
+        externalImagesPath = path.join(__dirname, '../../uploads/fotoNew');
+        console.log(`🪟 Windows detected, using local external path: ${externalImagesPath}`);
+      } else {
+        externalImagesPath = '/var/www/fotoNew';
+        console.log(`🐧 Linux detected, using production path: ${externalImagesPath}`);
+      }
+    }
+
+    // Get all images from __production_image with filename_disk from directus_files
+    // Also check if binary data exists in directus_files
+    const allImagesQuery = `
+      SELECT 
+        pi.image_id,
+        pi.title,
+        pi.description,
+        COALESCE(pi.rank, 0) as rank,
+        df.filename_disk,
+        df.filename_download,
+        df.type as file_type,
+        CASE WHEN df.data IS NOT NULL AND octet_length(df.data) > 0 THEN true ELSE false END as has_binary_data
       FROM __production_image pi
-      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+      LEFT JOIN directus_files df ON pi.image_id::text = df.id::text
       WHERE pi.production_id = $1
-        AND f.data IS NOT NULL
-        AND length(f.data) > 0
-      ORDER BY pi.rank DESC, pi.position ASC
-    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for production ${id} (with binary data)`);
+      ORDER BY COALESCE(pi.rank, 0) ASC, pi.id ASC
+    `;const allImagesResult = await pool.query(allImagesQuery, [productionId]);
+    console.log(`Found ${allImagesResult.rows.length} total image records for production ${productionId}`);
+
+    // Build the external folder path for this production
+    const productionFolder = path.join(externalImagesPath, String(productionId));
+    console.log(`🗂️ External images base path: ${externalImagesPath}`);
+    console.log(`🗂️ Production folder path: ${productionFolder}`);
+    console.log(`🗂️ Platform: ${process.platform} (${isWindows ? 'Windows - SFTP mode' : 'Linux - Direct mode'})`);
     
-    // Map results to frontend format
-    const images = result.rows.map(img => ({
-      id: img.image_id,
-      title: img.title,
-      description: img.description,
-      url: img.filename_download ? `/api/files/${img.image_id}` : null,
-      filename: img.filename_download, // Add filename for filtering
-      mimeType: img.mime_type,
-      size: img.filesize,
-      position: img.position,
-      rank: img.rank
-    }));
+    // Check if external folder exists (locally on Linux, via SFTP on Windows)
+    let externalFolderExists = false;
+    let folderContents = [];
     
-    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
-    const filteredImages = filterDuplicateImages(images);
+    if (isWindows) {
+      // ======= WINDOWS DEV MODE: Use SFTP to check remote folder =======
+      try {
+        const { listRemoteDirectory, remotePathExists } = require('../config/sftp-client');
+        const remoteFolderPath = `/var/www/fotoNew/${productionId}`;
+        
+        console.log(`📡 Checking remote folder via SFTP: ${remoteFolderPath}`);
+        
+        externalFolderExists = await remotePathExists(remoteFolderPath);
+        console.log(`📂 Remote folder exists: ${externalFolderExists}`);
+        
+        if (externalFolderExists) {
+          const remoteFiles = await listRemoteDirectory(remoteFolderPath);
+          folderContents = remoteFiles.map(f => f.filename);
+          console.log(`📂 Remote folder contents (${folderContents.length} files): ${folderContents.slice(0, 10).join(', ')}${folderContents.length > 10 ? '...' : ''}`);
+        }
+      } catch (sftpError) {
+        console.log(`⚠️ SFTP error checking folder: ${sftpError.message}`);
+        // Try local fallback
+        try {
+          externalFolderExists = fs.existsSync(productionFolder) && fs.statSync(productionFolder).isDirectory();
+          if (externalFolderExists) {
+            folderContents = fs.readdirSync(productionFolder);
+            console.log(`📂 Local fallback folder contents: ${folderContents.join(', ')}`);
+          }
+        } catch (e) {
+          console.log(`❌ Local fallback also failed: ${e.message}`);
+        }
+      }
+    } else {
+      // ======= LINUX PRODUCTION MODE: Direct file access =======
+      try {
+        externalFolderExists = fs.existsSync(productionFolder) && fs.statSync(productionFolder).isDirectory();
+        console.log(`📂 External folder exists: ${externalFolderExists}`);
+        if (externalFolderExists) {
+          folderContents = fs.readdirSync(productionFolder);
+          console.log(`📂 Folder contents: ${folderContents.join(', ')}`);
+        } else {
+          // Check if parent folder exists
+          const parentExists = fs.existsSync(externalImagesPath);
+          console.log(`📂 Parent folder ${externalImagesPath} exists: ${parentExists}`);
+          if (parentExists) {
+            try {
+              const parentContents = fs.readdirSync(externalImagesPath).slice(0, 10);
+              console.log(`📂 Parent folder sample contents: ${parentContents.join(', ')}...`);
+            } catch (e) {
+              console.log(`📂 Cannot read parent folder: ${e.message}`);
+            }
+          }
+        }
+      } catch (e) {
+        console.log(`❌ Cannot check external folder: ${e.message}`);
+      }
+    }
+
+    // Now check each image - look in multiple locations
+    const images = [];
+
+    for (const row of allImagesResult.rows) {
+      const imageId = row.image_id;
+      const filenameDisk = row.filename_disk;
+      const localFilePath = path.join(uploadsDir, `${imageId}.jpg`);
+      
+      // Check if image_id is a UUID or a hash (MD5)
+      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(imageId);
+      const isHash = /^[0-9a-f]{32}$/i.test(imageId);
+      
+      console.log(`  🔍 Processing image ${imageId} (UUID: ${isUUID}, Hash: ${isHash})`);
+      
+      // 1. Check if local uploaded file exists
+      if (fs.existsSync(localFilePath)) {
+        console.log(`  ✅ Image ${imageId} found as local uploaded file`);
+        images.push({
+          id: imageId,
+          filename: `${imageId}.jpg`,
+          title: row.title || null,
+          description: row.description || null,
+          type: 'image/jpeg',
+          url: `/uploads/images/${imageId}.jpg`,
+          image_url: `/uploads/images/${imageId}.jpg`,
+          isLocal: true
+        });
+        continue;
+      }
+      
+      // 2. For hash-based image_id, search in external folder with various extensions
+      if (isHash && externalFolderExists && folderContents.length > 0) {
+        // Try to find file with this hash as filename (with various extensions)
+        const possibleFilenames = [
+          `${imageId}.jpg`,
+          `${imageId}.jpeg`,
+          `${imageId}.tif`,
+          `${imageId}.tiff`,
+          `${imageId}.png`,
+          `${imageId}_original.jpg`,
+          `${imageId}_original.tif`
+        ];
+        
+        const foundFilename = possibleFilenames.find(fn => 
+          folderContents.some(fc => fc.toLowerCase() === fn.toLowerCase())
+        );
+        
+        if (foundFilename) {
+          // Get actual filename with correct case from folderContents
+          const actualFilename = folderContents.find(fc => fc.toLowerCase() === foundFilename.toLowerCase());
+          console.log(`  ✅ Hash-based image ${imageId} found in external folder as ${actualFilename}`);
+          images.push({
+            id: imageId,
+            filename: actualFilename,
+            title: row.title || null,
+            description: row.description || null,
+            type: actualFilename.match(/\.tiff?$/i) ? 'image/tiff' : 'image/jpeg',
+            url: `/api/external-image/${productionId}/${encodeURIComponent(actualFilename)}`,
+            image_url: `/api/external-image/${productionId}/${encodeURIComponent(actualFilename)}`,
+            isLocal: false,
+            isExternal: true
+          });
+          continue;
+        }
+      }
+        
+      // 3. Check if file exists in external folder (by filename_disk from directus_files)
+      // Use folderContents array (populated via SFTP on Windows, or fs.readdirSync on Linux)
+      if (externalFolderExists && filenameDisk && folderContents.includes(filenameDisk)) {
+        console.log(`  ✅ Image ${imageId} found in external folder as ${filenameDisk}`);
+        images.push({
+          id: imageId,
+          filename: filenameDisk,
+          title: row.title || row.filename_download || null,
+          description: row.description || null,
+          type: row.file_type || 'image/jpeg',
+          url: `/api/external-image/${productionId}/${encodeURIComponent(filenameDisk)}`,
+          image_url: `/api/external-image/${productionId}/${encodeURIComponent(filenameDisk)}`,
+          isLocal: false,
+          isExternal: true
+        });
+        continue;
+      }
+        // 4. For images with binary data in directus_files, serve via /api/files/:id
+      if (row.has_binary_data) {
+        console.log(`  ✅ Image ${imageId} has binary data in DB - serving via /api/files/${imageId}`);
+        images.push({
+          id: imageId,
+          filename: filenameDisk || `${imageId}.jpg`,
+          title: row.title || row.filename_download || null,
+          description: row.description || null,
+          type: 'image/jpeg', // Will be converted to JPEG by /api/files endpoint
+          url: `/api/files/${imageId}`,
+          image_url: `/api/files/${imageId}`,
+          isLocal: false,
+          isFromDatabase: true,
+          hasBinaryData: true
+        });
+        continue;
+      }
+      
+      // 5. Image not found in any location - skip it
+      console.log(`  ⚠️ Image ${imageId} not found in any location - SKIPPING`);
+    }    // Also scan external folder for any images not in __production_image
+    // Use folderContents which was already populated (via SFTP on Windows, or fs.readdirSync on Linux)
+    // IMPORTANT: Only add external folder images if we have NO images from DB for this production
+    // This avoids duplicates where same image exists both in DB and in external folder
+    const hasDbImages = images.length > 0;
     
-    res.json({ success: true, images: filteredImages });
+    if (externalFolderExists && folderContents.length > 0 && !hasDbImages) {
+      console.log(`  📂 No DB images found, scanning external folder for images...`);
+      try {
+        const imageFiles = folderContents.filter(f => 
+          /\.(jpg|jpeg|png|gif|webp|tif|tiff)$/i.test(f)
+        );
+        
+        // Add images that are in folder but not already in our list
+        const existingFilenames = new Set(images.map(img => img.filename));
+        imageFiles.forEach((file, index) => {
+          if (!existingFilenames.has(file)) {
+            console.log(`  📂 Found extra image in folder: ${file}`);
+            images.push({
+              id: `ext_${productionId}_${index}`,
+              filename: file,
+              title: file.replace(/\.[^/.]+$/, ''),
+              type: file.toLowerCase().match(/\.tiff?$/i) ? 'image/tiff' : 'image/jpeg',
+              url: `/api/external-image/${productionId}/${encodeURIComponent(file)}`,
+              image_url: `/api/external-image/${productionId}/${encodeURIComponent(file)}`,
+              isLocal: false,
+              isExternal: true
+            });
+          }
+        });
+      } catch (readError) {
+        console.warn(`   Error reading external folder: ${readError.message}`);
+      }
+    } else if (hasDbImages) {
+      console.log(`  ℹ️ Skipping external folder scan - already have ${images.length} images from DB`);
+    }
+
+    console.log(`Returning ${images.length} images for production ${productionId}`);
+    
+    res.json({
+      success: true,
+      images
+    });
+
   } catch (error) {
-    console.error('❌ Error fetching production gallery:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch production gallery' });
+    console.error('Error in production gallery endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
   }
 });
 
 // ============= PERSON GALLERY ENDPOINT =============
-// Get gallery images for a person
+// Get gallery images for a person (from REDACTED_v2)
+// Supports both legacy directus_files AND new local uploads
 router.get('/images/gallery/person/:id', async (req, res) => {
+  console.log('\n=== PERSON GALLERY ENDPOINT ===');
+  console.log('Person ID:', req.params.id);
+  
   try {
-    const { id } = req.params;
-    console.log('🖼️ Getting gallery images for person:', id);
+    const personId = parseInt(req.params.id);
     
-    // Query all images associated with this person that have binary data
-    const result = await pool.query(`
-      SELECT pi.id, pi.image_id, pi.title, pi.description, pi.position, pi.rank,
-             f.filename_download, f.type as mime_type, f.filesize
-      FROM __person_image pi
-      LEFT JOIN directus_files f ON f.id::text = pi.image_id::text
+    if (!personId || isNaN(personId)) {
+      console.log('Invalid person ID');
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid person ID'
+      });
+    }
+
+    const images = [];
+
+    // 1. Query pentru imaginile din directus_files (legacy)
+    const legacyQuery = `
+      SELECT 
+        df.id,
+        df.filename_download,
+        df.title,
+        df.type,
+        df.width,
+        df.height,
+        CASE 
+          WHEN df.data IS NOT NULL AND octet_length(df.data) > 0 THEN true
+          ELSE false
+        END as has_data,
+        pi.image_rank
+      FROM (SELECT person_id, image_id, id as pi_id, COALESCE("rank", 0) as image_rank FROM __person_image) pi
+      JOIN directus_files df ON pi.image_id::text = df.id::text
       WHERE pi.person_id = $1
-        AND f.data IS NOT NULL
-        AND length(f.data) > 0
-      ORDER BY pi.rank DESC, pi.position ASC
-    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for person ${id} (with binary data)`);
+      ORDER BY pi.image_rank DESC, pi.pi_id ASC
+    `;
+
+    const legacyResult = await pool.query(legacyQuery, [personId]);
+    console.log(`Found ${legacyResult.rows.length} legacy images in directus_files`);
     
-    // Map results to frontend format
-    const images = result.rows.map(img => ({
-      id: img.image_id,
-      title: img.title,
-      description: img.description,
-      url: img.filename_download ? `/api/files/${img.image_id}` : null,
-      filename: img.filename_download, // Add filename for filtering
-      mimeType: img.mime_type,
-      size: img.filesize,
-      position: img.position,
-      rank: img.rank
-    }));
+    // Add legacy images with binary data
+    legacyResult.rows
+      .filter(row => row.has_data)
+      .forEach(row => {
+        images.push({
+          id: row.id,
+          filename: row.filename_download,
+          title: row.title || row.filename_download,
+          type: row.type,
+          width: row.width,
+          height: row.height,
+          url: `/api/files/${row.id}`
+        });
+      });
+
+    // 2. Query pentru imaginile locale (new uploads) - NOT in directus_files
+    const localQuery = `
+      SELECT 
+        pi.image_id,
+        pi.title,
+        COALESCE(pi."rank", 0) as image_rank
+      FROM __person_image pi
+      LEFT JOIN directus_files df ON pi.image_id::text = df.id::text
+      WHERE pi.person_id = $1 AND df.id IS NULL
+      ORDER BY pi."rank" DESC NULLS LAST
+    `;
+
+    const localResult = await pool.query(localQuery, [personId]);
+    console.log(`Found ${localResult.rows.length} local uploaded images`);
     
-    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
-    const filteredImages = filterDuplicateImages(images);
+    // Add local images
+    localResult.rows.forEach(row => {
+      images.push({
+        id: row.image_id,
+        filename: `${row.image_id}.jpg`,
+        title: row.title || row.image_id,
+        type: 'image/jpeg',
+        url: `/uploads/images/${row.image_id}.jpg`
+      });
+    });
+
+    console.log(`Returning total ${images.length} images for person ${personId}`);
     
-    res.json({ success: true, images: filteredImages });
+    res.json({
+      success: true,
+      images
+    });
+
   } catch (error) {
-    console.error('❌ Error fetching person gallery:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch person gallery' });
+    console.error('Error in person gallery endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
   }
 });
 
 // ============= WORK GALLERY ENDPOINT =============
-// Get gallery images for a work
+// Get gallery images for a work (from REDACTED_v2)
+// Supports both legacy directus_files AND new local uploads
 router.get('/images/gallery/work/:id', async (req, res) => {
+  console.log('\n=== WORK GALLERY ENDPOINT ===');
+  console.log('Work ID:', req.params.id);
+  
   try {
-    const { id } = req.params;
-    console.log('🖼️ Getting gallery images for work:', id);
+    const workId = parseInt(req.params.id);
     
-    // Query all images associated with this work that have binary data
-    const result = await pool.query(`
-      SELECT wi.id, wi.image_id, wi.title, wi.description, wi.position, wi.rank,
-             f.filename_download, f.type as mime_type, f.filesize
+    if (!workId || isNaN(workId)) {
+      console.log('Invalid work ID');
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid work ID'
+      });
+    }
+
+    const images = [];
+
+    // 1. Query pentru imaginile din directus_files (legacy)
+    const legacyQuery = `
+      SELECT 
+        df.id,
+        df.filename_download,
+        df.title,
+        df.type,
+        df.width,
+        df.height,
+        CASE 
+          WHEN df.data IS NOT NULL AND octet_length(df.data) > 0 THEN true
+          ELSE false
+        END as has_data,
+        wi.id as image_position,
+        COALESCE(wi."rank", 0) as image_rank
       FROM __work_image wi
-      LEFT JOIN directus_files f ON f.id::text = wi.image_id::text
+      JOIN directus_files df ON wi.image_id::text = df.id::text
       WHERE wi.work_id = $1
-        AND f.data IS NOT NULL
-        AND length(f.data) > 0
-      ORDER BY wi.rank DESC, wi.position ASC
-    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for work ${id} (with binary data)`);
+      ORDER BY wi."rank" DESC NULLS LAST, wi.id ASC
+    `;
+
+    const legacyResult = await pool.query(legacyQuery, [workId]);
+    console.log(`Found ${legacyResult.rows.length} legacy images in directus_files`);
     
-    // Map results to frontend format
-    const images = result.rows.map(img => ({
-      id: img.image_id,
-      title: img.title,
-      description: img.description,
-      url: img.filename_download ? `/api/files/${img.image_id}` : null,
-      filename: img.filename_download, // Add filename for filtering
-      mimeType: img.mime_type,
-      size: img.filesize,
-      position: img.position,
-      rank: img.rank
-    }));
+    // Add legacy images with binary data
+    legacyResult.rows
+      .filter(row => row.has_data)
+      .forEach(row => {
+        images.push({
+          id: row.id,
+          filename: row.filename_download,
+          title: row.title || row.filename_download,
+          type: row.type,
+          width: row.width,
+          height: row.height,
+          url: `/api/files/${row.id}`
+        });
+      });
+
+    // 2. Query pentru imaginile locale (new uploads) - NOT in directus_files
+    const localQuery = `
+      SELECT 
+        wi.image_id,
+        wi.title,
+        COALESCE(wi."rank", 0) as image_rank
+      FROM __work_image wi
+      LEFT JOIN directus_files df ON wi.image_id::text = df.id::text
+      WHERE wi.work_id = $1 AND df.id IS NULL
+      ORDER BY wi."rank" DESC NULLS LAST
+    `;
+
+    const localResult = await pool.query(localQuery, [workId]);
+    console.log(`Found ${localResult.rows.length} local uploaded images`);
     
-    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
-    const filteredImages = filterDuplicateImages(images);
+    // Add local images
+    localResult.rows.forEach(row => {
+      images.push({
+        id: row.image_id,
+        filename: `${row.image_id}.jpg`,
+        title: row.title || row.image_id,
+        type: 'image/jpeg',
+        url: `/uploads/images/${row.image_id}.jpg`
+      });
+    });
+
+    console.log(`Returning total ${images.length} images for work ${workId}`);
     
-    res.json({ success: true, images: filteredImages });
+    res.json({
+      success: true,
+      images
+    });
+
   } catch (error) {
-    console.error('❌ Error fetching work gallery:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch work gallery' });
+    console.error('Error in work gallery endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
   }
 });
 
 // ============= INSTITUTION GALLERY ENDPOINT =============
-// Get gallery images for an institution
+// Get gallery images for an institution (from REDACTED_v2)
 router.get('/images/gallery/institution/:id', async (req, res) => {
+  console.log('\n=== INSTITUTION GALLERY ENDPOINT ===');
+  console.log('Institution ID:', req.params.id);
+  
   try {
-    const { id } = req.params;
-    console.log('🖼️ Getting gallery images for institution:', id);
+    const institutionId = parseInt(req.params.id);
     
-    // First check if the __institution_image table exists
-    const tableCheckResult = await pool.query(`
+    if (!institutionId || isNaN(institutionId)) {
+      console.log('Invalid institution ID');
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid institution ID'
+      });
+    }
+
+    const images = [];
+
+    // 1. Query pentru imaginile din directus_files (legacy)
+    const legacyQuery = `
+      SELECT 
+        df.id,
+        df.filename_download,
+        df.title,
+        df.type,
+        df.width,
+        df.height,
+        CASE
+          WHEN df.data IS NOT NULL AND octet_length(df.data) > 0 THEN true
+          ELSE false
+        END as has_data,
+        ii.image_rank
+      FROM (SELECT institution_id, image_id, id as ii_id, COALESCE("rank", 0) as image_rank FROM __institution_image) ii
+      JOIN directus_files df ON ii.image_id::text = df.id::text
+      WHERE ii.institution_id = $1
+      ORDER BY ii.image_rank DESC, ii.ii_id ASC
+    `;
+
+    const legacyResult = await pool.query(legacyQuery, [institutionId]);
+    console.log(`Found ${legacyResult.rows.length} legacy images in directus_files`);
+    
+    // Add legacy images with binary data
+    legacyResult.rows
+      .filter(row => row.has_data)
+      .forEach(row => {
+        images.push({
+          id: row.id,
+          filename: row.filename_download,
+          title: row.title || row.filename_download,
+          type: row.type,
+          width: row.width,
+          height: row.height,
+          url: `/api/files/${row.id}`
+        });
+      });
+
+    // 2. Query pentru imaginile locale (new uploads) - NOT in directus_files
+    const localQuery = `
+      SELECT 
+        ii.image_id,
+        ii.title,
+        COALESCE(ii."rank", 0) as image_rank
+      FROM __institution_image ii
+      LEFT JOIN directus_files df ON ii.image_id::text = df.id::text
+      WHERE ii.institution_id = $1 AND df.id IS NULL
+      ORDER BY ii."rank" DESC NULLS LAST
+    `;
+
+    const localResult = await pool.query(localQuery, [institutionId]);
+    console.log(`Found ${localResult.rows.length} local uploaded images`);
+    
+    // Add local images
+    localResult.rows.forEach(row => {
+      images.push({
+        id: row.image_id,
+        filename: `${row.image_id}.jpg`,
+        title: row.title || row.image_id,
+        type: 'image/jpeg',
+        url: `/uploads/images/${row.image_id}.jpg`
+      });
+    });
+
+    console.log(`Returning total ${images.length} images for institution ${institutionId}`);
+    
+    res.json({
+      success: true,
+      images
+    });
+
+  } catch (error) {
+    console.error('Error in institution gallery endpoint:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= IMAGE UPLOAD ENDPOINT =============
+// POST /images/upload - Upload new image to gallery
+router.post('/images/upload', authenticateToken, requireeditor, upload.single('image'), async (req, res) => {
+  try {
+    const { entity_type, entity_id, title, description } = req.body;
+    
+    console.log('🖼️ Uploading image:', { entity_type, entity_id, title, hasFile: !!req.file });
+    
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No image file provided' });
+    }
+    
+    if (!entity_type || !entity_id) {
+      return res.status(400).json({ success: false, error: 'Entity type and ID are required' });
+    }
+    
+    // Validate entity type
+    const validEntityTypes = ['production', 'person', 'work', 'institution'];
+    if (!validEntityTypes.includes(entity_type)) {
+      return res.status(400).json({ success: false, error: 'Invalid entity type' });
+    }
+    
+    // Process image with sharp (resize, optimize)
+    let processedImage = req.file.buffer;
+    let mimeType = req.file.mimetype;
+    
+    try {
+      // Resize if too large and convert to JPEG for consistency
+      const metadata = await sharp(req.file.buffer).metadata();
+      
+      if (metadata.width > 2000 || metadata.height > 2000) {
+        processedImage = await sharp(req.file.buffer)
+          .resize(2000, 2000, { fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 90 })
+          .toBuffer();
+        mimeType = 'image/jpeg';
+      } else {
+        processedImage = await sharp(req.file.buffer)
+          .jpeg({ quality: 90 })
+          .toBuffer();
+        mimeType = 'image/jpeg';
+      }
+      
+      console.log('✅ Image processed:', {
+        originalSize: req.file.size,
+        processedSize: processedImage.length,
+        width: metadata.width,
+        height: metadata.height
+      });
+    } catch (processError) {
+      console.warn('⚠️ Could not process image with sharp, using original:', processError.message);
+      processedImage = req.file.buffer;
+    }
+    
+    // Generate unique filename
+    const timestamp = Date.now();
+    const filename = `${entity_type}_${entity_id}_${timestamp}.jpg`;
+    
+    // Insert into directus_files table
+    const fileResult = await pool.query(`
+      INSERT INTO directus_files (
+        id, filename_download, type, filesize, data, uploaded_on
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, NOW()
+      ) RETURNING id, filename_download
+    `, [filename, mimeType, processedImage.length, processedImage]);
+    
+    const fileId = fileResult.rows[0].id;
+    
+    console.log('✅ Image saved to directus_files:', { fileId, filename });
+    
+    // Get next rank/position for this entity
+    const tableName = `__${entity_type}_image`;
+    const entityIdColumn = `${entity_type}_id`;
+    
+    // Check if table exists
+    const tableCheck = await pool.query(`
       SELECT EXISTS (
         SELECT FROM information_schema.tables 
-        WHERE table_name = '__institution_image'
-      );
-    `);
+        WHERE table_name = $1
+      )
+    `, [tableName]);
     
-    if (!tableCheckResult.rows[0].exists) {
-      console.log('⚠️ Table __institution_image does not exist, returning empty gallery');
-      return res.json({ success: true, images: [] });
-    }      // Query all images associated with this institution that have binary data
-    const result = await pool.query(`
-      SELECT ii.id, ii.image_id, ii.title, ii.description, ii.position, ii.rank,
-             f.filename_download, f.type as mime_type, f.filesize
-      FROM __institution_image ii
-      LEFT JOIN directus_files f ON f.id::text = ii.image_id::text
-      WHERE ii.institution_id = $1
-        AND f.data IS NOT NULL
-        AND length(f.data) > 0
-      ORDER BY ii.rank DESC, ii.position ASC
-    `, [id]);    console.log(`✅ Found ${result.rows.length} gallery images for institution ${id} (with binary data)`);
+    if (!tableCheck.rows[0].exists) {
+      return res.status(500).json({ 
+        success: false, 
+        error: `Gallery table ${tableName} does not exist` 
+      });
+    }      // Get max rank
+    const rankResult = await pool.query(`
+      SELECT COALESCE(MAX(rank), 0) as max_rank 
+      FROM ${tableName} 
+      WHERE ${entityIdColumn} = $1
+    `, [entity_id]);
     
-    // Map results to frontend format
-    const images = result.rows.map(img => ({
-      id: img.image_id,
-      title: img.title,
-      description: img.description,
-      url: img.filename_download ? `/api/files/${img.image_id}` : null,
-      filename: img.filename_download, // Add filename for filtering
-      mimeType: img.mime_type,
-      size: img.filesize,
-      position: img.position,
-      rank: img.rank
-    }));
+    const nextRank = rankResult.rows[0].max_rank + 1;
     
-    // Filtrează duplicate: prioritizează JPG peste TIFF și fără _original peste cu _original
-    const filteredImages = filterDuplicateImages(images);
+    // Insert into entity image table
+    await pool.query(`
+      INSERT INTO ${tableName} (
+        ${entityIdColumn}, image_id, title, description, rank, position
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6
+      )
+    `, [entity_id, fileId, title || filename, description || '', nextRank, nextRank]);
     
-    console.log(`✅ After filtering: ${filteredImages.length} gallery images for institution ${id}`);
-    res.json({ success: true, images: filteredImages });
+    console.log('✅ Image linked to entity:', { entity_type, entity_id, rank: nextRank });
+    
+    res.json({
+      success: true,
+      data: {
+        id: fileId,
+        filename: filename,
+        url: `/api/files/${fileId}`,
+        title: title || filename,
+        description: description || '',
+        size: processedImage.length,
+        mimeType: mimeType
+      },
+      message: 'Image uploaded successfully'
+    });
+    
   } catch (error) {
-    console.error('❌ Error fetching institution gallery:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch institution gallery' });
+    console.error('❌ Error uploading image:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to upload image',
+      details: error.message 
+    });
   }
 });
 
@@ -940,20 +2332,31 @@ async function ensureProductionWorkTable() {
 
 // Productions API
 
-// Get individual production by ID (MUST BE BEFORE /productions)
-router.get('/productions/:id', async (req, res) => {
-  console.log('🎯 HIT /productions/:id with ID:', req.params.id);
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      SELECT 
+// Get individual production by ID - uses regex to match ONLY numeric IDs
+// This ensures /productions/search and /productions/:id/persons are handled by their specific routes
+router.get('/productions/:id(\\d+)', async (req, res) => {
+  const { id } = req.params;
+  
+  console.log('🎯 HIT /productions/:id with ID:', id);
+  try {    const result = await pool.query(`
+      SELECT
         p.*,
         i.name as institution_name,
         i.city as institution_city,
-        i.county as institution_county
+        i.county as institution_county,
+        pt.name as type_name,
+        pg.name as genre_name,
+        l.name as language_name,
+        cat.name as category_name,
+        parent.title as parent_title,
+        parent.id as parent_production_id
       FROM __production p
       LEFT JOIN __institution i ON p.institution_id = i.id
+      LEFT JOIN __production_type pt ON p.type_id = pt.id
+      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
+      LEFT JOIN __language l ON p.language_id = l.id
+      LEFT JOIN __production_category cat ON p.category_id = cat.id
+      LEFT JOIN __production parent ON p.parent_id = parent.id
       WHERE p.id = $1
     `, [id]);
 
@@ -965,6 +2368,61 @@ router.get('/productions/:id', async (req, res) => {
     }
 
     const production = result.rows[0];
+    
+    // Map joined fields to expected names for frontend compatibility
+    if (production.type_name && !production.production_type) {
+      production.production_type = production.type_name;
+    }
+    if (production.genre_name && !production.genre) {
+      production.genre = production.genre_name;
+    }
+    if (production.language_name && !production.language) {
+      production.language = production.language_name;
+    }
+    if (production.category_name && !production.category) {
+      production.category = production.category_name;
+    }
+    
+    // Calculate duration from hours/minutes if duration field is empty
+    if (!production.duration && (production.hours || production.minutes)) {
+      const hours = production.hours || 0;
+      const minutes = production.minutes || 0;
+      if (hours > 0 && minutes > 0) {
+        production.duration = `${hours}h ${minutes}min`;
+      } else if (hours > 0) {
+        production.duration = `${hours}h`;
+      } else if (minutes > 0) {
+        production.duration = `${minutes} min`;
+      }
+    }
+    
+    // If this is a COUPÉ parent (container), fetch all child productions
+    const childrenResult = await pool.query(`
+      SELECT 
+        p.id,
+        p.title,
+        p.rank,
+        p.premiere_date,
+        p.premiere_year,
+        w.name_ro as work_title,
+        w.author as work_author
+      FROM __production p
+      LEFT JOIN __work w ON p.work_id = w.id
+      WHERE p.parent_id = $1
+      ORDER BY p.rank ASC
+    `, [id]);
+    
+    if (childrenResult.rows.length > 0) {
+      production.is_coupe_parent = true;
+      production.coupe_parts = childrenResult.rows;
+    } else {
+      production.is_coupe_parent = false;
+      production.coupe_parts = [];
+    }
+    
+    // Check if this is a COUPÉ child part
+    production.is_coupe_part = !!production.parent_id;
+    
     res.json({ 
       success: true, 
       data: production 
@@ -975,6 +2433,127 @@ router.get('/productions/:id', async (req, res) => {
     res.status(500).json({ 
       success: false, 
       error: error.message 
+    });
+  }
+});
+
+// Get coupe parts for a production (spectacol coupé functionality)
+router.get('/productions/:id/coupe-parts', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log(`🎭 Getting coupe parts for production ${id}`);
+    
+    const result = await pool.query(`
+      SELECT 
+        p.id,
+        p.title,
+        p.rank,
+        p.premiere_date,
+        p.premiere_year,
+        p.production_type,
+        i.name as institution_name
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.parent_id = $1
+      ORDER BY p.rank ASC, p.title ASC
+    `, [id]);
+    
+    console.log(`✅ Found ${result.rows.length} coupe parts`);
+    
+    res.json({
+      success: true,
+      parts: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting coupe parts:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Update coupe parts for a production (set parent_id for child productions)
+router.put('/productions/:id/coupe-parts', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { part_ids } = req.body; // Array of production IDs to set as children
+    
+    console.log(`🎭 Updating coupe parts for production ${id}:`, part_ids);
+    
+    // First, remove all existing children (set parent_id to NULL)
+    await pool.query(`
+      UPDATE __production 
+      SET parent_id = NULL 
+      WHERE parent_id = $1
+    `, [id]);
+    
+    // Then, set new children
+    if (Array.isArray(part_ids) && part_ids.length > 0) {
+      // Update each child with parent_id and rank
+      for (let i = 0; i < part_ids.length; i++) {
+        await pool.query(`
+          UPDATE __production 
+          SET parent_id = $1, rank = $2 
+          WHERE id = $3
+        `, [id, i + 1, part_ids[i]]);
+      }
+    }
+    
+    console.log(`✅ Updated ${part_ids?.length || 0} coupe parts`);
+    
+    res.json({
+      success: true,
+      message: `Updated ${part_ids?.length || 0} coupe parts`
+    });
+  } catch (error) {
+    console.error('❌ Error updating coupe parts:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// Search productions (for coupe parts selection and other uses)
+router.get('/productions/search', async (req, res) => {
+  try {
+    const { q, limit = 10 } = req.query;
+    
+    if (!q || q.length < 2) {
+      return res.json({ success: true, data: [] });
+    }
+    
+    console.log(`🔍 Searching productions for: "${q}"`);
+    
+    const result = await pool.query(`
+      SELECT 
+        p.id,
+        p.title,
+        p.premiere_date,
+        p.premiere_year,
+        p.production_type,
+        i.name as institution_name
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.title ILIKE $1
+         OR p.title_ro ILIKE $1
+         OR p.title_en ILIKE $1
+      ORDER BY p.title ASC
+      LIMIT $2
+    `, [`%${q}%`, parseInt(limit)]);
+    
+    console.log(`✅ Found ${result.rows.length} productions matching "${q}"`);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error searching productions:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
     });
   }
 });
@@ -994,32 +2573,57 @@ router.get('/productions', optionalAuth, async (req, res) => {
     });
     console.log('👤 User authenticated:', !!req.user);
     console.log('👤 User role:', req.user?.role);
-    console.log('🏛️ User institution_id:', req.user?.institution_id);
-    
-    const { 
+    console.log('🏛️ User institution_id:', req.user?.institution_id);    const { 
       page = 1, 
-      limit = 1000, 
+      limit = 10000,  // Increased to return ALL matching productions
       search, 
       institution_id,
       // Additional filter parameters
-      genre,
-      type,
-      city,
-      year,
+      genre,      type,
+      city,      year,
       institution, 
-      sort = 'id',
+      sort = 'titleAsc',  // Default to A-Z alphabetical (matching frontend)
       order = 'desc' 
-    } = req.query;
+    } = req.query;console.log('🔍 [Backend /productions] Received sort parameter:', sort);
+    console.log('🔍 [Backend /productions] Received order parameter:', order);
+    console.log('🔍 [Backend /productions] All query params:', req.query);
+    console.log('🔍 [Backend /productions] Type of sort:', typeof sort);
+    console.log('🔍 [Backend /productions] Sort === "titleAsc"?', sort === 'titleAsc');
+    console.log('🔍 [Backend /productions] Sort === "titleDesc"?', sort === 'titleDesc');
 
-    const offset = (page - 1) * limit;
-      // Check if user is editor and needs institution filtering
+    // Convert page and limit to integers explicitly
+    const pageNum = parseInt(page) || 1;
+    const limitNum = parseInt(limit) || 24;
+    const offset = (pageNum - 1) * limitNum;
+    
+    console.log('📄 [Backend /productions] Pagination:', { page: pageNum, limit: limitNum, offset });
+    
+    // OPTIMIZATION: For very large offsets (>5000), use ID-based approach
+    // This is MUCH faster than OFFSET for large page numbers
+    const useFastPagination = offset > 5000 && !search && !genre && !type && !city && !year && !institution && !req.query.performanceType && !req.query.season && !req.query.premiereDate;
+    
+    if (useFastPagination) {
+      console.log('🚀 [Backend /productions] Using FAST pagination for large offset:', offset);
+    } else if (offset > 10000) {
+      console.log('⚠️ [Backend /productions] Large offset detected:', offset, '- query may be slow (filters active, cannot use fast pagination)');
+    }
+    
+    // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
-    const userInstitutionId = req.user?.institution_id;    let query = `
-      SELECT DISTINCT ON (p.id) p.*, 
+    const userInstitutionId = req.user?.institution_id;
+    
+    // OPTIMIZED QUERY: Removed correlated subqueries for director/author (will fetch separately)
+    let query = `
+      SELECT p.id, p.title, p.title_ro, p.title_en, p.premiere_date, p.premiere_year, 
+             p.premiere_month, p.year, p.institution_id, p.work_id, p.genre_id, p.type_id,
+             p.language_id, p.slug, p.status, p.image_url, p.poster_url,
+             COALESCE(p.title, p.title_ro) as display_title,
              i.name as institution_name, 
              i.city as institution_city,
              i.county as institution_county,
              w.name_ro as work_title,
+             w.composer as work_composer,
+             w.author as author_name,
              pg.name as genre_name, 
              pt.name as type_name,
              l.name as language_name,
@@ -1110,13 +2714,26 @@ router.get('/productions', optionalAuth, async (req, res) => {
       
       // Apply smart language filter
       query += languageFilter;
-    }
-
-    // Add genre filter
+    }    // Add genre filter - FIXED: Use exact match or specific term, not partial match
+    // This prevents "comedie" from matching "tragicomedie", "comedie neagră" etc.
     if (genre) {
-      query += ` AND (p.genre ILIKE $${paramIndex} OR pg.name ILIKE $${paramIndex})`;
-      params.push(`%${genre}%`);
-      paramIndex++;
+      // Check if it's a genre_id (numeric) or genre name (string)
+      const genreId = parseInt(genre);
+      if (!isNaN(genreId)) {
+        // Numeric - filter by genre_id
+        query += ` AND p.genre_id = $${paramIndex}`;
+        params.push(genreId);
+        paramIndex++;
+      } else {
+        // String - use word boundary matching for exact genre
+        // This ensures "comedie" matches "Comedie" but not "Tragicomedie" or "Comedie neagră"
+        query += ` AND (
+          LOWER(TRIM(pg.name)) = LOWER(TRIM($${paramIndex}))
+          OR LOWER(TRIM(p.genre)) = LOWER(TRIM($${paramIndex}))
+        )`;
+        params.push(genre);
+        paramIndex++;
+      }
     }
 
     // Add type filter
@@ -1131,63 +2748,303 @@ router.get('/productions', optionalAuth, async (req, res) => {
       query += ` AND i.city ILIKE $${paramIndex}`;
       params.push(`%${city}%`);
       paramIndex++;
-    }
-
-    // Add year filter
-    if (year) {
-      query += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${paramIndex}`;
-      params.push(year);
+    }    // Add year filter - FIXED: Use only integer year columns, avoid casting problematic date strings
+    if (year && !isNaN(parseInt(year))) {
+      const yearInt = parseInt(year);
+      query += ` AND (p.premiere_year = $${paramIndex} OR p.year = $${paramIndex})`;
+      params.push(yearInt);
       paramIndex++;
     }    // Add institution name filter (in addition to institution_id)
+    // FIXED: Use more precise matching - check if it's an ID or a name
     if (institution) {
-      query += ` AND i.name ILIKE $${paramIndex}`;
-      params.push(`%${institution}%`);
-      paramIndex++;
-    }    // Add institution_id filter (if not already filtered for editors)
+      const institutionId = parseInt(institution);
+      if (!isNaN(institutionId)) {
+        // Numeric - filter by institution_id directly
+        query += ` AND p.institution_id = $${paramIndex}`;
+        params.push(institutionId);
+        paramIndex++;
+      } else {
+        // String - use exact match on institution name (case-insensitive)
+        query += ` AND LOWER(TRIM(i.name)) = LOWER(TRIM($${paramIndex}))`;
+        params.push(institution);
+        paramIndex++;
+      }
+    }// Add institution_id filter (if not already filtered for editors)
     if (institution_id && !(isEditor && userInstitutionId)) {
       query += ` AND p.institution_id = $${paramIndex}`;
       params.push(institution_id);
       paramIndex++;
+    }    // FIX #12: Add performance type filter (prestație)
+    if (req.query.performanceType) {
+      const performanceType = req.query.performanceType;
+      console.log('🎭 [Backend /productions] Filtering by performance type:', performanceType);
+      query += ` AND EXISTS (
+        SELECT 1 FROM __performance perf
+        LEFT JOIN __performance_type pt ON perf.type_id = pt.id
+        WHERE perf.production_id = p.id 
+          AND pt.name ILIKE $${paramIndex}
+      )`;
+      params.push(`%${performanceType}%`);
+      paramIndex++;
+    }    // Add season filter - supports both single year and season format (YYYY-YYYY)
+    // Season format "2023-2024" means productions that premiered between Sept 2023 and June 2024
+    // FIXED: Properly filter by month - season starts in September (month 9) and ends in June (month 6)
+    // Single year "2023" means productions that premiered in 2023
+    if (req.query.season) {
+      const season = req.query.season.trim();
+      console.log('🎭 [Backend /productions] Filtering by season:', season);
+      
+      // Check if it's a season range (YYYY-YYYY format)
+      if (season.includes('-')) {
+        const seasonParts = season.split('-');
+        if (seasonParts.length === 2) {
+          const startYear = parseInt(seasonParts[0]);
+          const endYear = parseInt(seasonParts[1]);
+          
+          if (!isNaN(startYear) && !isNaN(endYear)) {
+            console.log('🎭 [Backend] Filtering by SEASON RANGE:', startYear, '-', endYear);
+            // FIXED: Season 2023-2024 includes:
+            // - Sept 2023 to Dec 2023 (year=2023, month>=9)
+            // - Jan 2024 to June 2024 (year=2024, month<=6)
+            // If premiere_month is NULL, we cannot determine the season accurately,
+            // so we only include productions where we have month data
+            query += ` AND (
+              (COALESCE(p.premiere_year, p.year) = $${paramIndex} AND p.premiere_month IS NOT NULL AND p.premiere_month >= 9)
+              OR (COALESCE(p.premiere_year, p.year) = $${paramIndex + 1} AND p.premiere_month IS NOT NULL AND p.premiere_month <= 6)
+            )`;
+            params.push(startYear, endYear);
+            paramIndex += 2;
+          }
+        }
+      } else if (!isNaN(parseInt(season))) {
+        // Single year filter
+        const seasonYear = parseInt(season);
+        console.log('🎭 [Backend /productions] Filtering by single year:', seasonYear);
+        // FIX: Use COALESCE to properly check premiere_year first, then year
+        query += ` AND COALESCE(p.premiere_year, p.year) = $${paramIndex}`;
+        params.push(seasonYear);
+        paramIndex++;
+      }
     }
+
+    // Add premiereDate filter - supports flexible date matching:
+    // - Just year (e.g., "1850") - matches all from that year
+    // - Year + month (e.g., "1850-03") - matches all from that month  
+    // - Full date (e.g., "1850-03-15") - matches exact date
+    // Database has: premiere_year (int), premiere_month (int), premiere_date (varchar)
+    if (req.query.premiereDate) {
+      const premiereDate = req.query.premiereDate;
+      console.log('🎭 [Backend /productions] Filtering by premiereDate:', premiereDate);
+      
+      const dateParts = premiereDate.split('-');
+      
+      if (dateParts.length === 1 && dateParts[0].length === 4) {
+        // Just year - match by premiere_year column
+        const year = parseInt(dateParts[0]);
+        console.log('🎭 [Backend] Filtering by YEAR only:', year);
+        query += ` AND (p.premiere_year = $${paramIndex} OR p.year = $${paramIndex})`;
+        params.push(year);
+        paramIndex += 1;
+      } else if (dateParts.length === 2) {
+        // Year + month - use premiere_year AND premiere_month columns
+        const year = parseInt(dateParts[0]);
+        const month = parseInt(dateParts[1]); // 1-12
+        console.log('🎭 [Backend] Filtering by YEAR+MONTH:', year, month);
+        // Primary: use premiere_year + premiere_month columns
+        // Fallback: try premiere_date patterns
+        query += ` AND (
+          (p.premiere_year = $${paramIndex} AND p.premiere_month = $${paramIndex + 1})
+          OR p.premiere_date LIKE $${paramIndex + 2}
+          OR p.premiere_date LIKE $${paramIndex + 3}
+          OR p.premiere_date LIKE $${paramIndex + 4}
+          OR p.premiere_date LIKE $${paramIndex + 5}
+        )`;
+        const monthStr = month.toString().padStart(2, '0');
+        const yearStr = year.toString();
+        params.push(
+          year,
+          month,
+          `${yearStr}-${monthStr}%`,       // YYYY-MM format
+          `${yearStr}.${monthStr}%`,       // YYYY.MM format  
+          `%.${monthStr}.${yearStr}`,      // DD.MM.YYYY format (end match)
+          `${monthStr}.${yearStr}`         // MM.YYYY format
+        );
+        paramIndex += 6;
+      } else if (dateParts.length === 3) {
+        // Full date - exact match (handle different formats)
+        const year = parseInt(dateParts[0]);
+        const month = parseInt(dateParts[1]);
+        const day = parseInt(dateParts[2]);
+        const yearStr = dateParts[0];
+        const monthStr = dateParts[1];
+        const dayStr = dateParts[2];
+        console.log('🎭 [Backend] Filtering by EXACT DATE:', year, month, day);
+        query += ` AND (
+          (p.premiere_year = $${paramIndex} AND p.premiere_month = $${paramIndex + 1})
+          OR p.premiere_date = $${paramIndex + 2}
+          OR p.premiere_date = $${paramIndex + 3}
+          OR p.premiere_date = $${paramIndex + 4}
+          OR p.premiere_date = $${paramIndex + 5}
+        )`;
+        params.push(
+          year,
+          month,
+          `${yearStr}-${monthStr}-${dayStr}`,  // YYYY-MM-DD
+          `${yearStr}.${monthStr}.${dayStr}`,  // YYYY.MM.DD
+          `${dayStr}.${monthStr}.${yearStr}`,  // DD.MM.YYYY
+          `${dayStr}-${monthStr}-${yearStr}`   // DD-MM-YYYY
+        );
+        paramIndex += 6;
+      }    }    // NEW: Add time interval filter (premiereDateFrom / premiereDateTo)
+    // Supports year-only (YYYY), year-month (YYYY-MM), or full date (YYYY-MM-DD)
+    // IMPROVED: Now properly handles year+month combinations
+    if (req.query.premiereDateFrom) {
+      const dateFrom = req.query.premiereDateFrom;
+      console.log('🎭 [Backend /productions] Filtering by premiereDateFrom:', dateFrom);
+      
+      const fromParts = dateFrom.split('-');
+      const fromYear = parseInt(fromParts[0]);
+      const fromMonth = fromParts.length >= 2 ? parseInt(fromParts[1]) : null;
+      
+      if (!isNaN(fromYear)) {
+        if (fromMonth && !isNaN(fromMonth)) {
+          // Year + Month filter: (year > fromYear) OR (year = fromYear AND month >= fromMonth)
+          query += ` AND (
+            COALESCE(p.premiere_year, p.year) > $${paramIndex}
+            OR (COALESCE(p.premiere_year, p.year) = $${paramIndex} AND COALESCE(p.premiere_month, 1) >= $${paramIndex + 1})
+          )`;
+          params.push(fromYear, fromMonth);
+          paramIndex += 2;
+          console.log('🎭 [Backend] premiereDateFrom filter applied: year >=', fromYear, 'month >=', fromMonth);
+        } else {
+          // Year only filter
+          query += ` AND COALESCE(p.premiere_year, p.year) >= $${paramIndex}`;
+          params.push(fromYear);
+          paramIndex++;
+          console.log('🎭 [Backend] premiereDateFrom filter applied: year >=', fromYear);
+        }
+      }
+    }
+    
+    if (req.query.premiereDateTo) {
+      const dateTo = req.query.premiereDateTo;
+      console.log('🎭 [Backend /productions] Filtering by premiereDateTo:', dateTo);
+      
+      const toParts = dateTo.split('-');
+      const toYear = parseInt(toParts[0]);
+      const toMonth = toParts.length >= 2 ? parseInt(toParts[1]) : null;
+      
+      if (!isNaN(toYear)) {
+        if (toMonth && !isNaN(toMonth)) {
+          // Year + Month filter: (year < toYear) OR (year = toYear AND month <= toMonth)
+          query += ` AND (
+            COALESCE(p.premiere_year, p.year) < $${paramIndex}
+            OR (COALESCE(p.premiere_year, p.year) = $${paramIndex} AND COALESCE(p.premiere_month, 12) <= $${paramIndex + 1})
+          )`;
+          params.push(toYear, toMonth);
+          paramIndex += 2;
+          console.log('🎭 [Backend] premiereDateTo filter applied: year <=', toYear, 'month <=', toMonth);
+        } else {
+          // Year only filter
+          query += ` AND COALESCE(p.premiere_year, p.year) <= $${paramIndex}`;
+          params.push(toYear);
+          paramIndex++;
+          console.log('🎭 [Backend] premiereDateTo filter applied: year <=', toYear);
+        }
+      }    }
 
     // Add sorting
     const validSorts = ['premiere_date', 'title', 'premiere_year', 'id'];
     const validOrders = ['asc', 'desc'];
+      console.log('🔍 [Backend /productions SORT] Checking sort conditions...');
+    console.log('🔍 [Backend /productions SORT] validSorts.includes(sort):', validSorts.includes(sort));
+    console.log('🔍 [Backend /productions SORT] validOrders.includes(order):', validOrders.includes(order));
+    console.log('🔍 [Backend /productions SORT] sort === "premiereAsc":', sort === 'premiereAsc');
+    console.log('🔍 [Backend /productions SORT] sort === "titleAsc":', sort === 'titleAsc');
+    console.log('🔍 [Backend /productions SORT] sort === "titleDesc":', sort === 'titleDesc');
+    console.log('🔍 [Backend /productions SORT] sort === "recentlyAdded":', sort === 'recentlyAdded');
+    console.log('🔍 [Backend /productions SORT] typeof sort:', typeof sort);
+    console.log('🔍 [Backend /productions SORT] sort value (JSON):', JSON.stringify(sort));
+    console.log('🔍 [Backend /productions SORT] sort.trim() === "titleAsc":', sort.trim() === 'titleAsc');
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      // When sorting by id DESC, don't add p.id prefix (it would conflict)
-      if (sort === 'id' && order === 'desc') {
-        query += ` ORDER BY p.id DESC`;
-      } else if (sort === 'id' && order === 'asc') {
-        query += ` ORDER BY p.id ASC`;
-      } else {
-        // For other sorts, add p.id first to satisfy DISTINCT ON
-        query += ` ORDER BY p.id, p.${sort} ${order.toUpperCase()}`;
-      }
-    } else if (sort === 'premiereAsc') {
-      // Chronological sorting by premiere date (ascending)
-      query += ` ORDER BY p.id, p.premiere_date ASC NULLS LAST, p.premiere_year ASC NULLS LAST, p.year ASC NULLS LAST`;
+      console.log('✅ [Backend /productions SORT] Using legacy sort/order branch');
+      query += ` ORDER BY p.${sort} ${order.toUpperCase()} NULLS LAST`;    } else if (sort === 'premiereAsc') {
+      console.log('✅ [Backend /productions SORT] Using premiereAsc branch');
+      // Chronological sorting by premiere date (ascending - oldest first)
+      // Use premiere_year and premiere_month for reliable sorting
+      query += ` ORDER BY p.premiere_year ASC NULLS LAST, p.premiere_month ASC NULLS LAST, p.id ASC`;
+    } else if (sort === 'premiereDesc') {
+      console.log('✅ [Backend /productions SORT] Using premiereDesc branch - NEWEST FIRST');
+      // Reverse chronological sorting by premiere date (descending - newest first)
+      // Use premiere_year and premiere_month for reliable sorting
+      query += ` ORDER BY p.premiere_year DESC NULLS LAST, p.premiere_month DESC NULLS LAST, p.id DESC`;
     } else if (sort === 'titleAsc') {
-      query += ` ORDER BY p.id, p.title ASC`;
+      console.log('🎯🎯🎯 TITLE ASC BRANCH HIT - NEW CODE v14.0-EXECUTING! 🎯🎯🎯');
+      console.log('✅ [Backend /productions SORT] Using titleAsc branch - LETTERS FIRST A-Z!');
+      // A-Z: Sort alphabetically, letters first, then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        CASE 
+          WHEN COALESCE(p.title, p.title_ro) ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 1  -- Letters first
+          ELSE 2  -- Numbers and special characters second
+        END,
+        COALESCE(p.title, p.title_ro) ASC NULLS LAST`;
     } else if (sort === 'titleDesc') {
-      query += ` ORDER BY p.id, p.title DESC`;    } else if (sort === 'recentlyAdded') {
-      // Sort by ID DESC for recently added - higher IDs are more recent
-      query += ` ORDER BY p.id DESC`;
+      console.log('🎯🎯🎯 TITLE DESC BRANCH HIT - NEW CODE v14.0-EXECUTING! 🎯🎯🎯');
+      console.log('✅ [Backend /productions SORT] Using titleDesc branch - LETTERS FIRST Z-A!');
+      // Z-A: Sort reverse alphabetically, letters first (Z to A), then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        CASE 
+          WHEN COALESCE(p.title, p.title_ro) ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 0  -- Letters FIRST in reverse
+          ELSE 1  -- Numbers and special characters SECOND in reverse
+        END ASC,
+        COALESCE(p.title, p.title_ro) DESC NULLS LAST`;    } else if (sort === 'recentlyAdded') {
+      console.log('✅ [Backend /productions SORT] Using recentlyAdded branch!');
+      // Sort by created_at DESC for recently added, fall back to updated_at, then id
+      query += ` ORDER BY p.created_at DESC NULLS LAST, p.updated_at DESC NULLS LAST, p.id DESC`;
     } else {
-      query += ` ORDER BY p.id DESC`;
+      console.log('⚠️ [Backend /productions SORT] Using DEFAULT branch - chronological DESC!');
+      // DEFAULT: Chronological sorting by premiere date (descending - newest first)
+      query += ` ORDER BY p.premiere_date DESC NULLS LAST, p.premiere_year DESC NULLS LAST, p.year DESC NULLS LAST, p.id DESC`;
     }
 
     // Add pagination
     query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    params.push(limit, offset);
+    params.push(limitNum, offset);
 
     console.log('🔍🔍🔍 EXECUTING MAIN QUERY with', params.length, 'params');
     console.log('📋📋📋 Params:', JSON.stringify(params));
     console.log('📝📝📝 Query preview (first 800 chars):', query.substring(0, 800) + '...');
     
-    const result = await pool.query(query, params);
+    let result;
+    const queryStartTime = Date.now();
+    try {
+      result = await pool.query(query, params);
+      const queryDuration = Date.now() - queryStartTime;
+      console.log('✅✅✅ Main query successful! Results:', result.rows.length, 'rows in', queryDuration, 'ms');
+      if (queryDuration > 5000) {
+        console.log('⚠️ SLOW QUERY WARNING: Query took', queryDuration, 'ms');
+      }
+    } catch (queryError) {
+      const queryDuration = Date.now() - queryStartTime;
+      console.error('❌❌❌ Main query FAILED after', queryDuration, 'ms:', queryError.message);
+      console.error('❌❌❌ Query error code:', queryError.code);
+      
+      // Check if it's a timeout error
+      if (queryError.code === '57014' || queryError.message.includes('timeout') || queryError.message.includes('canceling statement')) {
+        console.error('❌❌❌ QUERY TIMEOUT! Page:', pageNum, 'Offset:', offset);
+        return res.status(504).json({ 
+          error: 'Query timeout', 
+          message: 'Interogarea a durat prea mult. Încercați să navigați la o pagină mai apropiată de început sau să aplicați filtre pentru a reduce numărul de rezultate.',
+          code: 'QUERY_TIMEOUT',
+          page: pageNum,
+          offset: offset
+        });
+      }
+      throw queryError;
+    }
     
-    console.log('✅✅✅ Main query successful! Results:', result.rows.length, 'rows');    // Get total count
+    // Get total count
     let countQuery = `
       SELECT COUNT(DISTINCT p.id) 
       FROM __production p
@@ -1274,13 +3131,21 @@ router.get('/productions', optionalAuth, async (req, res) => {
       
       // Apply smart language filter
       countQuery += languageFilter;
-    }
-
-    // Add genre filter to count query
+    }    // Add genre filter to count query - FIXED: Use exact match
     if (genre) {
-      countQuery += ` AND (p.genre ILIKE $${countParamIndex} OR pg.name ILIKE $${countParamIndex})`;
-      countParams.push(`%${genre}%`);
-      countParamIndex++;
+      const genreId = parseInt(genre);
+      if (!isNaN(genreId)) {
+        countQuery += ` AND p.genre_id = $${countParamIndex}`;
+        countParams.push(genreId);
+        countParamIndex++;
+      } else {
+        countQuery += ` AND (
+          LOWER(TRIM(pg.name)) = LOWER(TRIM($${countParamIndex}))
+          OR LOWER(TRIM(p.genre)) = LOWER(TRIM($${countParamIndex}))
+        )`;
+        countParams.push(genre);
+        countParamIndex++;
+      }
     }
 
     // Add type filter to count query
@@ -1295,35 +3160,275 @@ router.get('/productions', optionalAuth, async (req, res) => {
       countQuery += ` AND i.city ILIKE $${countParamIndex}`;
       countParams.push(`%${city}%`);
       countParamIndex++;
-    }
-
-    // Add year filter to count query
-    if (year) {
-      countQuery += ` AND EXTRACT(YEAR FROM TO_DATE(p.premiere_date, 'YYYY-MM-DD')) = $${countParamIndex}`;
-      countParams.push(year);
+    }    // Add year filter to count query - FIXED: Use only integer year columns, avoid casting problematic date strings
+    if (year && !isNaN(parseInt(year))) {
+      const yearInt = parseInt(year);
+      countQuery += ` AND (p.premiere_year = $${countParamIndex} OR p.year = $${countParamIndex})`;
+      countParams.push(yearInt);
       countParamIndex++;
-    }    // Add institution name filter to count query
+    }    // Add institution name filter to count query - FIXED: Use exact match
     if (institution) {
-      countQuery += ` AND i.name ILIKE $${countParamIndex}`;
-      countParams.push(`%${institution}%`);
-      countParamIndex++;
-    }
-
-    // Add institution_id filter to count query (if not already filtered for editors)
+      const institutionId = parseInt(institution);
+      if (!isNaN(institutionId)) {
+        countQuery += ` AND p.institution_id = $${countParamIndex}`;
+        countParams.push(institutionId);
+        countParamIndex++;
+      } else {
+        countQuery += ` AND LOWER(TRIM(i.name)) = LOWER(TRIM($${countParamIndex}))`;
+        countParams.push(institution);
+        countParamIndex++;
+      }
+    }// Add institution_id filter to count query (if not already filtered for editors)
     if (institution_id && !(isEditor && userInstitutionId)) {
       countQuery += ` AND p.institution_id = $${countParamIndex}`;
       countParams.push(institution_id);
+      countParamIndex++;
+    }    // FIX #12: Add performance type filter to count query
+    if (req.query.performanceType) {
+      const performanceType = req.query.performanceType;
+      countQuery += ` AND EXISTS (
+        SELECT 1 FROM __performance perf
+        LEFT JOIN __performance_type pt ON perf.type_id = pt.id
+        WHERE perf.production_id = p.id 
+          AND pt.name ILIKE $${countParamIndex}
+      )`;
+      countParams.push(`%${performanceType}%`);
+      countParamIndex++;
+    }
+
+    // Add premiereDate filter to count query
+    if (req.query.premiereDate) {
+      const premiereDate = req.query.premiereDate;
+      const dateParts = premiereDate.split('-');
+      
+      if (dateParts.length === 1 && dateParts[0].length === 4) {
+        // Just year - match by premiere_year column
+        const year = parseInt(dateParts[0]);
+        countQuery += ` AND (p.premiere_year = $${countParamIndex} OR p.year = $${countParamIndex})`;
+        countParams.push(year);
+        countParamIndex += 1;
+      } else if (dateParts.length === 2) {
+        // Year + month - use premiere_year AND premiere_month columns
+        const year = parseInt(dateParts[0]);
+        const month = parseInt(dateParts[1]); // 1-12
+        const monthStr = month.toString().padStart(2, '0');
+        const yearStr = year.toString();
+        countQuery += ` AND (
+          (p.premiere_year = $${countParamIndex} AND p.premiere_month = $${countParamIndex + 1})
+          OR p.premiere_date LIKE $${countParamIndex + 2}
+          OR p.premiere_date LIKE $${countParamIndex + 3}
+          OR p.premiere_date LIKE $${countParamIndex + 4}
+          OR p.premiere_date LIKE $${countParamIndex + 5}
+        )`;
+        countParams.push(
+          year,
+          month,
+          `${yearStr}-${monthStr}%`,
+          `${yearStr}.${monthStr}%`,
+          `%.${monthStr}.${yearStr}`,
+          `${monthStr}.${yearStr}`
+        );
+        countParamIndex += 6;
+      } else if (dateParts.length === 3) {
+        // Full date
+        const year = parseInt(dateParts[0]);
+        const month = parseInt(dateParts[1]);
+        const yearStr = dateParts[0];
+        const monthStr = dateParts[1];
+        const dayStr = dateParts[2];
+        countQuery += ` AND (
+          (p.premiere_year = $${countParamIndex} AND p.premiere_month = $${countParamIndex + 1})
+          OR p.premiere_date = $${countParamIndex + 2}
+          OR p.premiere_date = $${countParamIndex + 3}
+          OR p.premiere_date = $${countParamIndex + 4}
+          OR p.premiere_date = $${countParamIndex + 5}
+        )`;
+        countParams.push(
+          year,
+          month,
+          `${yearStr}-${monthStr}-${dayStr}`,
+          `${yearStr}.${monthStr}.${dayStr}`,
+          `${dayStr}.${monthStr}.${yearStr}`,
+          `${dayStr}-${monthStr}-${yearStr}`
+        );        countParamIndex += 6;
+      }
+    }    // Add season filter to count query - supports both single year and season format (YYYY-YYYY)
+    // FIXED: Properly filter by month for seasons
+    if (req.query.season) {
+      const season = req.query.season.trim();
+      console.log('🎭 [Backend /productions] Adding season filter to COUNT:', season);
+      
+      // Check if it's a season range (YYYY-YYYY format)
+      if (season.includes('-')) {
+        const seasonParts = season.split('-');
+        if (seasonParts.length === 2) {
+          const startYear = parseInt(seasonParts[0]);
+          const endYear = parseInt(seasonParts[1]);
+          
+          if (!isNaN(startYear) && !isNaN(endYear)) {
+            console.log('🎭 [Backend COUNT] Filtering by SEASON RANGE:', startYear, '-', endYear);
+            // FIXED: Season 2023-2024 includes:
+            // - Sept 2023 to Dec 2023 (year=2023, month>=9)
+            // - Jan 2024 to June 2024 (year=2024, month<=6)
+            countQuery += ` AND (
+              (COALESCE(p.premiere_year, p.year) = $${countParamIndex} AND COALESCE(p.premiere_month, 1) >= 9)
+              OR (COALESCE(p.premiere_year, p.year) = $${countParamIndex + 1} AND COALESCE(p.premiere_month, 12) <= 6)
+            )`;
+            countParams.push(startYear, endYear);
+            countParamIndex += 2;
+          }
+        }
+      } else if (!isNaN(parseInt(season))) {
+        // Single year filter
+        const seasonYear = parseInt(season);
+        console.log('🎭 [Backend COUNT] Filtering by single year:', seasonYear);
+        // FIX: Use COALESCE to properly check premiere_year first, then year
+        countQuery += ` AND COALESCE(p.premiere_year, p.year) = $${countParamIndex}`;        countParams.push(seasonYear);
+        countParamIndex++;
+      }
+    }    // Add time interval filter to count query (premiereDateFrom / premiereDateTo)
+    // IMPROVED: Now properly handles year+month combinations
+    if (req.query.premiereDateFrom) {
+      const dateFrom = req.query.premiereDateFrom;
+      console.log('🎭 [Backend COUNT] Filtering by premiereDateFrom:', dateFrom);
+      
+      const fromParts = dateFrom.split('-');
+      const fromYear = parseInt(fromParts[0]);
+      const fromMonth = fromParts.length >= 2 ? parseInt(fromParts[1]) : null;
+      
+      if (!isNaN(fromYear)) {
+        if (fromMonth && !isNaN(fromMonth)) {
+          // Year + Month filter
+          countQuery += ` AND (
+            COALESCE(p.premiere_year, p.year) > $${countParamIndex}
+            OR (COALESCE(p.premiere_year, p.year) = $${countParamIndex} AND COALESCE(p.premiere_month, 1) >= $${countParamIndex + 1})
+          )`;
+          countParams.push(fromYear, fromMonth);
+          countParamIndex += 2;
+          console.log('🎭 [Backend COUNT] premiereDateFrom filter applied: year >=', fromYear, 'month >=', fromMonth);
+        } else {
+          // Year only filter
+          countQuery += ` AND COALESCE(p.premiere_year, p.year) >= $${countParamIndex}`;
+          countParams.push(fromYear);
+          countParamIndex++;
+          console.log('🎭 [Backend COUNT] premiereDateFrom filter applied: year >=', fromYear);
+        }
+      }
+    }
+    
+    if (req.query.premiereDateTo) {
+      const dateTo = req.query.premiereDateTo;
+      console.log('🎭 [Backend COUNT] Filtering by premiereDateTo:', dateTo);
+      
+      const toParts = dateTo.split('-');
+      const toYear = parseInt(toParts[0]);
+      const toMonth = toParts.length >= 2 ? parseInt(toParts[1]) : null;
+      
+      if (!isNaN(toYear)) {
+        if (toMonth && !isNaN(toMonth)) {
+          // Year + Month filter
+          countQuery += ` AND (
+            COALESCE(p.premiere_year, p.year) < $${countParamIndex}
+            OR (COALESCE(p.premiere_year, p.year) = $${countParamIndex} AND COALESCE(p.premiere_month, 12) <= $${countParamIndex + 1})
+          )`;
+          countParams.push(toYear, toMonth);
+          countParamIndex += 2;
+          console.log('🎭 [Backend COUNT] premiereDateTo filter applied: year <=', toYear, 'month <=', toMonth);
+        } else {
+          // Year only filter
+          countQuery += ` AND COALESCE(p.premiere_year, p.year) <= $${countParamIndex}`;
+          countParams.push(toYear);
+          countParamIndex++;
+          console.log('🎭 [Backend COUNT] premiereDateTo filter applied: year <=', toYear);
+        }
+      }
     }
 
     const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);    res.json({
+    const total = parseInt(countResult.rows[0].count);
+    
+    console.log('📊 PAGINATION DEBUG:', {
+      requestedPage: pageNum,
+      requestedLimit: limitNum,
+      calculatedOffset: offset,
+      totalFromDB: total,
+      calculatedTotalPages: Math.ceil(total / limitNum),
+      actualResultsReturned: result.rows.length
+    });
+    
+    // IMPORTANT: If page is beyond available data, return empty array but valid pagination
+    if (result.rows.length === 0 && pageNum > 1 && total > 0) {
+      console.log('⚠️ Page', pageNum, 'returned 0 results but total is', total, '- may be beyond last page');
+    }
+
+    // OPTIMIZED: Batch load images for all productions in a single query
+    const productionIds = result.rows.map(p => p.id);
+    let productionImages = {};
+    
+    if (productionIds.length > 0) {
+      const batchImageQuery = `
+        SELECT pi.production_id, f.id as file_id, f.filename_download, f.type, 
+               COALESCE(pi."rank", 0) as image_rank, pi.id as pi_id
+        FROM __production_image pi
+        LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(pi.image_id AS text)
+        WHERE pi.production_id = ANY($1::int[])
+          AND pi.image_id IS NOT NULL
+        ORDER BY pi.production_id, COALESCE(pi."rank", 0) DESC, pi.id ASC
+      `;
+      
+      try {
+        const batchImageResult = await pool.query(batchImageQuery, [productionIds]);
+        
+        // Group images by production_id
+        for (const row of batchImageResult.rows) {
+          if (!productionImages[row.production_id]) {
+            productionImages[row.production_id] = [];
+          }
+          productionImages[row.production_id].push({
+            url: `/api/files/${row.file_id}`,
+            filename: row.filename_download,
+            type: row.type
+          });
+        }
+      } catch (imgError) {
+        console.error('⚠️ Error batch loading images:', imgError.message);
+        // Continue without images if there's an error
+      }
+    }
+
+    // Enrich productions with images and directors
+    const enrichedProductions = result.rows.map(production => {
+      let imageUrl = null;
+      const images = productionImages[production.id];
+      
+      if (images && images.length > 0) {
+        // Filter duplicates (JPG > PNG > WebP > TIFF)
+        const filteredImages = filterDuplicateImages(images);
+        if (filteredImages.length > 0) {
+          imageUrl = filteredImages[0].url;
+        }
+      }
+      
+      return {
+        ...production,
+        image: imageUrl,
+        image_url: imageUrl,
+        director_name: production.director_name || null // Already from work.author or null
+      };
+    });
+
+    console.log('✅ Returning', enrichedProductions.length, 'productions for page', pageNum);
+
+    res.json({
       success: true,
-      data: result.rows,
+      data: enrichedProductions,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: pageNum,
+        limit: limitNum,
         total,
-        totalPages: Math.ceil(total / limit)      }    });  } catch (error) {
+        totalPages: Math.ceil(total / limitNum)
+      }
+    });} catch (error) {
     console.error('❌❌❌ Productions endpoint error:', error.message);
     console.error('❌❌❌ Error stack:', error.stack);
     console.error('❌❌❌ Error code:', error.code);
@@ -1367,13 +3472,53 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
   }
 });
 
+// PUT /productions/:id - Update production
+router.put('/productions/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🎭 Updating production:', id);
+    console.log('📝 Update data:', Object.keys(req.body));
+    console.log('👤 User updating production:', {
+      id: req.user.id,
+      email: req.user.email,
+      role: req.user.role,
+      institution_id: req.user.institution_id
+    });
+
+    const production = await ProductionService.update(id, req.body);
+    
+    if (!production) {
+      return res.status(404).json({
+        success: false,
+        error: 'Production not found'
+      });
+    }
+    
+    console.log('✅ Production updated successfully:', production.title);
+
+    res.json({
+      success: true,
+      data: production,
+      message: 'Production updated successfully'
+    });
+
+  } catch (error) {
+    console.error('❌ Error updating production:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
 // PUT /productions/:id/cast - Update cast roles for a production
+// Handles both __cast (actors with character roles) and __performance (creative team)
 router.put('/productions/:id/cast', async (req, res) => {
   try {
     const { id } = req.params;
     const { cast } = req.body;
 
-    console.log(`🎭 Updating cast roles for production ${id}:`, cast);
+    console.log(`🎭 Updating cast/performance for production ${id}:`, cast);
 
     if (!Array.isArray(cast)) {
       return res.status(400).json({
@@ -1382,34 +3527,85 @@ router.put('/productions/:id/cast', async (req, res) => {
       });
     }
 
+    // Get all performance types for matching
+    const performanceTypesResult = await pool.query('SELECT id, name FROM __performance_type');
+    const performanceTypes = performanceTypesResult.rows;
+    
+    // Create a map for quick lookup (lowercase name -> id)
+    const performanceTypeMap = {};
+    performanceTypes.forEach(pt => {
+      performanceTypeMap[pt.name.toLowerCase()] = pt.id;
+    });
+
+    // Separate cast (actors) from performance (creative team)
+    const castMembers = [];
+    const performanceMembers = [];
+
+    for (const member of cast) {
+      const { performer_id, production_id, code } = member;
+      
+      if (!performer_id || !production_id) continue;
+      
+      // Check if the role matches a performance type
+      const roleLower = (code || '').toLowerCase().trim();
+      const performanceTypeId = performanceTypeMap[roleLower];
+      
+      if (performanceTypeId) {
+        // This is a creative team member (Regie, Costume, etc.)
+        performanceMembers.push({
+          performer_id,
+          production_id: parseInt(production_id),
+          type_id: performanceTypeId
+        });
+        console.log(`  ✅ Performance: ${code} -> type_id ${performanceTypeId}`);
+      } else {
+        // This is an actor with a character role
+        castMembers.push({
+          performer_id,
+          production_id: parseInt(production_id),
+          character: code || null
+        });
+        console.log(`  ✅ Cast: character "${code}"`);
+      }
+    }
+
     // Start a transaction
     const client = await pool.connect();
     
     try {
       await client.query('BEGIN');
 
-      // First, delete all existing cast entries for this production
+      // Delete existing entries for this production
       await client.query('DELETE FROM __cast WHERE production_id = $1', [id]);
+      await client.query('DELETE FROM __performance WHERE production_id = $1 AND performer_id IS NOT NULL', [id]);
 
-      // Insert new cast entries
-      for (const castMember of cast) {
-        const { performer_id, production_id, code } = castMember;
-        
-        if (performer_id && production_id) {
-          await client.query(`
-            INSERT INTO __cast (performer_id, production_id, code) 
-            VALUES ($1, $2, $3)
-          `, [performer_id, production_id, code]);
-        }
+      // Insert cast members (actors)
+      for (const castMember of castMembers) {
+        await client.query(`
+          INSERT INTO __cast (performer_id, production_id, character) 
+          VALUES ($1, $2, $3)
+        `, [castMember.performer_id, castMember.production_id, castMember.character]);
+      }
+
+      // Insert performance members (creative team)
+      for (const perfMember of performanceMembers) {
+        await client.query(`
+          INSERT INTO __performance (performer_id, production_id, type_id) 
+          VALUES ($1, $2, $3)
+        `, [perfMember.performer_id, perfMember.production_id, perfMember.type_id]);
       }
 
       await client.query('COMMIT');
       
-      console.log(`✅ Cast roles updated successfully for production ${id}`);
+      console.log(`✅ Roles updated for production ${id}: ${castMembers.length} cast, ${performanceMembers.length} performances`);
       
       res.json({
         success: true,
-        message: 'Cast roles updated successfully'
+        message: 'Roles updated successfully',
+        stats: {
+          cast: castMembers.length,
+          performance: performanceMembers.length
+        }
       });
 
     } catch (error) {
@@ -1420,28 +3616,316 @@ router.put('/productions/:id/cast', async (req, res) => {
     }
 
   } catch (error) {
-    console.error('❌ Error updating production cast:', error);
+    console.error('❌ Error updating production roles:', error);
     res.status(500).json({
       success: false,
-      error: 'Failed to update cast roles'
+      error: 'Failed to update roles'
+    });
+  }
+});
+
+// POST /productions/:id/add-performance - Add a single performance (creative team member)
+router.post('/productions/:id/add-performance', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { performer_id, performance_type } = req.body;
+    
+    console.log(`🎬 Adding performance to production ${id}:`, { performer_id, performance_type });
+    
+    if (!performer_id || !performance_type) {
+      return res.status(400).json({
+        success: false,
+        error: 'performer_id and performance_type are required'
+      });
+    }
+    
+    // Find the performance type ID
+    const typeResult = await pool.query(
+      'SELECT id FROM __performance_type WHERE LOWER(name) = LOWER($1)',
+      [performance_type]
+    );
+    
+    if (typeResult.rows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Unknown performance type: ${performance_type}`
+      });
+    }
+    
+    const typeId = typeResult.rows[0].id;
+    
+    // Check if this relationship already exists
+    const existingResult = await pool.query(
+      'SELECT id FROM __performance WHERE production_id = $1 AND performer_id = $2 AND type_id = $3',
+      [id, performer_id, typeId]
+    );
+    
+    if (existingResult.rows.length > 0) {
+      return res.json({
+        success: true,
+        message: 'Performance relationship already exists',
+        data: { id: existingResult.rows[0].id }
+      });
+    }
+    
+    // Insert the new performance
+    const insertResult = await pool.query(
+      'INSERT INTO __performance (production_id, performer_id, type_id) VALUES ($1, $2, $3) RETURNING *',
+      [id, performer_id, typeId]
+    );
+    
+    console.log(`✅ Performance added successfully:`, insertResult.rows[0]);
+    
+    res.status(201).json({
+      success: true,
+      message: 'Performance added successfully',
+      data: insertResult.rows[0]
+    });
+    
+  } catch (error) {
+    console.error('❌ Error adding performance:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to add performance',
+      details: error.message
+    });
+  }
+});
+
+// POST /productions/:id/add-cast - Add a single cast member (actor)
+router.post('/productions/:id/add-cast', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { performer_id, character } = req.body;
+    
+    console.log(`🎭 Adding cast to production ${id}:`, { performer_id, character });
+    
+    if (!performer_id) {
+      return res.status(400).json({
+        success: false,
+        error: 'performer_id is required'
+      });
+    }
+    
+    // Check if this relationship already exists
+    const existingResult = await pool.query(
+      'SELECT id FROM __cast WHERE production_id = $1 AND performer_id = $2',
+      [id, performer_id]
+    );
+    
+    if (existingResult.rows.length > 0) {
+      return res.json({
+        success: true,
+        message: 'Cast relationship already exists',
+        data: { id: existingResult.rows[0].id }
+      });
+    }
+    
+    // Insert the new cast member
+    const insertResult = await pool.query(
+      'INSERT INTO __cast (production_id, performer_id, character) VALUES ($1, $2, $3) RETURNING *',
+      [id, performer_id, character || null]
+    );
+    
+    console.log(`✅ Cast member added successfully:`, insertResult.rows[0]);
+    
+    res.status(201).json({
+      success: true,
+      message: 'Cast member added successfully',
+      data: insertResult.rows[0]
+    });
+    
+  } catch (error) {
+    console.error('❌ Error adding cast member:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to add cast member',
+      details: error.message
+    });
+  }
+});
+
+// DELETE /productions/:id/remove-performance/:performerId - Remove a performance (creative team member)
+router.delete('/productions/:id/remove-performance/:performerId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id, performerId } = req.params;
+    const { type } = req.query; // performance_type name
+    
+    console.log(`🎬 Removing performance from production ${id}:`, { performerId, type });
+    
+    let deleteQuery = 'DELETE FROM __performance WHERE production_id = $1 AND performer_id = $2';
+    const params = [id, performerId];
+    
+    // If type is specified, also match by type_id
+    if (type) {
+      const typeResult = await pool.query(
+        'SELECT id FROM __performance_type WHERE LOWER(name) = LOWER($1)',
+        [type]
+      );
+      
+      if (typeResult.rows.length > 0) {
+        deleteQuery += ' AND type_id = $3';
+        params.push(typeResult.rows[0].id);
+      }
+    }
+    
+    deleteQuery += ' RETURNING *';
+    
+    const result = await pool.query(deleteQuery, params);
+    
+    if (result.rows.length === 0) {
+      return res.json({
+        success: true,
+        message: 'Performance relationship not found (may have been already removed)'
+      });
+    }
+    
+    console.log(`✅ Performance removed successfully`);
+    
+    res.json({
+      success: true,
+      message: 'Performance removed successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error removing performance:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to remove performance',
+      details: error.message
+    });
+  }
+});
+
+// DELETE /productions/:id/remove-cast/:performerId - Remove a cast member
+router.delete('/productions/:id/remove-cast/:performerId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id, performerId } = req.params;
+    
+    console.log(`🎭 Removing cast member from production ${id}:`, performerId);
+    
+    const result = await pool.query(
+      'DELETE FROM __cast WHERE production_id = $1 AND performer_id = $2 RETURNING *',
+      [id, performerId]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.json({
+        success: true,
+        message: 'Cast relationship not found (may have been already removed)'
+      });
+    }
+    
+    console.log(`✅ Cast member removed successfully`);
+    
+    res.json({
+      success: true,
+      message: 'Cast member removed successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error removing cast member:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to remove cast member',
+      details: error.message
     });
   }
 });
 
 // PERSONS CRUD ENDPOINTS
 
+// GET /persons/search - Search persons for autocomplete/dropdown with pagination
+// ⚠️ IMPORTANT: This route MUST come BEFORE /persons/:id to avoid conflict
+router.get('/persons/search', async (req, res) => {
+  const { q, limit = 20, offset = 0 } = req.query;
+  const limitNum = Math.min(parseInt(limit) || 20, 100); // Max 100
+  const offsetNum = parseInt(offset) || 0;
+  
+  console.log(`🔍 GET /persons/search: "${q}" (limit: ${limitNum}, offset: ${offsetNum})`);
+  
+  try {
+    // pool is already imported at module level
+    
+    if (!q || q.trim() === '') {
+      // Return recent persons if no search term - with pagination
+      const result = await pool.query(`
+        SELECT id, first_name, last_name, birth_year, profession
+        FROM __person
+        ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST, last_name ASC
+        LIMIT $1 OFFSET $2
+      `, [limitNum, offsetNum]);
+      
+      // Get total count for pagination info
+      const countResult = await pool.query(`SELECT COUNT(*) FROM __person`);
+      const total = parseInt(countResult.rows[0].count);
+      
+      return res.json({ 
+        success: true, 
+        data: result.rows,
+        total,
+        limit: limitNum,
+        offset: offsetNum,
+        hasMore: offsetNum + result.rows.length < total
+      });
+    }
+    
+    const searchTerm = `%${q.toLowerCase()}%`;
+    const result = await pool.query(`
+      SELECT id, first_name, last_name, birth_year, profession
+      FROM __person
+      WHERE 
+        LOWER(first_name) LIKE $1 OR
+        LOWER(last_name) LIKE $1 OR
+        LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE $1
+      ORDER BY 
+        CASE 
+          WHEN LOWER(last_name) LIKE $2 THEN 1
+          WHEN LOWER(first_name) LIKE $2 THEN 2
+          ELSE 3
+        END,
+        last_name, first_name
+      LIMIT $3 OFFSET $4
+    `, [searchTerm, `${q.toLowerCase()}%`, limitNum, offsetNum]);
+    
+    // Get total count for search results
+    const countResult = await pool.query(`
+      SELECT COUNT(*) FROM __person
+      WHERE 
+        LOWER(first_name) LIKE $1 OR
+        LOWER(last_name) LIKE $1 OR
+        LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE $1
+    `, [searchTerm]);
+    const total = parseInt(countResult.rows[0].count);
+    
+    console.log(`✅ Found ${result.rows.length} persons (total: ${total})`);
+    res.json({ 
+      success: true, 
+      data: result.rows,
+      total,
+      limit: limitNum,
+      offset: offsetNum,
+      hasMore: offsetNum + result.rows.length < total
+    });
+  } catch (error) {
+    console.error('❌ Error searching persons:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // GET /persons - Lista persoane cu filtrare și paginare
 router.get('/persons', optionalAuth, async (req, res) => {
   try {
     const { 
       page = 1, 
-      limit = 1000, 
+      limit = 1000,
       search, 
       name,           // Support new 'name' parameter from frontend
       profession,
       nationality,
       country,        // Support new 'country' parameter from frontend
-      hasImages,      // Support new 'hasImages' filter
+      hasImages,      // Support legacy 'hasImages' filter
+      imageFilter,    // Support new 'imageFilter' parameter ('with-images' | 'without-images')
       sort = 'last_name',
       order = 'asc',
       institutionId   // Support editor institution filter
@@ -1461,29 +3945,54 @@ router.get('/persons', optionalAuth, async (req, res) => {
     // Use 'name' if provided, fallback to 'search'
     const searchTerm = name || search;
     // Use 'country' if provided, fallback to 'nationality'
-    const countryFilter = country || nationality;
-      // Check if user is editor and needs institution filtering
+    const countryFilter = country || nationality;    // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
     const userInstitutionId = institutionId || req.user?.institution_id;    let query = `
-      SELECT DISTINCT ON (p.id) p.*, 
+      SELECT DISTINCT p.*, 
              c.name as country_name,
-             p.qualifier as profession
+             p.qualifier as profession,
+             CASE 
+               WHEN COALESCE(p.last_name, '') ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 1
+               ELSE 2
+             END as sort_priority,
+             EXISTS (
+               SELECT 1 FROM __person_image pi
+               INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+               WHERE pi.person_id = p.id
+                 AND f.data IS NOT NULL
+                 AND length(f.data) > 0
+             ) as has_images,
+             (
+               SELECT COUNT(*) FROM __person_image pi
+               INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+               WHERE pi.person_id = p.id
+                 AND f.data IS NOT NULL
+                 AND length(f.data) > 0
+             ) as image_count,
+             (
+               SELECT string_agg(CONCAT(pv.first_name, ' ', pv.last_name), ', ' ORDER BY pv.rank, pv.id)
+               FROM __person_variant pv
+               WHERE pv.person_id = p.id
+             ) as name_variants
       FROM __person p
-      LEFT JOIN __country c ON p.country_id = c.id`;
+      LEFT JOIN __country c ON p.country_id = c.id
+      LEFT JOIN __person_variant pv ON pv.person_id = p.id`;
     
     // For editors, add JOIN with productions and cast to filter by institution
     if (isEditor && userInstitutionId) {
       query += `
       INNER JOIN __cast cast ON p.id = cast.performer_id
-      INNER JOIN __production prod ON cast.production_id = prod.id`;
-    }
-    
-    query += `
-      WHERE 1=1`;
+      INNER JOIN __production prod ON cast.production_id = prod.id`;    }
+      query += `
+      WHERE 1=1 AND p.id IS NOT NULL`;
     
     // Add hasImages filter using EXISTS subquery (avoids duplicates from JOIN)
-    if (hasImages === 'true' || hasImages === true) {
-      console.log('🖼️ hasImages filter is ACTIVE - using EXISTS subquery');
+    // Support both hasImages (legacy) and imageFilter (new) parameters
+    const shouldShowWithImages = hasImages === 'true' || hasImages === true || imageFilter === 'with-images';
+    const shouldShowWithoutImages = imageFilter === 'without-images';
+    
+    if (shouldShowWithImages) {
+      console.log('🖼️ Image filter ACTIVE: showing ONLY persons WITH images');
       query += ` AND EXISTS (
         SELECT 1 FROM __person_image pi
         INNER JOIN directus_files f ON f.id::text = pi.image_id::text
@@ -1491,8 +4000,17 @@ router.get('/persons', optionalAuth, async (req, res) => {
           AND f.data IS NOT NULL 
           AND length(f.data) > 0
       )`;
+    } else if (shouldShowWithoutImages) {
+      console.log('📷 Image filter ACTIVE: showing ONLY persons WITHOUT images');
+      query += ` AND NOT EXISTS (
+        SELECT 1 FROM __person_image pi
+        INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+        WHERE pi.person_id = p.id
+          AND f.data IS NOT NULL 
+          AND length(f.data) > 0
+      )`;
     } else {
-      console.log('📷 hasImages filter is NOT active (value:', hasImages, ')');
+      console.log('📷 Image filter is NOT active (showing all persons)');
     }
     
     // Add institution filter for editors
@@ -1506,31 +4024,58 @@ router.get('/persons', optionalAuth, async (req, res) => {
     if (isEditor && userInstitutionId) {
       params.push(userInstitutionId);
       paramIndex++;
-    }    // Add search filter with support for full names and normalized search (without diacritics)
+    }    // Add search filter with support for full names, name variants, and first letter of first name
     // Use searchTerm which is name || search
     if (searchTerm || req.query.normalizedSearch) {
       const searchValue = searchTerm || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
 
-      // First handle the regular search
-      query += ` AND (
-        p.first_name ILIKE $${paramIndex} 
-        OR p.last_name ILIKE $${paramIndex}
-        OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${paramIndex}
-        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}`;        params.push(`%${searchValue}%`);
-      paramIndex++;      // Add normalized search if provided (for matching without diacritics)
-      // Using JavaScript normalization for diacritics handling
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          LOWER(p.first_name) ILIKE $${paramIndex}
-          OR LOWER(p.last_name) ILIKE $${paramIndex}
-          OR LOWER(CONCAT(p.first_name, ' ', p.last_name)) ILIKE $${paramIndex}
-          OR LOWER(CONCAT(p.last_name, ' ', p.first_name)) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
+      // Check if search is in format "LastName FirstInitial" (e.g., "Romanescu A")
+      const lastNameInitialMatch = searchValue.match(/^(\S+)\s+([A-Za-zĂÂÎȘȚăâîșț])\.?$/i);
+      
+      if (lastNameInitialMatch) {
+        // Special case: "Romanescu A" should find "Aristizza Romanescu"
+        const lastName = lastNameInitialMatch[1];
+        const firstInitial = lastNameInitialMatch[2];
+        
+        query += ` AND (
+          (p.last_name ILIKE $${paramIndex} AND LEFT(p.first_name, 1) ILIKE $${paramIndex + 1})
+          OR (pv.last_name ILIKE $${paramIndex} AND LEFT(pv.first_name, 1) ILIKE $${paramIndex + 1})
+        )`;
+        params.push(`%${lastName}%`);
+        params.push(`${firstInitial}%`);
+        paramIndex += 2;
+      } else {
+        // Enhanced search: main name, variants, and first letter of first name
+        query += ` AND (
+          p.first_name ILIKE $${paramIndex} 
+          OR p.last_name ILIKE $${paramIndex}
+          OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${paramIndex}
+          OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}
+          OR CONCAT(p.last_name, ', ', p.first_name) ILIKE $${paramIndex}
+          OR pv.first_name ILIKE $${paramIndex}
+          OR pv.last_name ILIKE $${paramIndex}
+          OR CONCAT(pv.first_name, ' ', pv.last_name) ILIKE $${paramIndex}
+          OR CONCAT(pv.last_name, ' ', pv.first_name) ILIKE $${paramIndex}
+          OR LEFT(p.first_name, 1) ILIKE $${paramIndex}
+        `;        params.push(`%${searchValue}%`);
+        paramIndex++;        // Add normalized search if provided (for matching without diacritics)
+        // Using JavaScript normalization for diacritics handling
+        if (normalizedSearchTerm) {
+          query += ` OR 
+            LOWER(p.first_name) ILIKE $${paramIndex}
+            OR LOWER(p.last_name) ILIKE $${paramIndex}
+            OR LOWER(CONCAT(p.first_name, ' ', p.last_name)) ILIKE $${paramIndex}
+            OR LOWER(CONCAT(p.last_name, ' ', p.first_name)) ILIKE $${paramIndex}
+            OR LOWER(pv.first_name) ILIKE $${paramIndex}
+            OR LOWER(pv.last_name) ILIKE $${paramIndex}
+            OR LOWER(CONCAT(pv.first_name, ' ', pv.last_name)) ILIKE $${paramIndex}
+          `;
+          params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
+          paramIndex++;
+        }
+          query += `)`;
       }
-        query += `)`;
     }
 
     // Add profession filter (search in qualifier field)
@@ -1538,26 +4083,157 @@ router.get('/persons', optionalAuth, async (req, res) => {
       query += ` AND p.qualifier ILIKE $${paramIndex}`;
       params.push(`%${profession}%`);
       paramIndex++;
-    }
-
-    // Add country filter (use countryFilter which is country || nationality)
+    }    // Add country filter (use countryFilter which is country || nationality)
     if (countryFilter) {
       query += ` AND c.name ILIKE $${paramIndex}`;
       params.push(`%${countryFilter}%`);
       paramIndex++;
-    }// Note: sex field doesn't exist in current schema, skip sex filter for now    // Add sorting
+    }
+
+    // Add initial filter (first letter of last_name)
+    if (req.query.initial) {
+      const initial = req.query.initial.toUpperCase();
+      console.log('🔤 [Backend /persons] Filtering by initial:', initial);
+      query += ` AND UPPER(LEFT(p.last_name, 1)) = $${paramIndex}`;
+      params.push(initial);
+      paramIndex++;
+    }
+
+    // Add birth_year exact filter - search in birth_year column OR extract from dates field
+    // dates field format: "6 iunie 1894, Seliște (Arad) – 31 decembrie 1968, București"
+    if (req.query.birth_year && !isNaN(parseInt(req.query.birth_year))) {
+      const birthYear = parseInt(req.query.birth_year);
+      console.log('🎂 [Backend /persons] Filtering by exact birth_year:', birthYear);
+      // Match birth_year column OR extract year from dates field (first 4-digit number)
+      query += ` AND (
+        p.birth_year = $${paramIndex} 
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) = $${paramIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) = $${paramIndex}
+      )`;
+      params.push(birthYear);
+      paramIndex++;
+    }
+
+    // Add birth_year range filter (from)
+    if (req.query.birth_year_from && !isNaN(parseInt(req.query.birth_year_from))) {
+      const birthYearFrom = parseInt(req.query.birth_year_from);
+      console.log('🎂 [Backend /persons] Filtering by birth_year >= ', birthYearFrom);
+      query += ` AND (
+        p.birth_year >= $${paramIndex}
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) >= $${paramIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) >= $${paramIndex}
+      )`;
+      params.push(birthYearFrom);
+      paramIndex++;
+    }    // Add birth_year range filter (to)
+    if (req.query.birth_year_to && !isNaN(parseInt(req.query.birth_year_to))) {
+      const birthYearTo = parseInt(req.query.birth_year_to);
+      console.log('🎂 [Backend /persons] Filtering by birth_year <= ', birthYearTo);
+      query += ` AND (
+        p.birth_year <= $${paramIndex}
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) <= $${paramIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) <= $${paramIndex}
+      )`;
+      params.push(birthYearTo);
+      paramIndex++;
+    }
+
+    // Add century filter - extract century from birth year or dates
+    // Supports both Arabic numerals (19, 20) and Roman numerals (XIX, XX)
+    if (req.query.century) {
+      console.log('📅 [Backend /persons] Century filter received:', req.query.century);
+      
+      // Helper function to convert Roman numerals to Arabic
+      const romanToArabic = (roman) => {
+        const romanNumerals = {
+          'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000
+        };
+        let result = 0;
+        const upperRoman = roman.toUpperCase();
+        for (let i = 0; i < upperRoman.length; i++) {
+          const current = romanNumerals[upperRoman[i]];
+          const next = romanNumerals[upperRoman[i + 1]];
+          if (next && current < next) {
+            result -= current;
+          } else {
+            result += current;
+          }
+        }
+        return result;
+      };
+      
+      let selectedCentury = null;
+      
+      // First try to match Arabic numerals (e.g., "Sec. 19" or just "19")
+      const arabicMatch = req.query.century.match(/(\d+)/);
+      if (arabicMatch) {
+        selectedCentury = parseInt(arabicMatch[1]);
+        console.log('📅 [Backend /persons] Parsed Arabic century:', selectedCentury);
+      } else {
+        // Try to match Roman numerals after "Sec." or at word boundary
+        // Match only valid Roman numeral sequences (at least one X, V, I, L, C, D, M)
+        // Use word boundary to avoid matching "c" in "Sec"
+        const romanMatch = req.query.century.match(/\b([IVXLCDM]{2,})\b/i) || 
+                          req.query.century.match(/[.\s]([IVXLCDM]+)$/i);
+        if (romanMatch) {
+          selectedCentury = romanToArabic(romanMatch[1]);
+          console.log('📅 [Backend /persons] Parsed Roman century:', romanMatch[1], '=', selectedCentury);
+        }
+      }
+      
+      if (selectedCentury) {
+        console.log('📅 [Backend /persons] Filtering by century:', selectedCentury);
+        
+        // Calculate year range for the century (e.g., Sec. XIX = 1800-1899)
+        const centuryStart = (selectedCentury - 1) * 100;
+        const centuryEnd = selectedCentury * 100 - 1;
+        console.log('📅 [Backend /persons] Year range:', centuryStart, '-', centuryEnd);
+        
+        query += ` AND (
+          (p.birth_year >= $${paramIndex} AND p.birth_year <= $${paramIndex + 1})
+          OR (CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) >= $${paramIndex} 
+              AND CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) <= $${paramIndex + 1})
+          OR (EXTRACT(YEAR FROM p.birth_date) >= $${paramIndex} 
+              AND EXTRACT(YEAR FROM p.birth_date) <= $${paramIndex + 1})
+        )`;
+        params.push(centuryStart, centuryEnd);
+        paramIndex += 2;
+      } else {
+        console.log('⚠️ [Backend /persons] Could not parse century:', req.query.century);
+      }
+    }
+
+    // Add sorting - ALPHABETICAL WITH LETTERS FIRST FOR PERSONS
     const validSorts = ['id', 'last_name', 'first_name', 'dates'];
     const validOrders = ['asc', 'desc'];
-      if (validSorts.includes(sort) && validOrders.includes(order)) {
-      // When sorting by id, don't add p.id prefix (it would conflict)
-      if (sort === 'id') {
-        query += ` ORDER BY p.id ${order.toUpperCase()}`;
-      } else {
-        // For other sorts, add p.id first to satisfy DISTINCT ON
-        query += ` ORDER BY p.id, p.${sort} ${order.toUpperCase()}`;
-      }
+    
+    console.log('🔍 [Backend /persons] Received sort parameter:', sort);
+    console.log('🔍 [Backend /persons] Sort === "nameAsc"?', sort === 'nameAsc');
+    console.log('🔍 [Backend /persons] Sort === "nameDesc"?', sort === 'nameDesc');
+      
+    if (validSorts.includes(sort) && validOrders.includes(order)) {
+      console.log('✅ [Backend /persons SORT] Using legacy sort/order branch');
+      query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;    } else if (sort === 'nameAsc') {
+      console.log('🎯🎯🎯 PERSONS NAME ASC BRANCH HIT - NEW CODE! 🎯🎯🎯');
+      // A-Z: Sort alphabetically by last_name + first_name, letters first, then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        sort_priority ASC,
+        p.last_name ASC NULLS LAST,
+        p.first_name ASC NULLS LAST`;
+    } else if (sort === 'nameDesc') {
+      console.log('🎯🎯🎯 PERSONS NAME DESC BRANCH HIT - NEW CODE! 🎯🎯🎯');
+      // Z-A: Sort reverse alphabetically by last_name + first_name, letters first (Z to A), then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        sort_priority ASC,
+        p.last_name DESC NULLS LAST,
+        p.first_name DESC NULLS LAST`;    } else if (sort === 'recentlyAdded') {
+      console.log('✅ [Backend /persons SORT] Using recentlyAdded branch!');
+      // Sort by created_at DESC for recently added, fall back to id
+      query += ` ORDER BY p.id DESC`;
     } else {
-      query += ` ORDER BY p.id, p.last_name ASC`;
+      console.log('⚠️ [Backend /persons SORT] Using DEFAULT branch - last_name ASC!');
+      // DEFAULT: Alphabetical by last_name
+      query += ` ORDER BY p.last_name ASC`;
     }
 
     // Add pagination
@@ -1579,15 +4255,23 @@ router.get('/persons', optionalAuth, async (req, res) => {
     if (isEditor && userInstitutionId) {
       countQuery += `
       INNER JOIN __cast cast ON p.id = cast.performer_id
-      INNER JOIN __production prod ON cast.production_id = prod.id`;
-    }
+      INNER JOIN __production prod ON cast.production_id = prod.id`;    }
     
     countQuery += `
-      WHERE 1=1`;
+      WHERE 1=1 AND p.id IS NOT NULL`;
     
-    // Add hasImages filter using EXISTS subquery (for count query)
-    if (hasImages === 'true' || hasImages === true) {
+    // Add hasImages/imageFilter filter using EXISTS subquery (for count query)
+    // Support both hasImages (legacy) and imageFilter (new) parameters - same as main query
+    if (shouldShowWithImages) {
       countQuery += ` AND EXISTS (
+        SELECT 1 FROM __person_image pi
+        INNER JOIN directus_files f ON f.id::text = pi.image_id::text
+        WHERE pi.person_id = p.id
+          AND f.data IS NOT NULL 
+          AND length(f.data) > 0
+      )`;
+    } else if (shouldShowWithoutImages) {
+      countQuery += ` AND NOT EXISTS (
         SELECT 1 FROM __person_image pi
         INNER JOIN directus_files f ON f.id::text = pi.image_id::text
         WHERE pi.person_id = p.id
@@ -1604,14 +4288,17 @@ router.get('/persons', optionalAuth, async (req, res) => {
       countQuery += ` AND prod.institution_id = $${countParamIndex}`;
       countParams.push(userInstitutionId);
       countParamIndex++;
-    }if (search) {
+    }
+
+    // Add search filter - use searchTerm which is name || search (same as main query)
+    if (searchTerm) {
       countQuery += ` AND (
         p.first_name ILIKE $${countParamIndex} 
         OR p.last_name ILIKE $${countParamIndex}
         OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${countParamIndex}
         OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${countParamIndex}
       )`;
-      countParams.push(`%${search}%`);
+      countParams.push(`%${searchTerm}%`);
       countParamIndex++;
     }
 
@@ -1621,14 +4308,114 @@ router.get('/persons', optionalAuth, async (req, res) => {
       countParamIndex++;
     }
 
-    if (nationality) {
+    // Add country filter - use countryFilter which is country || nationality (same as main query)
+    if (countryFilter) {
       countQuery += ` AND c.name ILIKE $${countParamIndex}`;
-      countParams.push(`%${nationality}%`);
-    }    const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);    // Transform data to match frontend expectations with image support and caching
+      countParams.push(`%${countryFilter}%`);
+      countParamIndex++;
+    }
+
+    // Add initial filter (first letter of last_name)
+    if (req.query.initial) {
+      const initial = req.query.initial.toUpperCase();
+      countQuery += ` AND UPPER(LEFT(p.last_name, 1)) = $${countParamIndex}`;
+      countParams.push(initial);
+      countParamIndex++;
+    }
+
+    // Add birth_year exact filter
+    if (req.query.birth_year && !isNaN(parseInt(req.query.birth_year))) {
+      const birthYear = parseInt(req.query.birth_year);
+      countQuery += ` AND (
+        p.birth_year = $${countParamIndex} 
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) = $${countParamIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) = $${countParamIndex}
+      )`;
+      countParams.push(birthYear);
+      countParamIndex++;
+    }
+
+    // Add birth_year range filter (from)
+    if (req.query.birth_year_from && !isNaN(parseInt(req.query.birth_year_from))) {
+      const birthYearFrom = parseInt(req.query.birth_year_from);
+      countQuery += ` AND (
+        p.birth_year >= $${countParamIndex}
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) >= $${countParamIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) >= $${countParamIndex}
+      )`;
+      countParams.push(birthYearFrom);
+      countParamIndex++;
+    }    // Add birth_year range filter (to)
+    if (req.query.birth_year_to && !isNaN(parseInt(req.query.birth_year_to))) {
+      const birthYearTo = parseInt(req.query.birth_year_to);
+      countQuery += ` AND (
+        p.birth_year <= $${countParamIndex}
+        OR CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) <= $${countParamIndex}
+        OR EXTRACT(YEAR FROM p.birth_date) <= $${countParamIndex}
+      )`;
+      countParams.push(birthYearTo);
+      countParamIndex++;
+    }
+
+    // Add century filter to count query - supports both Arabic and Roman numerals
+    if (req.query.century) {
+      // Helper function to convert Roman numerals to Arabic
+      const romanToArabic = (roman) => {
+        const romanNumerals = {
+          'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000
+        };
+        let result = 0;
+        const upperRoman = roman.toUpperCase();
+        for (let i = 0; i < upperRoman.length; i++) {
+          const current = romanNumerals[upperRoman[i]];
+          const next = romanNumerals[upperRoman[i + 1]];
+          if (next && current < next) {
+            result -= current;
+          } else {
+            result += current;
+          }
+        }
+        return result;
+      };
+      
+      let selectedCentury = null;
+      
+      // First try to match Arabic numerals (e.g., "Sec. 19" or just "19")
+      const arabicMatch = req.query.century.match(/(\d+)/);
+      if (arabicMatch) {
+        selectedCentury = parseInt(arabicMatch[1]);
+      } else {
+        // Try to match Roman numerals after "Sec." or at word boundary
+        // Match only valid Roman numeral sequences (at least one X, V, I, L, C, D, M)
+        const romanMatch = req.query.century.match(/\b([IVXLCDM]{2,})\b/i) || 
+                          req.query.century.match(/[.\s]([IVXLCDM]+)$/i);
+        if (romanMatch) {
+          selectedCentury = romanToArabic(romanMatch[1]);
+        }
+      }
+      
+      if (selectedCentury) {
+        const centuryStart = (selectedCentury - 1) * 100;
+        const centuryEnd = selectedCentury * 100 - 1;
+        
+        countQuery += ` AND (
+          (p.birth_year >= $${countParamIndex} AND p.birth_year <= $${countParamIndex + 1})
+          OR (CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) >= $${countParamIndex} 
+              AND CAST(SUBSTRING(p.dates FROM '([0-9]{4})') AS INTEGER) <= $${countParamIndex + 1})
+          OR (EXTRACT(YEAR FROM p.birth_date) >= $${countParamIndex} 
+              AND EXTRACT(YEAR FROM p.birth_date) <= $${countParamIndex + 1})
+        )`;
+        countParams.push(centuryStart, centuryEnd);
+        countParamIndex += 2;
+      }
+    }
+
+    const countResult = await pool.query(countQuery, countParams);
+    const total = parseInt(countResult.rows[0].count);
+
+    // Transform data to match frontend expectations with image support and caching
     
-    const transformedData = await Promise.all(result.rows.map(async (person) => {
-      // Try to get the person's profile image from __person_image table with caching
+    const transformedData = await Promise.all(result.rows.map(async (person) => {      // Try to get the person's profile image from __person_image table with caching
       let profileImage = null;
       const cacheKey = `person_image_${person.id}`;
       
@@ -1636,23 +4423,33 @@ router.get('/persons', optionalAuth, async (req, res) => {
       if (personImageCache.has(cacheKey)) {
         profileImage = personImageCache.get(cacheKey);
       //  console.log(`🎯 Using cached image for person ${person.id}`);
-      } else {        try {
-          // Only log if we actually find an image to reduce noise
+      } else {
+        try {
+          // Get ALL images (including TIFF) - filterDuplicateImages will choose best format
           const imageQuery = `
             SELECT f.id, f.filename_disk, f.filename_download, f.type
             FROM __person_image pi
             JOIN directus_files f ON pi.image_id::text = f.id::text
             WHERE pi.person_id = $1::bigint
             ORDER BY pi.position ASC, pi.id ASC
-            LIMIT 1
           `;
           const imageResult = await pool.query(imageQuery, [person.id]);
           
           if (imageResult.rows.length > 0) {
-            const imageFile = imageResult.rows[0];
-            profileImage = `/api/files/${imageFile.id}`;
+            // Convert to format expected by filterDuplicateImages
+            const allImages = imageResult.rows.map(img => ({
+              url: `/api/files/${img.id}`,
+              filename: img.filename_download,
+              type: img.type
+            }));
+            
+            // Filter duplicates (JPG > PNG > WebP > TIFF)
+            const filteredImages = filterDuplicateImages(allImages);
+            
+            if (filteredImages.length > 0) {
+              profileImage = filteredImages[0].url;
+            }
           }
-          // Removed the noise log for "no image found"
           
           // Cache the result (even if null) to prevent repeated queries
           personImageCache.set(cacheKey, profileImage);
@@ -1662,7 +4459,7 @@ router.get('/persons', optionalAuth, async (req, res) => {
           // Cache the null result to prevent repeated queries
           personImageCache.set(cacheKey, null);
         }
-      }      return {
+      }return {
         ...person,
         profession: person.qualifier, // Map qualifier to profession
         country: person.country_name, // Map country_name to country
@@ -1683,7 +4480,8 @@ router.get('/persons', optionalAuth, async (req, res) => {
         other_names: person.other_names,
         sex: person.sex,
         image_url: person.image_url,
-        image: profileImage // Include profile image if available
+        image: profileImage, // Include profile image if available
+        nameVariants: person.name_variants // ✨ Include name variants string
       };
     }));
 
@@ -1703,25 +4501,152 @@ router.get('/persons', optionalAuth, async (req, res) => {
   }
 });
 
-// GET /persons/:id - Persoană specifică
+// GET /persons/search - Search persons for autocomplete with pagination
+// ⚠️ MUST come BEFORE /persons/:id to avoid "search" being treated as ID
+router.get('/persons/search', async (req, res) => {
+  const { q, limit = 20, offset = 0 } = req.query;
+  const limitNum = Math.min(parseInt(limit) || 20, 100); // Max 100
+  const offsetNum = parseInt(offset) || 0;
+  
+  console.log(`🔍 GET /persons/search: "${q}" (limit: ${limitNum}, offset: ${offsetNum})`);
+  
+  try {
+    const pool = getPool();
+    
+    if (!q || q.trim() === '') {
+      // Return recent persons if no search term - with pagination
+      const result = await pool.query(`
+        SELECT id, first_name, last_name, birth_year, profession, image_url
+        FROM __person
+        ORDER BY updated_at DESC NULLS LAST, created_at DESC
+        LIMIT $1 OFFSET $2
+      `, [limitNum, offsetNum]);
+      
+      // Get total count for pagination info
+      const countResult = await pool.query(`SELECT COUNT(*) FROM __person`);
+      const total = parseInt(countResult.rows[0].count);
+      
+      return res.json({ 
+        success: true, 
+        data: result.rows,
+        total,
+        limit: limitNum,
+        offset: offsetNum,
+        hasMore: offsetNum + result.rows.length < total
+      });
+    }
+    
+    const searchTerm = `%${q.toLowerCase()}%`;
+    const result = await pool.query(`
+      SELECT id, first_name, last_name, birth_year, profession, image_url
+      FROM __person
+      WHERE 
+        LOWER(first_name) LIKE $1 OR
+        LOWER(last_name) LIKE $1 OR
+        LOWER(first_name || ' ' || last_name) LIKE $1
+      ORDER BY 
+        CASE 
+          WHEN LOWER(last_name) LIKE $2 THEN 1
+          WHEN LOWER(first_name) LIKE $2 THEN 2
+          ELSE 3
+        END,
+        last_name, first_name
+      LIMIT $3 OFFSET $4
+    `, [searchTerm, `${q.toLowerCase()}%`, limitNum, offsetNum]);
+    
+    // Get total count for search results
+    const countResult = await pool.query(`
+      SELECT COUNT(*) FROM __person
+      WHERE 
+        LOWER(first_name) LIKE $1 OR
+        LOWER(last_name) LIKE $1 OR
+        LOWER(first_name || ' ' || last_name) LIKE $1
+    `, [searchTerm]);
+    const total = parseInt(countResult.rows[0].count);
+    
+    console.log(`✅ Found ${result.rows.length} persons (total: ${total})`);
+    res.json({ 
+      success: true, 
+      data: result.rows,
+      total,
+      limit: limitNum,
+      offset: offsetNum,
+      hasMore: offsetNum + result.rows.length < total
+    });
+  } catch (error) {
+    console.error('❌ Error searching persons:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /persons/:id - Persoană specifică (cu variante nume, prestații, video-uri)
 router.get('/persons/:id', async (req, res) => {
   try {
     const { id } = req.params;
     
-    const result = await pool.query(`
+    // 1. Get person basic info
+    const personQuery = `
       SELECT p.*, c.name as country_name
       FROM __person p
       LEFT JOIN __country c ON p.country_id = c.id
       WHERE p.id = $1
-    `, [id]);
+    `;
 
-    if (result.rows.length === 0) {
+    // 2. Get name variants
+    const variantsQuery = `
+      SELECT id, first_name, last_name, rank
+      FROM __person_variant
+      WHERE person_id = $1
+      ORDER BY rank ASC, id ASC
+    `;
+
+    // 3. Get performances with production details (institution, premiere date, role)
+    const performancesQuery = `
+      SELECT DISTINCT
+        prod.id as production_id,
+        prod.title as production_title,
+        prod.premiere_year,
+        prod.premiere_date,
+        inst.name as institution_name,
+        inst.id as institution_id,
+        pt.name as performance_type,
+        pt.id as performance_type_id,
+        c.character as role,
+        perf.rank
+      FROM __person_performance pp
+      LEFT JOIN __performance_type pt ON pp.type_id = pt.id
+      LEFT JOIN __performance perf ON perf.performer_id = $1 AND perf.type_id = pp.type_id
+      LEFT JOIN __production prod ON perf.production_id = prod.id
+      LEFT JOIN __cast c ON c.production_id = prod.id AND c.performer_id = $1
+      LEFT JOIN __institution inst ON prod.institution_id = inst.id
+      WHERE pp.person_id = $1
+      ORDER BY prod.premiere_year DESC NULLS LAST, prod.id DESC
+    `;
+
+    // 4. Get videos
+    const videosQuery = `
+      SELECT id, video_id, title, description, video_url, rank
+      FROM __person_video
+      WHERE person_id = $1
+      ORDER BY rank ASC, id ASC
+    `;
+
+    // Execute all queries in parallel
+    const [personResult, variantsResult, performancesResult, videosResult] = await Promise.all([
+      pool.query(personQuery, [id]),
+      pool.query(variantsQuery, [id]),
+      pool.query(performancesQuery, [id]),
+      pool.query(videosQuery, [id])
+    ]);
+
+    if (personResult.rows.length === 0) {
       return res.status(404).json({ error: 'Person not found' });
     }
 
     // Try to get the person's profile image from __person_image table
     let profileImage = null;
-    try {      const imageQuery = `
+    try {
+      const imageQuery = `
         SELECT f.id, f.filename_disk, f.filename_download, f.type
         FROM __person_image pi
         JOIN directus_files f ON pi.image_id::text = f.id::text
@@ -1736,12 +4661,14 @@ router.get('/persons/:id', async (req, res) => {
       }
     } catch (imageError) {
       console.warn('Could not load image for person', id, ':', imageError.message);
-    }    // Parse dates field to extract birth_date and death_date
+    }
+
+    // Parse dates field to extract birth_date and death_date
     let birth_date = null;
     let death_date = null;
     
-    if (result.rows[0].dates) {
-      const datesStr = result.rows[0].dates;
+    if (personResult.rows[0].dates) {
+      const datesStr = personResult.rows[0].dates;
       // Format: "1990 - 1990" or "1990 - " 
       const dateMatch = datesStr.match(/(\d{4})\s*-\s*(\d{4})?/);
       if (dateMatch) {
@@ -1757,15 +4684,54 @@ router.get('/persons/:id', async (req, res) => {
       }
     }
 
+    // Transform name variants
+    const nameVariants = variantsResult.rows.map(v => ({
+      id: v.id,
+      firstName: v.first_name,
+      lastName: v.last_name,
+      fullName: `${v.first_name || ''} ${v.last_name || ''}`.trim(),
+      rank: v.rank
+    }));
+
+    // Transform performances (group by production)
+    const performances = performancesResult.rows
+      .filter(p => p.production_id) // Only include rows with actual productions
+      .map(p => ({
+        productionId: p.production_id,
+        productionTitle: p.production_title,
+        premiereYear: p.premiere_year,
+        premiereDate: p.premiere_date,
+        institutionName: p.institution_name,
+        institutionId: p.institution_id,
+        performanceType: p.performance_type,
+        performanceTypeId: p.performance_type_id,
+        role: p.role,
+        rank: p.rank
+      }));
+
+    // Transform videos
+    const videos = videosResult.rows.map(v => ({
+      id: v.id,
+      videoId: v.video_id,
+      title: v.title,
+      description: v.description,
+      videoUrl: v.video_url,
+      rank: v.rank
+    }));
+
     const transformedData = {
-      ...result.rows[0],
-      profession: result.rows[0].qualifier, // Map qualifier to profession
-      country: result.rows[0].country_name, // Map country_name to country
-      nationality: result.rows[0].country_name, // Use country_name as nationality fallback
+      ...personResult.rows[0],
+      profession: personResult.rows[0].qualifier, // Map qualifier to profession
+      country: personResult.rows[0].country_name, // Map country_name to country
+      nationality: personResult.rows[0].country_name, // Use country_name as nationality fallback
       // Map dates field back to separate birth_date and death_date for frontend
       birth_date: birth_date,
       death_date: death_date,
-      image: profileImage // Include profile image if available
+      image: profileImage, // Include profile image if available
+      // NEW: Include name variants, performances, and videos
+      nameVariants: nameVariants,
+      performances: performances,
+      videos: videos
     };
 
     res.json({ 
@@ -2273,10 +5239,304 @@ router.delete('/persons/:id', async (req, res) => {
 });
 
 // ====================================
+// PERSON NAME VARIANTS ENDPOINTS
+// ====================================
+
+// GET /persons/:id/variants - Get name variants for a person
+router.get('/persons/:personId/variants', async (req, res) => {
+  try {
+    const { personId } = req.params;
+    
+    const query = `
+      SELECT id, first_name, last_name, rank
+      FROM __person_variant
+      WHERE person_id = $1
+      ORDER BY rank ASC, id ASC
+    `;
+    
+    const result = await pool.query(query, [personId]);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error fetching person name variants:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// POST /persons/:id/variants - Add a name variant
+router.post('/persons/:personId/variants', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId } = req.params;
+    const { first_name, last_name, rank = 0 } = req.body;
+    
+    if (!first_name && !last_name) {
+      return res.status(400).json({
+        success: false,
+        error: 'At least first_name or last_name is required'
+      });
+    }
+    
+    const query = `
+      INSERT INTO __person_variant (person_id, first_name, last_name, rank)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *
+    `;
+    
+    const result = await pool.query(query, [personId, first_name, last_name, rank]);
+    
+    res.status(201).json({
+      success: true,
+      data: result.rows[0],
+      message: 'Name variant added successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error adding name variant:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// PUT /persons/:personId/variants/:variantId - Update a name variant
+router.put('/persons/:personId/variants/:variantId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId, variantId } = req.params;
+    const { first_name, last_name, rank } = req.body;
+    
+    const query = `
+      UPDATE __person_variant
+      SET first_name = COALESCE($1, first_name),
+          last_name = COALESCE($2, last_name),
+          rank = COALESCE($3, rank)
+      WHERE id = $4 AND person_id = $5
+      RETURNING *
+    `;
+    
+    const result = await pool.query(query, [first_name, last_name, rank, variantId, personId]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Name variant not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Name variant updated successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error updating name variant:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// DELETE /persons/:personId/variants/:variantId - Delete a name variant
+router.delete('/persons/:personId/variants/:variantId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId, variantId } = req.params;
+    
+    const result = await pool.query(
+      'DELETE FROM __person_variant WHERE id = $1 AND person_id = $2 RETURNING *',
+      [variantId, personId]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Name variant not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      message: 'Name variant deleted successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error deleting name variant:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// ====================================
+// PERSON VIDEOS ENDPOINTS
+// ====================================
+
+// GET /persons/:personId/videos - Get videos for a person
+router.get('/persons/:personId/videos', async (req, res) => {
+  try {
+    const { personId } = req.params;
+    
+    const query = `
+      SELECT id, video_id, title, description, video_url, rank, created_at
+      FROM __person_video
+      WHERE person_id = $1
+      ORDER BY rank ASC, id ASC
+    `;
+    
+    const result = await pool.query(query, [personId]);
+    
+    res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error fetching person videos:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// POST /persons/:personId/videos - Add a video
+router.post('/persons/:personId/videos', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId } = req.params;
+    const { video_url, title, description, rank = 0 } = req.body;
+    
+    if (!video_url) {
+      return res.status(400).json({
+        success: false,
+        error: 'video_url is required'
+      });
+    }
+    
+    // Extract video ID from URL (YouTube, Vimeo)
+    let video_id = null;
+    if (video_url.includes('youtube.com') || video_url.includes('youtu.be')) {
+      const match = video_url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+      video_id = match ? match[1] : null;
+    } else if (video_url.includes('vimeo.com')) {
+      const match = video_url.match(/vimeo\.com\/(\d+)/);
+      video_id = match ? match[1] : null;
+    }
+    
+    const query = `
+      INSERT INTO __person_video (person_id, video_id, video_url, title, description, rank)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING *
+    `;
+    
+    const result = await pool.query(query, [personId, video_id, video_url, title, description, rank]);
+    
+    res.status(201).json({
+      success: true,
+      data: result.rows[0],
+      message: 'Video added successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error adding video:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// PUT /persons/:personId/videos/:videoId - Update a video
+router.put('/persons/:personId/videos/:videoId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId, videoId } = req.params;
+    const { video_url, title, description, rank } = req.body;
+    
+    // Extract video ID from URL if URL is provided
+    let extracted_video_id = null;
+    if (video_url) {
+      if (video_url.includes('youtube.com') || video_url.includes('youtu.be')) {
+        const match = video_url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+        extracted_video_id = match ? match[1] : null;
+      } else if (video_url.includes('vimeo.com')) {
+        const match = video_url.match(/vimeo\.com\/(\d+)/);
+        extracted_video_id = match ? match[1] : null;
+      }
+    }
+    
+    const query = `
+      UPDATE __person_video
+      SET video_url = COALESCE($1, video_url),
+          video_id = COALESCE($2, video_id),
+          title = COALESCE($3, title),
+          description = COALESCE($4, description),
+          rank = COALESCE($5, rank)
+      WHERE id = $6 AND person_id = $7
+      RETURNING *
+    `;
+    
+    const result = await pool.query(query, [video_url, extracted_video_id, title, description, rank, videoId, personId]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Video not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0],
+      message: 'Video updated successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error updating video:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// DELETE /persons/:personId/videos/:videoId - Delete a video
+router.delete('/persons/:personId/videos/:videoId', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { personId, videoId } = req.params;
+    
+    const result = await pool.query(
+      'DELETE FROM __person_video WHERE id = $1 AND person_id = $2 RETURNING *',
+      [videoId, personId]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Video not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      message: 'Video deleted successfully'
+    });
+  } catch (error) {
+    console.error('❌ Error deleting video:', error);
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
+// ====================================
 // INSTITUTIONS ENDPOINTS
 // ====================================
 
 // GET /institutions - Lista instituții cu filtrare și paginare
+// FIX #10: Unified view - includes both institutions AND organizations
+// FIX: Added organizationType filter for public/private institutions
 router.get('/institutions', optionalAuth, async (req, res) => {
   try {
     const { 
@@ -2286,72 +5546,235 @@ router.get('/institutions', optionalAuth, async (req, res) => {
       city,
       county,
       type,
+      organizationType,  // FIX: Filter by public/private
       sort = 'name',
-      order = 'asc' 
+      order = 'asc',
+      includeOrganizations = 'true',  // FIX #10: Include organizations by default
+      entityType = ''  // Filter by entity_type: 'institution', 'organization', or '' (all)
     } = req.query;
 
     const offset = (page - 1) * limit;
     
+    // Check if __organization table exists
+    let organizationTableExists = false;
+    try {
+      const tableCheck = await pool.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+          AND table_name = '__organization'
+        ) as exists
+      `);
+      organizationTableExists = tableCheck.rows[0]?.exists === true;
+    } catch (e) {
+      console.log('⚠️ Could not check for __organization table:', e.message);
+    }
+    
+    const shouldIncludeOrganizations = (includeOrganizations === 'true' || includeOrganizations === true) && organizationTableExists;
+    
     // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
     const userInstitutionId = req.user?.institution_id;
-      let query = `
-      SELECT DISTINCT ON (i.id) i.*, 
-             it.name as type_name,
-             i.city,
-             i.county
-      FROM __institution i
-      LEFT JOIN __institution_type it ON i.type_id = it.id
-      WHERE 1=1`;
     
+    let query;
     const params = [];
     let paramIndex = 1;
     
-    // Add institution filter for editors - only show their own institution
-    if (isEditor && userInstitutionId) {
-      query += ` AND i.id = $${paramIndex}`;
+    // FIX #10: Build unified query for institutions and organizations
+    if (shouldIncludeOrganizations) {
+      query = `
+        WITH unified_entities AS (
+          -- Institutions
+          SELECT 
+            i.id,
+            i.name,
+            i.name_en,
+            COALESCE(it.name, i.type) as type_name,
+            i.city,
+            i.county,
+            i.country,
+            i.address,
+            i.telephone,
+            i.email,
+            i.website,
+            i.description,
+            i.description_en,
+            i.image_url,
+            i.founded_year,
+            i.wikipedia_url,
+            i.facebook_url,
+            i.instagram_url,
+            i.youtube_url,
+            i.is_public,
+            i.created_at,
+            i.updated_at,
+            'institution' as entity_type
+          FROM __institution i
+          LEFT JOIN __institution_type it ON i.type_id = it.id
+          
+          UNION ALL
+          
+          -- Organizations (companies, troupes, ensembles)
+          SELECT 
+            o.id * -1 as id,
+            o.name,
+            o.name_en,
+            COALESCE(o.type, 'Organizație') as type_name,
+            o.city,
+            NULL as county,
+            o.country,
+            NULL as address,
+            NULL as telephone,
+            NULL as email,
+            o.website,
+            o.description,
+            NULL as description_en,
+            NULL as image_url,
+            o.founded_year,
+            NULL as wikipedia_url,
+            NULL as facebook_url,
+            NULL as instagram_url,
+            NULL as youtube_url,
+            NULL as is_public,
+            o.created_at,
+            o.updated_at,
+            'organization' as entity_type
+          FROM __organization o
+        )
+        SELECT * FROM unified_entities
+        WHERE 1=1`;
+    } else {
+      query = `
+        SELECT i.*, 
+               COALESCE(it.name, i.type) as type_name,
+               i.city,
+               i.county,
+               i.is_public,
+               'institution' as entity_type
+        FROM __institution i
+        LEFT JOIN __institution_type it ON i.type_id = it.id
+        WHERE 1=1`;
+    }
+    
+    // Add entity type filter
+    if (entityType) {
+      query += ` AND entity_type = $${paramIndex}`;
+      params.push(entityType);
+      paramIndex++;
+    }
+    
+    // Add institution filter for editors (only for pure institutions)
+    if (isEditor && userInstitutionId && !shouldIncludeOrganizations) {
+      query += ` AND id = $${paramIndex}`;
       params.push(userInstitutionId);
       paramIndex++;
-    }    // Add search filter - search ONLY in institution name
+    }
+      // Add search filter
     if (search) {
-      query += ` AND i.name ILIKE $${paramIndex}`;
+      query += ` AND name ILIKE $${paramIndex}`;
       params.push(`%${search}%`);
       paramIndex++;
     }
-
-    // Add city filter (separate from search)
+    
+    // FIX: Add city filter - EXACT MATCH (case-insensitive)
+    // Changed from partial ILIKE to exact match for correct filtering
     if (city) {
-      query += ` AND i.city ILIKE $${paramIndex}`;
-      params.push(`%${city}%`);
-      paramIndex++;
+      // Handle comma-separated string from frontend
+      let cityArray = city;
+      if (typeof city === 'string') {
+        cityArray = city.split(',').map(c => c.trim()).filter(c => c);
+      }
+      
+      if (Array.isArray(cityArray) && cityArray.length > 0) {
+        // Use exact match (case-insensitive) for each city
+        const cityConditions = cityArray.map((c, index) => {
+          params.push(c);
+          return `LOWER(TRIM(city)) = LOWER(TRIM($${paramIndex + index}))`;
+        });
+        query += ` AND (${cityConditions.join(' OR ')})`;
+        paramIndex += cityArray.length;
+        console.log(`🏙️ City filter (exact match): ${cityArray.join(', ')}`);
+      }
     }
 
-    // Add county filter
+    // Add county filter (only applies to institutions) - EXACT MATCH
     if (county) {
-      query += ` AND i.county ILIKE $${paramIndex}`;
-      params.push(`%${county}%`);
+      query += ` AND LOWER(TRIM(county)) = LOWER(TRIM($${paramIndex}))`;
+      params.push(county);
       paramIndex++;
     }
 
-    // Add type filter
+    // FIX: Add type filter - EXACT MATCH (case-insensitive)
+    // Changed from partial ILIKE to exact match for correct filtering
     if (type) {
-      query += ` AND it.name ILIKE $${paramIndex}`;
-      params.push(`%${type}%`);
-      paramIndex++;
-    }    // Add sorting
+      // Handle comma-separated string from frontend
+      let typeArray = type;
+      if (typeof type === 'string') {
+        typeArray = type.split(',').map(t => t.trim()).filter(t => t);
+      }
+      
+      if (Array.isArray(typeArray) && typeArray.length > 0) {
+        // Use exact match (case-insensitive) for each type
+        const typeConditions = typeArray.map((t, index) => {
+          params.push(t);
+          return `LOWER(TRIM(type_name)) = LOWER(TRIM($${paramIndex + index}))`;
+        });
+        query += ` AND (${typeConditions.join(' OR ')})`;
+        paramIndex += typeArray.length;
+        console.log(`🎭 Type filter (exact match): ${typeArray.join(', ')}`);
+      }
+    }
+    
+    // FIX: Add organizationType filter (public/private)
+    if (organizationType) {
+      let orgTypeArray = organizationType;
+      if (typeof organizationType === 'string') {
+        orgTypeArray = organizationType.split(',').map(t => t.trim()).filter(t => t);
+      }
+      
+      if (Array.isArray(orgTypeArray) && orgTypeArray.length > 0) {
+        const orgTypeConditions = orgTypeArray.map((ot) => {
+          if (ot === 'public') {
+            return `is_public = true`;
+          } else if (ot === 'private') {
+            return `(is_public = false OR is_public IS NULL)`;
+          }
+          return null;
+        }).filter(Boolean);
+        
+        if (orgTypeConditions.length > 0) {
+          query += ` AND (${orgTypeConditions.join(' OR ')})`;
+          console.log(`🏛️ Organization type filter: ${orgTypeArray.join(', ')}`);
+        }
+      }
+    }
+    
+    // Add sorting
     const validSorts = ['id', 'name', 'city', 'county'];
     const validOrders = ['asc', 'desc'];
     
+    console.log('🔍 [Backend /institutions] Received sort parameter:', sort, 'includeOrganizations:', shouldIncludeOrganizations);
+    
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      // When sorting by id, don't add i.id prefix (it would conflict)
-      if (sort === 'id') {
-        query += ` ORDER BY i.id ${order.toUpperCase()}`;
-      } else {
-        // For other sorts, add i.id first to satisfy DISTINCT ON
-        query += ` ORDER BY i.id, i.${sort} ${order.toUpperCase()}`;
-      }
+      query += ` ORDER BY ${sort} ${order.toUpperCase()}`;
+    } else if (sort === 'nameAsc') {
+      query += ` ORDER BY 
+        CASE 
+          WHEN name ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 1
+          ELSE 2
+        END,
+        name ASC NULLS LAST`;
+    } else if (sort === 'nameDesc') {
+      query += ` ORDER BY 
+        CASE 
+          WHEN name ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 0
+          ELSE 1
+        END ASC,
+        name DESC NULLS LAST`;
+    } else if (sort === 'recentlyAdded') {
+      query += ` ORDER BY id DESC`;
     } else {
-      query += ` ORDER BY i.id, i.name ASC`;
+      query += ` ORDER BY name ASC`;
     }
 
     // Add pagination
@@ -2360,98 +5783,207 @@ router.get('/institutions', optionalAuth, async (req, res) => {
 
     const result = await pool.query(query, params);
 
-    // Get total count
-    let countQuery = `
-      SELECT COUNT(DISTINCT i.id) 
-      FROM __institution i
-      LEFT JOIN __institution_type it ON i.type_id = it.id
-      WHERE 1=1`;
-    
+    // Get total count with same unified query structure
+    let countQuery;
     const countParams = [];
     let countParamIndex = 1;
     
+    if (shouldIncludeOrganizations) {
+      countQuery = `
+        WITH unified_entities AS (
+          SELECT i.id as id, i.name, i.city, i.county, COALESCE(it.name, i.type) as type_name, i.is_public, 'institution' as entity_type
+          FROM __institution i
+          LEFT JOIN __institution_type it ON i.type_id = it.id
+          UNION ALL
+          SELECT o.id * -1 as id, o.name, o.city, NULL as county, COALESCE(o.type, 'Organizație') as type_name, NULL as is_public, 'organization' as entity_type
+          FROM __organization o
+        )
+        SELECT COUNT(*) FROM unified_entities WHERE 1=1`;
+    } else {
+      countQuery = `
+        SELECT COUNT(DISTINCT i.id) 
+        FROM __institution i
+        LEFT JOIN __institution_type it ON i.type_id = it.id
+        WHERE 1=1`;
+    }
+    
     // Add same filters for count query
-    if (isEditor && userInstitutionId) {
-      countQuery += ` AND i.id = $${countParamIndex}`;
+    if (entityType) {
+      countQuery += ` AND entity_type = $${countParamIndex}`;
+      countParams.push(entityType);
+      countParamIndex++;
+    }
+    
+    if (isEditor && userInstitutionId && !shouldIncludeOrganizations) {
+      countQuery += ` AND id = $${countParamIndex}`;
       countParams.push(userInstitutionId);
-      countParamIndex++;    }    // Add search filter for count query - search ONLY in institution name
-    if (search) {
-      countQuery += ` AND i.name ILIKE $${countParamIndex}`;
+      countParamIndex++;
+    }
+      if (search) {
+      countQuery += ` AND name ILIKE $${countParamIndex}`;
       countParams.push(`%${search}%`);
       countParamIndex++;
     }
 
+    // FIX: Add city filter for count - EXACT MATCH (case-insensitive)
     if (city) {
-      countQuery += ` AND i.city ILIKE $${countParamIndex}`;
-      countParams.push(`%${city}%`);
-      countParamIndex++;
-    }
-
-    if (county) {
-      countQuery += ` AND i.county ILIKE $${countParamIndex}`;
-      countParams.push(`%${county}%`);
-      countParamIndex++;
-    }
-
-    if (type) {
-      countQuery += ` AND it.name ILIKE $${countParamIndex}`;
-      countParams.push(`%${type}%`);
-      countParamIndex++;
-    }    const countResult = await pool.query(countQuery, countParams);
-    const total = parseInt(countResult.rows[0].count);
-
-    console.log(`✅ Found ${result.rows.length} institutions (total: ${total})`);    // Load images for each institution
-    for (let institution of result.rows) {
-      try {
-        console.log(`🔍 [GET /institutions] Loading image for institution ${institution.id} (${institution.name})...`);
-          // First, check if there are ANY images for this institution
-        const checkQuery = `
-          SELECT ii.*, f.id as file_id, f.filename_download, 
-                 f.data IS NOT NULL as has_data,
-                 octet_length(f.data) as data_size,
-                 ii.image_id::text as image_id_text,
-                 f.id::text as file_id_text
-          FROM __institution_image ii
-          LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(ii.image_id AS text)
-          WHERE ii.institution_id = $1
-          ORDER BY ii.rank DESC, ii.position ASC
-        `;
-        const checkResult = await pool.query(checkQuery, [institution.id]);
-        console.log(`🔍 [GET /institutions] Found ${checkResult.rows.length} image records for institution ${institution.id}`);
-        
-        if (checkResult.rows.length > 0) {
-          checkResult.rows.forEach((row, idx) => {
-            console.log(`  ${idx + 1}. image_id: ${row.image_id}, image_id_text: ${row.image_id_text}, file_id: ${row.file_id}, file_id_text: ${row.file_id_text}, has_data: ${row.has_data}, data_size: ${row.data_size}`);
-          });
-        }
-        
-        const imageQuery = `
-          SELECT f.id, f.filename_download
-          FROM __institution_image ii
-          LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(ii.image_id AS text)
-          WHERE ii.institution_id = $1
-            AND f.data IS NOT NULL
-            AND octet_length(f.data) > 0
-          ORDER BY ii.rank DESC, ii.position ASC
-          LIMIT 1
-        `;
-        const imageResult = await pool.query(imageQuery, [institution.id]);
-          if (imageResult.rows.length > 0) {
-          const imageFile = imageResult.rows[0];
-          institution.image = `/api/files/${imageFile.id}`;
-          institution.image_url = `/api/files/${imageFile.id}`;
-          console.log(`✅ Loaded image for institution ${institution.id}: ${institution.image}`);
-        } else {
-          console.log(`⚠️ No valid image found for institution ${institution.id} (after filtering for data)`);
-        }
-      } catch (imageError) {
-        console.warn(`⚠️ Could not load image for institution ${institution.id}:`, imageError.message);
+      let cityArray = city;
+      if (typeof city === 'string') {
+        cityArray = city.split(',').map(c => c.trim()).filter(c => c);
+      }
+      
+      if (Array.isArray(cityArray) && cityArray.length > 0) {
+        const cityConditions = cityArray.map((c, index) => {
+          countParams.push(c);
+          return `LOWER(TRIM(city)) = LOWER(TRIM($${countParamIndex + index}))`;
+        });
+        countQuery += ` AND (${cityConditions.join(' OR ')})`;
+        countParamIndex += cityArray.length;
       }
     }
 
+    // FIX: Add county filter for count - EXACT MATCH
+    if (county) {
+      countQuery += ` AND LOWER(TRIM(county)) = LOWER(TRIM($${countParamIndex}))`;
+      countParams.push(county);
+      countParamIndex++;
+    }
+
+    // FIX: Add type filter for count - EXACT MATCH (case-insensitive)
+    if (type) {
+      let typeArray = type;
+      if (typeof type === 'string') {
+        typeArray = type.split(',').map(t => t.trim()).filter(t => t);
+      }
+      
+      if (Array.isArray(typeArray) && typeArray.length > 0) {
+        const typeConditions = typeArray.map((t, index) => {
+          countParams.push(t);
+          return `LOWER(TRIM(type_name)) = LOWER(TRIM($${countParamIndex + index}))`;
+        });
+        countQuery += ` AND (${typeConditions.join(' OR ')})`;
+        countParamIndex += typeArray.length;
+      }
+    }
+    
+    // FIX: Add organizationType filter for count (public/private)
+    if (organizationType) {
+      let orgTypeArray = organizationType;
+      if (typeof organizationType === 'string') {
+        orgTypeArray = organizationType.split(',').map(t => t.trim()).filter(t => t);
+      }
+      
+      if (Array.isArray(orgTypeArray) && orgTypeArray.length > 0) {
+        const orgTypeConditions = orgTypeArray.map((ot) => {
+          if (ot === 'public') {
+            return `is_public = true`;
+          } else if (ot === 'private') {
+            return `(is_public = false OR is_public IS NULL)`;
+          }
+          return null;
+        }).filter(Boolean);
+        
+        if (orgTypeConditions.length > 0) {
+          countQuery += ` AND (${orgTypeConditions.join(' OR ')})`;
+        }
+      }
+    }
+    
+    const countResult = await pool.query(countQuery, countParams);
+    const total = parseInt(countResult.rows[0].count);console.log(`✅ Found ${result.rows.length} institutions/organizations (total: ${total})`);
+    
+    // Load images for each institution and create enriched objects
+    const enrichedInstitutions = [];
+    
+    for (let institution of result.rows) {
+      try {
+        // FIX #10: Skip image loading for organizations (negative IDs)
+        if (institution.id < 0) {
+          // Organization - no images in __institution_image
+          enrichedInstitutions.push({
+            ...institution,
+            image: null,
+            image_url: institution.image_url || null
+          });
+          continue;
+        }
+        
+        console.log(`🔍 [GET /institutions] Loading images for institution ${institution.id} (${institution.name})...`);
+        
+        // Get ALL images from gallery that HAVE binary data (including TIFF)
+        // NOTA: PostgreSQL 10 interpretează "rank" ca funcție, folosim subquery
+        const imageQuery = `
+          SELECT ii_sub.id, ii_sub.image_id, ii_sub.title, ii_sub.description, ii_sub.image_rank,
+                 f.filename_download, f.type as mime_type, f.filesize,
+                 CASE 
+                   WHEN f.data IS NOT NULL AND length(f.data) > 0 THEN true
+                   ELSE false
+                 END as has_binary_data
+          FROM (SELECT id, institution_id, image_id, title, description, COALESCE("rank", 0) as image_rank FROM __institution_image) ii_sub
+          LEFT JOIN directus_files f ON f.id::text = ii_sub.image_id::text
+          WHERE ii_sub.institution_id = $1
+            AND ii_sub.image_id IS NOT NULL
+            AND f.data IS NOT NULL
+            AND length(f.data) > 0
+          ORDER BY ii_sub.image_rank DESC, ii_sub.id ASC
+        `;
+        const imageResult = await pool.query(imageQuery, [institution.id]);
+        
+        let imageUrl = null;
+        
+        if (imageResult.rows.length > 0) {
+          console.log(`   Found ${imageResult.rows.length} images for institution ${institution.id}`);
+          
+          // Convert to format expected by filterDuplicateImages
+          const allImages = imageResult.rows.map(img => ({
+            url: `/api/files/${img.image_id}`,
+            filename: img.filename_download,
+            type: img.mime_type
+          }));
+          
+          // Filter duplicates (JPG > PNG > WebP > TIFF)
+          const filteredImages = filterDuplicateImages(allImages);
+          
+          // Take first (best) image
+          if (filteredImages.length > 0) {
+            imageUrl = filteredImages[0].url;
+            console.log(`✅ Best image for institution ${institution.id}: ${imageUrl} (${filteredImages[0].filename})`);
+          }
+        } else {
+          console.log(`⚠️ No image mapping found for institution ${institution.id}`);
+        }
+        
+        // Create NEW object with all properties including image
+        enrichedInstitutions.push({
+          ...institution,
+          image: imageUrl,
+          image_url: imageUrl
+        });
+      } catch (imageError) {
+        console.warn(`⚠️ Could not load image for institution ${institution.id}:`, imageError.message);
+        // Add institution without image on error
+        enrichedInstitutions.push({
+          ...institution,
+          image: null,
+          image_url: null
+        });
+      }
+    }
+
+    // Log final response data sample to verify images are included
+    console.log(`🔍 [GET /institutions] Sample institution from final response:`, JSON.stringify({
+      count: enrichedInstitutions.length,
+      firstInstitution: enrichedInstitutions[0] ? {
+        id: enrichedInstitutions[0].id,
+        name: enrichedInstitutions[0].name,
+        image: enrichedInstitutions[0].image,
+        image_url: enrichedInstitutions[0].image_url
+      } : null
+    }));
+
     res.json({
       success: true,
-      data: result.rows,
+      data: enrichedInstitutions,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -2832,35 +6364,27 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       authorId = '',
       sort = 'name_ro',
       order = 'asc'
-    } = req.query;
-
-    const offset = (page - 1) * limit;
+    } = req.query;    const offset = (page - 1) * limit;
     
     // Check if user is editor and needs institution filtering
     const isEditor = req.user && (req.user.role === 'editor' || req.user.role === 'Editor');
-    const userInstitutionId = req.user?.institution_id;    // Build dynamic query with filters - simplified to avoid GROUP BY issues
+    const userInstitutionId = req.user?.institution_id;
+    
+    // Build dynamic query with filters - simplified to avoid GROUP BY issues
     let query = `
       SELECT w.*,
              wc.name as category_name
       FROM __work w
-      LEFT JOIN __work_category wc ON w.category_id = wc.id`;
-    
-    // For editors, add JOIN with productions to filter by institution
-    if (isEditor && userInstitutionId) {
-      query += `
-      INNER JOIN __production prod ON w.id = prod.work_id`;
-    }
-    
-    query += `
-      WHERE 1=1
+      LEFT JOIN __work_category wc ON w.category_id = wc.id
+      WHERE 1=1 AND w.id IS NOT NULL
     `;
 
     const params = [];
     let paramIndex = 1;
     
-    // Add institution filter for editors
+    // Add institution filter for editors - FIXED: Filter directly by w.institution_id
     if (isEditor && userInstitutionId) {
-      query += ` AND prod.institution_id = $${paramIndex}`;
+      query += ` AND w.institution_id = $${paramIndex}`;
       params.push(userInstitutionId);
       paramIndex++;
     }// Add search filter with diacritics normalization
@@ -2949,15 +6473,42 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
       query += ` AND EXISTS (SELECT 1 FROM __work_author wa WHERE wa.work_id = w.id AND wa.author_id = $${paramIndex})`;
       params.push(authorId);
       paramIndex++;
-    }
-
-    // Add sorting
+    }    // Add sorting - ALPHABETICAL WITH LETTERS FIRST
     const validSorts = ['id', 'name_ro', 'name_original', 'year_written', 'publication_year'];
     const validOrders = ['asc', 'desc'];
     
+    console.log('🔍 [Backend /works] Received sort parameter:', sort);
+    console.log('🔍 [Backend /works] Sort === "titleAsc"?', sort === 'titleAsc');
+    console.log('🔍 [Backend /works] Sort === "titleDesc"?', sort === 'titleDesc');
+    
     if (validSorts.includes(sort) && validOrders.includes(order)) {
+      console.log('✅ [Backend /works SORT] Using legacy sort/order branch');
       query += ` ORDER BY w.${sort} ${order.toUpperCase()}`;
+    } else if (sort === 'titleAsc') {
+      console.log('🎯🎯🎯 WORKS TITLE ASC BRANCH HIT - NEW CODE! 🎯🎯🎯');
+      // A-Z: Sort alphabetically, letters first, then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        CASE 
+          WHEN COALESCE(w.name_ro, w.name_original) ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 1  -- Letters first
+          ELSE 2  -- Numbers and special characters second
+        END,
+        COALESCE(w.name_ro, w.name_original) ASC NULLS LAST`;
+    } else if (sort === 'titleDesc') {
+      console.log('🎯🎯🎯 WORKS TITLE DESC BRANCH HIT - NEW CODE! 🎯🎯🎯');
+      // Z-A: Sort reverse alphabetically, letters first (Z to A), then numbers/special chars, then NULLs
+      query += ` ORDER BY 
+        CASE 
+          WHEN COALESCE(w.name_ro, w.name_original) ~ '^[A-Za-zĂÂÎȘȚăâîșț]' THEN 0  -- Letters FIRST in reverse
+          ELSE 1  -- Numbers and special characters SECOND in reverse
+        END ASC,
+        COALESCE(w.name_ro, w.name_original) DESC NULLS LAST`;
+    } else if (sort === 'recentlyAdded') {
+      console.log('✅ [Backend /works SORT] Using recentlyAdded branch!');
+      // Sort by ID DESC for recently added - higher IDs are more recent
+      query += ` ORDER BY w.id DESC`;
     } else {
+      console.log('⚠️ [Backend /works SORT] Using DEFAULT branch - name_ro ASC!');
+      // DEFAULT: Alphabetical by name_ro
       query += ` ORDER BY w.name_ro ASC`;
     }
 
@@ -2976,7 +6527,14 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
     `;
     
     const countParams = [];
-    let countParamIndex = 1;    // Add search filter with diacritics normalization for count query
+    let countParamIndex = 1;
+    
+    // Add institution filter for editors in count query - FIXED
+    if (isEditor && userInstitutionId) {
+      countQuery += ` AND w.institution_id = $${countParamIndex}`;
+      countParams.push(userInstitutionId);
+      countParamIndex++;
+    }// Add search filter with diacritics normalization for count query
     if (search || req.query.normalizedSearch) {
       const searchTerm = search || '';
       const normalizedSearchTerm = req.query.normalizedSearch || '';
@@ -3082,6 +6640,38 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
         authors_names = authorsResult.rows.map(row => row.author_name).join(', ');
       } catch (err) {
         console.warn('Could not load authors for work', work.id, ':', err.message);
+      }
+        // Get work image using filterDuplicateImages
+      let imageUrl = null;
+      try {
+        // NOTA: PostgreSQL 10 interpretează "rank" ca funcție, folosim subquery
+        const imageQuery = `
+          SELECT f.id, f.filename_download, f.type, wi.image_rank
+          FROM (SELECT work_id, image_id, id as wi_id, COALESCE("rank", 0) as image_rank FROM __work_image) wi
+          LEFT JOIN directus_files f ON CAST(f.id AS text) = CAST(wi.image_id AS text)
+          WHERE wi.work_id = $1
+            AND wi.image_id IS NOT NULL
+          ORDER BY wi.image_rank DESC, wi.wi_id ASC
+        `;
+        const imageResult = await pool.query(imageQuery, [work.id]);
+        
+        if (imageResult.rows.length > 0) {
+          // Convert to format expected by filterDuplicateImages
+          const allImages = imageResult.rows.map(img => ({
+            url: `/api/files/${img.id}`,
+            filename: img.filename_download,
+            type: img.type
+          }));
+          
+          // Filter duplicates (JPG > PNG > WebP > TIFF)
+          const filteredImages = filterDuplicateImages(allImages);
+          
+          if (filteredImages.length > 0) {
+            imageUrl = filteredImages[0].url;
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load image for work', work.id, ':', err.message);
       }      return {
         ...work,
         title: work.name_ro || work.name_original || 'Lucrare fără titlu',
@@ -3092,7 +6682,14 @@ router.get('/works', optionalAuth, async (req, res) => {  try {    const {
         yearWritten: work.year_written,
         publicationYear: work.publication_year,
         publicationPlace: work.publication_place,
-        imageUrl: work.image_url,
+        // 🎵 For MUSIC works: derive composer from authors if not explicitly set
+        composer: work.composer || (work.category_id === 2 ? authors_names : null),
+        composer_name: work.category_id === 2 ? (work.composer || authors_names) : null,
+        librettist: work.librettist,
+        is_music: work.category_id === 2,
+        image: imageUrl,
+        image_url: imageUrl,
+        imageUrl: imageUrl,
         wikipediaUrl: work.wikipedia_url,
         websiteUrl: work.website_url
       };
@@ -3212,6 +6809,14 @@ router.get('/works/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
+    // Validate ID - reject if null, undefined, "null", or non-numeric
+    if (!id || id === 'null' || id === 'undefined' || isNaN(parseInt(id, 10))) {
+      return res.status(400).json({ 
+        success: false,
+        error: 'Invalid work ID' 
+      });
+    }
+
     // First get the work details
     const workQuery = `
       SELECT 
@@ -3241,14 +6846,26 @@ router.get('/works/:id', async (req, res) => {
         success: false,
         error: 'Work not found' 
       });
-    }
-
-    const work = workResult.rows[0];
+    }    const work = workResult.rows[0];
     const authors = authorsResult.rows.map(author => ({
       id: author.id,
       name: author.name,
       role: author.role
     }));
+
+    // 🎵 For MUSIC works: derive composer from authors if not explicitly set
+    // category_id = 2 is "Muzică"
+    const isMusicCategory = work.category_id === 2 || work.category_name === 'Muzică';
+    let derivedComposer = work.composer;
+    let derivedLibrettist = work.librettist;
+    
+    if (isMusicCategory && authors.length > 0) {
+      // If composer field is empty, use first author as composer
+      if (!derivedComposer) {
+        derivedComposer = authors.map(a => a.name).join(', ');
+      }
+      // Note: librettist typically needs to be set explicitly as it's different from composer
+    }
 
     // Transform data to match frontend expectations
     const transformedWork = {
@@ -3258,12 +6875,18 @@ router.get('/works/:id', async (req, res) => {
       category: work.category_name,
       authors: authors,
       author_name: authors.length > 0 ? authors.map(a => a.name).join(', ') : null,
+      // 🎵 For MUSIC: show "compozitor" label in frontend
+      composer_name: isMusicCategory ? (derivedComposer || (authors.length > 0 ? authors.map(a => a.name).join(', ') : null)) : null,
       yearWritten: work.year_written,
       publicationYear: work.publication_year,
       publicationPlace: work.publication_place,
+      composer: derivedComposer,        // 🎵 Music category: composer field (derived if needed)
+      librettist: derivedLibrettist,    // 🎵 Music category: librettist field
       imageUrl: work.image_url,
       wikipediaUrl: work.wikipedia_url,
-      websiteUrl: work.website_url
+      websiteUrl: work.website_url,
+      // 🎵 Flag to help frontend know this is a music work
+      is_music: isMusicCategory
     };
 
     res.json({
@@ -3289,11 +6912,19 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       email: req.user.email,
       role: req.user.role,
       institution_id: req.user.institution_id
-    });
-
-    const work = await WorkService.create(req.body);
+    });    const work = await WorkService.create(req.body);
     
     console.log('✅ Work created successfully:', work.name_ro);
+    console.log('🔍 Work object from service:', JSON.stringify(work, null, 2));
+    console.log('🔍 Work ID:', work?.id);
+    
+    if (!work || !work.id) {
+      console.error('❌ Work service returned object without ID!');
+      return res.status(500).json({
+        success: false,
+        error: 'Work created but no ID returned from database'
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -3596,8 +7227,7 @@ router.post('/works/legacy', authenticateToken, requireeditor, async (req, res) 
 });
 
 // PUT /works/:id - Actualizare lucrare
-router.put('/works/:id', async (req, res) => {
-  try {
+router.put('/works/:id', async (req, res) => {  try {
     const { id } = req.params;
     const {
       name_ro,
@@ -3615,6 +7245,8 @@ router.put('/works/:id', async (req, res) => {
       publisher,
       isbn,
       pages,
+      composer,           // 🎵 Music category: composer
+      librettist,         // 🎵 Music category: librettist
       image_url,
       wikipedia_url,
       website_url,
@@ -3642,17 +7274,19 @@ router.put('/works/:id', async (req, res) => {
         publisher = $13,
         isbn = $14,
         pages = $15,
-        image_url = $16,
-        wikipedia_url = $17,
-        website_url = $18,
-        goodreads_url = $19,
-        historical_context = $20,
-        literary_analysis = $21,
-        reception_impact = $22,
-        notable_quotes = $23,
-        bibliography = $24,
+        composer = $16,
+        librettist = $17,
+        image_url = $18,
+        wikipedia_url = $19,
+        website_url = $20,
+        goodreads_url = $21,
+        historical_context = $22,
+        literary_analysis = $23,
+        reception_impact = $24,
+        notable_quotes = $25,
+        bibliography = $26,
         updated_at = NOW()
-      WHERE id = $25
+      WHERE id = $27
       RETURNING *
     `;
 
@@ -3660,6 +7294,7 @@ router.put('/works/:id', async (req, res) => {
       name_ro, name_original, category_id, description, description_en,
       short_desc, short_desc_en, genre, language, year_written,
       publication_year, publication_place, publisher, isbn, pages,
+      composer, librettist,  // 🎵 New fields for Music category
       image_url, wikipedia_url, website_url, goodreads_url,
       historical_context, literary_analysis, reception_impact, notable_quotes,
       req.body.bibliography,
@@ -3714,6 +7349,14 @@ router.delete('/works/:id', async (req, res) => {
   try {
     const { id } = req.params;
     
+    // Validate ID
+    if (!id || id === 'null' || id === 'undefined' || isNaN(parseInt(id))) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid work ID'
+      });
+    }
+    
     // Delete authors first (foreign key constraint)
     await pool.query('DELETE FROM __work_author WHERE work_id = $1', [id]);
     
@@ -3736,6 +7379,86 @@ router.delete('/works/:id', async (req, res) => {
     res.status(500).json({ 
       success: false,
       error: error.message 
+    });
+  }
+});
+
+// ============= VOCABULARY REQUEST ENDPOINT =============
+
+// POST /vocabulary-request - Submit a request for a new vocabulary item
+router.post('/vocabulary-request', authenticateToken, async (req, res) => {
+  try {
+    const { entity_type, request_type, requested_value, description } = req.body;
+    const user_id = req.user?.id || null;
+    
+    console.log('📝 New vocabulary request:', { entity_type, request_type, requested_value, user_id });
+    
+    // Validate required fields
+    if (!requested_value || !requested_value.trim()) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Valoarea cerută este obligatorie' 
+      });
+    }
+    
+    // Check if vocabulary_requests table exists, create if not
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS vocabulary_requests (
+        id SERIAL PRIMARY KEY,
+        entity_type VARCHAR(50),
+        request_type VARCHAR(50),
+        requested_value VARCHAR(255) NOT NULL,
+        description TEXT,
+        status VARCHAR(20) DEFAULT 'pending',
+        user_id INTEGER,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    // Check if this value already exists or is pending
+    const existingCheck = await pool.query(`
+      SELECT * FROM vocabulary_requests 
+      WHERE LOWER(requested_value) = LOWER($1) 
+        AND entity_type = $2 
+        AND request_type = $3
+    `, [requested_value.trim(), entity_type, request_type]);
+    
+    if (existingCheck.rows.length > 0) {
+      const existing = existingCheck.rows[0];
+      if (existing.status === 'approved') {
+        return res.status(409).json({ 
+          success: false, 
+          error: 'Acest item există deja în sistem' 
+        });
+      } else if (existing.status === 'pending') {
+        return res.status(409).json({ 
+          success: false, 
+          error: 'Acest item este deja în așteptarea aprobării' 
+        });
+      }
+    }
+    
+    // Insert the new request
+    const result = await pool.query(`
+      INSERT INTO vocabulary_requests (entity_type, request_type, requested_value, description, user_id, status)
+      VALUES ($1, $2, $3, $4, $5, 'pending')
+      RETURNING *
+    `, [entity_type, request_type, requested_value.trim(), description || null, user_id]);
+    
+    console.log('✅ Vocabulary request saved:', result.rows[0]);
+    
+    res.json({ 
+      success: true, 
+      message: 'Cererea a fost trimisă cu succes',
+      data: result.rows[0] 
+    });
+    
+  } catch (error) {
+    console.error('❌ Error submitting vocabulary request:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Eroare la trimiterea cererii' 
     });
   }
 });
@@ -3844,22 +7567,24 @@ router.get('/filter-options/productions', async (req, res) => {
     } catch (checkError) {
       console.log('⚠️ Could not check vocabulary_requests table:', checkError.message);
     }
-    
-    // Skip vocabulary_requests queries if they cause errors and use fallback data
+      // Skip vocabulary_requests queries if they cause errors and use fallback data
     let genres = ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet'];
     let types = ['Teatru', 'Operă', 'Balet', 'Concert', 'Recital'];
-    let languages = ['Română', 'Engleză', 'Franceză', 'Germană'];    // Get genres - from __production_genre table
+    let languages = ['Română', 'Engleză', 'Franceză', 'Germană'];    // Get genres - from __production_genre table with ID for precise filtering
     let existingGenres = [];
     try {
       const genresQuery = `
-        SELECT DISTINCT pg.name as genre 
+        SELECT DISTINCT pg.id, pg.name as genre 
         FROM __production p
         LEFT JOIN __production_genre pg ON p.genre_id = pg.id
         WHERE pg.name IS NOT NULL AND pg.name != '' 
         ORDER BY pg.name
       `;
       const genresResult = await pool.query(genresQuery);
-      existingGenres = genresResult.rows.map(row => row.genre);
+      existingGenres = genresResult.rows.map(row => ({
+        value: row.id.toString(),
+        label: row.genre
+      }));
     } catch (genreError) {
       console.log('⚠️ Could not fetch work genres:', genreError.message);
     }// Get approved genre vocabulary items
@@ -3872,21 +7597,17 @@ router.get('/filter-options/productions', async (req, res) => {
         AND requested_value IS NOT NULL 
         AND requested_value != ''
       ORDER BY requested_value
-    `;
-    const approvedGenresResult = await pool.query(approvedGenresQuery);
+    `;    const approvedGenresResult = await pool.query(approvedGenresQuery);
     const approvedGenres = approvedGenresResult.rows.map(row => row.requested_value);
     
     // DEBUG: Log approved genres
     console.log('🎭 DEBUG - Approved genres from vocabulary_requests:', approvedGenres);
-    console.log('🎭 DEBUG - Approved genres query result rows:', approvedGenresResult.rows.length);    // Add hardcoded genres from production forms (using values, not labels)
-    const hardcodedGenres = [
-      'drama', 'comedie', 'tragedie', 'musical', 'opera', 'balet', 'opereta', 
-      'dans', 'concert', 'recital', 'spectacol_coregrafic', 'teatru_pentru_copii', 'altele'
-    ];
+    console.log('🎭 DEBUG - Approved genres query result rows:', approvedGenresResult.rows.length);
+    console.log('🎭 DEBUG - Existing genres from DB:', existingGenres.length);
     
-    // Combine all sources: existing DB + approved vocabulary + hardcoded options
-    let allGenres = [...new Set([...existingGenres, ...approvedGenres, ...hardcodedGenres])];
-    genres = allGenres.sort();    // Get production types - from __production_type table via JOIN
+    // Use existingGenres directly (they have {value, label} format with IDs)
+    // This enables precise filtering by genre_id instead of partial text match
+    genres = existingGenres.sort((a, b) => a.label.localeCompare(b.label));// Get production types - from __production_type table via JOIN
     let existingTypes = [];
     try {
       const typesQuery = `
@@ -3981,28 +7702,122 @@ router.get('/filter-options/productions', async (req, res) => {
     `;
     const citiesResult = await pool.query(citiesQuery);
     const cities = citiesResult.rows.map(row => row.city);
-    
-    // Get institutions - from __institution table joined with productions
+      // Get institutions - from __institution table joined with productions
+    // IMPROVED: Return both id and name for better filtering
     const institutionsQuery = `
-      SELECT DISTINCT i.name 
+      SELECT DISTINCT i.id, i.name 
       FROM __institution i
       INNER JOIN __production p ON p.institution_id = i.id
       WHERE i.name IS NOT NULL AND i.name != ''
       ORDER BY i.name
-    `;
-    const institutionsResult = await pool.query(institutionsQuery);
-    const institutions = institutionsResult.rows.map(row => row.name);
+    `;    const institutionsResult = await pool.query(institutionsQuery);
+    const institutions = institutionsResult.rows.map(row => ({
+      value: row.id.toString(),
+      label: row.name
+    }));
     
-    // Get years from premiere_date
+    // 🔧 BUG FIX: Get years ONLY from integer columns, avoid casting problematic date strings
     const yearsQuery = `
-      SELECT DISTINCT EXTRACT(YEAR FROM TO_DATE(premiere_date, 'YYYY-MM-DD')) as year
-      FROM __production 
-      WHERE premiere_date IS NOT NULL AND premiere_date != ''
-      AND premiere_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      SELECT DISTINCT year
+      FROM (
+        -- From premiere_year column
+        SELECT premiere_year as year
+        FROM __production 
+        WHERE premiere_year IS NOT NULL 
+          AND premiere_year > 1800 
+          AND premiere_year < 2100
+        
+        UNION
+        
+        -- From year column
+        SELECT year
+        FROM __production 
+        WHERE year IS NOT NULL 
+          AND year > 1800 
+          AND year < 2100
+      ) years
       ORDER BY year DESC
-    `;
-    const yearsResult = await pool.query(yearsQuery);
-    const years = yearsResult.rows.map(row => row.year ? row.year.toString() : null).filter(Boolean);
+    `;    const yearsResult = await pool.query(yearsQuery);
+    const years = yearsResult.rows
+      .map(row => row.year ? parseInt(row.year) : null)
+      .filter(year => year && !isNaN(year))
+      .map(year => year.toString());
+    
+    // FIX #12: Get performance types (prestații)
+    let performanceTypes = [];
+    try {
+      const performanceTypesQuery = `
+        SELECT DISTINCT name 
+        FROM __performance_type 
+        WHERE name IS NOT NULL AND name != ''
+        ORDER BY name
+      `;
+      const performanceTypesResult = await pool.query(performanceTypesQuery);
+      performanceTypes = performanceTypesResult.rows.map(row => row.name);
+      console.log('✅ Loaded performance types:', performanceTypes.length);
+    } catch (perfError) {
+      console.log('⚠️ Could not fetch performance types:', perfError.message);
+    }
+    
+    // NEW: Generate seasons from premiere_year (since season column is empty)
+    // A theatrical season typically runs from September to June
+    // So season "2023-2024" includes productions from Sept 2023 to Aug 2024
+    let seasons = [];
+    try {
+      // First check if season column has data
+      const seasonColumnQuery = `
+        SELECT DISTINCT season 
+        FROM __production 
+        WHERE season IS NOT NULL AND season != '' AND TRIM(season) != ''
+        ORDER BY season DESC
+      `;
+      const seasonColumnResult = await pool.query(seasonColumnQuery);
+      
+      if (seasonColumnResult.rows.length > 0) {
+        // Use existing season data
+        seasons = seasonColumnResult.rows.map(row => row.season);
+        console.log('✅ Loaded seasons from season column:', seasons.length);
+      } else {
+        // Generate seasons from premiere_year
+        const yearsForSeasonsQuery = `
+          SELECT DISTINCT premiere_year as year
+          FROM __production 
+          WHERE premiere_year IS NOT NULL 
+            AND premiere_year > 1900 
+            AND premiere_year <= EXTRACT(YEAR FROM CURRENT_DATE) + 1
+          ORDER BY premiere_year DESC
+          LIMIT 50
+        `;
+        const yearsForSeasonsResult = await pool.query(yearsForSeasonsQuery);
+        const uniqueYears = yearsForSeasonsResult.rows.map(row => parseInt(row.year));
+        
+        // Generate season strings (e.g., "2023-2024", "2022-2023")
+        const seasonSet = new Set();
+        uniqueYears.forEach(year => {
+          // Each year can be part of two seasons
+          seasonSet.add(`${year-1}-${year}`); // e.g., 2022-2023 for year 2023
+          seasonSet.add(`${year}-${year+1}`); // e.g., 2023-2024 for year 2023
+        });
+        
+        // Sort descending and take recent ones
+        seasons = Array.from(seasonSet)
+          .sort((a, b) => {
+            const yearA = parseInt(a.split('-')[0]);
+            const yearB = parseInt(b.split('-')[0]);
+            return yearB - yearA;
+          })
+          .slice(0, 30); // Keep last 30 seasons
+        
+        console.log('✅ Generated seasons from premiere_year:', seasons.length);
+      }
+    } catch (seasonError) {
+      console.log('⚠️ Could not fetch/generate seasons:', seasonError.message);
+      // Fallback: generate last 10 seasons
+      const currentYear = new Date().getFullYear();
+      for (let i = 0; i < 10; i++) {
+        seasons.push(`${currentYear - i - 1}-${currentYear - i}`);
+      }
+    }
     
     console.log('✅ Production filter options:', {
       genres: genres.length,
@@ -4010,7 +7825,9 @@ router.get('/filter-options/productions', async (req, res) => {
       languages: languages.length,
       cities: cities.length,
       institutions: institutions.length,
-      years: years.length
+      years: years.length,
+      performanceTypes: performanceTypes.length,
+      seasons: seasons.length
     });
     
     res.json({
@@ -4021,7 +7838,9 @@ router.get('/filter-options/productions', async (req, res) => {
         languages,
         cities,
         institutions,
-        years
+        years,
+        performanceTypes, // FIX #12: Added performance types
+        seasons // NEW: Added seasons
       }
     });
   } catch (error) {
@@ -4036,38 +7855,54 @@ router.get('/filter-options/productions', async (req, res) => {
 router.get('/filter-options/works', async (req, res) => {
   try {
     console.log('🔍 Getting works filter options...');
-      // Get ALL categories from __work_category table - no limits
+    
+    // Get ALL categories from __work_category table with IDs
     const categoriesQuery = `
-      SELECT DISTINCT wc.name 
+      SELECT wc.id, wc.name 
       FROM __work_category wc
-      LEFT JOIN __work w ON w.category_id = wc.id
       WHERE wc.name IS NOT NULL AND wc.name != ''
       ORDER BY wc.name
     `;
     const categoriesResult = await pool.query(categoriesQuery);
-    const existingCategories = categoriesResult.rows.map(row => row.name);
     
-    // Get approved work category vocabulary items
-    const approvedCategoriesQuery = `
-      SELECT DISTINCT requested_value 
-      FROM vocabulary_requests 
-      WHERE entity_type = 'work' 
-        AND request_type = 'category' 
-        AND status = 'approved' 
-        AND requested_value IS NOT NULL 
-        AND requested_value != ''
-      ORDER BY requested_value
-    `;
-    const approvedCategoriesResult = await pool.query(approvedCategoriesQuery);
-    const approvedCategories = approvedCategoriesResult.rows.map(row => row.requested_value);
-      // Add hardcoded categories from work forms
+    // Return categories as objects with id and name
+    let categories = categoriesResult.rows.map(row => ({
+      id: row.id,
+      value: row.id,
+      name: row.name,
+      label: row.name
+    }));
+    
+    // Hardcoded categories to ensure we always have complete list
     const hardcodedCategories = [
-      'Teatru', 'Roman', 'Poezie', 'Dramă', 'Nuvelă', 'Eseu', 'Proză', 'Operă', 'Operetă', 'Musical', 'Balet'
+      { id: 1, value: 1, name: 'Teatru', label: 'Teatru' },
+      { id: 2, value: 2, name: 'Muzică', label: 'Muzică' },
+      { id: 3, value: 3, name: 'Operă', label: 'Operă' },
+      { id: 4, value: 4, name: 'Operetă', label: 'Operetă' },
+      { id: 5, value: 5, name: 'Balet', label: 'Balet' },
+      { id: 6, value: 6, name: 'Musical', label: 'Musical' },
+      { id: 7, value: 7, name: 'Roman', label: 'Roman' },
+      { id: 8, value: 8, name: 'Poezie', label: 'Poezie' },
+      { id: 9, value: 9, name: 'Dramă', label: 'Dramă' },
+      { id: 10, value: 10, name: 'Nuvelă', label: 'Nuvelă' },
+      { id: 11, value: 11, name: 'Eseu', label: 'Eseu' },
+      { id: 12, value: 12, name: 'Proză', label: 'Proză' }
     ];
     
-    // Combine all sources: existing DB + approved vocabulary + hardcoded options
-    let allCategories = [...new Set([...existingCategories, ...approvedCategories, ...hardcodedCategories])];
-    const categories = allCategories.sort();    // Get ALL genres from works table - no limits
+    // Merge DB categories with hardcoded ones (DB takes priority for existing IDs)
+    const dbCategoryNames = new Set(categories.map(c => c.name.toLowerCase()));
+    for (const hc of hardcodedCategories) {
+      if (!dbCategoryNames.has(hc.name.toLowerCase())) {
+        categories.push(hc);
+      }
+    }
+    
+    // Sort alphabetically
+    categories.sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+    
+    console.log('📊 Categories loaded:', categories.length);
+
+    // Get ALL genres from works table - no limits
     const genresQuery = `
       SELECT DISTINCT genre 
       FROM __work 
@@ -4228,43 +8063,143 @@ router.get('/filter-options/works', async (req, res) => {
 });
 
 // Get filter options for institutions
+// FIX #10: Include organization types in the unified view
 router.get('/filter-options/institutions', async (req, res) => {
   try {
     console.log('🔍 Getting institution filter options...');
     
-    // Get institution types
-    const typesQuery = `
-      SELECT DISTINCT type 
-      FROM __institution 
-      WHERE type IS NOT NULL 
-        AND type != '' 
-      ORDER BY type
-    `;
+    // Check if __organization table exists
+    let organizationTableExists = false;
+    try {
+      const tableCheck = await pool.query(`
+        SELECT EXISTS (
+          SELECT FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+          AND table_name = '__organization'
+        ) as exists
+      `);
+      organizationTableExists = tableCheck.rows[0]?.exists === true;
+    } catch (e) {
+      console.log('⚠️ Could not check for __organization table:', e.message);
+    }
+    
+    let typesQuery, citiesQuery, countriesQuery;
+    
+    if (organizationTableExists) {
+      // Get institution types (from both __institution and __organization)
+      typesQuery = `
+        SELECT DISTINCT type_name FROM (
+          -- Institution types from __institution_type
+          SELECT it.name as type_name 
+          FROM __institution_type it 
+          WHERE it.name IS NOT NULL AND it.name != ''
+          
+          UNION
+          
+          -- Direct type field from __institution
+          SELECT i.type as type_name
+          FROM __institution i
+          WHERE i.type IS NOT NULL AND i.type != ''
+          
+          UNION
+          
+          -- Organization types
+          SELECT COALESCE(o.type, 'Organizație') as type_name
+          FROM __organization o
+          WHERE o.type IS NOT NULL AND o.type != ''
+          
+          UNION
+          
+          -- Add default organization type
+          SELECT 'Organizație' as type_name
+          UNION
+          SELECT 'Trupă' as type_name
+          UNION
+          SELECT 'Ansamblu' as type_name
+          UNION
+          SELECT 'Companie' as type_name
+        ) types
+        ORDER BY type_name
+      `;
+      
+      // Get cities (from both institutions and organizations)
+      citiesQuery = `
+        SELECT DISTINCT city FROM (
+          SELECT city FROM __institution WHERE city IS NOT NULL AND city != ''
+          UNION
+          SELECT city FROM __organization WHERE city IS NOT NULL AND city != ''
+        ) cities
+        ORDER BY city
+      `;
+      
+      // Get countries (from both institutions and organizations)
+      countriesQuery = `
+        SELECT DISTINCT country FROM (
+          SELECT country FROM __institution WHERE country IS NOT NULL AND country != ''
+          UNION
+          SELECT country FROM __organization WHERE country IS NOT NULL AND country != ''
+        ) countries
+        ORDER BY country
+      `;
+    } else {
+      // Fallback: Only institutions
+      typesQuery = `
+        SELECT DISTINCT type_name FROM (
+          SELECT it.name as type_name 
+          FROM __institution_type it 
+          WHERE it.name IS NOT NULL AND it.name != ''
+          
+          UNION
+          
+          SELECT i.type as type_name
+          FROM __institution i
+          WHERE i.type IS NOT NULL AND i.type != ''
+        ) types
+        ORDER BY type_name
+      `;
+      
+      citiesQuery = `
+        SELECT DISTINCT city 
+        FROM __institution 
+        WHERE city IS NOT NULL AND city != ''
+        ORDER BY city
+      `;
+      
+      countriesQuery = `
+        SELECT DISTINCT country 
+        FROM __institution 
+        WHERE country IS NOT NULL AND country != ''
+        ORDER BY country
+      `;
+    }
+    
     const typesResult = await pool.query(typesQuery);
-    const types = typesResult.rows.map(row => row.type);
+    // FIX: Return types as {value, label} objects for exact matching
+    const types = typesResult.rows.map(row => ({
+      value: row.type_name,
+      label: row.type_name
+    }));
     
-    // Get cities
-    const citiesQuery = `
-      SELECT DISTINCT city 
-      FROM __institution 
-      WHERE city IS NOT NULL 
-        AND city != '' 
-      ORDER BY city
-    `;
     const citiesResult = await pool.query(citiesQuery);
-    const cities = citiesResult.rows.map(row => row.city);
+    // FIX: Return cities as {value, label} objects for exact matching
+    const cities = citiesResult.rows.map(row => ({
+      value: row.city,
+      label: row.city
+    }));
     
-    // Get countries
-    const countriesQuery = `
-      SELECT DISTINCT c.name 
-      FROM __institution i
-      LEFT JOIN __country c ON i.country_id = c.id
-      WHERE c.name IS NOT NULL 
-        AND c.name != ''
-      ORDER BY c.name
-    `;
     const countriesResult = await pool.query(countriesQuery);
-    const countries = countriesResult.rows.map(row => row.name);
+    // FIX: Return countries as {value, label} objects for exact matching
+    const countries = countriesResult.rows.map(row => ({
+      value: row.country,
+      label: row.country
+    }));
+    
+    // FIX #10: Add entity types for filtering (only if organizations table exists)
+    const entityTypes = organizationTableExists ? [
+      { value: '', label: 'Toate' },
+      { value: 'institution', label: 'Instituții' },
+      { value: 'organization', label: 'Organizații' }
+    ] : [];
     
     console.log(`✅ Found institution filter options: ${types.length} types, ${cities.length} cities, ${countries.length} countries`);
     
@@ -4273,7 +8208,8 @@ router.get('/filter-options/institutions', async (req, res) => {
       data: {
         types,
         cities,
-        countries
+        countries,
+        entityTypes
       }
     });
   } catch (error) {
@@ -4370,17 +8306,55 @@ router.get('/filter-options/persons', async (req, res) => {
       // Comprehensive fallback list
       countries = ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Bulgaria', 'Serbia', 'Marea Britanie', 'SUA', 'Spania', 'Rusia', 'Polonia', 'Cehia', 'Slovacia', 'Croația', 'Slovenia', 'Grecia', 'Turcia', 'Portugalia', 'Olanda', 'Belgia', 'Danemarca', 'Suedia', 'Norvegia', 'Finlanda', 'Elveția', 'Canada', 'Australia', 'Japonia', 'China', 'India', 'Brazilia', 'Argentina', 'Mexic', 'Chile', 'Peru', 'Columbia', 'Venezuela', 'Ecuador', 'Uruguay', 'Bolivia', 'Paraguay', 'Guyana', 'Suriname', 'Republica Moldova', 'Ucraina', 'Belarus', 'Lituania', 'Letonia', 'Estonia'];
     }
-    
-    console.log('✅ Person filter options:', {
+      console.log('✅ Person filter options:', {
       professions: professions.length,
       countries: countries.length
     });
+    
+    // Get performance types from __person_performance_type table
+    let performanceTypes = [];
+    try {
+      const performanceTypesQuery = `
+        SELECT DISTINCT name 
+        FROM __person_performance_type 
+        WHERE name IS NOT NULL AND name != ''
+        ORDER BY name
+      `;
+      const performanceTypesResult = await pool.query(performanceTypesQuery);
+      performanceTypes = performanceTypesResult.rows.map(row => row.name);
+      console.log('✅ Got performance types:', performanceTypes.length);
+    } catch (error) {
+      console.log('⚠️ Performance types query failed:', error.message);
+      performanceTypes = [];
+    }
+    
+    // Get qualifiers - using the same logic as /qualifications endpoint
+    let qualifiers = [];
+    try {
+      const qualifiersQuery = `
+        SELECT DISTINCT qualifier 
+        FROM __person 
+        WHERE qualifier IS NOT NULL 
+          AND qualifier != '' 
+          AND qualifier != 'Unknown'
+          AND LENGTH(TRIM(qualifier)) > 2
+        ORDER BY qualifier
+      `;
+      const qualifiersResult = await pool.query(qualifiersQuery);
+      qualifiers = qualifiersResult.rows.map(row => row.qualifier);
+      console.log('✅ Got qualifiers:', qualifiers.length);
+    } catch (error) {
+      console.log('⚠️ Qualifiers query failed:', error.message);
+      qualifiers = [];
+    }
     
     res.json({
       success: true,
       data: {
         professions,
-        countries
+        countries,
+        performanceTypes,
+        qualifiers
       }
     });} catch (error) {
     console.error('❌ Error getting person filter options:', error);
@@ -4455,7 +8429,8 @@ router.get('/qualifications', async (req, res) => {
 router.get('/countries', async (req, res) => {
   try {
     console.log('🔍 Getting countries for dropdown...');
-      // Get countries from both nationality field and __country table
+    
+    // Get countries from multiple sources: __country table, __person nationality, and approved vocabulary requests
     const countriesQuery = `
       SELECT DISTINCT c.name as nationality
       FROM __country c
@@ -4469,48 +8444,25 @@ router.get('/countries', async (req, res) => {
         AND nationality != 'Unknown'
         AND LENGTH(TRIM(nationality)) > 1
       UNION
-      SELECT DISTINCT 'România' as nationality
-      UNION
-      SELECT DISTINCT 'Germania' as nationality
-      UNION
-      SELECT DISTINCT 'Franța' as nationality
-      UNION
-      SELECT DISTINCT 'Italia' as nationality
-      UNION
-      SELECT DISTINCT 'Spania' as nationality
-      UNION
-      SELECT DISTINCT 'Marea Britanie' as nationality
-      UNION
-      SELECT DISTINCT 'SUA' as nationality
-      UNION
-      SELECT DISTINCT 'Canada' as nationality
-      UNION
-      SELECT DISTINCT 'Rusia' as nationality
-      UNION
-      SELECT DISTINCT 'Ucraina' as nationality
-      UNION
-      SELECT DISTINCT 'Republica Moldova' as nationality
-      UNION
-      SELECT DISTINCT 'Ungaria' as nationality
-      UNION
-      SELECT DISTINCT 'Bulgaria' as nationality
-      UNION
-      SELECT DISTINCT 'Serbia' as nationality
+      SELECT DISTINCT requested_value as nationality
+      FROM vocabulary_requests
+      WHERE entity_type = 'person' 
+        AND request_type = 'country'
+        AND status = 'approved'
+        AND requested_value IS NOT NULL
+        AND requested_value != ''
       ORDER BY nationality
     `;
     const result = await pool.query(countriesQuery);
     const countries = result.rows.map(row => row.nationality);
     
-    console.log('✅ Countries loaded:', countries.length, 'items');
+    console.log('✅ Countries loaded from DB:', countries.length, 'items');
     
     res.json(countries);
   } catch (error) {
     console.error('❌ Error getting countries:', error);
-    res.status(500).json([
-      'România', 'Franța', 'Germania', 'Italia', 'Spania', 
-      'Marea Britanie', 'SUA', 'Canada', 'Rusia', 'Ucraina', 
-      'Republica Moldova', 'Ungaria', 'Bulgaria', 'Serbia'
-    ]);
+    // Fallback - return empty array, let frontend handle it
+    res.status(500).json([]);
   }
 });
 
@@ -4574,78 +8526,453 @@ router.get('/professions', async (req, res) => {
   }
 });
 
-// ============= ASSOCIATION ENDPOINTS =============
+// ===== BIBLIOGRAPHY ROUTES =====
 
-// GET /productions/:id/persons - Get persons associated with a production
-router.get('/productions/:id/persons', async (req, res) => {  try {
+// Ensure bibliography table exists
+const ensureBibliographyTableExists = async () => {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS __production_bibliography (
+        id SERIAL PRIMARY KEY,
+        production_id INTEGER NOT NULL REFERENCES __production(id) ON DELETE CASCADE,
+        article_title VARCHAR(500),
+        publication_title VARCHAR(500),
+        author VARCHAR(255),
+        publication_year INTEGER,
+        publication_date DATE,
+        url TEXT,
+        notes TEXT,
+        rank INTEGER DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    // Create index for faster lookups
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_production_bibliography_production_id 
+      ON __production_bibliography(production_id)
+    `);
+    
+    console.log('✅ __production_bibliography table ensured');
+  } catch (error) {
+    console.error('❌ Error creating bibliography table:', error.message);
+  }
+};
+
+// Call once at startup
+ensureBibliographyTableExists();
+
+// GET /productions/:id/bibliography - Get bibliography entries for a production
+router.get('/productions/:id/bibliography', async (req, res) => {
+  try {
     const { id } = req.params;
 
-    // Combined query to get both cast and performance data
-    const query = `
-      WITH cast_data AS (
-        SELECT 
-          p.id,
-          p.first_name,
-          p.last_name,
-          p.qualifier,
-          c.code as role,
-          c.code as cast_role,
-          p.qualifier as profession,
-          'cast' as source_type
-        FROM __cast c
-        LEFT JOIN __person p ON c.performer_id = p.id
-        WHERE c.production_id = $1
-      ),      performance_data AS (
-        SELECT 
-          p.id,
-          p.first_name,
-          p.last_name,
-          p.qualifier,
-          CASE 
-            WHEN pf.rank = 1 THEN 'Autor'
-            WHEN pf.rank = 2 THEN 'Regizor'
-            WHEN pf.rank = 3 THEN 'Actor principal'
-            WHEN pf.rank > 3 THEN 'Colaborator'
-            ELSE CONCAT('Rol ', pf.rank)
-          END as role,
-          CASE 
-            WHEN pf.rank = 1 THEN 'Autor'
-            WHEN pf.rank = 2 THEN 'Regizor'
-            WHEN pf.rank = 3 THEN 'Actor principal'
-            WHEN pf.rank > 3 THEN 'Colaborator'
-            ELSE CONCAT('Rol ', pf.rank)
-          END as cast_role,
-          p.qualifier as profession,
-          'performance' as source_type
-        FROM __performance pf
-        LEFT JOIN __person p ON pf.performer_id = p.id
+    const result = await pool.query(`
+      SELECT *
+      FROM __production_bibliography
+      WHERE production_id = $1
+      ORDER BY rank ASC, publication_year DESC, id DESC
+    `, [id]);
+
+    console.log(`✅ Found ${result.rows.length} bibliography entries for production ${id}`);
+    
+    res.json({
+      success: true,
+      bibliography: result.rows
+    });
+  } catch (error) {
+    console.error('❌ Error getting bibliography:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get bibliography' 
+    });
+  }
+});
+
+// POST /productions/:id/bibliography - Add bibliography entry
+router.post('/productions/:id/bibliography', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { article_title, publication_title, author, publication_year, publication_date, url, notes, rank } = req.body;
+
+    const result = await pool.query(`
+      INSERT INTO __production_bibliography 
+        (production_id, article_title, publication_title, author, publication_year, publication_date, url, notes, rank)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `, [id, article_title, publication_title, author, publication_year, publication_date, url, notes, rank || 1]);
+
+    console.log(`✅ Added bibliography entry for production ${id}`);
+    
+    res.json({
+      success: true,
+      bibliography: result.rows[0]
+    });
+  } catch (error) {
+    console.error('❌ Error adding bibliography:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to add bibliography entry' 
+    });
+  }
+});
+
+// PUT /bibliography/:id - Update bibliography entry
+router.put('/bibliography/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { article_title, publication_title, author, publication_year, publication_date, url, notes, rank } = req.body;
+
+    const result = await pool.query(`
+      UPDATE __production_bibliography
+      SET 
+        article_title = COALESCE($1, article_title),
+        publication_title = COALESCE($2, publication_title),
+        author = COALESCE($3, author),
+        publication_year = COALESCE($4, publication_year),
+        publication_date = COALESCE($5, publication_date),
+        url = COALESCE($6, url),
+        notes = COALESCE($7, notes),
+        rank = COALESCE($8, rank),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $9
+      RETURNING *
+    `, [article_title, publication_title, author, publication_year, publication_date, url, notes, rank, id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Bibliography entry not found'
+      });
+    }
+
+    console.log(`✅ Updated bibliography entry ${id}`);
+    
+    res.json({
+      success: true,
+      bibliography: result.rows[0]
+    });
+  } catch (error) {
+    console.error('❌ Error updating bibliography:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to update bibliography entry' 
+    });
+  }
+});
+
+// DELETE /bibliography/:id - Delete bibliography entry
+router.delete('/bibliography/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(`
+      DELETE FROM __production_bibliography
+      WHERE id = $1
+      RETURNING *
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: 'Bibliography entry not found'
+      });
+    }
+
+    console.log(`✅ Deleted bibliography entry ${id}`);
+    
+    res.json({
+      success: true,
+      message: 'Bibliography entry deleted'
+    });
+  } catch (error) {
+    console.error('❌ Error deleting bibliography:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to delete bibliography entry' 
+    });
+  }
+});
+
+// ============= ASSOCIATION ENDPOINTS =============
+
+// DEBUG: Test endpoint to check postgis data directly
+router.get('/test-postgis/:productionId', async (req, res) => {
+  try {
+    const { productionId } = req.params;
+    console.log('🔍 DEBUG: Testing data for production:', productionId);
+    
+    const results = {};
+    
+    // Test 0: Check current database
+    try {
+      const r0 = await pool.query('SELECT current_database() as db');
+      results.current_database = r0.rows[0].db;
+    } catch (e) {
+      results.db_error = e.message;
+    }
+    
+    // Test: Check production in public schema
+    try {
+      const rProd = await pool.query('SELECT id, name_ro, title, title_ro FROM public.__production WHERE id = $1', [productionId]);
+      results.production_in_public = rProd.rows.length > 0 ? rProd.rows[0] : 'NOT FOUND';
+    } catch (e) {
+      results.production_public_error = e.message;
+    }
+    
+    // Test: Check production in postgis schema
+    try {
+      const rProdPost = await pool.query('SELECT id, name_ro, title, title_ro FROM postgis.__production WHERE id = $1', [productionId]);
+      results.production_in_postgis = rProdPost.rows.length > 0 ? rProdPost.rows[0] : 'NOT FOUND';
+    } catch (e) {
+      results.production_postgis_error = e.message;
+    }
+    
+    // Test: Count performances in PUBLIC schema
+    try {
+      const r1 = await pool.query('SELECT COUNT(*) as cnt FROM public.__performance WHERE production_id = $1', [productionId]);
+      results.performance_count_public = r1.rows[0].cnt;
+    } catch (e) {
+      results.performance_public_error = e.message;
+    }
+    
+    // Test: Get actual performance data from PUBLIC
+    try {
+      const r3 = await pool.query(`
+        SELECT pf.id, pf.performer_id, p.first_name, p.last_name, pt.name as type_name
+        FROM public.__performance pf
+        LEFT JOIN public.__person p ON pf.performer_id = p.id
+        LEFT JOIN public.__performance_type pt ON pf.type_id = pt.id
         WHERE pf.production_id = $1
-      ),
-      combined_data AS (
-        SELECT * FROM performance_data
-        UNION ALL
-        SELECT * FROM cast_data
-        WHERE id NOT IN (SELECT id FROM performance_data WHERE id IS NOT NULL)
-      )
+        LIMIT 10
+      `, [productionId]);
+      results.performance_data_public = r3.rows;
+    } catch (e) {
+      results.performance_data_public_error = e.message;
+    }
+    
+    // Test: Count cast in PUBLIC schema
+    try {
+      const r2 = await pool.query('SELECT COUNT(*) as cnt FROM public.__cast WHERE production_id = $1', [productionId]);
+      results.cast_count_public = r2.rows[0].cnt;
+    } catch (e) {
+      results.cast_public_error = e.message;
+    }
+    
+    // Test: Get actual cast data from PUBLIC
+    try {
+      const r4 = await pool.query(`
+        SELECT c.id, c.performer_id, c.character, p.first_name, p.last_name
+        FROM public.__cast c
+        LEFT JOIN public.__person p ON c.performer_id = p.id
+        WHERE c.production_id = $1
+        LIMIT 10
+      `, [productionId]);
+      results.cast_data_public = r4.rows;
+    } catch (e) {
+      results.cast_data_public_error = e.message;
+    }
+    
+    // Test: Count performances in POSTGIS schema
+    try {
+      const r1p = await pool.query('SELECT COUNT(*) as cnt FROM postgis.__performance WHERE production_id = $1', [productionId]);
+      results.performance_count_postgis = r1p.rows[0].cnt;
+    } catch (e) {
+      results.performance_postgis_error = e.message;
+    }
+    
+    // Test: Get actual performance data from POSTGIS
+    try {
+      const r3p = await pool.query(`
+        SELECT pf.id, pf.performer_id, p.first_name, p.last_name, pt.name as type_name
+        FROM postgis.__performance pf
+        LEFT JOIN postgis.__person p ON pf.performer_id = p.id
+        LEFT JOIN postgis.__performance_type pt ON pf.type_id = pt.id
+        WHERE pf.production_id = $1
+        LIMIT 10
+      `, [productionId]);
+      results.performance_data_postgis = r3p.rows;
+    } catch (e) {
+      results.performance_data_postgis_error = e.message;
+    }
+    
+    // Test: Count cast in POSTGIS schema
+    try {
+      const r2p = await pool.query('SELECT COUNT(*) as cnt FROM postgis.__cast WHERE production_id = $1', [productionId]);
+      results.cast_count_postgis = r2p.rows[0].cnt;
+    } catch (e) {
+      results.cast_postgis_error = e.message;
+    }
+    
+    // Test: Get actual cast data from POSTGIS
+    try {
+      const r4p = await pool.query(`
+        SELECT c.id, c.performer_id, c.character, p.first_name, p.last_name
+        FROM postgis.__cast c
+        LEFT JOIN postgis.__person p ON c.performer_id = p.id
+        WHERE c.production_id = $1
+        LIMIT 10
+      `, [productionId]);
+      results.cast_data_postgis = r4p.rows;
+    } catch (e) {
+      results.cast_data_postgis_error = e.message;
+    }
+    
+    console.log('🔍 DEBUG results:', JSON.stringify(results, null, 2));
+    res.json({ success: true, debug: results });
+  } catch (error) {
+    console.error('DEBUG error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /productions/:id/persons - Get persons associated with a production
+// Returns BOTH creative team (performances) AND cast (actors with roles)
+// IMPORTANT: Searches in BOTH public schema AND postgis schema (for legacy data)
+router.get('/productions/:id/persons', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🎭 Fetching persons for production:', id);
+    
+    // Helper function to build the persons query for a specific schema
+    // Note: postgis schema doesn't have __organization table, so we skip that part
+    const buildPersonsQuery = (schema = 'public', includeOrgs = true) => {
+      const performancePersonsCTE = `
+      performance_persons AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          pt.name as performance_type,
+          pt."rank" as type_rank,
+          pf."rank" as performer_rank,
+          NULL::text as character_role,
+          'performance' as source_type,
+          NULL::text as organization_name,
+          pt.id as performance_type_id
+        FROM ${schema}.__performance pf
+        INNER JOIN ${schema}.__person p ON pf.performer_id = p.id
+        LEFT JOIN ${schema}.__performance_type pt ON pf.type_id = pt.id
+        WHERE pf.production_id = $1 
+          AND pf.performer_id IS NOT NULL 
+          AND p.id IS NOT NULL
+      )`;
+      
+      const performanceOrgsCTE = includeOrgs ? `,
+      performance_orgs AS (
+        SELECT 
+          o.id * -1 as id,
+          o.name as first_name,
+          '' as last_name,
+          o.type as qualifier,
+          pt.name as performance_type,
+          pt."rank" as type_rank,
+          pf."rank" as performer_rank,
+          NULL::text as character_role,
+          'organization' as source_type,
+          o.name as organization_name,
+          pt.id as performance_type_id
+        FROM ${schema}.__performance pf
+        INNER JOIN ${schema}.__organization o ON pf.organization_id = o.id
+        LEFT JOIN ${schema}.__performance_type pt ON pf.type_id = pt.id
+        WHERE pf.production_id = $1 
+          AND pf.organization_id IS NOT NULL
+      )` : '';
+      
+      const castPersonsCTE = `,
+      cast_persons AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          'Actor' as performance_type,
+          999 as type_rank,
+          COALESCE(c."rank", c.id) as performer_rank,
+          c.character as character_role,
+          'cast' as source_type,
+          NULL::text as organization_name,
+          NULL::integer as performance_type_id
+        FROM ${schema}.__cast c
+        INNER JOIN ${schema}.__person p ON c.performer_id = p.id
+        WHERE c.production_id = $1 
+          AND c.performer_id IS NOT NULL 
+          AND p.id IS NOT NULL
+      )`;
+      
+      const unionParts = includeOrgs 
+        ? 'SELECT * FROM performance_persons UNION ALL SELECT * FROM performance_orgs UNION ALL SELECT * FROM cast_persons'
+        : 'SELECT * FROM performance_persons UNION ALL SELECT * FROM cast_persons';
+      
+      return `
+      WITH ${performancePersonsCTE}${performanceOrgsCTE}${castPersonsCTE}
+      
       SELECT 
         id,
         first_name,
         last_name,
         qualifier,
-        role,
-        cast_role,
-        profession,
-        source_type
-      FROM combined_data
+        performance_type as role,
+        character_role as cast_role,
+        qualifier as profession,
+        source_type,
+        organization_name,
+        type_rank,
+        performer_rank
+      FROM (
+        ${unionParts}
+      ) AS combined
       WHERE id IS NOT NULL
       ORDER BY 
-        CASE 
-          WHEN source_type = 'performance' THEN 0 
-          ELSE 1 
-        END,
-        last_name, 
-        first_name
-    `;    const result = await pool.query(query, [id]);
+        type_rank ASC NULLS LAST,
+        performer_rank ASC NULLS LAST,
+        source_type ASC,
+        last_name ASC NULLS LAST, 
+        first_name ASC NULLS LAST
+    `;
+    };
+    
+    // STEP 1: Try PUBLIC schema FIRST (where most data should be)
+    let result = { rows: [] };
+    try {
+      result = await pool.query(buildPersonsQuery('public', true), [id]);
+      console.log('📊 Public schema result:', result.rows.length, 'persons found');
+    } catch (publicError) {
+      console.log('⚠️ Public schema query failed:', publicError.message);
+    }
+      // STEP 2: If no results in public, try postgis schema in CURRENT database
+    if (result.rows.length === 0) {
+      console.log('🔄 No data in public schema, trying REDACTED_v2.postgis schema...');
+      try {
+        result = await pool.query(buildPersonsQuery('postgis', false), [id]);
+        console.log('📊 Postgis schema (current DB) result:', result.rows.length, 'persons found');
+      } catch (postgisError) {
+        console.log('⚠️ Postgis schema query failed:', postgisError.message);
+      }
+    }
+    
+    // STEP 3: If STILL no results, try OLD database 'REDACTED' (star.cimec.ro legacy)
+    if (result.rows.length === 0) {
+      console.log('🔄 No data in REDACTED_v2, trying OLD database (REDACTED)...');
+      try {
+        const { getProductionPool } = require('../config/database');
+        const oldPool = getProductionPool();
+        
+        if (oldPool) {
+          console.log('📊 Querying OLD database postgis schema...');
+          result = await oldPool.query(buildPersonsQuery('postgis', false), [id]);
+          console.log('📊 OLD database result:', result.rows.length, 'persons found');
+        } else {
+          console.log('⚠️ OLD database pool not available');
+        }
+      } catch (oldDbError) {
+        console.log('⚠️ OLD database query failed:', oldDbError.message);
+      }
+    }
+    
+    console.log('✅ Final persons result for production', id, ':', result.rows.length, 'persons found');
     
     res.json({
       success: true,
@@ -4925,89 +9252,92 @@ router.get('/persons/:id/works', async (req, res) => {
 });
 
 // GET /institutions/:id/persons - Get persons associated with an institution
+// Returns unique persons who worked at this institution, grouped by their primary profession
 router.get('/institutions/:id/persons', async (req, res) => {
   try {
     const { id } = req.params;
     console.log('🏛️👥 Getting persons for institution:', id);
 
-    // Enhanced query to include role information from cast and performance tables
+    // Query to get unique persons with their professions
+    // Uses __person.qualifier or profession as primary role indicator
     const query = `
-      WITH person_roles AS (
-        SELECT DISTINCT 
-          p.*,
+      WITH institution_persons AS (
+        SELECT DISTINCT ON (p.id)
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.biography,
+          p.biography_en,
+          p.birth_year,
+          p.death_year,
+          p.image_url,
+          p.qualifier,
+          p.profession,
+          p.country_id,
+          p.other_names,
+          p.sex,
+          p.nationality,
+          p.dates,
+          p.birth_place,
+          p.death_place,
+          p.education,
+          p.awards,
+          p.achievements,
+          p.career_highlights,
+          p.wikipedia_url,
+          p.imdb_url,
+          p.cinemagia_url,
           CONCAT(p.first_name, ' ', p.last_name) as full_name,
-          COUNT(DISTINCT prod.id) as productions_count,
-          -- Collect roles from cast table
-          ARRAY_AGG(DISTINCT CASE WHEN c.code IS NOT NULL AND c.code != '' THEN c.code END) 
-            FILTER (WHERE c.code IS NOT NULL AND c.code != '') as cast_roles,
-          -- Collect roles from performance table based on rank
-          ARRAY_AGG(DISTINCT CASE 
-            WHEN pf.rank = 1 THEN 'Autor'
-            WHEN pf.rank = 2 THEN 'Regizor'
-            WHEN pf.rank = 3 THEN 'Actor principal'
-            WHEN pf.rank > 3 THEN 'Participant'
-            ELSE NULL
-          END) FILTER (WHERE pf.rank IS NOT NULL) as performance_roles,
-          -- Determine primary role based on qualifier, profession, or most common cast role
-          CASE 
-            WHEN p.qualifier IS NOT NULL AND p.qualifier != '' THEN p.qualifier
-            WHEN COUNT(CASE WHEN c.code ILIKE '%regizor%' OR c.code ILIKE '%director%' THEN 1 END) > 0 THEN 'Regizor'
-            WHEN COUNT(CASE WHEN c.code ILIKE '%actor%' OR c.code ILIKE '%actriță%' THEN 1 END) > 0 THEN 'Actor'
-            WHEN COUNT(CASE WHEN c.code ILIKE '%dramaturg%' OR c.code ILIKE '%autor%' THEN 1 END) > 0 THEN 'Dramaturg'
-            WHEN COUNT(CASE WHEN c.code ILIKE '%scenograf%' THEN 1 END) > 0 THEN 'Scenograf'
-            WHEN COUNT(CASE WHEN c.code ILIKE '%coregraf%' THEN 1 END) > 0 THEN 'Coregraf'
-            ELSE 'Colaborator'
-          END as primary_role
+          -- Use qualifier or profession as the primary role
+          COALESCE(NULLIF(p.qualifier, ''), NULLIF(p.profession, ''), 'Colaborator') as role,
+          -- Count productions for this person at this institution
+          (
+            SELECT COUNT(DISTINCT prod2.id) 
+            FROM __cast c2 
+            JOIN __production prod2 ON c2.production_id = prod2.id 
+            WHERE c2.performer_id = p.id AND prod2.institution_id = $1
+          ) as productions_count
         FROM __person p
         JOIN __cast c ON p.id = c.performer_id
         JOIN __production prod ON c.production_id = prod.id
-        LEFT JOIN __performance pf ON pf.performer_id = p.id AND pf.production_id = prod.id
         WHERE prod.institution_id = $1
-        GROUP BY p.id, p.first_name, p.last_name, p.biography, p.birth_year, p.death_year, 
-                 p.image_url, p.qualifier, p.country_id, p.other_names, p.sex, p.nationality
+        ORDER BY p.id
       )
       SELECT 
         *,
-        -- Create a consolidated role description
-        CASE 
-          WHEN array_length(cast_roles, 1) > 0 AND array_length(performance_roles, 1) > 0 THEN
-            CONCAT(primary_role, ' (', array_to_string(cast_roles || performance_roles, ', '), ')')
-          WHEN array_length(cast_roles, 1) > 0 THEN
-            CONCAT(primary_role, ' (', array_to_string(cast_roles, ', '), ')')
-          WHEN array_length(performance_roles, 1) > 0 THEN
-            CONCAT(primary_role, ' (', array_to_string(performance_roles, ', '), ')')
-          ELSE primary_role
-        END as role_description
-      FROM person_roles
+        role as role_description,
+        role as primary_role
+      FROM institution_persons
       ORDER BY 
-        CASE primary_role
-          WHEN 'Regizor' THEN 1
-          WHEN 'Director artistic' THEN 2
-          WHEN 'Dramaturg' THEN 3
-          WHEN 'Actor' THEN 4
-          WHEN 'Scenograf' THEN 5
-          WHEN 'Coregraf' THEN 6
+        -- Prioritize by role importance
+        CASE 
+          WHEN role ILIKE '%regizor%' OR role ILIKE '%director%' THEN 1
+          WHEN role ILIKE '%dramaturg%' OR role ILIKE '%autor%' THEN 2
+          WHEN role ILIKE '%scenograf%' THEN 3
+          WHEN role ILIKE '%coregraf%' THEN 4
+          WHEN role ILIKE '%actor%' OR role ILIKE '%actriță%' THEN 5
+          WHEN role ILIKE '%interpret%' THEN 6
           ELSE 7
         END,
+        productions_count DESC,
         last_name, first_name
     `;
 
     const result = await pool.query(query, [id]);
     
-    console.log(`✅ Found ${result.rows.length} persons with roles for institution ${id}`);
+    console.log(`✅ Found ${result.rows.length} unique persons for institution ${id}`);
     if (result.rows.length > 0) {
-      console.log('🔍 Sample person with role:', {
-        name: `${result.rows[0].first_name} ${result.rows[0].last_name}`,
-        primary_role: result.rows[0].primary_role,
-        role_description: result.rows[0].role_description,
-        cast_roles: result.rows[0].cast_roles,
-        performance_roles: result.rows[0].performance_roles
-      });
+      console.log('🔍 Sample persons:', result.rows.slice(0, 3).map(p => ({
+        name: `${p.first_name} ${p.last_name}`,
+        role: p.role,
+        productions_count: p.productions_count
+      })));
     }
     
     res.json({
       success: true,
-      persons: result.rows
+      persons: result.rows,
+      total: result.rows.length
     });  } catch (error) {
     console.error('❌ Error getting persons for institution:', error);
     console.error('Error details:', {
@@ -5280,8 +9610,7 @@ router.get('/homepage/latest-items', async (req, res) => {
         ORDER BY COALESCE(updated_at, NOW()) DESC
         LIMIT ${Math.ceil(limit / 4)}
       )
-      UNION ALL
-      (        SELECT 
+      UNION ALL      (        SELECT 
           'production' as type,
           id,
           title,
@@ -5289,10 +9618,26 @@ router.get('/homepage/latest-items', async (req, res) => {
           image_url,
           premiere_date::text as date_info,
           'production' as entity_type,
-          COALESCE(updated_at, premiere_date::timestamp, NOW()) as sort_date
+          COALESCE(
+            updated_at, 
+            CASE 
+              WHEN premiere_date ~ '^\\d{4}-\\d{2}-\\d{2}$' 
+              THEN premiere_date::timestamp 
+              ELSE NULL 
+            END,
+            NOW()
+          ) as sort_date
         FROM __production 
         WHERE title IS NOT NULL
-        ORDER BY COALESCE(updated_at, premiere_date::timestamp, NOW()) DESC
+        ORDER BY COALESCE(
+          updated_at, 
+          CASE 
+            WHEN premiere_date ~ '^\\d{4}-\\d{2}-\\d{2}$' 
+            THEN premiere_date::timestamp 
+            ELSE NULL 
+          END,
+          NOW()
+        ) DESC
         LIMIT ${Math.ceil(limit / 4)}
       )
       UNION ALL
@@ -6108,13 +10453,222 @@ router.post('/images/check/works', async (req, res) => {
     result.rows.forEach(row => {
       hasImagesMap[row.work_id] = true;
     });
-    
-    console.log(`✅ Checked ${ids.length} works, ${result.rows.length} have images`);
+      console.log(`✅ Checked ${ids.length} works, ${result.rows.length} have images`);
     
     res.json({ success: true, data: hasImagesMap });
   } catch (error) {
     console.error('❌ Error checking work images:', error);
     res.status(500).json({ success: false, error: 'Failed to check work images' });
+  }
+});
+
+// ============= ORGANIZATIONS CRUD ENDPOINTS =============
+// FIX #10: Support for companies/organizations in production credits
+
+// GET /organizations - List all organizations with pagination and search
+router.get('/organizations', async (req, res) => {
+  try {
+    const { 
+      page = 1, 
+      limit = 100, 
+      search = '',
+      type = '',
+      sort = 'name',
+      order = 'asc'
+    } = req.query;
+
+    const offset = (page - 1) * limit;
+    let query = 'SELECT * FROM __organization WHERE 1=1';
+    const params = [];
+    let paramIndex = 1;
+
+    // Search filter
+    if (search) {
+      query += ` AND (name ILIKE $${paramIndex} OR name_en ILIKE $${paramIndex})`;
+      params.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    // Type filter
+    if (type) {
+      query += ` AND type ILIKE $${paramIndex}`;
+      params.push(`%${type}%`);
+      paramIndex++;
+    }
+
+    // Sorting
+    const validSorts = ['name', 'type', 'founded_year', 'id'];
+    const sortColumn = validSorts.includes(sort) ? sort : 'name';
+    const sortOrder = order.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+    query += ` ORDER BY ${sortColumn} ${sortOrder}`;
+
+    // Pagination
+    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(limit, offset);
+
+    const result = await pool.query(query, params);
+
+    // Count total
+    let countQuery = 'SELECT COUNT(*) FROM __organization WHERE 1=1';
+    const countParams = [];
+    let countParamIndex = 1;
+
+    if (search) {
+      countQuery += ` AND (name ILIKE $${countParamIndex} OR name_en ILIKE $${countParamIndex})`;
+      countParams.push(`%${search}%`);
+      countParamIndex++;
+    }
+
+    if (type) {
+      countQuery += ` AND type ILIKE $${countParamIndex}`;
+      countParams.push(`%${type}%`);
+      countParamIndex++;
+    }
+
+    const countResult = await pool.query(countQuery, countParams);
+    const total = parseInt(countResult.rows[0].count);
+
+    console.log(`✅ Retrieved ${result.rows.length} organizations (page ${page})`);
+
+    res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching organizations:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch organizations' });
+  }
+});
+
+// GET /organizations/:id - Get single organization
+router.get('/organizations/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query('SELECT * FROM __organization WHERE id = $1', [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Organization not found' });
+    }
+
+    console.log(`✅ Retrieved organization: ${result.rows[0].name}`);
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error fetching organization:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch organization' });
+  }
+});
+
+// POST /organizations - Create new organization
+router.post('/organizations', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { name, name_en, type, country, city, founded_year, website, description, notes } = req.body;
+
+    if (!name) {
+      return res.status(400).json({ success: false, error: 'Organization name is required' });
+    }
+
+    const query = `
+      INSERT INTO __organization (name, name_en, type, country, city, founded_year, website, description, notes)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `;
+
+    const result = await pool.query(query, [
+      name, name_en, type, country, city, founded_year, website, description, notes
+    ]);
+
+    console.log(`✅ Created organization: ${result.rows[0].name}`);
+    res.status(201).json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error creating organization:', error);
+    res.status(500).json({ success: false, error: 'Failed to create organization' });
+  }
+});
+
+// PUT /organizations/:id - Update organization
+router.put('/organizations/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, name_en, type, country, city, founded_year, website, description, notes } = req.body;
+
+    const query = `
+      UPDATE __organization 
+      SET name = $1, name_en = $2, type = $3, country = $4, city = $5, 
+          founded_year = $6, website = $7, description = $8, notes = $9,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $10
+      RETURNING *
+    `;
+
+    const result = await pool.query(query, [
+      name, name_en, type, country, city, founded_year, website, description, notes, id
+    ]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Organization not found' });
+    }
+
+    console.log(`✅ Updated organization: ${result.rows[0].name}`);
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error updating organization:', error);
+    res.status(500).json({ success: false, error: 'Failed to update organization' });
+  }
+});
+
+// DELETE /organizations/:id - Delete organization
+router.delete('/organizations/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Check if organization is used in any performances
+    const checkQuery = 'SELECT COUNT(*) FROM __performance WHERE organization_id = $1';
+    const checkResult = await pool.query(checkQuery, [id]);
+    const usageCount = parseInt(checkResult.rows[0].count);
+
+    if (usageCount > 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot delete organization. It is used in ${usageCount} production credits.`
+      });
+    }
+
+    const result = await pool.query('DELETE FROM __organization WHERE id = $1 RETURNING *', [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Organization not found' });
+    }
+
+    console.log(`✅ Deleted organization: ${result.rows[0].name}`);
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error deleting organization:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete organization' });
+  }
+});
+
+// GET /organizations/types - Get distinct organization types
+router.get('/organizations/types', async (req, res) => {
+  try {
+    const query = `
+      SELECT DISTINCT type 
+      FROM __organization 
+      WHERE type IS NOT NULL AND type != ''
+      ORDER BY type
+    `;
+    const result = await pool.query(query);
+
+    console.log(`✅ Retrieved ${result.rows.length} organization types`);
+    res.json({ success: true, data: result.rows.map(r => r.type) });
+  } catch (error) {
+    console.error('❌ Error fetching organization types:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch organization types' });
   }
 });
 

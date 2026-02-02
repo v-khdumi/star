@@ -5,12 +5,17 @@
 @tailwind components;
 @tailwind utilities;
 
+@import './styles/color-variables.css'; /* Dynamic color variables for theming */
+@import './styles/page-layout.css'; /* CRITICAL: Fix page layout, footer positioning, and white space */
 @import './styles/modern-shadows.css';
 @import './styles/logo.css';
 @import './styles/production-safety.css';
 @import './styles/focus-outline-fixes.css';
 @import './styles/tailwind-force-include.css';
-@import './styles/debug-outline-killer.css'; /* NUCLEAR OPTION - Must be last! */
+@import './styles/editor-dashboard-fix.css'; /* Fix black borders on Editor Dashboard */
+@import './styles/blog-modal-fix.css'; /* Fix blog modal input visibility */
+@import './styles/debug-outline-killer.css'; /* NUCLEAR OPTION for outlines */
+@import './styles/global-input-borders.css'; /* FIX GLOBAL: Border-uri vizibile - MUST BE LAST! */
 
 :root {
   --primary-color: #1B3058;
@@ -36,12 +41,14 @@ div, p, span, section, article, main, header, footer, nav, a, button, input, tex
 }
 
 /* Remove any black/gray/transparent borders that might appear as outlines */
-* {
+/* DISABLED - Too aggressive, breaks layout in DetailPages */
+/* * {
   box-sizing: border-box !important;
-}
+} */
 
 /* Specific fix for links, divs, and any interactive elements - NO BLACK OUTLINES */
-a, div, span, button, input, textarea, select, nav, section, article, aside, header, footer {
+/* REFINED - Only target interactive elements, not all divs */
+a, button, input, textarea, select {
   outline: none !important;
   /* border-color: transparent !important; - REMOVED to preserve design borders */
 }
@@ -97,28 +104,12 @@ select:focus:not(:focus-visible) {
    ELIMINARE TOTALĂ BORDER-URI PE ELEMENTE CU bg-gray-50
    ========================================================================= */
 
-/* Remove ALL borders from any element with bg-gray classes */
-*[class*="bg-gray-50"],
-*[class*="bg-gray-"] {
-  border: 0 !important;
-  border-width: 0 !important;
-  border-style: none !important;
-  border-color: transparent !important;
-}
+/* DISABLED - This was too aggressive and broke layout borders */
+/* Only remove unwanted borders on specific problematic elements, not globally */
 
-/* Force remove borders on common patterns */
-div[class*="bg-gray-50"],
-.bg-gray-50,
-[class*="bg-gray-50"][class*="border"],
-[class*="bg-gray-50"][class*="rounded"] {
-  border: none !important;
-  border-width: 0 !important;
-}
-
-/* Remove on hover states */
-*[class*="hover:bg-gray"]:hover {
-  border: 0 !important;
-  border-width: 0 !important;
+/* Target only filter headers and specific problem areas if needed */
+.filter-header-padding {
+  display: block; /* Prevent empty ruleset warning */
 }
 
 /* =========================================================================
@@ -207,11 +198,13 @@ body {
 }
 
 /* Line clamp utilities for text truncation */
+/* stylelint-disable property-no-vendor-prefix */
 .line-clamp-1 {
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  line-clamp: 1; /* Standard property for future compatibility */
 }
 
 .line-clamp-2 {
@@ -219,6 +212,7 @@ body {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  line-clamp: 2; /* Standard property for future compatibility */
 }
 
 .line-clamp-3 {
@@ -226,9 +220,12 @@ body {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  line-clamp: 3; /* Standard property for future compatibility */
 }
+/* stylelint-enable property-no-vendor-prefix */
 
 /* Responsive padding utilities using Tailwind classes */
+/* stylelint-disable at-rule-no-unknown */
 .padding-responsive {
   @apply px-4 py-3 sm:px-6 sm:py-4;
 }
@@ -241,19 +238,18 @@ body {
 @layer components {
   .standard-page-content {
     @apply py-6 md:py-8;
-  }
-
-  /* Standard Card Styles */
+  }  /* Standard Card Styles - Consistent white, curved, shadow */
   .standard-card {
-    @apply bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden;
+    @apply bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden;
+    box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.1), 0 2px 6px -2px rgba(0, 0, 0, 0.05);
   }
   
   .standard-card-hover {
-    @apply hover:shadow-md transition-all duration-200 hover:border-primary-200;
+    @apply hover:shadow-lg transition-all duration-200 hover:border-primary-200;
   }
   
   .standard-card-header {
-    @apply px-6 py-4 border-b border-gray-100 bg-gray-50/50;
+    @apply px-6 py-4 border-b border-gray-100 bg-white;
   }
   
   .standard-card-body {
@@ -261,7 +257,7 @@ body {
   }
   
   .standard-card-footer {
-    @apply px-6 py-4 border-t border-gray-100 bg-gray-50/50;
+    @apply px-6 py-4 border-t border-gray-100 bg-white;
   }
   /* Standard Form Elements */
   .standard-input {
@@ -270,9 +266,8 @@ body {
   
   .standard-input-error {
     @apply border-red-500 ring-2 ring-red-100;
-  }
-  .standard-label {
-    @apply block text-sm font-semibold text-gray-800 mb-3 text-left;
+  }  .standard-label {
+    @apply block text-sm font-medium text-gray-700 mb-1 text-left;
   }
   
   .standard-label-required::after {
@@ -289,11 +284,10 @@ body {
   .select-standard {
     @apply block w-full px-4 py-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200 disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed shadow-sm hover:border-gray-400;
   }
-  
-  .input-error {
+    .input-error {
     @apply border-red-500 ring-2 ring-red-100;
   }  .form-label {
-    @apply block text-sm font-semibold text-gray-800 mb-3 text-left;
+    @apply block text-sm font-medium text-gray-700 mb-1 text-left;
   }
   .label-required::after {
     @apply text-red-500 ml-1;
@@ -340,10 +334,9 @@ body {
   .form-required {
     @apply text-red-500 font-semibold ml-1;
   }
-
   /* Enhanced Form Elements with Professional Styling */
   .form-label-pro {
-    @apply text-left font-semibold text-gray-800 text-sm tracking-wide mb-2 flex items-center gap-2;
+    @apply text-left font-medium text-gray-700 text-sm tracking-wide mb-1 block;
   }
 
   .input-standard-pro {
@@ -779,3 +772,179 @@ div.mt-3.text-xs.text-gray-600.bg-gray-50.rounded.p-2:active {
   outline-offset: 2px !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
+
+/* =========================================================================
+   FIX TOOLBAR & FILTRU - FORCED PADDING (Anti-JSX Re-render Flash)
+   ========================================================================= */
+
+/* Filtru Header - Padding forțat persistent cu dimensiuni fixe */
+.filter-header-padding {
+  padding: 0.5rem 0.75rem !important;
+  margin-bottom: 0.5rem !important;
+  min-height: 2.5rem !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* Filtru Body - Padding forțat persistent */
+.filter-body-padding {
+  padding: 0.5rem 0.75rem 0.75rem !important;
+}
+
+/* ===============================================
+   TOOLBAR STYLES - NOW HANDLED VIA INLINE STYLES
+   ===============================================
+   Previous CSS attempts failed because Tailwind inline classes
+   from StandardButton component override !important rules.
+   
+   Solution: Use inline styles in JSX with style={{}}
+   which have maximum specificity and cannot be overridden.
+   
+   All toolbar-related CSS has been removed and replaced
+   with inline styles in:
+   - ProductionsPage.js
+   - PersonsPage.js
+   - InstitutionsPage.js
+   - WorksPage.js
+   =============================================== */
+
+/* Force no padding on StandardCard children when noPadding is active */
+.no-card-padding {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.no-card-padding > * {
+  box-sizing: border-box !important;
+}
+
+/* =========================================================================
+   FIX LAYOUT DETAIL PAGES - Protecție împotriva CSS global ultra-agresiv
+   ========================================================================= */
+
+/* Protect main flex layout from wildcard selectors */
+.flex.flex-col.min-h-screen,
+.flex.flex-col.min-h-screen > *,
+.flex-grow,
+main.flex-grow {
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+main.flex-grow {
+  flex-grow: 1 !important;
+  flex-shrink: 0 !important;
+  flex-basis: auto !important;
+  min-height: 0 !important;
+}
+
+/* Protect page wrapper and content containers */
+.page-wrapper,
+.page-content,
+.page-header-content {
+  box-sizing: border-box !important;
+  display: block !important;
+}
+
+/* Protect StandardCard and containers from wildcard distortions */
+.standard-card,
+[class*="StandardCard"],
+.bg-white.rounded-xl.shadow-sm,
+.bg-white.rounded-lg.shadow-sm {
+  box-sizing: border-box !important;
+  display: block !important;
+  overflow: visible !important;
+}
+
+/* Protect grid layouts in DetailPages */
+.grid.grid-cols-1,
+[class*="grid-cols"],
+[class*="lg:col-span"] {
+  box-sizing: border-box !important;
+  display: grid !important;
+}
+
+/* Protect spacing utilities from being overridden */
+[class*="space-y-"],
+[class*="space-x-"],
+[class*="gap-"] {
+  box-sizing: border-box !important;
+}
+
+/* Protect padding and margin utilities */
+[class*="p-"],
+[class*="px-"],
+[class*="py-"],
+[class*="pt-"],
+[class*="pb-"],
+[class*="pl-"],
+[class*="pr-"],
+[class*="m-"],
+[class*="mx-"],
+[class*="my-"],
+[class*="mt-"],
+[class*="mb-"],
+[class*="ml-"],
+[class*="mr-"] {
+  box-sizing: border-box !important;
+}
+
+/* Ensure footer stays at bottom */
+footer {
+  flex-shrink: 0 !important;
+  margin-top: auto !important;
+}
+
+/* =========================================================================
+   END FIX LAYOUT DETAIL PAGES
+   ========================================================================= */
+
+/* =========================================================================
+   YOUTUBE IFRAME EMBED FIXES
+   Fix pentru thumbnail-uri și overlay-uri YouTube care nu sunt dimensionate corect
+   ========================================================================= */
+
+/* Container pentru iframe YouTube - asigură aspect ratio 16:9 */
+iframe[src*="youtube.com"],
+iframe[src*="youtu.be"] {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 200px;
+}
+
+/* Fix pentru thumbnail-ul YouTube când video-ul este în modul "cued" (înainte de play) */
+.ytp-cued-thumbnail-overlay,
+.ytp-cued-thumbnail-overlay-image {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+/* Asigură că player-ul YouTube are dimensiuni corecte */
+.html5-video-player {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Fix pentru containerul video când este în lightbox */
+.aspect-video iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Containerul aspect-video trebuie să fie relativ pentru a poziționa iframe-ul */
+.aspect-video {
+  position: relative;
+}
+
+/* =========================================================================
+   END YOUTUBE IFRAME EMBED FIXES
+   ========================================================================= */

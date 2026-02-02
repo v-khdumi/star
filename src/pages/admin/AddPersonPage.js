@@ -1,67 +1,102 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import EntityPageLayout from '../../components/layout/EntityPageLayout';
-import { StandardAlert } from '../../components/common';
 import PersonForm from '../../components/persons/PersonForm.new';
+import apiAdapter from '../../services/apiAdapter';
 
 const AddPersonPage = () => {
   const navigate = useNavigate();
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState(null);
+  const { canManageContent } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  const handleSuccess = (newPerson) => {
-    setMessage({ 
-      type: 'success', 
-      text: `Persoana "${newPerson.first_name} ${newPerson.last_name}" a fost adăugată cu succes!` 
-    });
-      // Redirect after 2 seconds
-    setTimeout(() => {
-      navigate('/persoane');
-    }, 2000);
-  };
+  const handleFormSubmit = async (data) => {
+    if (!canManageContent()) {
+      setError('Nu aveți permisiunea să adăugați persoane.');
+      return;
+    }
 
-  const handleError = (error) => {
-    setMessage({ 
-      type: 'error', 
-      text: error.message || 'Eroare la adăugarea persoanei' 
-    });
+    setIsLoading(true);
+    setError('');
+    
+    try {
+      console.log('📝 Submitting new person:', data);
+      
+      // Create new person - call API directly
+      const response = await apiAdapter.createPerson(data);
+      console.log('✅ Person created successfully:', response);
+      
+      // Extract person ID from response
+      const personId = response?.data?.id || response?.id;
+      
+      if (!personId) {
+        console.error('❌ No person ID returned from API:', response);
+        setError('Persoana a fost salvată dar nu s-a putut naviga la pagina ei.');
+        return;
+      }
+      
+      setSuccess('Persoana a fost adăugată cu succes.');
+      
+      // Redirect to the newly created person's detail page
+      setTimeout(() => {
+        navigate(`/persoane/${personId}`);
+      }, 1500);
+      
+    } catch (error) {
+      console.error('❌ Error creating person:', error);
+      
+      // Handle duplicate detection
+      if (error.status === 409 && error.data) {
+        setError(`Persoană similară detectată: ${error.data.message || 'Există deja o persoană cu acest nume.'}`);
+      } else {
+        setError(error.message || 'Eroare la salvarea persoanei.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleCancel = () => {
-    navigate(-1); // Go back to previous page
-  };
-
-  const clearMessage = () => {
-    setMessage(null);
+    navigate('/persoane');
   };  return (
     <EntityPageLayout
-      title="Adăugare Persoană Nouă"
-      subtitle="Completați informațiile pentru a adăuga o persoană nouă în baza de date"
+      title="Adaugă persoană nouă"
+      subtitle="Completați informațiile despre noua persoană"
       headerActions={
         <button
           onClick={handleCancel}
-          className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition-colors"
+          className="px-4 py-2 text-gray-600 bg-gray-200 rounded-md hover:bg-gray-300 transition-colors flex items-center gap-2"
         >
-          <i className="fas fa-arrow-left mr-2"></i>
-          Înapoi
+          <i className="fas fa-arrow-left"></i>
+          Înapoi la persoane
         </button>
       }
-    >      {/* Message display */}
-      {message && (
-        <StandardAlert 
-          type={message.type} 
-          message={message.text}
-          onClose={clearMessage}
-        />
+    >
+      {/* Success Message */}
+      {success && (
+        <div className="mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded-md flex items-center gap-2">
+          <i className="fas fa-check-circle"></i>
+          {success}
+        </div>
       )}
 
-      {/* Form - Direct in layout, no extra cards */}
-      <PersonForm 
-        onSuccess={handleSuccess}
-        onError={handleError}
+      {/* Error Message */}
+      {error && (
+        <div className="mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded-md flex items-center gap-2">
+          <i className="fas fa-exclamation-circle"></i>
+          {error}
+        </div>
+      )}
+
+      {/* Person Form - Direct in layout */}
+      <PersonForm
+        person={null}
+        editMode={false}
+        onSubmit={handleFormSubmit}
         onCancel={handleCancel}
-        saving={saving}
-        setSaving={setSaving}
+        buttonText={isLoading ? 'Se salvează...' : 'Adaugă persoana'}
         isFullPage={true}
       />
     </EntityPageLayout>

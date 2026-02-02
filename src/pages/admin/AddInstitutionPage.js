@@ -20,17 +20,27 @@ const AddInstitutionPage = () => {
 
     setIsLoading(true);
     setError('');
-    
-    try {
+      try {
       console.log('📝 Submitting new institution:', data);
       
-      // Create new institution - call API directly (no approval flow)
-      await apiAdapter.createInstitution(data);
+      // Create new institution - call API directly
+      const response = await apiAdapter.createInstitution(data);
+      console.log('✅ Institution created successfully:', response);
+      
+      // Extract institution ID from response
+      const institutionId = response?.data?.id || response?.id;
+      
+      if (!institutionId) {
+        console.error('❌ No institution ID returned from API:', response);
+        setError('Instituția a fost salvată dar nu s-a putut naviga la pagina ei.');
+        return;
+      }
+      
       setSuccess('Instituția a fost adăugată cu succes.');
       
-      // Redirect to institutions page after successful creation
+      // Redirect to the newly created institution's detail page
       setTimeout(() => {
-        navigate('/institutii');
+        navigate(`/institutii/${institutionId}`);
       }, 1500);
       
     } catch (error) {

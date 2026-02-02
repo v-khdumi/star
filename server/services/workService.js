@@ -2,17 +2,68 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class WorkService {
+    
+    // Helper method to map frontend field names to database column names
+    static mapFieldNames(data) {
+        const mappedData = { ...data };
+        
+        // Map URL fields (frontend uses _url suffix, DB might use different names)
+        if (mappedData.website_url !== undefined && !mappedData.website) {
+            mappedData.website = mappedData.website_url;
+            delete mappedData.website_url;
+        }
+        if (mappedData.wikipedia_url !== undefined && !mappedData.wikipedia) {
+            mappedData.wikipedia = mappedData.wikipedia_url;
+            delete mappedData.wikipedia_url;
+        }
+        if (mappedData.imdb_url !== undefined && !mappedData.imdb) {
+            mappedData.imdb = mappedData.imdb_url;
+            delete mappedData.imdb_url;
+        }
+        if (mappedData.youtube_url !== undefined && !mappedData.youtube) {
+            mappedData.youtube = mappedData.youtube_url;
+            delete mappedData.youtube_url;
+        }
+        
+        // Map camelCase to snake_case if needed (from frontend that might send camelCase)
+        if (mappedData.publicationYear !== undefined && !mappedData.publication_year) {
+            mappedData.publication_year = mappedData.publicationYear;
+            delete mappedData.publicationYear;
+        }
+        if (mappedData.publicationPlace !== undefined && !mappedData.publication_place) {
+            mappedData.publication_place = mappedData.publicationPlace;
+            delete mappedData.publicationPlace;
+        }
+        if (mappedData.yearWritten !== undefined && !mappedData.year_written) {
+            mappedData.year_written = mappedData.yearWritten;
+            delete mappedData.yearWritten;
+        }
+        if (mappedData.originalTitle !== undefined && !mappedData.name_original) {
+            mappedData.name_original = mappedData.originalTitle;
+            delete mappedData.originalTitle;
+        }
+        
+        // Sync name fields for backward compatibility
+        if (mappedData.name_ro && !mappedData.name) {
+            mappedData.name = mappedData.name_ro;
+        }
+        
+        return mappedData;
+    }
       static async create(data, options = {}) {
         try {
             // Ensure __work table exists
             await TableAutoCreator.ensureTableExists('work');
             
+            // Map frontend field names to database column names
+            const mappedData = this.mapFieldNames(data);
+            
             // Ensure all columns exist for the data we're about to save
             // Pass through search operation flag to prevent auto-creation during searches
-            await TableAutoCreator.ensureColumnsExist('work', data, options);
+            await TableAutoCreator.ensureColumnsExist('work', mappedData, options);
             
             // Check for duplicates unless forceDuplicateCreation is true
-            if (!data.forceDuplicateCreation && data.name_ro) {
+            if (!mappedData.forceDuplicateCreation && mappedData.name_ro) {
                 console.log('🔍 Checking for work duplicates...');
                 
                 let duplicateQuery = `
@@ -24,39 +75,38 @@ class WorkService {
                     WHERE LOWER(w.name_ro) = LOWER($1)
                 `;
                 
-                const queryParams = [data.name_ro.trim()];
+                const queryParams = [mappedData.name_ro.trim()];
                 let paramIndex = 2;
                 
-                if (data.name_original) {
+                if (mappedData.name_original) {
                     duplicateQuery += ` OR LOWER(w.name_original) = LOWER($${paramIndex})`;
-                    queryParams.push(data.name_original.trim());
+                    queryParams.push(mappedData.name_original.trim());
                     paramIndex++;
                 }
                 
                 duplicateQuery += ` LIMIT 5`;
                 
                 const duplicateResult = await pool.query(duplicateQuery, queryParams);
-                
-                if (duplicateResult.rows.length > 0) {
+                  if (duplicateResult.rows.length > 0) {
                     const duplicates = duplicateResult.rows.map(duplicate => {
                         let score = 40; // Base score for title match
                         let reasons = ['Titlu identic'];
                         
-                        if (duplicate.name_original && data.name_original && 
-                            duplicate.name_original.toLowerCase() === data.name_original.toLowerCase()) {
+                        if (duplicate.name_original && mappedData.name_original && 
+                            duplicate.name_original.toLowerCase() === mappedData.name_original.toLowerCase()) {
                             score += 35;
                             reasons.push('Titlu original identic');
                         }
                         
                         const duplicateYear = duplicate.year_written || duplicate.publication_year;
-                        const newYear = data.year_written || data.publication_year;
+                        const newYear = mappedData.year_written || mappedData.publication_year;
                         if (duplicateYear && newYear && duplicateYear === newYear) {
                             score += 15;
                             reasons.push(`An identic (${duplicateYear})`);
                         }
                         
-                        if (duplicate.genre && data.genre && 
-                            duplicate.genre.toLowerCase() === data.genre.toLowerCase()) {
+                        if (duplicate.genre && mappedData.genre && 
+                            duplicate.genre.toLowerCase() === mappedData.genre.toLowerCase()) {
                             score += 10;
                             reasons.push(`Gen identic (${duplicate.genre})`);
                         }
@@ -86,21 +136,61 @@ class WorkService {
                         };
                         throw error;
                     }
+                }            }              // Separate dynamic fields from regular data and exclude id + frontend-only fields
+            const { 
+                dynamicFields, 
+                id, 
+                forceDuplicateCreation,
+                // Frontend-only fields (DO NOT send to database)
+                imageSourceType,
+                selectedGalleryImageId,
+                profileImageFromGallery,
+                authors,
+                ...workData 
+            } = mappedData;
+
+            // Clean data: convert empty strings to null and ensure proper types for database
+            const cleanedWorkData = {};
+            
+            // Fields that should be INTEGER in the database
+            const integerFields = [
+                'publication_year', 'year_written', 'premiere_year', 'year',
+                'acts_count', 'number_of_acts', 'scenes_count', 'category_id',
+                'genre_id', 'type_id', 'language_id', 'country_id', 'institution_id'
+            ];
+            
+            for (const [key, value] of Object.entries(workData)) {
+                // Convert empty strings to null (PostgreSQL doesn't accept '' for INTEGER fields)
+                if (value === '' || value === null || value === undefined) {
+                    cleanedWorkData[key] = null;
+                } else if (integerFields.includes(key)) {
+                    // Convert year/integer fields to proper integers
+                    // Handle case where value might be "1985" or "1985-01-01"
+                    let intValue = value;
+                    if (typeof value === 'string') {
+                        // Extract year from date string if present (e.g., "1985-01-01" -> 1985)
+                        if (value.includes('-')) {
+                            intValue = value.split('-')[0];
+                        }
+                        intValue = parseInt(intValue, 10);
+                    }
+                    cleanedWorkData[key] = isNaN(intValue) ? null : intValue;
+                } else {
+                    cleanedWorkData[key] = value;
                 }
             }
             
-            // Separate dynamic fields from regular data and exclude id
-            const { dynamicFields, id, forceDuplicateCreation, ...workData } = data;
-            
-            // Insert work record (without ID to let PostgreSQL auto-generate)
+            // Insert work record (without ID to let PostgreSQL auto-generate via sequence)
             const workQuery = `
-                INSERT INTO __work (${Object.keys(workData).join(', ')})
-                VALUES (${Object.keys(workData).map((_, i) => `$${i + 1}`).join(', ')})
+                INSERT INTO __work (${Object.keys(cleanedWorkData).join(', ')})
+                VALUES (${Object.keys(cleanedWorkData).map((_, i) => `$${i + 1}`).join(', ')})
                 RETURNING *
             `;
             
-            const workResult = await pool.query(workQuery, Object.values(workData));
+            const workResult = await pool.query(workQuery, Object.values(cleanedWorkData));
             const work = workResult.rows[0];
+            
+            console.log('✅ Work created with auto-generated ID:', work?.id)
             
             // Save dynamic fields if any
             if (dynamicFields && Object.keys(dynamicFields).length > 0) {
@@ -115,29 +205,71 @@ class WorkService {
             throw error;
         }
     }
-      static async update(id, data, options = {}) {
-        try {            // Ensure all columns exist for the data we're about to save
+    static async update(id, data, options = {}) {
+        try {
+            // Map frontend field names to database column names
+            const mappedData = this.mapFieldNames(data);
+            
+            // Ensure all columns exist for the data we're about to save
             // Pass through search operation flag to prevent auto-creation during searches
-            await TableAutoCreator.ensureColumnsExist('work', data, options);
-            
-            // Separate dynamic fields from regular data
-            const { dynamicFields, id: _, ...workData } = data;
-            
-            // 🔧 FIX: Sync name_ro to name for backward compatibility
+            await TableAutoCreator.ensureColumnsExist('work', mappedData, options);
+              // Separate dynamic fields from regular data and exclude frontend-only fields
+            const { 
+                dynamicFields, 
+                id: _, 
+                forceDuplicateCreation,
+                // Frontend-only fields (DO NOT send to database)
+                imageSourceType,
+                selectedGalleryImageId,
+                profileImageFromGallery,
+                authors,
+                ...workData 
+            } = mappedData;              // 🔧 FIX: Sync name_ro to name for backward compatibility
             if (workData.name_ro && workData.name_ro !== workData.name) {
                 workData.name = workData.name_ro;
                 console.log('🔄 Auto-synced name_ro to name for backward compatibility');
             }
             
-            if (Object.keys(workData).length > 0) {
+            // Clean data: convert empty strings to null and ensure proper types for database
+            const cleanedWorkData = {};
+            
+            // Fields that should be INTEGER in the database
+            const integerFields = [
+                'publication_year', 'year_written', 'premiere_year', 'year',
+                'acts_count', 'number_of_acts', 'scenes_count', 'category_id',
+                'genre_id', 'type_id', 'language_id', 'country_id', 'institution_id'
+            ];
+            
+            for (const [key, value] of Object.entries(workData)) {
+                // Convert empty strings to null (PostgreSQL doesn't accept '' for INTEGER fields)
+                if (value === '' || value === null || value === undefined) {
+                    cleanedWorkData[key] = null;
+                } else if (integerFields.includes(key)) {
+                    // Convert year/integer fields to proper integers
+                    // Handle case where value might be "1985" or "1985-01-01"
+                    let intValue = value;
+                    if (typeof value === 'string') {
+                        // Extract year from date string if present (e.g., "1985-01-01" -> 1985)
+                        if (value.includes('-')) {
+                            intValue = value.split('-')[0];
+                        }
+                        intValue = parseInt(intValue, 10);
+                    }
+                    cleanedWorkData[key] = isNaN(intValue) ? null : intValue;
+                } else {
+                    cleanedWorkData[key] = value;
+                }
+            }
+            
+            if (Object.keys(cleanedWorkData).length > 0) {
                 const updateQuery = `
                     UPDATE __work 
-                    SET ${Object.keys(workData).map((key, i) => `${key} = $${i + 1}`).join(', ')}
-                    WHERE id = $${Object.keys(workData).length + 1}
+                    SET ${Object.keys(cleanedWorkData).map((key, i) => `${key} = $${i + 1}`).join(', ')}
+                    WHERE id = $${Object.keys(cleanedWorkData).length + 1}
                     RETURNING *
                 `;
                 
-                const result = await pool.query(updateQuery, [...Object.values(workData), id]);
+                const result = await pool.query(updateQuery, [...Object.values(cleanedWorkData), id]);
                 
                 if (result.rows.length === 0) {
                     return null;
@@ -187,15 +319,57 @@ class WorkService {
             throw error;
         }
     }
-    
-    static async findAll(limit = 100, offset = 0) {
+      static async findAll(limit = 100, offset = 0, imageFilter = null) {
         try {
-            const query = `
-                SELECT * FROM __work 
-                ORDER BY id DESC
-                LIMIT $1 OFFSET $2
+            let query = `
+                SELECT w.*, 
+                       CASE 
+                           WHEN EXISTS (
+                               SELECT 1 FROM __images i 
+                               WHERE i.work_id = w.id 
+                               AND i.image_data IS NOT NULL 
+                               AND i.image_data != ''
+                           ) THEN true 
+                           ELSE false 
+                       END as has_images,
+                       (
+                           SELECT COUNT(*) FROM __images i 
+                           WHERE i.work_id = w.id 
+                           AND i.image_data IS NOT NULL 
+                           AND i.image_data != ''
+                       ) as image_count
+                FROM __work w
             `;
-            const result = await pool.query(query, [limit, offset]);
+            
+            const conditions = [];
+            const params = [];
+            let paramCount = 1;
+            
+            // Add image filter if specified
+            if (imageFilter === 'with-images') {
+                conditions.push(`EXISTS (
+                    SELECT 1 FROM __images i 
+                    WHERE i.work_id = w.id 
+                    AND i.image_data IS NOT NULL 
+                    AND i.image_data != ''
+                )`);
+            } else if (imageFilter === 'without-images') {
+                conditions.push(`NOT EXISTS (
+                    SELECT 1 FROM __images i 
+                    WHERE i.work_id = w.id 
+                    AND i.image_data IS NOT NULL 
+                    AND i.image_data != ''
+                )`);
+            }
+            
+            if (conditions.length > 0) {
+                query += ' WHERE ' + conditions.join(' AND ');
+            }
+            
+            query += ` ORDER BY w.id DESC LIMIT $${paramCount++} OFFSET $${paramCount}`;
+            params.push(limit, offset);
+            
+            const result = await pool.query(query, params);
             
             // Load dynamic fields for each work
             for (let work of result.rows) {

@@ -27,34 +27,33 @@ const StandardAlert = ({
   className = '',
   border = true,
   size = 'md'
-}) => {
-  const typeConfig = {
+}) => {  const typeConfig = {
     success: {
-      bgColor: 'bg-green-50',
+      bgColor: 'bg-gradient-to-r from-green-50 to-emerald-50',
       borderColor: 'border-green-200',
       textColor: 'text-green-800',
-      iconColor: 'text-green-400',
+      iconColor: 'text-green-500',
       icon: 'fas fa-check-circle'
     },
     error: {
-      bgColor: 'bg-red-50',
+      bgColor: 'bg-gradient-to-r from-red-50 to-rose-50',
       borderColor: 'border-red-200',
       textColor: 'text-red-800',
-      iconColor: 'text-red-400',
+      iconColor: 'text-red-500',
       icon: 'fas fa-exclamation-circle'
     },
     warning: {
-      bgColor: 'bg-yellow-50',
-      borderColor: 'border-yellow-200',
-      textColor: 'text-yellow-800',
-      iconColor: 'text-yellow-400',
+      bgColor: 'bg-gradient-to-r from-amber-50 to-yellow-50',
+      borderColor: 'border-amber-200',
+      textColor: 'text-amber-800',
+      iconColor: 'text-amber-500',
       icon: 'fas fa-exclamation-triangle'
     },
     info: {
-      bgColor: 'bg-blue-50',
+      bgColor: 'bg-gradient-to-r from-blue-50 to-sky-50',
       borderColor: 'border-blue-200',
       textColor: 'text-blue-800',
-      iconColor: 'text-blue-400',
+      iconColor: 'text-blue-500',
       icon: 'fas fa-info-circle'
     }
   };
@@ -76,12 +75,13 @@ const StandardAlert = ({
   return (
     <div
       className={`
-        ${config.bgColor} ${config.textColor} rounded-lg
+        ui-alert-${type} ${config.bgColor} ${config.textColor} rounded-lg
         ${border ? `border ${config.borderColor}` : ''}
         ${sizeClass}
         ${className}
       `}
       role="alert"
+      data-alert-type={type}
     >
       <div className="flex">
         <div className="flex-shrink-0">

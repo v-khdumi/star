@@ -5,7 +5,7 @@ import StandardPageLayout from '../components/layout/StandardPageLayout';
 import { StandardCard } from '../components/common';
 
 const AboutPage = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, canManageContent } = useAuth();
   const [content, setContent] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -139,13 +139,14 @@ const AboutPage = () => {
       icon="fas fa-info-circle"
       breadcrumbs={breadcrumbs}
       fullWidth={true}
-    >
-      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
-        {/* Admin Notice */}
-        {isAdmin() && (
+    >      <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-12 lg:pb-16">
+        {/* Admin/Editor Notice */}
+        {canManageContent() && (
           <div className="text-sm text-gray-600 bg-blue-50 p-3 rounded-lg border border-blue-200">
             <i className="fas fa-info-circle mr-2 text-blue-600"></i>
-            Ca administrator, poți edita această pagină din <strong>Admin Panel → Content Management → Despre noi</strong>
+            {isAdmin() 
+              ? 'Ca administrator, poți edita această pagină din Admin Panel → Content Management → Despre noi'
+              : 'Ca editor, poți edita această pagină din Admin Panel → Content Management → Despre noi'}
           </div>
         )}
 

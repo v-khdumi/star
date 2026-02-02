@@ -13,11 +13,10 @@ const EntityPageLayout = ({ title, subtitle, children, headerActions }) => {
   }, [location]);
 
   return (
-    <div className="admin-layout min-h-screen bg-gray-50">
-      {/* Top Header - Same as AdminLayout */}
+    <div className="admin-layout min-h-screen bg-gray-50">      {/* Top Header - Same as AdminLayout */}
       <div className="bg-white border-b border-gray-200 relative z-10">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-none mx-auto">
+          <div className="flex items-center justify-between h-16 px-4 xl:px-12 2xl:px-16">
             {/* Logo and Brand */}
             <div className="flex items-center">
               <Link to="/admin" className="flex items-center space-x-3">
@@ -86,10 +85,8 @@ const EntityPageLayout = ({ title, subtitle, children, headerActions }) => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Form Content - Full width container matching listing pages */}
-        <div className="flex-1 bg-gray-50">
+        </div>        {/* Form Content - Full width container matching listing pages */}
+        <div className="flex-1 bg-gray-50 pb-12 sm:pb-16">
           <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16 py-8">
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 min-h-[calc(100vh-200px)]">
               <div className="p-6 lg:p-8 xl:p-10">

@@ -6,9 +6,9 @@ import apiAdapter from '../services/apiAdapter';
 import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
 
-// BUILD VERSION: 2025-10-17-1050 - Removed "Ultimele adăugări", added shadow borders
-// Changes: Consistent shadow-sm border-gray-200 on search card and stats
-const BUILD_VERSION = '2025-10-17-1050';
+// BUILD VERSION: 2025-12-08-1800 - Fixed PUT /productions/:id route, performanceType filter, apiAdapter.createProduction call
+// Changes: Added missing PUT route for production updates, fixed create production API call
+const BUILD_VERSION = '2025-12-08-1800';
 const HomePage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [homepageSettings, setHomepageSettings] = useState(null);
@@ -31,11 +31,14 @@ const HomePage = () => {
         // Get homepage settings for background image
         const settings = await homepageService.getSettings();
         setHomepageSettings(settings);
-        
-        // Get stats using API adapter
+          // Get stats using API adapter
         const statsData = await apiAdapter.getStatistics();
+        console.log('Stats data received:', statsData);
         if (statsData) {
+          console.log('Setting stats:', statsData);
           setStats(statsData);
+        } else {
+          console.warn('No stats data received from API');
         }
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -43,8 +46,7 @@ const HomePage = () => {
         setHasInitialized(true);
       }
     };
-    
-    fetchData();
+      fetchData();
   }, [hasInitialized]);
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -52,7 +54,8 @@ const HomePage = () => {
     const query = formData.get('query');
     
     if (query && query.trim()) {
-      navigate(`/search?q=${encodeURIComponent(query.trim())}&category=all`);
+      // Căutare în toate categoriile
+      navigate(`/search?q=${encodeURIComponent(query.trim())}`);
     }
   };
 
@@ -128,26 +131,29 @@ const HomePage = () => {
               <p className="text-lg text-gray-700 max-w-xl">
                 Explorează colecția digitală completă a artelor spectacolului din România — într-o experiență modernă și accesibilă.
               </p>
-            </div>
-              {/* Right column - Search & Stats */}
-            <div className="relative mt-8 md:mt-0">              <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-primary-200 opacity-50 blur-3xl"></div>              {/* Search card with prominent shadow */}              <div className="relative bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-gray-200 search-card-elevated">
-                <h3 className="text-base sm:text-lg font-medium text-primary-800 mb-3 sm:mb-4 text-center sm:text-left">
+            </div>            {/* Right column - Search & Stats */}
+            <div className="relative mt-8 md:mt-0">              <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-primary-200 opacity-50 blur-3xl"></div>              {/* Search card with prominent shadow */}              <div 
+                className="relative bg-white rounded-xl p-3 sm:p-4 search-card-elevated"
+                style={{
+                  boxShadow: '0 20px 60px -10px rgba(0, 0, 0, 0.25), 0 10px 30px -8px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08)',
+                  border: 'none'
+                }}
+              >                <h3 className="text-base sm:text-lg font-medium text-primary-800 mb-3 sm:mb-4 text-center sm:text-left">
                   <i className="fas fa-search mr-2 text-primary-600"></i>
                   Caută în arhivă
                 </h3>
                 
-                <form onSubmit={handleSearchSubmit} className="space-y-3 sm:space-y-4">                  <div className="flex flex-col sm:flex-row gap-3">
+                <form onSubmit={handleSearchSubmit} className="space-y-3 sm:space-y-4"><div className="flex flex-col sm:flex-row gap-3">
                     <div className="relative flex-1">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <i className="fas fa-search text-gray-400 text-sm"></i>
-                      </div>
-                      <input 
-                        type="text"
-                        name="query"
+                      </div>                      <input 
+                        type="text"                      name="query"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="block w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
-                        placeholder="Nume, titlu, instituție..."
+                        className="block w-full pl-10 pr-3 py-3 bg-gray-50 rounded-lg text-gray-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-transparent text-sm sm:text-base"
+                        style={{ border: 'none', boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)' }}
+                        placeholder="Caută spectacole, lucrări, persoane..."
                       />
                     </div>
                     <StandardButton 
@@ -160,26 +166,80 @@ const HomePage = () => {
                       Caută
                     </StandardButton>
                   </div>
-                </form>                  {/* Quick stats */}
-                <div className="mt-4 sm:mt-6">
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+                </form>                  {/* Quick access cards - Click to browse or search */}
+                <div className="mt-6">
+                  <p className="text-xs text-gray-500 text-center mb-3">
+                    <i className="fas fa-hand-pointer mr-1"></i>
+                    Click pentru a explora direct sau introdu un text și apoi selectează categoria
+                  </p>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     {[
-                      { value: stats.productions, label: "Spectacole", icon: "fa-theater-masks", color: "red" },
-                      { value: stats.works, label: "Lucrări", icon: "fa-book-open", color: "blue" },
-                      { value: stats.persons, label: "Persoane", icon: "fa-users", color: "green" },
-                      { value: stats.institutions, label: "Instituții", icon: "fa-building", color: "purple" }                    ].map((stat, i) => (
-                      <div key={i} className="px-2 sm:px-3 py-2 sm:py-3 rounded-lg bg-gradient-to-b from-white to-gray-50 hover:shadow-md transition-all duration-200 shadow-sm border border-gray-200 text-center group stats-card-hover">
-                        <div className="text-xs text-primary-600 mb-1 opacity-75 group-hover:opacity-100 font-medium">
+                      { value: stats.productions, label: "Spectacole", icon: "fa-theater-masks", color: "red", type: "productions", link: "/spectacole" },
+                      { value: stats.works, label: "Lucrări", icon: "fa-book-open", color: "blue", type: "works", link: "/lucrari" },
+                      { value: stats.persons, label: "Persoane", icon: "fa-users", color: "green", type: "persons", link: "/persoane" },
+                      { value: stats.institutions, label: "Instituții", icon: "fa-building", color: "purple", type: "institutions", link: "/institutii" }
+                    ].map((stat, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => {
+                          // Dacă există text în căutare, caută în categoria selectată
+                          if (searchQuery && searchQuery.trim()) {
+                            navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}&type=${stat.type}`);
+                          } else {
+                            // Altfel, navighează direct la lista categoriei
+                            navigate(stat.link);
+                          }
+                        }}
+                        className={`
+                          relative px-4 py-3 rounded-lg 
+                          bg-gradient-to-b from-white to-gray-50 
+                          hover:shadow-xl hover:scale-105 
+                          transition-all duration-200 
+                          text-center group cursor-pointer
+                        `}
+                        style={{
+                          boxShadow: '0 8px 20px -2px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+                        }}
+                        title={searchQuery?.trim() ? `Caută "${searchQuery}" în ${stat.label}` : `Vezi toate ${stat.label.toLowerCase()}`}
+                      >
+                        {/* Label */}
+                        <div className={`
+                          text-xs font-medium mb-2 
+                          text-primary-600 opacity-75 group-hover:opacity-100
+                        `}>
                           {stat.label}
-                        </div><div className="flex items-center justify-center space-x-1 sm:space-x-2">
-                          <i className={`fas ${stat.icon} text-${stat.color}-400 group-hover:text-${stat.color}-500 transition-colors text-sm sm:text-base`}></i>
-                          <div className="text-lg sm:text-xl font-bold text-gray-800 group-hover:text-primary-700 transition-colors">
+                        </div>
+                        
+                        {/* Icon & Number */}
+                        <div className="flex items-center justify-center gap-2">
+                          <i className={`
+                            fas ${stat.icon} text-lg
+                            text-${stat.color}-400 group-hover:text-${stat.color}-500
+                            transition-colors
+                          `}></i>
+                          
+                          <div className={`
+                            text-xl font-bold
+                            text-gray-800 group-hover:text-primary-700
+                            transition-colors
+                          `}>
                             {(stat.value || 0).toLocaleString()}
                           </div>
                         </div>
-                      </div>
+                        
+                        {/* Indiciu vizual pentru acțiune */}
+                        <div className="mt-2 text-[10px] text-gray-400 group-hover:text-primary-500 transition-colors">
+                          {searchQuery?.trim() ? (
+                            <><i className="fas fa-search mr-1"></i>Caută</>
+                          ) : (
+                            <><i className="fas fa-arrow-right mr-1"></i>Explorează</>
+                          )}
+                        </div>
+                      </button>
                     ))}
-                  </div>                </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -193,28 +253,35 @@ const HomePage = () => {
           <p className="max-w-2xl mx-auto text-gray-600">
             Platforma STAR oferă acces la informații detaliate despre activitatea teatrală și muzicală din România.
           </p>
-        </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+        </div>          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
           {features.map((feature, index) => (            <Link 
               to={feature.link} 
               key={index} 
               className="block group feature-card-hover"
-            >              <StandardCard
-                className="h-full hover:shadow-xl transition-all duration-300 transform group-hover:-translate-y-2 overflow-hidden border-t-4"
+            >              <div
+                className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 transform group-hover:-translate-y-2 border-t-4"
                 style={{ borderTopColor: feature.color.replace('bg-', 'rgb(var(--color-') + '-rgb))' }}
-              ><div className={`${feature.color} w-14 h-14 rounded-full mb-4 flex items-center justify-center text-white text-xl !shadow-none group-hover:scale-110 transition-transform duration-300 floating-action`}>
-                  <i className={feature.icon}></i>
+              ><div className="p-3 sm:p-4">
+                  <div className={`${feature.color} w-12 h-12 rounded-full mb-3 flex items-center justify-center text-white text-lg !shadow-none group-hover:scale-110 transition-transform duration-300 floating-action`}>
+                    <i className={feature.icon}></i>
+                  </div>
+                  <h3 className="text-xl font-semibold mb-3 text-gray-800">{feature.title}</h3>
+                  <p className="text-gray-600 text-sm line-clamp-3">{feature.description}</p>
+                  <div className="mt-4 flex items-center text-primary-600 font-medium group-hover:text-primary-700">
+                    Explorează <i className="fas fa-arrow-right ml-2 transition-transform duration-300 group-hover:translate-x-1"></i>
+                  </div>
                 </div>
-                <h3 className="text-xl font-semibold mb-3 text-gray-800">{feature.title}</h3>
-                <p className="text-gray-600 text-sm line-clamp-3">{feature.description}</p>
-                <div className="mt-4 flex items-center text-primary-600 font-medium group-hover:text-primary-700">
-                  Explorează <i className="fas fa-arrow-right ml-2 transition-transform duration-300 group-hover:translate-x-1"></i>
-                </div>
-              </StandardCard>
+              </div>
             </Link>          ))}
         </div>
       </section>      {/* Production Showcase Section - Featuring production.png */}
-      <section className="mb-12 production-showcase rounded-xl p-8 shadow-sm border border-gray-200 bg-white">
+      <section 
+        className="mb-12 production-showcase rounded-xl p-8 bg-white"
+        style={{ 
+          boxShadow: '0 8px 24px -4px rgba(0, 0, 0, 0.12), 0 6px 16px -2px rgba(0, 0, 0, 0.08)',
+          border: 'none'
+        }}
+      >
         <div className="grid md:grid-cols-2 gap-8 items-center">
           <div className="space-y-6">
             <div className="inline-flex items-center px-3 py-1 rounded-full bg-primary-100 text-primary-800 text-sm font-medium">
@@ -280,7 +347,13 @@ const HomePage = () => {
             <div className="absolute -bottom-4 -left-4 w-32 h-32 bg-sky-100 rounded-full opacity-30 blur-2xl"></div>          </div>
         </div>
       </section>      {/* Call to action - modernized with prominent shadow */}
-      <StandardCard className="text-center bg-gradient-to-r from-gray-800 to-gray-900 text-white shadow-sm border border-gray-700 rounded-xl mb-16">
+      <StandardCard 
+        className="text-center bg-gradient-to-r from-gray-800 to-gray-900 text-white rounded-xl mb-16"
+        style={{
+          boxShadow: '0 12px 32px -4px rgba(0, 0, 0, 0.25), 0 8px 20px -2px rgba(0, 0, 0, 0.15)',
+          border: 'none'
+        }}
+      >
         <h2 className="text-2xl font-bold mb-4">Doriți să contribuiți la baza de date?</h2>
         <p className="text-gray-300 mb-6 max-w-2xl mx-auto">
           Sprijiniți documentarea artelor spectacolului din România prin contribuții la repertoriul STAR.

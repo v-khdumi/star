@@ -36,11 +36,15 @@ module.exports = {
     'hover:bg-gray-100', 'hover:text-blue-600', 'hover:shadow-md',
     'focus:outline-none', 'focus:ring-2', 'focus:ring-blue-500',
     'transition-all', 'duration-200', 'duration-300',
-    
-    // Responsive classes
-    {
-      pattern: /^(sm|md|lg|xl|2xl):(.*)/,
-    },
+      // Responsive classes - individual patterns
+    'sm:grid-cols-2', 'md:grid-cols-3', 'lg:grid-cols-4', 'xl:grid-cols-5',
+    'sm:flex-row', 'md:flex-row', 'lg:flex-row',
+    'sm:w-1/2', 'md:w-1/3', 'lg:w-1/4', 'xl:w-1/5',
+    'sm:px-6', 'md:px-8', 'lg:px-12', 'xl:px-16',
+    'sm:py-4', 'md:py-6', 'lg:py-8',
+    'sm:text-lg', 'md:text-xl', 'lg:text-2xl',
+    'hidden', 'sm:block', 'md:block', 'lg:block',
+    'sm:hidden', 'md:hidden', 'lg:hidden',
     
     // Dynamic classes that might be generated
     {
@@ -118,7 +122,7 @@ module.exports = {
       spacing: {
         '18': '4.5rem',
         '88': '22rem',
-      },      boxShadow: {
+      },boxShadow: {
         'sm': '0 1px 3px 0 rgba(156, 163, 175, 0.15), 0 1px 2px 0 rgba(156, 163, 175, 0.1)',
         'DEFAULT': '0 1px 3px 0 rgba(156, 163, 175, 0.15), 0 1px 2px 0 rgba(156, 163, 175, 0.1)',
         'md': '0 4px 6px -1px rgba(156, 163, 175, 0.2), 0 2px 4px -1px rgba(156, 163, 175, 0.15)',
@@ -145,8 +149,7 @@ module.exports = {
         }
       }
     },
-  },
-  plugins: [
+  },  plugins: [
     require('@tailwindcss/forms'),
   ],
 }

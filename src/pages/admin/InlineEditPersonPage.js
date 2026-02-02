@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
-import StandardCard from '../../components/common/StandardCard';
 import EditableTextSection from '../../components/common/EditableTextSection';
 import DateFieldsInput from '../../components/form/DateFieldsInput';
 import SocialShareButtons from '../../components/common/SocialShareButtons';
@@ -16,6 +15,23 @@ import { useAuth } from '../../context/AuthContext';
 import externalImageService from '../../services/externalImageService';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
+
+// DetailCard - Component that matches detail page styling exactly
+const DetailCard = ({ title, icon, children, className = '' }) => (
+  <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${className}`}>
+    {title && (
+      <div className="px-5 py-3 border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
+        <h3 className="text-base font-semibold text-gray-800 flex items-center">
+          {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
+          {title}
+        </h3>
+      </div>
+    )}
+    <div className="p-5">
+      {children}
+    </div>
+  </div>
+);
 
 const InlineEditPersonPage = () => {
   const navigate = useNavigate();
@@ -33,13 +49,34 @@ const InlineEditPersonPage = () => {
   const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
     // Gallery management states
   const [gallery, setGallery] = useState([]);
+  const [videos, setVideos] = useState([]); // Video gallery
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url');
 
   // Relationship management states
   const [relatedWorks, setRelatedWorks] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
-  const [relatedInstitutions, setRelatedInstitutions] = useState([]);// Better change detection - compare specific fields that matter
+  const [relatedInstitutions, setRelatedInstitutions] = useState([]);
+
+  // Combined gallery with images and videos for UnifiedGallery
+  const combinedGallery = useMemo(() => {
+    return [...gallery, ...videos];
+  }, [gallery, videos]);
+
+  // Current main image - use image_url or first gallery image as fallback
+  const currentMainImage = useMemo(() => {
+    if (editData?.image_url || editData?.image || editData?.imageUrl) {
+      return { url: editData.image_url || editData.image || editData.imageUrl };
+    }
+    // Fallback to first image in gallery
+    if (gallery && gallery.length > 0) {
+      const firstImage = gallery[0];
+      return { url: firstImage.url || `/api/files/${firstImage.image_id}` };
+    }
+    return null;
+  }, [editData, gallery]);
+
+  // Better change detection - compare specific fields that matter
   const hasChanges = useMemo(() => {
     if (!editData || !originalData) return false;
       // Fields to compare for changes
@@ -148,6 +185,31 @@ const InlineEditPersonPage = () => {
     }
   };
 
+  // Load videos for person gallery
+  const loadVideos = async (personId) => {
+    try {
+      if (!personId) return;
+      console.log('🎬 InlineEditPersonPage: Loading videos for person:', personId);
+      const response = await apiClient.get(`/videos/person/${personId}`);
+      console.log('🎬 InlineEditPersonPage: Raw videos response:', response);
+      
+      if (response.data?.success && Array.isArray(response.data.videos)) {
+        // Mark videos with type for UnifiedGallery to recognize
+        const videosWithType = response.data.videos.map(video => ({
+          ...video,
+          type: 'video'
+        }));
+        setVideos(videosWithType);
+        console.log('✅ InlineEditPersonPage: Videos loaded:', videosWithType.length);
+      } else {
+        setVideos([]);
+      }
+    } catch (error) {
+      console.warn('❌ InlineEditPersonPage: Could not load videos:', error);
+      setVideos([]);
+    }
+  };
+
   // Load related works for person
   const loadRelatedWorks = async (personId) => {
     try {
@@ -228,8 +290,9 @@ const InlineEditPersonPage = () => {
           setPerson(pers);
           setOriginalData({ ...pers }); // Store original data for change comparison
           setEditData({ ...pers }); // Initialize edit data with person data
-            // Load gallery images
+            // Load gallery images and videos
           loadGalleryImages(pers.id);
+          loadVideos(pers.id);
           
           // Load related entities
           loadRelatedWorks(pers.id);
@@ -259,7 +322,7 @@ const InlineEditPersonPage = () => {
     setSaving(true);
     setError(null);
     try {
-      await apiClient.put(`/persons/${person.id}`, editData);
+      await apiClient.put(`/entities/persons/${person.id}`, editData);
       setSuccess('Persoana a fost actualizată cu succes.');
       
       // Update person state with edited data
@@ -407,25 +470,25 @@ const InlineEditPersonPage = () => {
             <i className="fas fa-edit mr-2"></i>
             Mod editare activ - câmpurile sunt editabile. Faceți clic pe un câmp pentru a-l modifica.
           </StandardAlert>
-        </div>
-
-        {/* Profile Header Card - EDITABLE */}
-        <StandardCard>
+        </div>        {/* Profile Header Card - matching detail page style */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-4">
           <div className="relative">
-            {/* Header Background */}
-            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+            {/* Header Background - Reduced height like detail page */}
+            <div className="relative h-20 sm:h-24 rounded-t-lg" style={{ 
               background: 'rgb(44, 82, 130)'
             }}>
               <div className="absolute inset-0 opacity-20" style={{ 
                 backgroundImage: 'url(/assets/images/pattern.png)',
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
-              }}></div>              {/* Person Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
-                  key={`header-image-${editData.image || editData.image_url || editData.imageUrl || 'no-src'}-v${imageVersion}`}
-                  src={editData.image || editData.image_url || editData.imageUrl || externalImageService.getFallbackImage('person')} 
+              }}></div>
+                {/* Person Image - Smaller like detail page */}
+              <div className="absolute -bottom-12 sm:-bottom-14 left-4 sm:left-6 w-28 sm:w-32 h-36 sm:h-44 rounded-lg overflow-hidden border-4 border-white shadow-xl bg-white flex items-center justify-center">
+                <img 
+                  key={`header-image-${currentMainImage?.url || 'no-src'}-v${imageVersion}`}
+                  src={currentMainImage?.url || externalImageService.getFallbackImage('person')} 
                   alt={`Foto pentru ${editData.first_name} ${editData.last_name}`}
-                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
+                  className="w-full h-full object-cover object-center hover:scale-105 transition-transform duration-200 cursor-pointer"
                   onError={(e) => {
                     e.target.onerror = null;
                     e.target.src = externalImageService.getFallbackImage('person');
@@ -433,33 +496,40 @@ const InlineEditPersonPage = () => {
                 />
               </div>
               
-              {/* Name and Title */}
-              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
-                <h1 className="text-lg sm:text-xl font-bold truncate">
+              {/* Name and Title - Adjusted position like detail page */}
+              <div className="absolute bottom-2 left-36 sm:left-44 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold break-words leading-tight">
                   {cleanText(`${editData.first_name || ''} ${editData.last_name || ''}`.trim()) || 'Persoană'}
                 </h1>
                 {(editData.main_profession || editData.profession || editData.qualification) && (
-                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">
+                  <p className="text-indigo-100 font-medium text-xs sm:text-sm break-words mt-1">
                     {editData.main_profession || editData.profession || editData.qualification}
                   </p>
                 )}
               </div>
             </div>
           </div>
-          <div className="mt-20 sm:mt-24"></div>
-        </StandardCard>
-
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
-          {/* Left Column - Quick Information - EDITABLE */}
-          <div className="xl:col-span-1 space-y-4 sm:space-y-6">
+          
+          {/* Quick Info Strip - Inline horizontal like detail page */}
+          <div className="mt-14 sm:mt-16 px-4 sm:px-6 pb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+            {editData.nationality && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-globe text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.nationality)}</span>
+              </span>
+            )}
+            {editData.birth_date && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-birthday-cake text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.birth_date)}</span>
+              </span>
+            )}
+          </div>
+        </div>        {/* 🔥 MODERNIZED Single Column Layout - Full width content like detail page */}
+        <div className="space-y-4">
             
             {/* Basic Information - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
-                Informații de bază
-              </h3>
+            <DetailCard title="Informații de bază" icon="fas fa-info-circle">
               
               <div className="space-y-4 text-sm">
                 <div>
@@ -548,18 +618,12 @@ const InlineEditPersonPage = () => {
                     fieldName="death_place"
                     onContentUpdate={handleContentUpdate} onRealTimeUpdate={handleRealTimeUpdate}
                     placeholder="Locul decesului..."
-                  />
-                </div>
+                  />                </div>
               </div>
-            </StandardCard>
+            </DetailCard>
             
             {/* Contact Information - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-address-card text-indigo-500 mr-2"></i>
-                Informații de contact
-              </h3>
-              
+            <DetailCard title="Informații de contact" icon="fas fa-address-card">
               <div className="space-y-4 text-sm">
                 <div>
                   <div className="text-gray-500 font-medium mb-1">Email:</div>
@@ -606,18 +670,12 @@ const InlineEditPersonPage = () => {
                     fieldName="personal_website"
                     onContentUpdate={handleContentUpdate} onRealTimeUpdate={handleRealTimeUpdate}
                     placeholder="https://..."
-                  />
-                </div>
+                  />                </div>
               </div>
-            </StandardCard>
+            </DetailCard>
             
             {/* External Links - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-link text-indigo-500 mr-2"></i>
-                Link-uri externe
-              </h3>
-              
+            <DetailCard title="Link-uri externe" icon="fas fa-link">
               <div className="space-y-3 text-sm">
                 <div>
                   <div className="text-gray-500 font-medium mb-1">Wikipedia:</div>
@@ -651,34 +709,20 @@ const InlineEditPersonPage = () => {
                     entityId={editData.id}
                     fieldName="cinemagia_url"
                     onContentUpdate={handleContentUpdate} onRealTimeUpdate={handleRealTimeUpdate}
-                    placeholder="https://cinemagia.ro/..."
-                  />
-                </div>
+                    placeholder="https://cinemagia.ro/..."                  />                </div>
               </div>
-            </StandardCard>
+            </DetailCard>
 
             {/* Social Share Section - NOT EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-share-alt text-indigo-500 mr-2"></i>
-                Distribuie
-              </h3>
+            <DetailCard title="Distribuie" icon="fas fa-share-alt">
               <SocialShareButtons 
                 title={cleanText(`${editData.first_name || ''} ${editData.last_name || ''}`.trim())}
                 subtitle={editData.main_profession || editData.profession}
               />
-            </StandardCard>
-          </div>
-          
-          {/* Right Column - Detailed Information - EDITABLE */}
-          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
+            </DetailCard>
 
             {/* Biography Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
-                Biografie
-              </h3>
+            <DetailCard title="Biografie" icon="fas fa-file-alt">
               <EditableTextSection
                 content={editData.biography}
                 type="person"
@@ -689,14 +733,10 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>
+            </DetailCard>
 
             {/* Education Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-graduation-cap text-indigo-500 mr-2"></i>
-                Educație
-              </h3>
+            <DetailCard title="Educație" icon="fas fa-graduation-cap">
               <EditableTextSection
                 content={editData.education}
                 type="person"
@@ -707,14 +747,10 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>
+            </DetailCard>
 
             {/* Career Highlights Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-star text-indigo-500 mr-2"></i>
-                Repere în carieră
-              </h3>
+            <DetailCard title="Repere în carieră" icon="fas fa-star">
               <EditableTextSection
                 content={editData.career_highlights}
                 type="person"
@@ -725,14 +761,10 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>
+            </DetailCard>
 
             {/* Awards Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-trophy text-indigo-500 mr-2"></i>
-                Premii și recunoașteri
-              </h3>
+            <DetailCard title="Premii și recunoașteri" icon="fas fa-trophy">
               <EditableTextSection
                 content={editData.awards}
                 type="person"
@@ -743,15 +775,8 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>
-
-            {/* Professional Details Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-briefcase text-indigo-500 mr-2"></i>
-                Detalii profesionale
-              </h3>
-              
+            </DetailCard>            {/* Professional Details Section - EDITABLE */}
+            <DetailCard title="Detalii profesionale" icon="fas fa-briefcase">
               <div className="space-y-4 text-sm">
                 <div>
                   <div className="text-gray-500 font-medium mb-1">Calificări:</div>
@@ -801,12 +826,10 @@ const InlineEditPersonPage = () => {
                   />
                 </div>
               </div>
-            </StandardCard>            {/* Bibliography Section - EDITABLE */}
-            <StandardCard>
-              <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-book text-indigo-500 mr-2"></i>
-                Bibliografie
-              </h3>
+            </DetailCard>
+
+            {/* Bibliography Section - EDITABLE */}
+            <DetailCard title="Bibliografie" icon="fas fa-book">
               <EditableTextSection
                 content={editData.bibliography}
                 type="person"
@@ -817,7 +840,7 @@ const InlineEditPersonPage = () => {
                 isRichText={true}
                 compact={false}
               />
-            </StandardCard>            {/* Relationship Management Sections - moved to right column */}
+            </DetailCard>{/* Relationship Management Sections - moved to right column */}
             {canManageContent() && (
               <>
                 <PersonWorksManager 
@@ -841,8 +864,8 @@ const InlineEditPersonPage = () => {
             {/* Gallery Management */}            <UnifiedGallery
               entityType="person"
               entityId={editData.id}
-              gallery={gallery}
-              currentMainImage={editData.image || editData.image_url || editData.imageUrl ? { url: editData.image || editData.image_url || editData.imageUrl, id: editData.selectedGalleryImageId } : null}
+              gallery={combinedGallery}
+              currentMainImage={currentMainImage}
               onGalleryUpdate={handleGalleryUpdate}              onMainImageChange={(imageData) => {
                 // Update only the edit data for change detection
                 setEditData(prev => ({
@@ -861,16 +884,9 @@ const InlineEditPersonPage = () => {
               selectedGalleryImage={selectedGalleryImage}
               handleSelectFromGallery={handleSelectFromGallery}
               handleSwitchToUrl={handleSwitchToUrl}
-              imageSourceType={imageSourceType}              setImageSourceType={setImageSourceType}            />
-
-            {/* Administrative Information - EDITABLE but only for admins */}
+              imageSourceType={imageSourceType}              setImageSourceType={setImageSourceType}            />            {/* Administrative Information - EDITABLE but only for admins */}
             {canManageContent() && (
-              <StandardCard>
-                <h3 className="text-lg font-semibold text-gray-700 mb-4 flex items-start">
-                  <i className="fas fa-cog text-indigo-500 mr-2"></i>
-                  Informații administrative
-                </h3>
-                
+              <DetailCard title="Informații administrative" icon="fas fa-cog">
                 <div className="space-y-4 text-sm">
                   <div>
                     <div className="text-gray-500 font-medium mb-1">Note interne:</div>
@@ -896,10 +912,9 @@ const InlineEditPersonPage = () => {
                       <option value="true">Activ</option>
                       <option value="false">Inactiv</option>
                     </select>
-                  </div>
-                </div>
-              </StandardCard>
-            )}          </div>
+                  </div>                </div>
+              </DetailCard>
+            )}
         </div>
       </div>      {/* EditableFooter with auto-save message */}      <EditableFooter
         onSave={handleSave}

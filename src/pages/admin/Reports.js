@@ -187,10 +187,9 @@ const Reports = () => {
             } else if (selectedReport.id === 'institution-stats' && reportData.institutions) {
               dataToDisplay = reportData.institutions;
             } else if (Array.isArray(reportData)) {
-              dataToDisplay = reportData;
-            }              return Array.isArray(dataToDisplay) && dataToDisplay.length > 0 ? (              <div className="overflow-x-auto -mx-4 sm:mx-0">
-                <div className="min-w-full inline-block align-middle">
-                  <table className="min-w-full divide-y divide-gray-200 text-sm">
+              dataToDisplay = reportData;            }              return Array.isArray(dataToDisplay) && dataToDisplay.length > 0 ? (              <div className="-mx-4 sm:mx-0">
+                <div className="w-full inline-block align-middle">
+                  <table className="w-full divide-y divide-gray-200 text-sm table-fixed">
                     <thead className="bg-gray-50">
                       <tr>
                         {Object.keys(dataToDisplay[0] || {}).map(key => {

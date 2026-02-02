@@ -246,6 +246,7 @@ const ProfileModal = ({ production, open, onClose }) => {
     { value: 'musical', label: 'Musical' },
     { value: 'dans', label: 'Dans' },
     { value: 'concert', label: 'Concert' },
+    { value: 'spectacol_coupe', label: 'Spectacol coupé' },
     { value: 'film', label: 'Film' },
     { value: 'altele', label: 'Altele' }
   ];
@@ -1411,10 +1412,9 @@ const ProfileModal = ({ production, open, onClose }) => {
                   <i className="fas fa-users text-indigo-500 mr-2"></i>
                   Persoane asociate ({relatedPersons.length})
                 </h3><div className="space-y-2">
-                  {(showAllPersons ? relatedPersons : relatedPersons.slice(0, 5)).map((person, index) => (
-                    <div
+                  {(showAllPersons ? relatedPersons : relatedPersons.slice(0, 5)).map((person, index) => (                    <div
                       key={person.id || index}
-                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                       onClick={() => {
                         onClose();
                         window.location.href = `/persoane/${person.id}`;
@@ -1465,10 +1465,9 @@ const ProfileModal = ({ production, open, onClose }) => {
                   <i className="fas fa-book text-indigo-500 mr-2"></i>
                   Opere asociate ({relatedWorks.length})
                 </h3><div className="space-y-2">
-                  {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (
-                    <div
+                  {(showAllWorks ? relatedWorks : relatedWorks.slice(0, 5)).map((work, index) => (                    <div
                       key={work.id || index}
-                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                       onClick={() => {
                         onClose();
                         window.location.href = `/lucrari/${work.id}`;
@@ -1521,10 +1520,9 @@ const ProfileModal = ({ production, open, onClose }) => {
                   Instituții asociate ({relatedInstitutions.length})
                 </h3>
                 <div className="space-y-2">
-                  {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 5)).map((institution, index) => (
-                    <div
+                  {(showAllInstitutions ? relatedInstitutions : relatedInstitutions.slice(0, 5)).map((institution, index) => (                    <div
                       key={institution.id || index}
-                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer"
+                      className="flex items-center p-2 rounded-md hover:bg-indigo-50 transition-colors cursor-pointer shadow-sm hover:shadow-md"
                       onClick={() => {
                         onClose();
                         window.location.href = `/institutii/${institution.id}`;

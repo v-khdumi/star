@@ -2,17 +2,43 @@ const pool = require('../config/database');
 const TableAutoCreator = require('../utils/tableAutoCreator');
 
 class InstitutionService {
-      static async create(data, options = {}) {
+    
+    // Helper method to map frontend field names to database column names
+    static mapFieldNames(data) {
+        const mappedData = { ...data };
+        
+        // Map website_url to website (DB uses 'website')
+        if (mappedData.website_url !== undefined && !mappedData.website) {
+            mappedData.website = mappedData.website_url;
+            delete mappedData.website_url;
+        }
+        
+        // Map phone to telephone if telephone doesn't exist
+        // Note: DB has both 'phone' and 'telephone', prefer phone
+        
+        // Map type to type_id if it's a string name
+        if (mappedData.type && typeof mappedData.type === 'string' && !mappedData.type_id) {
+            // Keep as type string field, DB has both type_id and type columns
+            console.log(`📋 Institution type: ${mappedData.type}`);
+        }
+        
+        return mappedData;
+    }
+    
+    static async create(data, options = {}) {
         try {
             // Ensure __institution table exists
             await TableAutoCreator.ensureTableExists('institution');
             
+            // Map frontend field names to database column names
+            const mappedData = this.mapFieldNames(data);
+            
             // Ensure all columns exist for the data we're about to save
             // Pass through search operation flag to prevent auto-creation during searches
-            await TableAutoCreator.ensureColumnsExist('institution', data, options);
+            await TableAutoCreator.ensureColumnsExist('institution', mappedData, options);
             
             // Check for duplicates unless forceDuplicateCreation is true
-            if (!data.forceDuplicateCreation && data.name) {
+            if (!mappedData.forceDuplicateCreation && mappedData.name) {
                 console.log('🔍 Checking for institution duplicates...');
                 
                 const duplicateQuery = `
@@ -22,19 +48,19 @@ class InstitutionService {
                     WHERE LOWER(i.name) = LOWER($1)
                 `;
                 
-                const duplicateResult = await pool.query(duplicateQuery, [data.name.trim()]);
+                const duplicateResult = await pool.query(duplicateQuery, [mappedData.name.trim()]);
                 
                 if (duplicateResult.rows.length > 0) {
                     // Check for contextual matches
                     const potentialDuplicates = duplicateResult.rows.filter(existing => {
-                        const sameCity = existing.city && data.city && 
-                            existing.city.toLowerCase() === data.city.toLowerCase();
+                        const sameCity = existing.city && mappedData.city && 
+                            existing.city.toLowerCase() === mappedData.city.toLowerCase();
                         
-                        const sameCounty = existing.county && data.county && 
-                            existing.county.toLowerCase() === data.county.toLowerCase();
+                        const sameCounty = existing.county && mappedData.county && 
+                            existing.county.toLowerCase() === mappedData.county.toLowerCase();
                         
-                        const sameAddress = existing.address && data.address && 
-                            existing.address.toLowerCase().includes(data.address.toLowerCase());
+                        const sameAddress = existing.address && mappedData.address && 
+                            existing.address.toLowerCase().includes(mappedData.address.toLowerCase());
                         
                         return sameCity || sameCounty || sameAddress;
                     });
@@ -50,22 +76,56 @@ class InstitutionService {
                             address: dup.address,
                             description: dup.description ? dup.description.substring(0, 100) + '...' : null
                         }));
-                        throw error;
-                    }
+                        throw error;                    }
                 }
             }
             
-            // Separate dynamic fields from regular data and exclude id
-            const { dynamicFields, id, forceDuplicateCreation, ...institutionData } = data;
+            // Separate dynamic fields from regular data and exclude id and frontend-only fields
+            const { 
+                dynamicFields, 
+                id, 
+                forceDuplicateCreation,
+                // Frontend-only fields (DO NOT send to database)
+                imageSourceType,
+                selectedGalleryImageId,
+                profileImageFromGallery,
+                ...institutionData 
+            } = mappedData;
+            
+            // Clean data: convert empty strings to null for database compatibility
+            const cleanedData = {};
+            for (const [key, value] of Object.entries(institutionData)) {
+                // Convert empty strings to null (PostgreSQL doesn't accept '' for INTEGER fields)
+                if (value === '' || value === null || value === undefined) {
+                    cleanedData[key] = null;
+                } else {
+                    cleanedData[key] = value;
+                }
+            }
+            
+            // Remove null values for cleaner INSERT (let database use defaults)
+            const finalData = {};
+            for (const [key, value] of Object.entries(cleanedData)) {
+                if (value !== null) {
+                    finalData[key] = value;
+                }
+            }
+            
+            // If no columns to insert, throw error
+            if (Object.keys(finalData).length === 0) {
+                throw new Error('No valid data provided for institution creation');
+            }
             
             // Insert institution record (without ID to let PostgreSQL auto-generate)
             const institutionQuery = `
-                INSERT INTO __institution (${Object.keys(institutionData).join(', ')})
-                VALUES (${Object.keys(institutionData).map((_, i) => `$${i + 1}`).join(', ')})
+                INSERT INTO __institution (${Object.keys(finalData).join(', ')})
+                VALUES (${Object.keys(finalData).map((_, i) => `$${i + 1}`).join(', ')})
                 RETURNING *
             `;
             
-            const institutionResult = await pool.query(institutionQuery, Object.values(institutionData));
+            console.log('📝 Inserting institution with fields:', Object.keys(finalData));
+            
+            const institutionResult = await pool.query(institutionQuery, Object.values(finalData));
             const institution = institutionResult.rows[0];
             
             // Save dynamic fields if any
@@ -78,16 +138,45 @@ class InstitutionService {
             
         } catch (error) {
             console.error('❌ Error creating institution:', error);
-            throw error;
+            console.error('❌ Error details:', {
+                message: error.message,
+                code: error.code,
+                detail: error.detail,
+                table: error.table,
+                column: error.column,
+                constraint: error.constraint
+            });            throw error;
         }
     }
-      static async update(id, data, options = {}) {
-        try {            // Ensure all columns exist for the data we're about to save
-            // Pass through search operation flag to prevent auto-creation during searches
-            await TableAutoCreator.ensureColumnsExist('institution', data, options);
+    static async update(id, data, options = {}) {
+        try {
+            // Map frontend field names to database column names first
+            const mappedData = this.mapFieldNames(data);
             
-            // Separate dynamic fields from regular data
-            const { dynamicFields, id: _, ...institutionData } = data;
+            // Ensure all columns exist for the data we're about to save
+            // Pass through search operation flag to prevent auto-creation during searches
+            await TableAutoCreator.ensureColumnsExist('institution', mappedData, options);
+            
+            // Separate dynamic fields from regular data and exclude frontend-only fields
+            const { 
+                dynamicFields, 
+                id: _, 
+                forceDuplicateCreation,
+                imageSourceType,
+                selectedGalleryImageId,
+                profileImageFromGallery,
+                ...rawInstitutionData 
+            } = mappedData;
+            
+            // Clean data: convert empty strings to null
+            const institutionData = {};
+            for (const [key, value] of Object.entries(rawInstitutionData)) {
+                if (value === '' || value === undefined) {
+                    institutionData[key] = null;
+                } else {
+                    institutionData[key] = value;
+                }
+            }
             
             // 🔧 FIX: Sync name_ro to name for backward compatibility
             if (institutionData.name_ro && institutionData.name_ro !== institutionData.name) {
@@ -153,15 +242,57 @@ class InstitutionService {
             throw error;
         }
     }
-    
-    static async findAll(limit = 100, offset = 0) {
+      static async findAll(limit = 100, offset = 0, imageFilter = null) {
         try {
-            const query = `
-                SELECT * FROM __institution 
-                ORDER BY id DESC
-                LIMIT $1 OFFSET $2
+            let query = `
+                SELECT i.*, 
+                       CASE 
+                           WHEN EXISTS (
+                               SELECT 1 FROM __images img 
+                               WHERE img.institution_id = i.id 
+                               AND img.image_data IS NOT NULL 
+                               AND img.image_data != ''
+                           ) THEN true 
+                           ELSE false 
+                       END as has_images,
+                       (
+                           SELECT COUNT(*) FROM __images img 
+                           WHERE img.institution_id = i.id 
+                           AND img.image_data IS NOT NULL 
+                           AND img.image_data != ''
+                       ) as image_count
+                FROM __institution i
             `;
-            const result = await pool.query(query, [limit, offset]);
+            
+            const conditions = [];
+            const params = [];
+            let paramCount = 1;
+            
+            // Add image filter if specified
+            if (imageFilter === 'with-images') {
+                conditions.push(`EXISTS (
+                    SELECT 1 FROM __images img 
+                    WHERE img.institution_id = i.id 
+                    AND img.image_data IS NOT NULL 
+                    AND img.image_data != ''
+                )`);
+            } else if (imageFilter === 'without-images') {
+                conditions.push(`NOT EXISTS (
+                    SELECT 1 FROM __images img 
+                    WHERE img.institution_id = i.id 
+                    AND img.image_data IS NOT NULL 
+                    AND img.image_data != ''
+                )`);
+            }
+            
+            if (conditions.length > 0) {
+                query += ' WHERE ' + conditions.join(' AND ');
+            }
+            
+            query += ` ORDER BY i.id DESC LIMIT $${paramCount++} OFFSET $${paramCount}`;
+            params.push(limit, offset);
+            
+            const result = await pool.query(query, params);
             
             // Load dynamic fields for each institution
             for (let institution of result.rows) {

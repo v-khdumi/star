@@ -85,7 +85,7 @@ const DatabaseSync = () => {
       setAnalyzing(false);    }
   };
 
-  // Sincronizează datele selectate
+  // Sincronizează datele selectate (doar înregistrări lipsă)
   const syncData = async () => {
     if (selectedTables.length === 0) {
       setError('Selectează cel puțin un tabel pentru sincronizare');
@@ -124,6 +124,73 @@ const DatabaseSync = () => {
     } catch (err) {
       console.error('💥 Eroare la sincronizare:', err);
       setError('Eroare la sincronizare: ' + err.message);
+    } finally {
+      setLoading(false);
+      setSyncProgress(null);
+    }
+  };
+
+  // SINCRONIZARE COMPLETĂ - Șterge și recopiază TOATE datele
+  const fullResetSync = async () => {
+    // Confirmări multiple pentru operațiune distructivă
+    const tables = ['persons', 'institutions', 'productions', 'works'];
+    
+    if (!window.confirm(
+      '⚠️ ATENȚIE: SINCRONIZARE COMPLETĂ ⚠️\n\n' +
+      'Această operațiune va:\n' +
+      '1. ȘTERGE TOATE datele din REDACTED_v2\n' +
+      '2. COPIA TOATE datele din REDACTED\n\n' +
+      'Tabelele afectate:\n' +
+      '• Persoane (__person)\n' +
+      '• Instituții (__institution)\n' +
+      '• Spectacole (__production)\n' +
+      '• Lucrări (__work)\n\n' +
+      'Datele adăugate manual în aplicație vor fi PIERDUTE!\n\n' +
+      'Continuați?'
+    )) {
+      return;
+    }
+
+    // A doua confirmare
+    if (!window.confirm(
+      '🔴 CONFIRMARE FINALĂ 🔴\n\n' +
+      'Sunteți ABSOLUT SIGUR că doriți să ștergeți și să recopiați TOATE datele?\n\n' +
+      'Tastați "DA" în următoarea casetă pentru a confirma.'
+    )) {
+      return;
+    }
+
+    const finalConfirm = window.prompt('Tastați "CONFIRMA" pentru a începe sincronizarea completă:');
+    if (finalConfirm !== 'CONFIRMA') {
+      setError('Sincronizare anulată. Trebuie să tastați exact "CONFIRMA".');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      setSyncResult(null);
+      setSyncProgress({ current: 0, total: tables.length, currentTable: 'Inițializare...' });
+      
+      console.log('🔄 ===== ÎNCEPE SINCRONIZAREA COMPLETĂ =====');
+      console.log('📋 Tabele:', tables);
+      
+      const response = await apiAdapter.fullResetSync({ tables });
+      
+      if (response.success) {
+        console.log('✅ Sincronizare completă finalizată:', response.data);
+        setSyncResult({
+          ...response.data,
+          isFullReset: true
+        });
+        // Re-analizează după sincronizare
+        setTimeout(analyzeDifferences, 1000);
+      } else {
+        setError(response.error || 'Eroare la sincronizarea completă');
+      }
+    } catch (err) {
+      console.error('💥 Eroare la sincronizarea completă:', err);
+      setError('Eroare la sincronizarea completă: ' + err.message);
     } finally {
       setLoading(false);
       setSyncProgress(null);
@@ -224,9 +291,7 @@ const DatabaseSync = () => {
               </button>
             </div>
           </StandardCard>
-        )}
-
-        {/* Success Result */}
+        )}        {/* Success Result */}
         {syncResult && (
           <StandardCard className="bg-green-50 border-green-200">
             <div className="space-y-3">
@@ -237,17 +302,37 @@ const DatabaseSync = () => {
                     Sincronizare completă cu succes!
                   </h3>
                   <div className="space-y-2">
-                    {syncResult.results?.map((result, idx) => (
-                      <div key={idx} className="text-sm text-green-800">
-                        <span className="font-medium">{result.table}:</span>{' '}
-                        {result.inserted} înregistrări noi adăugate
-                        {result.skipped > 0 && ` (${result.skipped} sărite)`}
-                      </div>
-                    ))}
+                    {/* Handle both object and array format for results */}
+                    {syncResult.results && (
+                      Array.isArray(syncResult.results) 
+                        ? syncResult.results.map((result, idx) => (
+                            <div key={idx} className="text-sm text-green-800">
+                              <span className="font-medium">{result.table}:</span>{' '}
+                              {result.inserted || result.synced || 0} înregistrări noi adăugate
+                              {(result.skipped > 0 || result.failed > 0) && ` (${result.skipped || result.failed} sărite/eșuate)`}
+                            </div>
+                          ))
+                        : Object.entries(syncResult.results).map(([tableName, result], idx) => (
+                            <div key={idx} className="text-sm text-green-800">
+                              <span className="font-medium">{tableName}:</span>{' '}
+                              {result.synced || result.inserted || 0} înregistrări noi adăugate
+                              {(result.failed > 0 || result.skipped > 0) && ` (${result.failed || result.skipped} sărite/eșuate)`}
+                              {result.error && <span className="text-red-600"> - Eroare: {result.error}</span>}
+                            </div>
+                          ))
+                    )}
                   </div>
-                  <p className="text-xs text-green-600 mt-2">
-                    Durată: {syncResult.duration}ms
-                  </p>
+                  {syncResult.summary && (
+                    <p className="text-xs text-green-600 mt-2">
+                      Total sincronizat: {syncResult.summary.totalSynced || 0} | 
+                      Eșuate: {syncResult.summary.totalFailed || 0}
+                    </p>
+                  )}
+                  {syncResult.duration && (
+                    <p className="text-xs text-green-600 mt-1">
+                      Durată: {syncResult.duration}ms
+                    </p>
+                  )}
                 </div>
                 <button
                   onClick={() => setSyncResult(null)}
@@ -353,7 +438,7 @@ const DatabaseSync = () => {
                           </p>
                         </div>
                         {/* ✅ Afișează primele ID-uri lipsă pentru investigare */}
-                        {stats.missingIds && stats.missingIds.length > 0 && (
+                        {stats.missingIds && Array.isArray(stats.missingIds) && stats.missingIds.length > 0 && (
                           <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200">
                             <p className="text-xs text-gray-600 font-medium mb-1">
                               ID-uri lipsă (primele {Math.min(stats.missingIds.length, 10)}):
@@ -378,32 +463,44 @@ const DatabaseSync = () => {
                               : `Aceste ${extraInNewDb} înregistrări au fost create direct în production_arts_v2 și nu există în baza veche.`
                             }
                           </p>
-                        </div>
-                        {/* ✅ Afișează titlurile itemurilor în plus */}
-                        {stats.extraItems && stats.extraItems.length > 0 && (
+                        </div>                        {/* ✅ Afișează titlurile itemurilor în plus */}
+                        {stats.extraItems && Array.isArray(stats.extraItems) && stats.extraItems.length > 0 && (
                           <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
                             <p className="text-xs text-blue-700 font-semibold mb-2">
                               <i className="fas fa-list mr-1"></i>
                               Înregistrări în plus ({stats.extraItems.length}):
                             </p>                            <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                              {stats.extraItems.map((item) => {
+                              {stats.extraItems.map((item, index) => {
+                                // 🔍 Debug: log each item to see what we received
+                                console.log(`Extra item ${index}:`, item);
+                                
+                                // Ensure we have an ID (use index as fallback)
+                                const itemId = item.id ?? index;
+                                
                                 // Get the display title - handle all possible field names
+                                const fullName = (item.first_name && item.last_name) ? `${item.first_name} ${item.last_name}` : null;
                                 const displayTitle = item.title || item.name || item.name_ro || 
                                                     item.title_ro || item.full_name || 
-                                                    `ID: ${item.id}`;
+                                                    fullName ||
+                                                    item.first_name || item.last_name;
+                                
+                                // Final display text
+                                const displayText = displayTitle && displayTitle.trim() 
+                                  ? displayTitle 
+                                  : item.id ? `ID: ${item.id}` : `Înregistrare ${index + 1}`;
                                 
                                 return (
                                   <div 
-                                    key={item.id}
+                                    key={itemId}
                                     className="flex items-start space-x-2 text-xs bg-white p-2 rounded border border-blue-100"
                                   >
-                                    <span className="text-blue-500 font-mono font-semibold min-w-[40px]">
-                                      #{item.id}
-                                    </span>
+                                    {item.id && (
+                                      <span className="text-blue-500 font-mono font-semibold min-w-[40px]">
+                                        #{item.id}
+                                      </span>
+                                    )}
                                     <span className="text-gray-700 flex-1 break-words">
-                                      {displayTitle === 'N/A' || !displayTitle || displayTitle.trim() === '' 
-                                        ? `ID: ${item.id}` 
-                                        : displayTitle}
+                                      {displayText}
                                     </span>
                                   </div>
                                 );
@@ -532,6 +629,59 @@ const DatabaseSync = () => {
                     {syncProgress.details && (
                       <p className="text-xs text-blue-700">{syncProgress.details}</p>
                     )}
+                  </div>
+                </div>
+              )}            </div>
+          </StandardCard>
+        )}
+
+        {/* Full Reset Sync Card */}
+        {syncStats && (
+          <StandardCard className="bg-red-50 border-red-300">
+            <div className="space-y-4">
+              <div className="flex items-start space-x-3">
+                <div className="flex-shrink-0">
+                  <i className="fas fa-exclamation-triangle text-red-600 text-2xl"></i>
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-lg font-semibold text-red-900 mb-2">
+                    Sincronizare Completă (Full Reset)
+                  </h3>
+                  <div className="text-sm text-red-800 space-y-1">
+                    <p>• <strong>ATENȚIE:</strong> Această operațiune este DISTRUCTIVĂ!</p>
+                    <p>• Va <strong>ȘTERGE</strong> toate datele din REDACTED_v2</p>
+                    <p>• Va <strong>COPIA</strong> toate datele din REDACTED</p>
+                    <p>• Datele adăugate manual în aplicație vor fi PIERDUTE!</p>
+                  </div>
+                </div>
+              </div>
+              
+              <button
+                onClick={fullResetSync}
+                disabled={loading}
+                className="w-full px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center space-x-2 font-semibold"
+              >
+                {loading ? (
+                  <>
+                    <i className="fas fa-spinner animate-spin"></i>
+                    <span>Sincronizare în curs... (poate dura 10-15 minute)</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-database"></i>
+                    <span>Începe Sincronizarea Completă</span>
+                  </>
+                )}
+              </button>
+              
+              {loading && (
+                <div className="mt-3 p-3 bg-yellow-100 border border-yellow-300 rounded-lg">
+                  <div className="flex items-center space-x-2 text-yellow-800 text-sm">
+                    <i className="fas fa-clock"></i>
+                    <span>
+                      <strong>Nu închideți această pagină!</strong> Sincronizarea poate dura 10-15 minute 
+                      pentru cele 37,000+ înregistrări. Veți primi un mesaj când se termină.
+                    </span>
                   </div>
                 </div>
               )}

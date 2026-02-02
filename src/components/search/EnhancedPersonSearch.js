@@ -117,13 +117,13 @@ const EnhancedPersonSearch = ({
           value={query}
           onChange={handleInputChange}
           placeholder={placeholder}
-          className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+          className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors"
           onFocus={() => query && setShowResults(true)}
         />
         
         <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
           {loading ? (
-            <div className="animate-spin h-4 w-4 border-2 border-indigo-500 border-t-transparent rounded-full"></div>
+            <div className="animate-spin h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
           ) : (
             <i className="fas fa-search text-gray-400"></i>
           )}

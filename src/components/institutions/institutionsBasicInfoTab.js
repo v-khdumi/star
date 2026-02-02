@@ -1,5 +1,4 @@
 import React from 'react';
-import { useAuth } from '../../context/AuthContext';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
 import FormInput from '../form/FormInput';
 
@@ -17,14 +16,11 @@ const BasicInfoTab = ({
   textSizeOverride = null,
   labelSizeOverride = null
 }) => {
-  const { isAdmin, isEditor } = useAuth();
-  
   return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+    <div className="h-full">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
         
-        {/* Two-column layout for basic info fields */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Two-column layout for basic info fields */}        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-4">            <FormInput
               label="Nume instituție"
               name="name"
@@ -33,17 +29,6 @@ const BasicInfoTab = ({
               required={true}
               error={errors.name}
               placeholder="ex: Teatrul Național..."
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-              <FormInput
-              label="Nume în engleză"
-              name="name_en"
-              value={formData.name_en || ''}
-              onChange={handleChange}
-              error={errors.name_en}
-              placeholder="ex: National Theatre"
               textSizeOverride={textSizeOverride}
               labelSizeOverride={labelSizeOverride}
               compact={true}
@@ -62,7 +47,7 @@ const BasicInfoTab = ({
           </div>
           
           <div className="space-y-4">            <div>
-              <label className={`form-label ${labelSizeOverride || 'text-sm'}`}>
+              <label className={`block text-left font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-sm'}`}>
                 Tip instituție *
               </label>              <VocabularyRequestDropdown
                 name="type"
@@ -79,10 +64,10 @@ const BasicInfoTab = ({
                 hideLabel={true}
               />
             </div>            <div>
-              <label className={`form-label ${labelSizeOverride || 'text-sm'}`}>
+              <label className={`block text-left font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-sm'}`}>
                 Tip organizare
               </label>
-              <div className="flex items-center space-x-6 mt-3">
+              <div className="flex items-center space-x-6 mt-2">
                 <label className="flex items-center">
                   <input
                     type="radio"

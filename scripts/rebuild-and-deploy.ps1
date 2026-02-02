@@ -20,20 +20,20 @@ try {
 
 # Step 2: Creează arhivă pentru transfer
 Write-Host "`n📦 Step 2: Creating deployment archive..." -ForegroundColor Yellow
-$timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$archiveName = "build-$timestamp.zip"
 
-if (Test-Path "build-deploy.zip") {
-    Remove-Item "build-deploy.zip" -Force
+$archiveName = "build-deploy.zip"
+
+if (Test-Path $archiveName) {
+    Remove-Item $archiveName -Force
 }
 
-Compress-Archive -Path "build\*" -DestinationPath "build-deploy.zip" -Force
-Write-Host "✅ Archive created: build-deploy.zip" -ForegroundColor Green
+Compress-Archive -Path "build\*" -DestinationPath $archiveName -Force
+Write-Host "✅ Archive created: $archiveName" -ForegroundColor Green
 
 # Step 3: Instrucțiuni pentru transfer pe server
 Write-Host "`n📋 Next Steps (pe server 194.102.35.244):" -ForegroundColor Cyan
-Write-Host "=" * 60 -ForegroundColor Gray
-
+Write-Host "`n1️⃣  Transferă $archiveName pe server:" -ForegroundColor Yellow
+Write-Host "   scp $archiveName user@194.102.35.244:/path/to/app/" -ForegroundColor White
 Write-Host "`n1️⃣  Transferă build-deploy.zip pe server:" -ForegroundColor Yellow
 Write-Host "   scp build-deploy.zip user@194.102.35.244:/path/to/app/" -ForegroundColor White
 

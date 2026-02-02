@@ -13,7 +13,7 @@ import UnifiedGallery from '../galleries/UnifiedGallery';
 import WorkExternalLinksTab from './WorkExternalLinksTab';
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
-import FormInput from '../form/FormInput';
+// FormInput removed - no longer used directly in WorkForm (moved to tab components)
 
 const WorkForm = ({ 
   work = null, 
@@ -96,21 +96,20 @@ const WorkForm = ({
   const [aiSearchResults, setAiSearchResults] = useState(null);  
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
-
   // Dynamic options loaded from API
   const [categoryOptions, setCategoryOptions] = useState([
     { value: 1, label: 'Teatru' },
-    { value: 2, label: 'Operă' },
-    { value: 3, label: 'Roman' },
-    { value: 4, label: 'Poezie' },
-    { value: 5, label: 'Dramă' },
-    { value: 6, label: 'Nuvelă' },
-    { value: 7, label: 'Eseu' },
-    { value: 8, label: 'Proză' },
-    { value: 9, label: 'Operă' },
-    { value: 10, label: 'Operetă' },
-    { value: 11, label: 'Musical' },
-    { value: 12, label: 'Balet' }
+    { value: 2, label: 'Muzică' },
+    { value: 3, label: 'Operă' },
+    { value: 4, label: 'Operetă' },
+    { value: 5, label: 'Balet' },
+    { value: 6, label: 'Musical' },
+    { value: 7, label: 'Roman' },
+    { value: 8, label: 'Poezie' },
+    { value: 9, label: 'Dramă' },
+    { value: 10, label: 'Nuvelă' },
+    { value: 11, label: 'Eseu' },
+    { value: 12, label: 'Proză' }
   ]);
   
   const [genreOptions, setGenreOptions] = useState([
@@ -134,35 +133,32 @@ const WorkForm = ({
     { value: 'bulgara', label: 'Bulgară' },
     { value: 'sarba', label: 'Sârbă' },
     { value: 'ucraineana', label: 'Ucraineană' },
-    { value: 'altele', label: 'Altele' }
-  ]);// Tabs configuration
+    { value: 'altele', label: 'Altele' }  ]);// Tabs configuration
   const tabs = [
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-book' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    { id: 'publication', label: 'Publicare', icon: 'fas fa-print' },
-    { id: 'content', label: 'Conținut și analiză', icon: 'fas fa-search' },
-    ...(isAdmin() || isEditor() ? [
-      { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },
-    ] : []),
+    { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
     // Only include custom fields tab if there are fields available
     ...(dynamicFields && dynamicFields.length > 0 ? [
       { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
-  ];
-  const [formData, setFormData] = useState({
-    // Basic info fields matching database schema exactly
+  ];const [formData, setFormData] = useState({
+    // Basic info - ONLY fields from __work schema
     name_ro: '',
     name_original: '',
-    title: '', // alias for name_ro
-    original_title: '', // alias for name_original
-    subtitle: '',
-    author: '',
-    author_id: '',
+    name_en: '',
+    title: '',
+    title_ro: '',
+    title_en: '',
+    original_title: '',
+    author: '', // VARCHAR(255) - author name
+    composer: '', // VARCHAR(255) - composer name (for music works)
+    librettist: '', // VARCHAR(255) - librettist name (for music works)
+    translator: '',
     category_id: '',
     country_id: '',
     genre: '',
-    subgenre: '',
     type: '',
     language: '',
     original_language: '',
@@ -170,67 +166,68 @@ const WorkForm = ({
     publication_year: '',
     publication_place: '',
     publisher: '',
-    pages: '',
     isbn: '',
-    // Dates and performance
+    edition: '',
     year_written: '',
-    creation_year: '',
     premiere_year: '',
-    first_performance_year: '',
+    first_performed_date: '',
+    year: '',
     // Structure details
     acts_count: '',
-    scenes_count: '',
-    characters_count: '',
-    duration_minutes: '',
+    number_of_acts: '',
+    acts: '',
+    characters: '',
+    themes: '',
     // Location
-    city: '',
     country: '',
-    // Content - matching database schema
+    // Content
     description: '',
     description_en: '',
+    description_ro: '',
     short_desc: '',
     short_desc_en: '',
     synopsis: '',
-    notes: '',
-    // Analysis and context
+    synopsis_ro: '',
+    synopsis_en: '',
+    program_notes: '',
+    notes_ro: '',
+    notes_en: '',
+    // Analysis
     historical_context: '',
     literary_analysis: '',
-    reception_impact: '',
-    notable_quotes: '',
-    // Review and adaptation fields
+    critical_analysis: '',
+    // Additional
     awards: '',
-    reviews: '',
     adaptations: '',
     bibliography: '',
     // System fields
     code: '',
+    slug: '',
     image_url: '',
+    image: '',
     is_active: true,
-    show_ai_search: false,
+    is_translation: false,
     institution_id: '',
     last_edit_date: '',
     last_edit_user_id: '',
     created_at: '',
     updated_at: '',
-    // Gallery fields
-    imageSourceType: 'url', // 'url' or 'gallery'
+    status: '',
+    internal_notes: '',
+    // Gallery fields (frontend only)
+    imageSourceType: 'url',
     selectedGalleryImageId: null,
     profileImageFromGallery: null,
-    // External links - matching database schema
+    // External links - ONLY from __work schema
     wikipedia_url: '',
     imdb_url: '',
     goodreads_url: '',
     google_books_url: '',
-    amazon_url: '',
-    cinemagia_url: '',
     website_url: '',
-    library_url: '',
     academia_url: '',
     jstor_url: '',
     youtube_url: '',
-    podcast_url: '',
-    digital_library_url: '',
-    other_urls_text: ''
+    podcast_url: ''
   });
 
   // Handle edit mode with initialData
@@ -245,6 +242,8 @@ const WorkForm = ({
         language: initialData.language || '',
         yearComposed: initialData.yearComposed || initialData.year_composed || '',
         yearFirstPerformed: initialData.yearFirstPerformed || initialData.year_first_performed || '',
+        composer: initialData.composer || '',
+        librettist: initialData.librettist || '',
         duration: initialData.duration || '',
         acts: initialData.acts || '',
         tableaux: initialData.tableaux || '',
@@ -274,29 +273,51 @@ const WorkForm = ({
       try {
         console.log('🔄 Loading work filter options...');
         
-        // Load categories
-        const categoriesResponse = await apiAdapter.getFilterOptions('works');
-        if (categoriesResponse && categoriesResponse.categories) {
-          setCategoryOptions(categoriesResponse.categories.map(cat => ({
-            value: cat.id || cat.value,
-            label: cat.name || cat.label
-          })));
+        // Load all filter options - now returns objects with {id, value, name, label}
+        const filterOptions = await apiAdapter.getFilterOptions('works');
+        console.log('📦 Filter options received:', filterOptions);
+        
+        // Load categories - handle both object format and string format
+        if (filterOptions && filterOptions.categories) {
+          const cats = filterOptions.categories.map(cat => {
+            if (typeof cat === 'object') {
+              return {
+                value: cat.id || cat.value,
+                label: cat.name || cat.label
+              };
+            }
+            return { value: cat, label: cat };
+          });
+          console.log('✅ Categories loaded:', cats);
+          setCategoryOptions(cats);
         }
         
-        // Load genres
-        if (categoriesResponse && categoriesResponse.genres) {
-          setGenreOptions(categoriesResponse.genres.map(genre => ({
-            value: genre.value || genre.name,
-            label: genre.label || genre.name
-          })));
+        // Load genres - handle both string and object format
+        if (filterOptions && filterOptions.genres) {
+          const genreList = filterOptions.genres.map(genre => {
+            if (typeof genre === 'object') {
+              return {
+                value: genre.value || genre.name || genre.id,
+                label: genre.label || genre.name
+              };
+            }
+            return { value: genre, label: genre };
+          });
+          setGenreOptions(genreList);
         }
         
-        // Load languages
-        if (categoriesResponse && categoriesResponse.languages) {
-          setLanguageOptions(categoriesResponse.languages.map(lang => ({
-            value: lang.value || lang.name,
-            label: lang.label || lang.name
-          })));
+        // Load languages - handle both string and object format
+        if (filterOptions && filterOptions.languages) {
+          const langList = filterOptions.languages.map(lang => {
+            if (typeof lang === 'object') {
+              return {
+                value: lang.value || lang.name || lang.code,
+                label: lang.label || lang.name
+              };
+            }
+            return { value: lang, label: lang };
+          });
+          setLanguageOptions(langList);
         }
         
         console.log('✅ Work filter options loaded successfully');
@@ -359,7 +380,35 @@ const WorkForm = ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
-  }, []);// Handle form submission
+  }, []);
+
+  // Gallery management functions
+  
+  // Select image from gallery as main image
+  const handleSelectFromGallery = useCallback((galleryImage) => {
+    setSelectedGalleryImage(galleryImage);
+    setFormData(prev => ({
+      ...prev,
+      image_url: galleryImage.url,
+      selectedGalleryImageId: galleryImage.id,
+      profileImageFromGallery: true
+    }));
+    setPreviewImage(galleryImage.url);
+    setImageSourceType('gallery');
+  }, []);
+
+  // Switch to URL input mode
+  const handleSwitchToUrl = useCallback(() => {
+    setImageSourceType('url');
+    setSelectedGalleryImage(null);
+    setFormData(prev => ({
+      ...prev,
+      profileImageFromGallery: false,
+      selectedGalleryImageId: null
+    }));
+  }, []);
+
+  // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -443,35 +492,17 @@ const WorkForm = ({
     // Open the duplicate work in a new tab
     window.open(`/works/${duplicateId}`, '_blank');
   };
-
-  // Handle image source switch
-  const handleSwitchToUrl = () => {
-    setImageSourceType('url');
-    setSelectedGalleryImage(null);
-    setPreviewImage('/images/profile-placeholder.jpg');
-  };
-
   // Handle adding new author
   const handleAddAuthor = () => {
     if (newAuthor.trim()) {
       setAuthors(prev => [...prev, { name: newAuthor.trim(), id: Date.now() }]);
       setNewAuthor('');
     }
-  };  // Handle removing author
+  };
+
+  // Handle removing author
   const handleRemoveAuthor = (authorId) => {
     setAuthors(prev => prev.filter(author => author.id !== authorId));
-  };
-  // Gallery management functions - now handled by UnifiedGallery
-  
-  const handleSelectFromGallery = (image) => {
-    if (!isAdmin() && !isEditor()) return;
-    setSelectedGalleryImage(image);
-    setFormData(prev => ({
-      ...prev,
-      image_url: image.url,
-      imageSourceType: 'gallery'
-    }));
-    setPreviewImage(image.url);    setImageSourceType('gallery');
   };
 
   // AI Search functionality for auto-completion with form pre-population
@@ -702,16 +733,15 @@ const WorkForm = ({
       entityType: 'work'
     });
   }, [dynamicFields, dynamicFieldsLoading]);  return (
-    <div className="flex flex-col bg-white rounded-lg shadow h-[90vh] max-h-[900px]">
+    <div className="bg-white rounded-lg shadow">
       {errors.form && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
+        <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 text-xs">
           {errors.form}
         </div>
       )}
-          <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
-          {/* AI Search Area - Only show if AI search is enabled */}
+          <form onSubmit={handleSubmit} className="space-y-4">          {/* AI Search Area - Only show if AI search is enabled */}
         {!searchLoading && searchEnabled && (
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
               <span className="text-sm font-medium text-blue-700">Căutare inteligentă</span>
@@ -732,7 +762,7 @@ const WorkForm = ({
                 }
               }}
               placeholder="Introduceți numele operei..." 
-              className="flex-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
+              className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm shadow-sm hover:border-gray-400 transition-colors"
               disabled={isAiSearching}
               autoComplete="off"
             />
@@ -740,7 +770,7 @@ const WorkForm = ({
               type="button"
               onClick={handleAiSearch}
               disabled={isAiSearching || !aiSearchQuery.trim()}
-              className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1"
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm flex items-center gap-1 transition-colors"
               title="Căutare cu inteligență artificială"
             >
               {isAiSearching ? (
@@ -790,10 +820,12 @@ const WorkForm = ({
           />
           <SizeToggleButton 
             isLargeSize={isLargeSize}
-            onToggle={toggleTextSize}
-          />
-        </div>{/* Tab Content - Flexbox to fill remaining space */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {activeTab === 'basic' && (
+            onToggle={toggleTextSize}          />
+        </div>
+
+{/* Tab Content - Normal flow */}
+        <div className="p-4">
+          {activeTab === 'basic' && (
             <WorkBasicInfoTab 
               formData={formData}
               setFormData={setFormData}
@@ -828,225 +860,7 @@ const WorkForm = ({
             />
           )}
 
-          {/* Publication Tab */}
-          {activeTab === 'publication' && (
-            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
-              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    <FormInput
-                      label="An publicare"
-                      name="publication_year"
-                      type="number"
-                      value={formData.publication_year}
-                      onChange={handleChange}
-                      error={errors.publication_year}
-                      placeholder="ex: 1603"
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-                    
-                    <FormInput
-                      label="Editura"
-                      name="publisher"
-                      value={formData.publisher}
-                      onChange={handleChange}
-                      error={errors.publisher}
-                      placeholder="ex: Editura Humanitas..."
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-
-                    <FormInput
-                      label="Loc publicare"
-                      name="publication_place"
-                      value={formData.publication_place}
-                      onChange={handleChange}
-                      error={errors.publication_place}
-                      placeholder="ex: București, London..."
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-                  </div>
-                  
-                  <div className="space-y-4">
-                    <FormInput
-                      label="Pagini"
-                      name="pages"
-                      type="number"
-                      value={formData.pages}
-                      onChange={handleChange}
-                      error={errors.pages}
-                      placeholder="ex: 350"
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-                    
-                    <FormInput
-                      label="ISBN"
-                      name="isbn"
-                      value={formData.isbn}
-                      onChange={handleChange}
-                      error={errors.isbn}
-                      placeholder="ex: 978-3-16-148410-0"
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-
-                    <FormInput
-                      label="Țară publicare"
-                      name="country"
-                      value={formData.country}
-                      onChange={handleChange}
-                      error={errors.country}
-                      placeholder="ex: România, Franța..."
-                      textSizeOverride={textSizeClass}
-                      labelSizeOverride={labelSizeClass}
-                      compact={true}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <FormInput
-                    label="Note de publicare"
-                    name="publication_notes"
-                    type="textarea"
-                    value={formData.publication_notes}
-                    onChange={handleChange}
-                    error={errors.publication_notes}
-                    placeholder="Informații suplimentare despre publicare, ediții, etc."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={10}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Content and Analysis Tab */}
-          {activeTab === 'content' && (
-            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
-              <div className="space-y-6 bg-gray-50 rounded-lg p-6">
-                <div className="w-full">
-                  <FormInput
-                    label="Context istoric"
-                    name="historical_context"
-                    type="textarea"
-                    value={formData.historical_context}
-                    onChange={handleChange}
-                    error={errors.historical_context}
-                    placeholder="Contextul istoric în care a fost scrisă opera..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={12}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="w-full">
-                  <FormInput
-                    label="Analiză literară"
-                    name="literary_analysis"
-                    type="textarea"
-                    value={formData.literary_analysis}
-                    onChange={handleChange}
-                    error={errors.literary_analysis}
-                    placeholder="Analiză literară, stilistică și tematică..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={4}
-                    maxRows={15}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="w-full">
-                  <FormInput
-                    label="Impact și recepție"
-                    name="reception_impact"
-                    type="textarea"
-                    value={formData.reception_impact}
-                    onChange={handleChange}
-                    error={errors.reception_impact}
-                    placeholder="Impactul și recepția operei..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={12}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="w-full">
-                  <FormInput
-                    label="Teme principale"
-                    name="themes"
-                    type="textarea"
-                    value={formData.themes}
-                    onChange={handleChange}
-                    error={errors.themes}
-                    placeholder="Temele principale abordate în operă..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={12}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="w-full">
-                  <FormInput
-                    label="Personaje principale"
-                    name="characters"
-                    type="textarea"
-                    value={formData.characters}
-                    onChange={handleChange}
-                    error={errors.characters}
-                    placeholder="Descrierea personajelor principale..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={12}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="w-full">
-                  <FormInput
-                    label="Citate notabile"
-                    name="notable_quotes"
-                    type="textarea"
-                    value={formData.notable_quotes}
-                    onChange={handleChange}
-                    error={errors.notable_quotes}
-                    placeholder="Citate memorabile din operă..."
-                    textSizeOverride={textSizeClass}
-                    labelSizeOverride={labelSizeClass}
-                    textareaRows={3}
-                    maxRows={12}
-                    autoResize={true}
-                    compact={true}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Publication and Content tabs REMOVED as per requirements */}
 
           {activeTab === 'external' && (
             <WorkExternalLinksTab 

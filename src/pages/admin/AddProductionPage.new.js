@@ -37,7 +37,7 @@ const AddProductionPage = () => {
 
   return (
     <EntityPageLayout
-      title="Adăugare Spectacol Nou"
+      title="Adăugare spectacol nou"
       subtitle="Completați informațiile pentru a adăuga un spectacol nou în baza de date"
       headerActions={
         <button

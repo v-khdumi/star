@@ -189,13 +189,12 @@ const AboutContentManagement = () => {
       textarea.focus();
       textarea.setSelectionRange(start + newText.length, start + newText.length);
     }, 0);
-  };
-  return (
+  };  return (
     <AdminLayout 
       title="Gestionare pagină Despre noi" 
       subtitle="Editează conținutul paginii Despre noi"
     >
-      <div className="space-y-4 sm:space-y-6 max-w-full overflow-hidden">
+      <div className="space-y-4 sm:space-y-6">
         {/* Alerts */}
         {error && (
           <StandardAlert type="error" message={error} onClose={() => setError('')} />

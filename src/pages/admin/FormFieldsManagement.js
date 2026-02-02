@@ -16,6 +16,11 @@ const FormFieldsManagement = () => {
   const [formFields, setFormFields] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
   
+  // State for database schema
+  const [databaseSchema, setDatabaseSchema] = useState([]);
+  const [showDatabaseSchema, setShowDatabaseSchema] = useState(false);
+  const [loadingSchema, setLoadingSchema] = useState(false);
+  
   // New field form data
   const [newField, setNewField] = useState({
     field_id: '',
@@ -71,15 +76,45 @@ const FormFieldsManagement = () => {
     }
   }, [selectedEntity]);
 
+  const loadDatabaseSchema = useCallback(async () => {
+    try {
+      setLoadingSchema(true);
+      const response = await apiClient.get(`/admin/form-fields/${selectedEntity}/schema`);
+      
+      if (response.data.success) {
+        setDatabaseSchema(response.data.data || []);
+      }
+    } catch (error) {
+      console.error('Error loading database schema:', error);
+      setError('Eroare la încărcarea schemei bazei de date');
+    } finally {
+      setLoadingSchema(false);
+    }
+  }, [selectedEntity]);
+
   // Load form fields when entity changes
   useEffect(() => {
     loadFormFields();
-  }, [loadFormFields]);
+    // Also load database schema if it's being shown
+    if (showDatabaseSchema) {
+      loadDatabaseSchema();
+    }
+  }, [loadFormFields, loadDatabaseSchema, showDatabaseSchema]);
 
   // Redirect if not admin
   if (!isAdmin()) {
     return <Navigate to="/" replace />;
   }
+
+  const handleToggleDatabaseSchema = () => {
+    const newState = !showDatabaseSchema;
+    setShowDatabaseSchema(newState);
+    
+    // Load schema data when expanding
+    if (newState && databaseSchema.length === 0) {
+      loadDatabaseSchema();
+    }
+  };
 
   const handleAddField = async () => {
     try {
@@ -339,52 +374,47 @@ const FormFieldsManagement = () => {
   const FieldRow = ({ field }) => (
     <tr key={field.id} className={`${field.is_active ? '' : 'bg-gray-50 text-gray-500'}`}>
       {/* Label Column - Editable */}
-      <td className="px-6 py-4 whitespace-nowrap">
+      <td className="px-3 py-3 whitespace-nowrap !text-left">
         <div className="flex items-center">
           {editingField === field.id ? (
             <input
               type="text"
               value={editFieldData.label}
               onChange={(e) => setEditFieldData(prev => ({...prev, label: e.target.value}))}
-              className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 w-32"
               disabled={loading}
             />
           ) : (
-            <span className={`font-medium ${field.is_active ? '' : 'line-through'}`}>
+            <span className={`font-medium text-sm ${field.is_active ? '' : 'line-through'}`}>
               {field.display_name || field.label}
             </span>
           )}
           {field.is_required && <span className="ml-1 text-red-500">*</span>}
-          {!field.is_active && (
-            <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-600 text-xs rounded-full">
-              Dezactivat
-            </span>
-          )}
         </div>
       </td>
       
       {/* Field ID Column - Editable */}
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+      <td className="px-3 py-3 whitespace-nowrap text-xs text-gray-500 !text-left font-mono">
         {editingField === field.id ? (
           <input
             type="text"
             value={editFieldData.field_id}
             onChange={(e) => setEditFieldData(prev => ({...prev, field_id: e.target.value}))}
-            className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 w-24"
             disabled={loading}
           />
         ) : (
-          <span>{field.field_id}</span>
+          <span className="truncate max-w-[120px] block" title={field.field_id}>{field.field_id}</span>
         )}
       </td>
       
       {/* Field Type Column - Editable */}
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+      <td className="px-3 py-3 whitespace-nowrap text-xs text-gray-500 !text-left">
         {editingField === field.id ? (
           <select
             value={editFieldData.field_type}
             onChange={(e) => setEditFieldData(prev => ({...prev, field_type: e.target.value}))}
-            className="px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="px-1 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
             disabled={loading}
           >
             {fieldTypes.map(type => (
@@ -398,112 +428,80 @@ const FormFieldsManagement = () => {
         )}
       </td>
       
-      {/* Source Column */}
-      <td className="px-6 py-4 whitespace-nowrap">
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          field.custom 
-            ? 'bg-blue-100 text-blue-800' 
-            : 'bg-gray-100 text-gray-800'
-        }`}>
-          {field.custom ? 'Personalizat' : 'Sistem'}
-        </span>
-      </td>
-      
-      {/* Status Column */}
-      <td className="px-6 py-4 whitespace-nowrap">
-        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-          field.is_active 
-            ? 'bg-green-100 text-green-800' 
-            : 'bg-red-100 text-red-800'
-        }`}>
-          {field.is_active ? 'Activ' : 'Inactiv'}
-        </span>
-      </td>
-      
-      {/* Order Column */}
-      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-        {field.field_order || field.display_order}
+      {/* Status Column - Combined Source + Active */}
+      <td className="px-3 py-3 whitespace-nowrap !text-left">
+        <div className="flex flex-col gap-1">
+          <span className={`px-1.5 py-0.5 text-xs font-medium rounded ${
+            field.is_active 
+              ? 'bg-green-100 text-green-700' 
+              : 'bg-red-100 text-red-700'
+          }`}>
+            {field.is_active ? 'Activ' : 'Inactiv'}
+          </span>
+          <span className={`px-1.5 py-0.5 text-xs rounded ${
+            field.custom 
+              ? 'bg-blue-50 text-blue-600' 
+              : 'bg-gray-50 text-gray-500'
+          }`}>
+            {field.custom ? 'Custom' : 'Sistem'}
+          </span>
+        </div>
       </td>
       
       {/* Actions Column */}
-      <td className="px-3 py-4 sm:px-6 text-right text-sm font-medium">
-        <div className="flex flex-col sm:flex-row gap-1 sm:gap-2">
+      <td className="px-2 py-3 text-right text-sm font-medium">
+        <div className="flex gap-1 justify-end">
           {editingField === field.id ? (
             <>
-              {/* Save Button */}
               <button
                 onClick={() => handleSaveField(field.id)}
-                className="px-2 py-1 sm:px-3 text-xs bg-green-100 text-green-800 rounded hover:bg-green-200 transition-colors w-full sm:w-auto"
+                className="p-1.5 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200 transition-colors"
                 disabled={loading}
-                title="Salvează modificările"
+                title="Salvează"
               >
-                <i className="fas fa-check mr-1"></i>
-                <span className="sm:hidden">Salvează</span>
-                <span className="hidden sm:inline">Salvează</span>
+                <i className="fas fa-check"></i>
               </button>
-              {/* Cancel Button */}
               <button
                 onClick={handleCancelEditField}
-                className="px-2 py-1 sm:px-3 text-xs bg-gray-100 text-gray-800 rounded hover:bg-gray-200 transition-colors w-full sm:w-auto"
+                className="p-1.5 text-xs bg-gray-100 text-gray-600 rounded hover:bg-gray-200 transition-colors"
                 disabled={loading}
-                title="Anulează modificările"
+                title="Anulează"
               >
-                <i className="fas fa-times mr-1"></i>
-                <span className="sm:hidden">Anulează</span>
-                <span className="hidden sm:inline">Anulează</span>
+                <i className="fas fa-times"></i>
               </button>
             </>
           ) : (
             <>
-              {/* Edit Button */}
               <button
                 onClick={() => handleStartEditField(field)}
-                className="px-2 py-1 sm:px-3 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors w-full sm:w-auto"
+                className="p-1.5 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
                 disabled={loading}
-                title="Editează câmpul"
+                title="Editează"
               >
-                <i className="fas fa-edit mr-1"></i>
-                <span className="sm:hidden">Editează</span>
-                <span className="hidden sm:inline">Editează</span>
+                <i className="fas fa-edit"></i>
               </button>
               
-              {/* Toggle Active/Inactive Button */}
               <button
                 onClick={() => handleToggleActive(field.id, field.is_active)}
-                className={`px-2 py-1 sm:px-3 text-xs rounded transition-colors w-full sm:w-auto ${
+                className={`p-1.5 text-xs rounded transition-colors ${
                   field.is_active 
-                    ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
-                    : 'bg-green-100 text-green-800 hover:bg-green-200'
+                    ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200'
+                    : 'bg-green-100 text-green-700 hover:bg-green-200'
                 }`}
-                title={field.is_active ? 'Dezactivează câmpul' : 'Activează câmpul'}
+                title={field.is_active ? 'Dezactivează' : 'Activează'}
                 disabled={loading}
               >
-                {field.is_active ? (
-                  <>
-                    <i className="fas fa-pause mr-1"></i>
-                    <span className="sm:hidden">Stop</span>
-                    <span className="hidden sm:inline">Dezactivează</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="fas fa-play mr-1"></i>
-                    <span className="sm:hidden">Start</span>
-                    <span className="hidden sm:inline">Activează</span>
-                  </>
-                )}
+                <i className={`fas ${field.is_active ? 'fa-pause' : 'fa-play'}`}></i>
               </button>
               
-              {/* Permanent Delete Button - Only for custom fields */}
               {field.custom && (
                 <button
                   onClick={() => handleDeleteField(field.id)}
-                  className="px-2 py-1 sm:px-3 text-xs bg-red-100 text-red-800 rounded hover:bg-red-200 transition-colors w-full sm:w-auto"
-                  title="Șterge permanent câmpul și toate datele asociate"
+                  className="p-1.5 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
+                  title="Șterge permanent"
                   disabled={loading}
                 >
-                  <i className="fas fa-trash mr-1"></i>
-                  <span className="sm:hidden">Șterge</span>
-                  <span className="hidden sm:inline">Șterge permanent</span>
+                  <i className="fas fa-trash"></i>
                 </button>
               )}
             </>
@@ -511,6 +509,192 @@ const FormFieldsManagement = () => {
         </div>
       </td>
     </tr>
+  );
+
+  const DatabaseSchemaSection = () => (
+    <StandardCard>
+      <div className="p-4 md:p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900">
+              Schema bazei de date
+            </h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Toate coloanele din tabela <code className="bg-gray-100 px-2 py-0.5 rounded text-xs">__{selectedEntity}</code> din baza de date
+            </p>
+          </div>
+          <button
+            onClick={handleToggleDatabaseSchema}
+            className="px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-800 focus:outline-none"
+          >
+            {showDatabaseSchema ? (
+              <>
+                <i className="fas fa-chevron-up mr-2"></i>
+                Ascunde
+              </>
+            ) : (
+              <>
+                <i className="fas fa-chevron-down mr-2"></i>
+                Afișează toate coloanele
+              </>
+            )}
+          </button>
+        </div>
+
+        {showDatabaseSchema && (
+          <>
+            {loadingSchema ? (
+              <div className="text-center py-8">
+                <i className="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
+                <p className="text-gray-600">Se încarcă schema...</p>
+              </div>
+            ) : databaseSchema.length === 0 ? (
+              <div className="text-center py-8">
+                <i className="fas fa-database text-4xl text-gray-400 mb-2"></i>
+                <p className="text-gray-600">Nu s-au găsit coloane în schema bazei de date.</p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block">
+                  <table className="w-full divide-y divide-gray-200 table-fixed">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/4">
+                          Nume coloană
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/6">
+                          Tip date
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/12">
+                          Null
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/4">
+                          Default
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/12">
+                          Max
+                        </th>
+                        <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-1/12">
+                          #
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {databaseSchema.map((column, index) => (
+                        <tr key={index} className="hover:bg-gray-50">
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <code className="text-xs font-mono text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                              {column.columnName}
+                            </code>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-900">
+                            <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded text-xs">
+                              {column.dataType}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-xs">
+                            {column.isNullable ? (
+                              <span className="text-green-600">✓</span>
+                            ) : (
+                              <span className="text-red-500">✗</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-xs text-gray-500 truncate max-w-[150px]" title={column.defaultValue || ''}>
+                            {column.defaultValue ? (
+                              <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">
+                                {column.defaultValue.length > 20 ? column.defaultValue.substring(0, 20) + '...' : column.defaultValue}
+                              </code>
+                            ) : (
+                              <span className="text-gray-300">-</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
+                            {column.maxLength || '-'}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-400">
+                            {column.position}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Card View */}
+                <div className="md:hidden space-y-3">
+                  {databaseSchema.map((column, index) => (
+                    <div key={index} className="border border-gray-200 rounded-lg p-4 bg-white">
+                      <div className="flex items-start justify-between mb-3">
+                        <code className="text-sm font-mono text-blue-600 bg-blue-50 px-2 py-1 rounded font-semibold">
+                          {column.columnName}
+                        </code>
+                        <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs font-medium">
+                          {column.dataType}
+                        </span>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Nullable:</span>
+                          {column.isNullable ? (
+                            <span className="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">
+                              <i className="fas fa-check mr-1"></i>
+                              Da
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs font-medium">
+                              <i className="fas fa-times mr-1"></i>
+                              Nu
+                            </span>
+                          )}
+                        </div>
+                        
+                        {column.defaultValue && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-500">Valoare implicită:</span>
+                            <code className="text-xs bg-gray-100 px-2 py-1 rounded">
+                              {column.defaultValue}
+                            </code>
+                          </div>
+                        )}
+                        
+                        {column.maxLength && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-500">Lungime maximă:</span>
+                            <span className="text-gray-900 font-medium">{column.maxLength}</span>
+                          </div>
+                        )}
+                        
+                        {column.numericPrecision && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-gray-500">Precizie:</span>
+                            <span className="text-gray-900 font-medium">{column.numericPrecision}</span>
+                          </div>
+                        )}
+                        
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500">Poziție:</span>
+                          <span className="text-gray-900 font-medium">{column.position}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Summary */}
+                <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <p className="text-sm text-blue-800">
+                    <i className="fas fa-info-circle mr-2"></i>
+                    <strong>Total: {databaseSchema.length} coloane</strong> în tabela <code className="bg-blue-100 px-1.5 py-0.5 rounded">__{selectedEntity}</code>
+                  </p>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </StandardCard>
   );
 
   return (
@@ -588,7 +772,7 @@ const FormFieldsManagement = () => {
 
         {/* Fields Table - Desktop & Mobile Responsive */}
         <StandardCard>
-          <div className="p-4 md:p-6">
+          <div className="p-4 md:p-6 text-left">
             <h3 className="text-lg font-semibold mb-4">
               Câmpuri pentru {entityTypes.find(e => e.value === selectedEntity)?.label}
             </h3>
@@ -606,29 +790,23 @@ const FormFieldsManagement = () => {
             ) : (
               <>
                 {/* Desktop Table View */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
+                <div className="hidden md:block !text-left">
+                  <table className="w-full divide-y divide-gray-200 table-fixed">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 !text-left text-xs font-medium text-gray-500 uppercase w-1/4">
                           Etichetă
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 !text-left text-xs font-medium text-gray-500 uppercase w-1/5">
                           ID câmp
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 !text-left text-xs font-medium text-gray-500 uppercase w-1/6">
                           Tip
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Sursă
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 !text-left text-xs font-medium text-gray-500 uppercase w-1/6">
                           Stare
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Ordine
-                        </th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th className="px-2 py-2 text-right text-xs font-medium text-gray-500 uppercase w-1/5">
                           Acțiuni
                         </th>
                       </tr>
@@ -809,6 +987,9 @@ const FormFieldsManagement = () => {
             )}
           </div>
         </StandardCard>
+
+        {/* Database Schema Section - Shows ALL database columns */}
+        <DatabaseSchemaSection />
       </div>
     </AdminLayout>
   );

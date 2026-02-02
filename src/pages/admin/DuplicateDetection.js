@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
 import { 
   getDuplicatePersons, 
@@ -17,6 +18,7 @@ import {
 } from '../../services/adminApi';
 
 const DuplicateDetection = () => {  
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('summary');
   const [duplicates, setDuplicates] = useState({
     persons: [],
@@ -475,12 +477,26 @@ const DuplicateDetection = () => {
                     )}
                   </div>                  <div className="mt-3 pt-3 border-t border-gray-200 flex flex-col sm:flex-row gap-2 sm:justify-between sm:items-center">                    <button 
                       type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        // Navigate to entity detail page (Romanian routes!)
+                        const routes = {
+                          persons: `/persoane/${item.id}`,
+                          productions: `/spectacole/${item.id}`,
+                          works: `/lucrari/${item.id}`,
+                          institutions: `/institutii/${item.id}`
+                        };
+                        if (routes[entityType]) {
+                          navigate(routes[entityType]);
+                        }
+                      }}
                       className="text-purple-600 hover:text-purple-800 text-sm font-medium w-full sm:w-auto"
                     >
                       <i className="fas fa-eye mr-1"></i>
                       <span className="hidden sm:inline">Vezi Detalii</span>
                       <span className="sm:hidden">Detalii</span>
-                    </button><button 
+                    </button><button
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Debug - Old Database Tables</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f5f5f5;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      padding: 30px;
+    }
+    h1 { color: #333; margin-bottom: 10px; }
+    .subtitle { color: #666; margin-bottom: 30px; }
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #666;
+      font-size: 18px;
+    }
+    .error {
+      background: #fee;
+      color: #c33;
+      padding: 20px;
+      border-radius: 4px;
+      border-left: 4px solid #c33;
+    }
+    .info {
+      background: #e3f2fd;
+      padding: 15px;
+      border-radius: 4px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .info-item { margin-right: 20px; }
+    .info-label { font-weight: bold; color: #1976d2; }
+    .section {
+      margin-bottom: 30px;
+    }
+    .section-title {
+      font-size: 20px;
+      color: #333;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #1976d2;
+    }
+    .recommendations {
+      background: #f9f9f9;
+      padding: 20px;
+      border-radius: 4px;
+      border-left: 4px solid #4caf50;
+    }
+    .recommendation-item {
+      background: white;
+      padding: 15px;
+      margin-bottom: 10px;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+    }
+    .rec-title {
+      font-weight: bold;
+      color: #4caf50;
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+    .rec-details {
+      color: #666;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #ddd;
+    }
+    th {
+      background: #1976d2;
+      color: white;
+      font-weight: 600;
+    }
+    tr:hover {
+      background: #f5f5f5;
+    }
+    .relevant {
+      background: #fff9c4 !important;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .badge-success { background: #4caf50; color: white; }
+    .badge-info { background: #2196f3; color: white; }
+    .badge-warning { background: #ff9800; color: white; }
+    .columns-list {
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      color: #666;
+      max-height: 200px;
+      overflow-y: auto;
+      padding: 10px;
+      background: #f9f9f9;
+      border-radius: 4px;
+      margin-top: 5px;
+    }
+    .column-item {
+      padding: 3px 0;
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      background: #1976d2;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 14px;
+      margin-right: 10px;
+    }
+    .btn:hover {
+      background: #1565c0;
+    }
+    .btn-secondary {
+      background: #757575;
+    }
+    .btn-secondary:hover {
+      background: #616161;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🐛 Database Debug Tool</h1>
+    <div class="subtitle">Analyzing old database structure (REDACTED)</div>
+
+    <div id="loading" class="loading">
+      Loading database information...
+    </div>
+
+    <div id="error" class="error" style="display: none;"></div>
+
+    <div id="content" style="display: none;">
+      <div class="info">
+        <div class="info-item">
+          <span class="info-label">Database:</span>
+          <span id="dbName"></span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">Tunnel Port:</span>
+          <span id="tunnelPort"></span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">Total Tables:</span>
+          <span id="totalTables"></span>
+        </div>
+        <div class="info-item">
+          <span class="info-label">Relevant Tables:</span>
+          <span id="relevantTables"></span>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <a href="/admin/database-sync" class="btn">Go to Database Sync</a>
+        <button onclick="location.reload()" class="btn btn-secondary">Refresh</button>
+      </div>
+
+      <!-- Recommendations Section -->
+      <div class="section">
+        <div class="section-title">📝 Recommended Sync Configuration</div>
+        <div id="recommendations" class="recommendations"></div>
+      </div>
+
+      <!-- All Tables Section -->
+      <div class="section">
+        <div class="section-title">📊 All Tables</div>
+        <table id="tablesTable">
+          <thead>
+            <tr>
+              <th>Table Name</th>
+              <th>Row Count</th>
+              <th>Column Count</th>
+              <th>Columns</th>
+            </tr>
+          </thead>
+          <tbody id="tablesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadData() {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          throw new Error('Not authenticated. Please login first.');
+        }
+
+        const response = await fetch('/api/admin/sync/debug-tables', {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+
+        const result = await response.json();
+        
+        if (!result.success) {
+          throw new Error(result.error || 'Unknown error');
+        }
+
+        displayData(result.data);
+      } catch (error) {
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('error').style.display = 'block';
+        document.getElementById('error').textContent = `Error: ${error.message}`;
+      }
+    }
+
+    function displayData(data) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('content').style.display = 'block';
+
+      // Display info
+      document.getElementById('dbName').textContent = data.database;
+      document.getElementById('tunnelPort').textContent = data.tunnelPort;
+      document.getElementById('totalTables').textContent = data.totalTables;
+      document.getElementById('relevantTables').textContent = data.relevantTables.length;
+
+      // Display recommendations
+      const recsContainer = document.getElementById('recommendations');
+      if (Object.keys(data.recommendations).length > 0) {
+        recsContainer.innerHTML = Object.entries(data.recommendations).map(([key, rec]) => `
+          <div class="recommendation-item">
+            <div class="rec-title">✅ ${key.toUpperCase()}</div>
+            <div class="rec-details">
+              Old Table: <strong>${rec.oldTable}</strong><br>
+              New Table: <strong>${rec.newTable}</strong><br>
+              Row Count: <strong>${rec.rowCount.toLocaleString()}</strong> rows<br>
+              Columns (${rec.columns.length}): ${rec.columns.slice(0, 10).join(', ')}${rec.columns.length > 10 ? '...' : ''}
+            </div>
+          </div>
+        `).join('');
+      } else {
+        recsContainer.innerHTML = '<p style="color: #ff9800;">⚠️ No recommendations found. No tables matching person, institution, production, or work keywords.</p>';
+      }
+
+      // Display all tables
+      const tbody = document.getElementById('tablesBody');
+      tbody.innerHTML = data.tables.map(tableName => {
+        const details = data.tableDetails[tableName];
+        const isRelevant = details.isRelevant;
+        
+        return `
+          <tr class="${isRelevant ? 'relevant' : ''}">
+            <td>
+              <strong>${tableName}</strong>
+              ${isRelevant ? '<span class="badge badge-warning">⭐ RELEVANT</span>' : ''}
+            </td>
+            <td>
+              ${details.error ? 
+                `<span style="color: #c33;">Error</span>` : 
+                `<span class="badge badge-info">${details.rowCount.toLocaleString()}</span>`
+              }
+            </td>
+            <td>
+              <span class="badge badge-success">${details.columnCount}</span>
+            </td>
+            <td>
+              ${details.error ? 
+                `<em style="color: #c33;">${details.error}</em>` :
+                `<div class="columns-list">
+                  ${details.columns.map(c => `<div class="column-item">${c.name} <em>(${c.type})</em></div>`).join('')}
+                </div>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Load data on page load
+    loadData();
+  </script>
+</body>
+</html>

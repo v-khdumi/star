@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 
 /**
  * Editable dropdown section for fields like qualification, profession, sex, etc.
- * Shows dropdown for admins and static display for other users
+ * Shows dropdown for admins and editors, and static display for other users
  */
 const EditableDropdownSection = ({
   title,
@@ -17,12 +17,15 @@ const EditableDropdownSection = ({
   onContentUpdate,
   className = "bg-gray-50 rounded-lg p-3"
 }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isEditor } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectedValue, setSelectedValue] = useState(
     typeof content === 'boolean' ? content : (content || '')
   );
+
+  // Check if user can edit (admin or editor)
+  const canEdit = () => isAdmin() || isEditor();
 
   // Handle saving the content to the database
   const handleSave = async () => {
@@ -35,7 +38,9 @@ const EditableDropdownSection = ({
         newValue: selectedValue 
       });
       
-      const response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+      // Try editor endpoint first (works for both editors and admins)
+      // Then fall back to admin endpoint if editor endpoint fails with 403
+      let response = await fetch(`/api/editor/${type}/${entityId}/content`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -46,6 +51,22 @@ const EditableDropdownSection = ({
           content: selectedValue || ''
         })
       });
+
+      // If editor endpoint returns 403, try admin endpoint
+      if (response.status === 403) {
+        console.log('🔄 Editor endpoint returned 403, trying admin endpoint...');
+        response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${JSON.parse(localStorage.getItem('userData') || '{}').token}`
+          },
+          body: JSON.stringify({
+            field: fieldName,
+            content: selectedValue || ''
+          })
+        });
+      }
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -79,7 +100,7 @@ const EditableDropdownSection = ({
     setIsEditing(false);
   };
   const handleEdit = () => {
-    if (isAdmin()) {
+    if (canEdit()) {
       // Initialize selectedValue with proper conversion for booleans
       const initialValue = typeof content === 'boolean' ? content : (content || '');
       setSelectedValue(initialValue);
@@ -93,7 +114,8 @@ const EditableDropdownSection = ({
         setSaving(true);
         setSelectedValue('');
         
-        const response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+        // Try editor endpoint first, then admin endpoint
+        let response = await fetch(`/api/editor/${type}/${entityId}/content`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -104,6 +126,20 @@ const EditableDropdownSection = ({
             content: ''
           })
         });
+
+        if (response.status === 403) {
+          response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${JSON.parse(localStorage.getItem('userData') || '{}').token}`
+            },
+            body: JSON.stringify({
+              field: fieldName,
+              content: ''
+            })
+          });
+        }
 
         if (!response.ok) {
           throw new Error('Failed to clear content');
@@ -123,10 +159,10 @@ const EditableDropdownSection = ({
     }
   };
 
-  // Always show the section if user is admin, or if there's content to display
-  if (!content && !isAdmin()) {
+  // Always show the section if user is admin/editor, or if there's content to display
+  if (!content && !canEdit()) {
     return null;
-  }  // Get display label for current value
+  }// Get display label for current value
   const getDisplayValue = (value) => {
     if (value === null || value === undefined) return null;
     
@@ -163,7 +199,7 @@ const EditableDropdownSection = ({
               else if (!isNaN(value) && value !== '') value = Number(value);
               setSelectedValue(value);
             }}
-            className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm mb-3"
+            className="w-full py-2 px-3 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors text-sm mb-3"
             disabled={saving}
           >
             <option value="">{placeholder}</option>
@@ -219,7 +255,7 @@ const EditableDropdownSection = ({
               )}
             </span>
             
-            {isAdmin() && (
+            {canEdit() && (
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleEdit}
@@ -250,7 +286,7 @@ const EditableDropdownSection = ({
               {getDisplayValue(content)}
             </div>          ) : (
             <div className="text-gray-500 text-xs italic">
-              {isAdmin() ? (
+              {canEdit() ? (
                 <button
                   onClick={handleEdit}
                   className="text-indigo-600 hover:text-indigo-800 not-italic text-xs"

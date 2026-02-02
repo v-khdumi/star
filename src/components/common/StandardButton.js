@@ -30,12 +30,11 @@ const StandardButton = ({
   className = '',
   children,
   ...props
-}) => {
-  // Base classes pentru toate butoanele
+}) => {  // Base classes pentru toate butoanele - Modern design
   const baseClasses = `
     inline-flex items-center justify-center font-medium transition-all duration-200
     focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed
-    border rounded-lg
+    border rounded-lg active:scale-[0.98]
   `;
   // Size classes - updated to match design system standards
   const sizeClasses = {
@@ -46,47 +45,47 @@ const StandardButton = ({
     xl: 'px-8 py-3 text-lg leading-7 min-h-[48px]'
   };
 
-  // Variant classes
+  // Variant classes - Modern gradient style
   const variantClasses = {
     primary: `
-      bg-primary-600 border-primary-600 text-white
-      hover:bg-primary-700 hover:border-primary-700
-      focus:ring-primary-500 shadow-sm
+      bg-gradient-to-r from-primary-600 to-primary-700 border-primary-600 text-white
+      hover:from-primary-700 hover:to-primary-800 hover:border-primary-700
+      focus:ring-primary-500 shadow-sm hover:shadow-md
     `,
     secondary: `
-      bg-gray-100 border-gray-300 text-gray-900
-      hover:bg-gray-200 hover:border-gray-400
-      focus:ring-gray-500 shadow-sm
+      bg-gray-100 border-gray-200 text-gray-700
+      hover:bg-gray-200 hover:border-gray-300
+      focus:ring-gray-400 shadow-sm
     `,
     outline: `
-      bg-white border-gray-300 text-gray-700
-      hover:bg-gray-50 hover:border-gray-400
+      bg-white border-gray-200 text-gray-700
+      hover:bg-gray-50 hover:border-primary-300 hover:text-primary-600
       focus:ring-primary-500 shadow-sm
     `,
     danger: `
-      bg-red-600 border-red-600 text-white
-      hover:bg-red-700 hover:border-red-700
-      focus:ring-red-500 shadow-sm
+      bg-gradient-to-r from-red-500 to-red-600 border-red-500 text-white
+      hover:from-red-600 hover:to-red-700 hover:border-red-600
+      focus:ring-red-500 shadow-sm hover:shadow-md
     `,
     success: `
-      bg-green-600 border-green-600 text-white
-      hover:bg-green-700 hover:border-green-700
-      focus:ring-green-500 shadow-sm
+      bg-gradient-to-r from-green-500 to-green-600 border-green-500 text-white
+      hover:from-green-600 hover:to-green-700 hover:border-green-600
+      focus:ring-green-500 shadow-sm hover:shadow-md
     `,
     warning: `
-      bg-yellow-600 border-yellow-600 text-white
-      hover:bg-yellow-700 hover:border-yellow-700
-      focus:ring-yellow-500 shadow-sm
+      bg-gradient-to-r from-amber-500 to-amber-600 border-amber-500 text-white
+      hover:from-amber-600 hover:to-amber-700 hover:border-amber-600
+      focus:ring-amber-500 shadow-sm hover:shadow-md
     `,
     ghost: `
-      bg-transparent border-transparent text-gray-700
+      bg-transparent border-transparent text-gray-600
       hover:bg-gray-100 hover:text-gray-900
-      focus:ring-gray-500
+      focus:ring-gray-400
     `
   };
 
   const classes = `
-    ${baseClasses}
+    ui-btn-${variant} ${baseClasses}
     ${sizeClasses[size]}
     ${variantClasses[variant]}
     ${fullWidth ? 'w-full' : ''}
@@ -99,6 +98,7 @@ const StandardButton = ({
       onClick={onClick}
       disabled={disabled || loading}
       className={classes}
+      data-variant={variant}
       {...props}
     >
       {loading ? (

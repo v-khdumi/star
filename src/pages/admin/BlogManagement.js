@@ -38,6 +38,14 @@ const BlogManagement = () => {
 
       if (postsResponse.success) {
         console.log('✅ BlogManagement: Setting posts:', postsResponse.data);
+        // Log each post's id for debugging
+        if (postsResponse.data && postsResponse.data.length > 0) {
+          console.log('📋 Posts with IDs:', postsResponse.data.map(p => ({ 
+            id: p.id, 
+            title: p.title,
+            hasId: p.id !== null && p.id !== undefined 
+          })));
+        }
         setPosts(postsResponse.data);
       } else {
         console.error('❌ BlogManagement: Posts response failed:', postsResponse);
@@ -151,24 +159,37 @@ const BlogManagement = () => {
   };
 
   const handleDeletePost = async (postId) => {
+    // Validate postId before proceeding
+    if (postId === null || postId === undefined) {
+      console.error('❌ BlogManagement: Cannot delete - post ID is null or undefined');
+      alert('Eroare: Articolul nu are un ID valid. Acest articol poate fi vechi și necesită reparare în baza de date.');
+      return;
+    }
+    
     if (!window.confirm('Sigur doriți să ștergeți acest articol?')) {
       return;
     }
 
     try {
+      console.log('🗑️ BlogManagement: Attempting to delete post:', postId);
       const response = await apiAdapter.deleteBlogPost(postId);
+      console.log('🗑️ BlogManagement: Delete response:', response);
 
       if (response.success) {
         fetchBlogData();
         alert('Articolul a fost șters cu succes!');
       } else {
-        alert('Eroare la ștergerea articolului: ' + response.error);
+        console.error('❌ BlogManagement: Delete failed:', response);
+        alert('Eroare la ștergerea articolului: ' + (response.error || response.message || 'Eroare necunoscută'));
       }
     } catch (error) {
-      console.error('Error deleting post:', error);
-      alert('Eroare la ștergerea articolului');
+      console.error('❌ BlogManagement: Error deleting post:', error);
+      const errorMessage = error.response?.data?.error || error.message || 'Eroare necunoscută';
+      alert('Eroare la ștergerea articolului: ' + errorMessage);
     }
-  };  const resetPostForm = () => {
+  };
+
+  const resetPostForm = () => {
     setPostForm({
       title: '',
       slug: '',
@@ -214,6 +235,58 @@ const BlogManagement = () => {
     }));
   };
 
+  // Repair blog posts table - fix missing IDs
+  const handleRepairTable = async () => {
+    if (!window.confirm('Aceasta va repara tabela blog_posts. Articolele existente vor primi ID-uri noi. Continuați?')) {
+      return;
+    }
+    
+    try {
+      console.log('🔧 Repairing blog_posts table...');
+      
+      // Get token from localStorage - it's stored as JSON object with 'token' key
+      let token = null;
+      const userData = localStorage.getItem('userData');
+      if (userData) {
+        try {
+          const parsed = JSON.parse(userData);
+          token = parsed.token;
+        } catch (e) {
+          console.error('Error parsing userData:', e);
+        }
+      }
+      // Fallback to direct token
+      if (!token) {
+        token = localStorage.getItem('token');
+      }
+      
+      console.log('🔧 Using token:', token ? token.substring(0, 20) + '...' : 'NO TOKEN');
+      
+      // Use the correct API URL (backend server)
+      const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:3002/api';
+      const response = await fetch(`${apiUrl}/admin/blog/repair`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      const data = await response.json();
+      console.log('🔧 Repair response:', data);
+      
+      if (data.success) {
+        alert(`Reparare reușită: ${data.message}`);
+        fetchBlogData(); // Refresh the list
+      } else {
+        alert(`Eroare la reparare: ${data.error || 'Eroare necunoscută'}`);
+      }
+    } catch (error) {
+      console.error('❌ Error repairing table:', error);
+      alert('Eroare la repararea tabelei: ' + error.message);
+    }
+  };
+
   if (loading) {
     return (
       <AdminLayout title="Blog Management" subtitle="Gestionare articole și categorii">
@@ -223,20 +296,42 @@ const BlogManagement = () => {
       </AdminLayout>
     );
   }
+  
+  // Check if any posts have null IDs
+  const hasInvalidPosts = posts.some(post => post.id === null || post.id === undefined);
+  
   return (
     <AdminLayout 
       title="Blog management" 
       subtitle="Gestionare articole și categorii blog"
       headerActions={
-        <button
-          onClick={() => setShowCreatePost(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto"
-        >
-          <i className="fas fa-plus mr-2"></i>
-          Articol nou
-        </button>
+        <div className="flex gap-2">
+          {hasInvalidPosts && (
+            <button
+              onClick={handleRepairTable}
+              className="bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700 transition-colors w-full sm:w-auto"
+              title="Repară articolele cu ID-uri lipsă"
+            >
+              <i className="fas fa-wrench mr-2"></i>
+              Repară tabela
+            </button>
+          )}
+          <button
+            onClick={() => setShowCreatePost(true)}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto"
+          >
+            <i className="fas fa-plus mr-2"></i>
+            Articol nou
+          </button>
+        </div>
       }    >
       <div className="space-y-4 sm:space-y-6 max-w-full overflow-hidden">
+        {hasInvalidPosts && (
+          <div className="bg-orange-100 border border-orange-400 text-orange-700 px-4 py-3 rounded mb-4">
+            <i className="fas fa-exclamation-triangle mr-2"></i>
+            <strong>Atenție:</strong> Unele articole nu au ID-uri valide. Apăsați butonul "Repară tabela" pentru a rezolva problema.
+          </div>
+        )}
         {error && (
           <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
             {error}

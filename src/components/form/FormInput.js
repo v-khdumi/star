@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import AutoResizeTextarea from './AutoResizeTextarea';
 import DateFieldsInput from './DateFieldsInput';
+import SearchableSelect from '../common/SearchableSelect';
 
 // This component handles the rendering of various form field types with consistent styling
 // It also implements the auto-capitalization for title, name and first name fields
@@ -131,40 +132,21 @@ const FormInput = ({
             />
           </div>
         );
-        
-      case 'select':
+          case 'select':
         return (
           <div className="relative">
-            {iconLeft && (
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <i className={`${iconLeft} text-gray-400`}></i>
-              </div>
-            )}            <select
-              id={name}
+            <SearchableSelect
               name={name}
               value={value || ''}
               onChange={onChange}
-              onClick={onClick}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              className={`select-standard ${compact ? 'py-1.5' : 'py-3'} ${actualTextSize} ${modern ? 'bg-gray-50 border-2 border-gray-200 focus:border-primary-500 focus:bg-white shadow-sm rounded-xl transition-all' : ''} ${
-                iconLeft ? 'pl-10' : ''
-              } ${
-                error ? 'input-error' : ''
-              }`}
-              required={required}
-              disabled={disabled}
-            >
-              <option value="">{placeholder || 'Selectează'}</option>
-              {Array.isArray(options) && options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-
+              options={Array.isArray(options) ? options : []}
+              placeholder={placeholder || 'Selectează'}
+              emptyMessage="Nicio opțiune disponibilă"
+              className={`${actualTextSize} ${compact ? 'text-xs' : ''}`}
+              icon={iconLeft ? iconLeft.replace('fas fa-', 'fa-') : null}
+            />
           </div>
-        );        case 'date':
+        );case 'date':
         case 'date-fields':
           // Use the new DateFieldsInput component for better date handling
           return (
@@ -217,8 +199,7 @@ const FormInput = ({
               )}
             </div>
           );
-        
-      case 'checkbox':
+          case 'checkbox':
         return (
           <div className="flex items-center">
             <input
@@ -234,9 +215,9 @@ const FormInput = ({
               })}
               onClick={onClick}
               disabled={disabled}
-              className={`form-checkbox h-5 w-5 ${error ? 'border-danger-500' : ''} ${className}`}
+              className={`form-checkbox h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded ${error ? 'border-red-500' : ''} ${className}`}
             />
-            <label htmlFor={name} className="ml-2 block text-sm text-secondary-700">
+            <label htmlFor={name} className="ml-2 block text-sm text-gray-700">
               {label}
             </label>
           </div>
@@ -291,23 +272,22 @@ const FormInput = ({
           </div>
         );
     }
-  };
-  return (
+  };  return (
     <div className={`${compact ? 'mb-2' : 'mb-4'} ${type === 'checkbox' ? 'flex items-center' : ''}`}>
       {type !== 'checkbox' && !hideLabel && type !== 'date' && type !== 'date-fields' && (
-        <div className="flex items-center mb-1">
-          <label htmlFor={name} className={`form-label ${actualLabelSize}`}>
+        <div className="mb-1">
+          <label htmlFor={name} className={`block text-left font-medium text-gray-700 ${actualLabelSize}`}>
             {label}
-            {required && <span className="text-danger-500 ml-1">*</span>}
+            {required && <span className="text-red-500 ml-1">*</span>}
           </label>
           
           {tooltip && (
-            <div className="relative ml-2" onMouseEnter={() => setShowTooltip(true)} onMouseLeave={() => setShowTooltip(false)}>
-              <i className="fas fa-info-circle text-secondary-400 hover:text-primary-500 cursor-help"></i>
+            <div className="relative inline-block ml-2" onMouseEnter={() => setShowTooltip(true)} onMouseLeave={() => setShowTooltip(false)}>
+              <i className="fas fa-info-circle text-gray-400 hover:text-blue-500 cursor-help"></i>
               {showTooltip && (
-                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 -translate-y-2 w-48 bg-secondary-800 text-white text-xs p-2 rounded shadow-lg z-10">
+                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 -translate-y-2 w-48 bg-gray-800 text-white text-xs p-2 rounded shadow-lg z-10">
                   {tooltip}
-                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-secondary-800"></div>
+                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-gray-800"></div>
                 </div>
               )}
             </div>
@@ -325,7 +305,7 @@ const FormInput = ({
         )}      </div>
       {/* Don't show error for date fields as they handle their own errors */}
       {error && type !== 'date' && type !== 'date-fields' && (
-        <p className="mt-1 text-xs text-danger-500">{error}</p>
+        <p className="mt-1 text-xs text-red-500">{error}</p>
       )}
     </div>
   );

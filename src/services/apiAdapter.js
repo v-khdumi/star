@@ -77,29 +77,25 @@ class ApiAdapter {
         // Backend now handles diacritic normalization internally
         delete transformedParams.title;
       }
-      
-      if (transformedParams.sort) {
-        const sortValue = transformedParams.sort;
-          // Map frontend sort values to backend sort + order
-        const sortMappings = {
-          'titleAsc': { sort: 'title', order: 'asc' },
-          'titleDesc': { sort: 'title', order: 'desc' },
-          'premiereAsc': { sort: 'premiere_date', order: 'asc' },
-          'premiereDesc': { sort: 'premiere_date', order: 'desc' },
-          'idAsc': { sort: 'id', order: 'asc' },
-          'idDesc': { sort: 'id', order: 'desc' },
-          'recentlyAdded': { sort: 'id', order: 'desc' }
-        };
+        if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;        // Backend expects sort as complete values like 'titleAsc', 'titleDesc', 'premiereAsc', 'recentlyAdded'
+        // Do NOT transform these - pass them through as-is
+        const validSorts = ['titleAsc', 'titleDesc', 'premiereAsc', 'premiereDesc', 'recentlyAdded'];
         
-        if (sortMappings[sortValue]) {
-          transformedParams.sort = sortMappings[sortValue].sort;
-          transformedParams.order = sortMappings[sortValue].order;
+        console.log('🔍 [apiAdapter Productions] Original sort value:', sortValue);
+        console.log('🔍 [apiAdapter Productions] Is valid?', validSorts.includes(sortValue));
+        
+        if (!validSorts.includes(sortValue)) {
+          // Fallback to chronological ascending (backend default)
+          console.log('⚠️ [apiAdapter Productions] Invalid sort, using premiereAsc');
+          transformedParams.sort = 'premiereAsc';
         } else {
-          // Fallback to id descending (newest first)
-          transformedParams.sort = 'id';
-          transformedParams.order = 'desc';
+          console.log('✅ [apiAdapter Productions] Valid sort, passing through:', sortValue);
         }
-      }      console.log('🔄 Productions - Transformed params:', transformedParams);
+        // Otherwise, keep the sort value as-is - backend handles it
+      }
+      
+      console.log('🔄 Productions - Transformed params:', transformedParams);
       console.log('🔗 Productions - Making request to:', '/productions');
       
       const response = await apiClient.get('/productions', { params: transformedParams });
@@ -137,7 +133,14 @@ class ApiAdapter {
       
       throw enhancedError;
     }
-  }  // Works API adapter
+  }
+
+  // Alias for backwards compatibility
+  async getAllProductions(params = {}) {
+    return this.getProductions(params);
+  }
+
+  // Works API adapter
   async getWorks(params = {}) {
     try {
       // Transform frontend parameters
@@ -150,31 +153,26 @@ class ApiAdapter {
         // Backend now handles diacritic normalization internally
         delete transformedParams.title;
       }
-      
-      // Add sort mapping for Works
+        // Add sort mapping for Works - PASS THROUGH to backend
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
         
-        // Map frontend sort values to backend sort + order
-        const sortMappings = {
-          'titleAsc': { sort: 'name_ro', order: 'asc' },
-          'titleDesc': { sort: 'name_ro', order: 'desc' },
-          'yearAsc': { sort: 'year_written', order: 'asc' },
-          'yearDesc': { sort: 'year_written', order: 'desc' },
-          'idAsc': { sort: 'id', order: 'asc' },
-          'idDesc': { sort: 'id', order: 'desc' },
-          'recentlyAdded': { sort: 'id', order: 'desc' }
-        };
+        console.log('🔍 [apiAdapter Works] Original sort value:', sortValue);
         
-        if (sortMappings[sortValue]) {
-          transformedParams.sort = sortMappings[sortValue].sort;
-          transformedParams.order = sortMappings[sortValue].order;
+        // Backend now handles titleAsc, titleDesc, recentlyAdded directly
+        // Just validate and pass through
+        const validSorts = ['titleAsc', 'titleDesc', 'recentlyAdded'];
+        
+        if (!validSorts.includes(sortValue)) {
+          console.log('⚠️ [apiAdapter Works] Invalid sort, using titleAsc');
+          transformedParams.sort = 'titleAsc';
         } else {
-          // Fallback to id descending (newest first)
-          transformedParams.sort = 'id';
-          transformedParams.order = 'desc';
+          console.log('✅ [apiAdapter Works] Valid sort, passing through:', sortValue);
         }
-      }        const response = await apiClient.get('/works', { params: transformedParams });
+        
+        // Remove any order parameter - backend doesn't use it with new sorting
+        delete transformedParams.order;
+      }const response = await apiClient.get('/works', { params: transformedParams });
       console.log('✅ Works - API response received:', {
         hasData: !!response.data,
         dataLength: response.data?.data?.length,
@@ -213,32 +211,25 @@ class ApiAdapter {
         // Backend now handles diacritic normalization internally
         delete transformedParams.name;
       }
-      
-      if (transformedParams.sort) {
-        const sortValue = transformedParams.sort;        // Map frontend sort values to backend sort + order
-        const sortMappings = {
-          'nameAsc': { sort: 'first_name', order: 'asc' },
-          'nameDesc': { sort: 'first_name', order: 'desc' },
-          'lastNameAsc': { sort: 'last_name', order: 'asc' },
-          'lastNameDesc': { sort: 'last_name', order: 'desc' },
-          'firstNameAsc': { sort: 'first_name', order: 'asc' },
-          'firstNameDesc': { sort: 'first_name', order: 'desc' },
-          'id_desc': { sort: 'id', order: 'desc' },
-          'id_asc': { sort: 'id', order: 'asc' },
-          'datesAsc': { sort: 'dates', order: 'asc' },
-          'datesDesc': { sort: 'dates', order: 'desc' },
-          'recentlyAdded': { sort: 'id', order: 'desc' }
-        };
+        if (transformedParams.sort) {
+        const sortValue = transformedParams.sort;
         
-        if (sortMappings[sortValue]) {
-          transformedParams.sort = sortMappings[sortValue].sort;
-          transformedParams.order = sortMappings[sortValue].order;
+        console.log('🔍 [apiAdapter Persons] Original sort value:', sortValue);
+        
+        // Backend now handles nameAsc, nameDesc, recentlyAdded directly
+        // Just validate and pass through
+        const validSorts = ['nameAsc', 'nameDesc', 'recentlyAdded'];
+        
+        if (!validSorts.includes(sortValue)) {
+          console.log('⚠️ [apiAdapter Persons] Invalid sort, using nameAsc');
+          transformedParams.sort = 'nameAsc';
         } else {
-          // Fallback to last_name ascending
-          transformedParams.sort = 'last_name';
-          transformedParams.order = 'asc';
+          console.log('✅ [apiAdapter Persons] Valid sort, passing through:', sortValue);
         }
-      }      console.log('🔄 Transformed params for persons API:', transformedParams);
+        
+        // Remove any order parameter - backend doesn't use it with new sorting
+        delete transformedParams.order;
+      }console.log('🔄 Transformed params for persons API:', transformedParams);
       console.log('🔍🔍🔍 === API ADAPTER DEBUG ===');
       console.log('📨 Original params received:', params);
       console.log('📨 Transformed params to send:', transformedParams);
@@ -278,7 +269,9 @@ class ApiAdapter {
       
       throw enhancedError;
     }
-  }  // Institutions API adapter
+  }
+  
+  // Institutions API adapter
   async getInstitutions(params = {}) {
     try {
       // Transform frontend sort values to backend format
@@ -292,27 +285,50 @@ class ApiAdapter {
         delete transformedParams.name;
       }
       
+      // FIX #10: Ensure entityType is passed correctly
+      if (transformedParams.entityType !== undefined) {
+        // Keep entityType as is (empty string means "all")
+        console.log('🔍 [apiAdapter Institutions] Entity type filter:', transformedParams.entityType || 'all');
+      }
+      
+      // Clean up array parameters - convert arrays to comma-separated strings
+      if (Array.isArray(transformedParams.type) && transformedParams.type.length > 0) {
+        transformedParams.type = transformedParams.type.join(',');
+      } else if (Array.isArray(transformedParams.type)) {
+        delete transformedParams.type;
+      }
+      
+      if (Array.isArray(transformedParams.city) && transformedParams.city.length > 0) {
+        transformedParams.city = transformedParams.city.join(',');
+      } else if (Array.isArray(transformedParams.city)) {
+        delete transformedParams.city;
+      }
+      
+      // FIX: Convert organizationType array to comma-separated string
+      if (Array.isArray(transformedParams.organizationType) && transformedParams.organizationType.length > 0) {
+        transformedParams.organizationType = transformedParams.organizationType.join(',');
+      } else if (Array.isArray(transformedParams.organizationType)) {
+        delete transformedParams.organizationType;
+      }
+      
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
-          // Map frontend sort values to backend sort + order
-        const sortMappings = {
-          'nameAsc': { sort: 'name', order: 'asc' },
-          'nameDesc': { sort: 'name', order: 'desc' },
-          'cityAsc': { sort: 'city', order: 'asc' },
-          'cityDesc': { sort: 'city', order: 'desc' },
-          'idAsc': { sort: 'id', order: 'asc' },
-          'idDesc': { sort: 'id', order: 'desc' },
-          'recentlyAdded': { sort: 'id', order: 'desc' }
-        };
         
-        if (sortMappings[sortValue]) {
-          transformedParams.sort = sortMappings[sortValue].sort;
-          transformedParams.order = sortMappings[sortValue].order;
+        console.log('🔍 [apiAdapter Institutions] Original sort value:', sortValue);
+        
+        // Backend now handles nameAsc, nameDesc, recentlyAdded directly
+        // Just validate and pass through
+        const validSorts = ['nameAsc', 'nameDesc', 'recentlyAdded'];
+        
+        if (!validSorts.includes(sortValue)) {
+          console.log('⚠️ [apiAdapter Institutions] Invalid sort, using nameAsc');
+          transformedParams.sort = 'nameAsc';
         } else {
-          // Fallback to id descending (newest first)
-          transformedParams.sort = 'id';
-          transformedParams.order = 'desc';
+          console.log('✅ [apiAdapter Institutions] Valid sort, passing through:', sortValue);
         }
+        
+        // Remove any order parameter - backend doesn't use it with new sorting
+        delete transformedParams.order;
       }
       
       console.log('🔄 Institutions - Transformed params:', transformedParams);
@@ -404,18 +420,25 @@ class ApiAdapter {
   async getWorkGenres() {
     // For now, return some default genres - you can enhance this later
     return ['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Opera', 'Operetă', 'Balet', 'Pantomimă'];
-  }
-
-  // Search Persons API adapter
-  async searchPersons(query) {
+  }  // Search Persons API adapter with pagination support
+  async searchPersons(query, options = {}) {
+    const { limit = 20, offset = 0 } = options;
     try {
-      const response = await apiClient.get('/persons', { 
+      const response = await apiClient.get('/persons/search', { 
         params: { 
-          search: query,
-          limit: 10 
+          q: query,
+          limit,
+          offset
         } 
       });
-      return response.data.data;
+      // Return full response for pagination support
+      return {
+        data: response.data.data || [],
+        total: response.data.total || 0,
+        hasMore: response.data.hasMore || false,
+        limit: response.data.limit || limit,
+        offset: response.data.offset || offset
+      };
     } catch (error) {
       console.error('Error searching persons:', error);
       throw error;
@@ -445,16 +468,13 @@ class ApiAdapter {
   async register(userData) {
     try {
       console.log('📝 Register attempt via apiAdapter:', { ...userData, password: '******' });
-        // Split the 'name' field into first_name and last_name
-      const nameParts = userData.name.trim().split(' ');
-      const first_name = nameParts[0] || '';
-      const last_name = nameParts.length > 1 ? nameParts.slice(1).join(' ') : nameParts[0] || 'User';
       
+      // userData already contains first_name and last_name from RegisterPage.js
       const registrationData = {
         email: userData.email,
         password: userData.password,
-        first_name,
-        last_name,
+        first_name: userData.first_name,
+        last_name: userData.last_name,
         institution_id: userData.institution_id,
         registration_token: userData.registration_token
       };
@@ -607,8 +627,26 @@ class ApiAdapter {
       'balet': 6,
       'ballet': 6
     };
-    
-    return genreMap[genreName.toLowerCase()] || 1; // Default to tragedy
+      return genreMap[genreName.toLowerCase()] || 1; // Default to tragedy
+  }
+
+  // Get single production by ID
+  async getProduction(id) {
+    try {
+      console.log('🔍 [apiAdapter] Getting production by ID:', id);
+      const response = await apiClient.get(`/productions/${id}`);
+      console.log('✅ [apiAdapter] Production fetched:', response.data?.data?.title || response.data?.title);
+      return {
+        success: true,
+        data: response.data?.data || response.data
+      };
+    } catch (error) {
+      console.error('❌ [apiAdapter] Error getting production:', error);
+      return {
+        success: false,
+        error: error.message || 'Eroare la încărcarea producției'
+      };
+    }
   }
 
   async updateProduction(id, data) {
@@ -638,7 +676,17 @@ class ApiAdapter {
       return response.data;
     } catch (error) {
       console.error('Error creating work:', error);
-      throw error;
+      // Enhance error with status and data for duplicate detection handling
+      const enhancedError = new Error(
+        error.response?.data?.error || 
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare la crearea lucrării'
+      );
+      enhancedError.status = error.response?.status;
+      enhancedError.data = error.response?.data;
+      enhancedError.originalError = error;
+      throw enhancedError;
     }
   }
 
@@ -661,7 +709,6 @@ class ApiAdapter {
       throw error;
     }
   }
-
   // CRUD Methods - Persons
   async createPerson(data) {
     try {
@@ -669,7 +716,17 @@ class ApiAdapter {
       return response.data;
     } catch (error) {
       console.error('Error creating person:', error);
-      throw error;
+      // Enhance error with status and data for duplicate detection handling
+      const enhancedError = new Error(
+        error.response?.data?.error || 
+        error.response?.data?.message || 
+        error.message || 
+        'Eroare la crearea persoanei'
+      );
+      enhancedError.status = error.response?.status;
+      enhancedError.data = error.response?.data;
+      enhancedError.originalError = error;
+      throw enhancedError;
     }
   }
 
@@ -975,11 +1032,19 @@ class ApiAdapter {
 
   async deleteBlogPost(id) {
     try {
+      console.log('🗑️ apiAdapter: Deleting blog post:', id);
       const response = await apiClient.delete(`/admin/blog/posts/${id}`);
+      console.log('🗑️ apiAdapter: Delete response:', response.data);
       return response.data;
     } catch (error) {
-      console.error('Error deleting blog post:', error);
-      throw error;
+      console.error('❌ apiAdapter: Error deleting blog post:', error);
+      console.error('❌ apiAdapter: Error response:', error.response?.data);
+      console.error('❌ apiAdapter: Error status:', error.response?.status);
+      // Return the error in a consistent format instead of throwing
+      return {
+        success: false,
+        error: error.response?.data?.error || error.message || 'Failed to delete blog post'
+      };
     }
   }
 
@@ -1046,7 +1111,6 @@ class ApiAdapter {
       };
     }
   }
-
   async getPersonFilterOptions() {
     try {
       const response = await apiClient.get('/filter-options/persons');
@@ -1057,8 +1121,10 @@ class ApiAdapter {
       return {
         success: true,
         data: {
-          professions: ['Actor', 'Regizor', 'Compozitor', 'Libretist', 'Coregraf'],
-          countries: ['România', 'Germania', 'Franța', 'Italia', 'Austria'],
+          professions: ['Actor', 'Actriță', 'Regizor', 'Compozitor', 'Libretist', 'Coregraf', 'Scenograf', 'Dramaturg'],
+          countries: ['România', 'Germania', 'Franța', 'Italia', 'Austria', 'Ungaria', 'Bulgaria'],
+          performanceTypes: ['Spectacol', 'Concert', 'Recital', 'Premieră'],
+          qualifiers: ['Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent'],
           firstLetters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z']
         }
       };
@@ -1083,19 +1149,65 @@ class ApiAdapter {
     }
   }
 
-  async getWorkFilterOptions() {
+  /**
+   * Generic method to get filter options for any entity type
+   * @param {string} entityType - 'works', 'productions', 'persons', 'institutions'
+   * @returns {Promise} Filter options for the entity type
+   */
+  async getFilterOptions(entityType) {
+    switch (entityType) {
+      case 'works':
+        return this.getWorkFilterOptions();
+      case 'productions':
+        return this.getProductionFilterOptions();
+      case 'persons':
+        return this.getPersonFilterOptions();
+      case 'institutions':
+        return this.getInstitutionFilterOptions();
+      default:
+        console.warn(`Unknown entity type: ${entityType}`);
+        return { success: false, data: {} };
+    }
+  }  async getWorkFilterOptions() {
     try {
       const response = await apiClient.get('/filter-options/works');
+      // Response structure: { success: true, data: { categories, genres, languages, ... } }
+      if (response.data && response.data.success && response.data.data) {
+        return {
+          success: true,
+          data: response.data.data
+        };
+      }
+      // If response has data directly (without nesting)
+      if (response.data && !response.data.success) {
+        return {
+          success: true,
+          data: response.data
+        };
+      }
       return response.data;
     } catch (error) {
       console.error('Error fetching work filter options:', error);
-      // Return fallback options
+      // Return fallback options with complete category list
       return {
         success: true,
         data: {
-          categories: ['Roman', 'Poezie', 'Teatru', 'Nuvelă', 'Eseu'],
-          genres: ['Realism', 'Modernism', 'Clasicism', 'Romantism', 'Postmodernism'],
-          languages: ['română', 'franceză', 'germană', 'engleză', 'italiană'],
+          categories: [
+            { id: 1, value: 1, name: 'Teatru', label: 'Teatru' },
+            { id: 2, value: 2, name: 'Muzică', label: 'Muzică' },
+            { id: 3, value: 3, name: 'Operă', label: 'Operă' },
+            { id: 4, value: 4, name: 'Operetă', label: 'Operetă' },
+            { id: 5, value: 5, name: 'Balet', label: 'Balet' },
+            { id: 6, value: 6, name: 'Musical', label: 'Musical' },
+            { id: 7, value: 7, name: 'Roman', label: 'Roman' },
+            { id: 8, value: 8, name: 'Poezie', label: 'Poezie' },
+            { id: 9, value: 9, name: 'Dramă', label: 'Dramă' },
+            { id: 10, value: 10, name: 'Nuvelă', label: 'Nuvelă' },
+            { id: 11, value: 11, name: 'Eseu', label: 'Eseu' },
+            { id: 12, value: 12, name: 'Proză', label: 'Proză' }
+          ],
+          genres: ['Dramă', 'Comedie', 'Tragedie', 'Roman', 'Nuvelă', 'Poezie', 'Eseu', 'Proză scurtă'],
+          languages: ['Română', 'Engleză', 'Franceză', 'Germană', 'Italiană', 'Spaniolă', 'Rusă', 'Maghiară'],
           publicationPlaces: ['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța'],
           authors: [],
           years: []
@@ -1330,6 +1442,34 @@ class ApiAdapter {
       return response.data;
     } catch (error) {
       console.error('❌ Error synchronizing databases:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Full reset sync - DELETE all data from REDACTED_v2 and COPY from REDACTED
+   * @param {Object} params Synchronization parameters
+   * @param {Array<string>} params.tables Tables to synchronize
+   * @returns {Promise} Promise that resolves to sync results
+   */  async fullResetSync({ tables }) {
+    try {
+      console.log('🔄 Starting FULL RESET synchronization for tables:', tables);
+      console.log('⚠️  WARNING: This will DELETE all data and re-copy from source!');
+      console.log('⏱️  Note: This may take 10-15 minutes for large tables (37k+ records)');
+      
+      // Use a very long timeout for this operation (30 minutes)
+      // Large tables like persons (37k+ records) can take a long time
+      const response = await apiClient.post('/admin/sync/full-reset', { 
+        tables, 
+        confirm: true 
+      }, {
+        timeout: 30 * 60 * 1000 // 30 minutes
+      });
+      
+      console.log('✅ Full reset synchronization completed');
+      return response.data;
+    } catch (error) {
+      console.error('❌ Error during full reset sync:', error);
       throw error;
     }
   }

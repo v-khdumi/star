@@ -1,0 +1,40 @@
+/* =========================================================================
+   BLOG MODAL - Design elegant cu shadow-uri și spacing compact
+   ========================================================================= */
+
+/* 
+  NOTE: Majoritatea stilurilor pentru input-uri sunt acum în global-input-borders.css
+  Aici păstrăm doar override-uri specifice pentru modal-ul de blog
+*/
+
+/* Stiluri specifice doar pentru modal-ul blogului */
+.fixed.inset-0 input[type="text"],
+.fixed.inset-0 input[type="email"],
+.fixed.inset-0 input[type="url"],
+.fixed.inset-0 input[type="number"],
+.fixed.inset-0 textarea,
+.fixed.inset-0 select {
+  /* Border-ul este deja setat în global-input-borders.css */
+  /* Doar adăugăm specificații suplimentare pentru modal */
+  color: #111827 !important; /* gray-900 */
+}
+
+/* Butoane în modal cu shadow */
+.fixed.inset-0 button {
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  transition: all 0.2s ease-in-out !important;
+}
+
+.fixed.inset-0 button:hover:not(:disabled) {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
+  transform: translateY(-1px) !important;
+}
+
+.fixed.inset-0 button:active {
+  transform: translateY(0) !important;
+}
+
+/* Tag-uri cu shadow subtil */
+.fixed.inset-0 .bg-indigo-100 {
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+}

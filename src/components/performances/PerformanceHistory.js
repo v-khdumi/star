@@ -53,13 +53,19 @@ const PerformanceHistory = ({
       loadPerformanceHistory();
     }
   }, [entityId, entityType, loadPerformanceHistory]);
-
   const getYearFromDate = (dateStr) => {
+    if (!dateStr) return null;
     try {
-      return new Date(dateStr).getFullYear();
+      const year = new Date(dateStr).getFullYear();
+      return isNaN(year) ? null : year;
     } catch {
       return null;
     }
+  };
+
+  // Get the best available date (performance_date or premiere_date as fallback)
+  const getBestDate = (perf) => {
+    return perf.performance_date || perf.premiere_date;
   };
 
   const formatDate = (dateStr) => {
@@ -72,12 +78,18 @@ const PerformanceHistory = ({
     } catch {
       return dateStr;
     }
-  };
-
-  const groupPerformancesByYear = () => {
+  };  const groupPerformancesByYear = () => {
     const grouped = {};
     performances.forEach(perf => {
-      const year = getYearFromDate(perf.performance_date) || 'Necunoscut';
+      // Use performance_date if available, otherwise use premiere_date as fallback
+      const dateToUse = getBestDate(perf);
+      const year = getYearFromDate(dateToUse);
+      
+      // Skip only if neither date exists
+      if (!year) {
+        return;
+      }
+      
       if (!grouped[year]) {
         grouped[year] = [];
       }
@@ -85,11 +97,16 @@ const PerformanceHistory = ({
     });
     return grouped;
   };
-
   const getPerformanceStats = () => {
     const currentYear = new Date().getFullYear();
-    const thisYear = performances.filter(p => getYearFromDate(p.performance_date) === currentYear).length;
-    const lastYear = performances.filter(p => getYearFromDate(p.performance_date) === currentYear - 1).length;
+    const thisYear = performances.filter(p => {
+      const dateToUse = getBestDate(p);
+      return getYearFromDate(dateToUse) === currentYear;
+    }).length;
+    const lastYear = performances.filter(p => {
+      const dateToUse = getBestDate(p);
+      return getYearFromDate(dateToUse) === currentYear - 1;
+    }).length;
     const uniqueProductions = new Set(performances.map(p => p.production_id)).size;
     const uniqueInstitutions = new Set(performances.map(p => p.institution_id)).size;
 
@@ -114,13 +131,12 @@ const PerformanceHistory = ({
         </div>
       </StandardCard>
     );
-  }
-
-  if (error && !compact) {
+  }  if (error && !compact) {
     return null; // Hide component when there's an error instead of showing error message
   }
+  
   if (performances.length === 0) {
-    return null; // Hide component when no data instead of showing empty message
+    return null; // Hide component when no data at all
   }
 
   if (compact) {
@@ -145,10 +161,15 @@ const PerformanceHistory = ({
         )}
       </div>
     );
+  }  const groupedPerformances = groupPerformancesByYear();
+  const hasValidPerformances = Object.keys(groupedPerformances).length > 0;
+
+  // Hide section completely if no valid performances
+  if (!hasValidPerformances) {
+    return null;
   }
 
   const stats = getPerformanceStats();
-  const groupedPerformances = groupPerformancesByYear();
 
   return (
     <StandardCard>
@@ -183,19 +204,17 @@ const PerformanceHistory = ({
             </select>
           </div>
         </div>
-      )}
-
-      {/* Statistics Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
-        <div className="text-center">
+      )}      {/* Statistics Overview */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 p-4 bg-gray-50 rounded-lg border-0 outline-none shadow-none" style={{border: 'none', outline: 'none', boxShadow: 'none'}}>
+        <div className="text-center border-0 outline-none">
           <p className="text-xs text-gray-500">Total reprezentații</p>
           <p className="text-lg font-bold text-indigo-600">{performances.length}</p>
         </div>
-        <div className="text-center">
+        <div className="text-center border-0 outline-none">
           <p className="text-xs text-gray-500">Spectacole diferite</p>
           <p className="text-lg font-bold text-green-600">{stats.uniqueProductions}</p>
         </div>
-        <div className="text-center">
+        <div className="text-center border-0 outline-none">
           <p className="text-xs text-gray-500">Anul acesta</p>
           <p className="text-lg font-bold text-blue-600">{stats.thisYear}</p>
         </div>
@@ -203,86 +222,90 @@ const PerformanceHistory = ({
           <p className="text-xs text-gray-500">Instituții</p>
           <p className="text-lg font-bold text-orange-600">{stats.uniqueInstitutions}</p>
         </div>
-      </div>
-
-      {/* Performance List */}
+      </div>      {/* Performance List */}
       <div className="space-y-4 max-h-96 overflow-y-auto">
         {Object.entries(groupedPerformances)
           .sort(([a], [b]) => b.localeCompare(a))
           .map(([year, yearPerformances]) => (
-            <div key={year} className="border-l-4 border-indigo-200 pl-4">
-              <h4 className="font-semibold text-gray-800 mb-3 flex items-center">
-                <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
-                {year} ({yearPerformances.length})
-              </h4>
-              
-              <div className="space-y-2">
-                {yearPerformances.map((performance, index) => (
-                  <div
-                    key={performance.id || index}
-                    className="flex items-start p-3 bg-white border border-gray-200 rounded-lg hover:border-indigo-300 hover:shadow-sm transition-all"
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 min-w-0">
-                          {performance.production_title && (
-                            <Link
-                              to={`/spectacole/${performance.production_id}`}
-                              className="font-medium text-gray-900 hover:text-indigo-600 text-sm truncate block"
-                            >
-                              {performance.production_title}
-                            </Link>
-                          )}
-                          
-                          <div className="mt-1 space-y-1">
-                            {performance.performance_date && (
-                              <div className="flex items-center text-xs text-gray-600">
-                                <i className="fas fa-calendar mr-2 text-gray-400"></i>
-                                <span>{formatDate(performance.performance_date)}</span>
-                              </div>
+              <div key={year} className="border-l-4 border-indigo-200 pl-4">
+                <h4 className="font-semibold text-gray-800 mb-3 flex items-center">
+                  <i className="fas fa-calendar-alt text-indigo-500 mr-2"></i>
+                  {year} ({yearPerformances.length})
+                </h4>
+                
+                <div className="space-y-2">
+                  {yearPerformances.map((performance, index) => (
+                    <div
+                      key={performance.id || index}
+                      className="flex items-start p-3 bg-white border border-gray-200 rounded-lg hover:border-indigo-300 hover:shadow-sm transition-all"
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1 min-w-0">                            {performance.production_title && (
+                              <Link
+                                to={`/spectacole/${performance.production_id}`}
+                                className="font-medium text-gray-900 hover:text-indigo-600 text-sm truncate block"
+                              >
+                                {performance.production_title}
+                              </Link>
                             )}
                             
-                            {performance.institution_name && (
-                              <div className="flex items-center text-xs text-gray-600">
-                                <i className="fas fa-building mr-2 text-gray-400"></i>
-                                <span className="truncate">{performance.institution_name}</span>
-                              </div>
-                            )}
+                            <div className="mt-1 space-y-1">
+                              {(() => {
+                                const dateToUse = getBestDate(performance);
+                                const isPremiereDate = !performance.performance_date && performance.premiere_date;
+                                
+                                return dateToUse && (
+                                  <div className="flex items-center text-xs text-gray-600">
+                                    <i className="fas fa-calendar mr-2 text-gray-400"></i>
+                                    <span>
+                                      {formatDate(dateToUse)}
+                                      {isPremiereDate && <span className="ml-1 text-gray-400">(premieră)</span>}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
+                              
+                              {performance.institution_name && (
+                                <div className="flex items-center text-xs text-gray-600">
+                                  <i className="fas fa-building mr-2 text-gray-400"></i>
+                                  <span className="truncate">{performance.institution_name}</span>
+                                </div>
+                              )}
+                              
+                              {performance.hall_name && (
+                                <div className="flex items-center text-xs text-gray-600">
+                                  <i className="fas fa-theater-masks mr-2 text-gray-400"></i>
+                                  <span className="truncate">{performance.hall_name}</span>
+                                </div>
+                              )}
+                              
+                              {performance.role && entityType === 'person' && (
+                                <div className="flex items-center text-xs text-gray-600">
+                                  <i className="fas fa-user-tag mr-2 text-gray-400"></i>
+                                  <span className="truncate">{performance.role}</span>
+                                </div>
+                              )}
+                            </div>
                             
-                            {performance.hall_name && (
-                              <div className="flex items-center text-xs text-gray-600">
-                                <i className="fas fa-theater-masks mr-2 text-gray-400"></i>
-                                <span className="truncate">{performance.hall_name}</span>
-                              </div>
-                            )}
-                            
-                            {performance.role && entityType === 'person' && (
-                              <div className="flex items-center text-xs text-gray-600">
-                                <i className="fas fa-user-tag mr-2 text-gray-400"></i>
-                                <span className="truncate">{performance.role}</span>
+                            {performance.type_name && (
+                              <div className="mt-2">
+                                <span className="inline-block px-2 py-0.5 text-xs bg-indigo-100 text-indigo-700 rounded-full">
+                                  {performance.type_name}
+                                </span>
                               </div>
                             )}
                           </div>
                           
-                          {performance.type_name && (
-                            <div className="mt-2">
-                              <span className="inline-block px-2 py-0.5 text-xs bg-indigo-100 text-indigo-700 rounded-full">
-                                {performance.type_name}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                        
-                        <div className="ml-3 flex items-center text-gray-400">
-                          <i className="fas fa-chevron-right text-xs"></i>
+                          <div className="ml-3 flex items-center text-gray-400">
+                            <i className="fas fa-chevron-right text-xs"></i>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}                </div>
               </div>
-            </div>
-          ))}
+            ))}
       </div>
 
       {/* Pagination */}

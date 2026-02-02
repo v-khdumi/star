@@ -1,0 +1,274 @@
+/* Color CSS Variables */
+/* Aceste variabile sunt actualizate dinamic de colorService.js */
+
+:root {
+  /* ========== UI Element Colors ========== */
+  /* Acestea sunt actualizate de colorService.applyColorsToDOM() */
+  
+  /* Header */
+  --ui-header-background: #FFFFFF;
+  --ui-header-text: #1F2937;
+  --ui-header-border: #E5E7EB;
+  
+  /* Sidebar / Meniu Admin */
+  --ui-sidebar-background: #FFFFFF;
+  --ui-sidebar-text: #4B5563;
+  --ui-sidebar-active-background: #EEF2FF;
+  --ui-sidebar-active-text: #4F46E5;
+  --ui-sidebar-hover-background: #F9FAFB;
+  
+  /* Pagină / Fundal General */
+  --ui-page-background: #F9FAFB;
+  --ui-content-background: #FFFFFF;
+  
+  /* Carduri */
+  --ui-card-background: #FFFFFF;
+  --ui-card-border: #E5E7EB;
+  --ui-card-header-background: #F9FAFB;
+  --ui-card-shadow: rgba(0, 0, 0, 0.05);
+  
+  /* Butoane */
+  --ui-button-primary-background: #4F46E5;
+  --ui-button-primary-text: #FFFFFF;
+  --ui-button-primary-hover: #4338CA;
+  --ui-button-secondary-background: #E5E7EB;
+  --ui-button-secondary-text: #374151;
+  --ui-button-danger-background: #EF4444;
+  --ui-button-success-background: #10B981;
+  
+  /* Texte */
+  --ui-text-primary: #111827;
+  --ui-text-secondary: #6B7280;
+  --ui-text-muted: #9CA3AF;
+  --ui-text-link: #4F46E5;
+  --ui-text-link-hover: #4338CA;
+  
+  /* Footer */
+  --ui-footer-background: #1F2937;
+  --ui-footer-text: #D1D5DB;
+  --ui-footer-link: #9CA3AF;
+  
+  /* Formulare */
+  --ui-input-background: #FFFFFF;
+  --ui-input-border: #D1D5DB;
+  --ui-input-focus-border: #4F46E5;
+  --ui-input-text: #111827;
+  
+  /* Tabele */
+  --ui-table-header-background: #F9FAFB;
+  --ui-table-row-hover: #F3F4F6;
+  --ui-table-border: #E5E7EB;
+  
+  /* Alerte */
+  --ui-alert-success-background: #ECFDF5;
+  --ui-alert-success-text: #065F46;
+  --ui-alert-error-background: #FEF2F2;
+  --ui-alert-error-text: #991B1B;
+  --ui-alert-warning-background: #FFFBEB;
+  --ui-alert-warning-text: #92400E;
+  --ui-alert-info-background: #EFF6FF;
+  --ui-alert-info-text: #1E40AF;
+
+  /* ========== Legacy Color Shades ========== */
+  /* Păstrate pentru compatibilitate */
+  
+  /* Primary Colors */
+  --color-primary-50: #EEF2FF;
+  --color-primary-100: #D9E1FF;
+  --color-primary-200: #B3C2FF;
+  --color-primary-300: #8DA4FF;
+  --color-primary-400: #6785FF;
+  --color-primary-500: #4F46E5;
+  --color-primary-600: #4338CA;
+  --color-primary-700: #3730A3;
+  --color-primary-800: #312E81;
+  --color-primary-900: #1E1B4B;
+
+  /* Success Colors */
+  --color-success-50: #ECFDF5;
+  --color-success-500: #10B981;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+
+  /* Danger Colors */
+  --color-danger-50: #FEF2F2;
+  --color-danger-500: #EF4444;
+  --color-danger-600: #DC2626;
+  --color-danger-700: #B91C1C;
+
+  /* Warning Colors */
+  --color-warning-50: #FFFBEB;
+  --color-warning-500: #F59E0B;
+  --color-warning-600: #D97706;
+
+  /* Info Colors */
+  --color-info-50: #EFF6FF;
+  --color-info-500: #3B82F6;
+  --color-info-600: #2563EB;
+}
+
+/* ========== Global Styles Using CSS Variables ========== */
+/* Aceste stiluri aplică variabilele CSS pe elementele globale */
+
+/* Sidebar/Admin Menu folosind variabile */
+.admin-sidebar,
+[data-component="admin-sidebar"] {
+  background-color: var(--ui-sidebar-background) !important;
+  color: var(--ui-sidebar-text) !important;
+}
+
+.admin-sidebar .nav-item.active,
+.admin-sidebar-active {
+  background-color: var(--ui-sidebar-active-background) !important;
+  color: var(--ui-sidebar-active-text) !important;
+}
+
+.admin-sidebar .nav-item:hover {
+  background-color: var(--ui-sidebar-hover-background) !important;
+}
+
+/* Header folosind variabile */
+.app-header,
+[data-component="app-header"] {
+  background-color: var(--ui-header-background) !important;
+  color: var(--ui-header-text) !important;
+  border-color: var(--ui-header-border) !important;
+}
+
+/* Cards folosind variabile - stil consistent pentru toate cardurile */
+.ui-card,
+[data-component="standard-card"] {
+  background-color: #ffffff !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.1), 0 2px 6px -2px rgba(0, 0, 0, 0.05) !important;
+  overflow: hidden;
+}
+
+.ui-card:hover,
+[data-component="standard-card"]:hover {
+  box-shadow: 0 6px 20px -3px rgba(0, 0, 0, 0.12), 0 3px 8px -2px rgba(0, 0, 0, 0.06) !important;
+}
+
+.ui-card-header,
+[data-component="standard-card"] > div:first-child {
+  background-color: #ffffff !important;
+}
+
+/* Buttons folosind variabile */
+.ui-btn-primary,
+button[data-variant="primary"] {
+  background-color: var(--ui-button-primary-background) !important;
+  color: var(--ui-button-primary-text) !important;
+}
+
+.ui-btn-primary:hover,
+button[data-variant="primary"]:hover {
+  background-color: var(--ui-button-primary-hover) !important;
+}
+
+.ui-btn-secondary,
+button[data-variant="secondary"] {
+  background-color: var(--ui-button-secondary-background) !important;
+  color: var(--ui-button-secondary-text) !important;
+}
+
+.ui-btn-danger,
+button[data-variant="danger"] {
+  background-color: var(--ui-button-danger-background) !important;
+  color: white !important;
+}
+
+.ui-btn-success,
+button[data-variant="success"] {
+  background-color: var(--ui-button-success-background) !important;
+  color: white !important;
+}
+
+/* Alerts folosind variabile */
+.ui-alert-success,
+[data-alert-type="success"] {
+  background-color: var(--ui-alert-success-background) !important;
+  color: var(--ui-alert-success-text) !important;
+}
+
+.ui-alert-error,
+[data-alert-type="error"] {
+  background-color: var(--ui-alert-error-background) !important;
+  color: var(--ui-alert-error-text) !important;
+}
+
+.ui-alert-warning,
+[data-alert-type="warning"] {
+  background-color: var(--ui-alert-warning-background) !important;
+  color: var(--ui-alert-warning-text) !important;
+}
+
+.ui-alert-info,
+[data-alert-type="info"] {
+  background-color: var(--ui-alert-info-background) !important;
+  color: var(--ui-alert-info-text) !important;
+}
+
+/* Footer folosind variabile */
+.app-footer,
+[data-component="app-footer"] {
+  background-color: var(--ui-footer-background) !important;
+  color: var(--ui-footer-text) !important;
+}
+
+.app-footer a {
+  color: var(--ui-footer-link) !important;
+}
+
+/* Page Background */
+.admin-page,
+[data-component="admin-layout"] main {
+  background-color: var(--ui-page-background) !important;
+}
+
+/* Text Colors */
+.ui-text-primary {
+  color: var(--ui-text-primary) !important;
+}
+
+.ui-text-secondary {
+  color: var(--ui-text-secondary) !important;
+}
+
+.ui-text-muted {
+  color: var(--ui-text-muted) !important;
+}
+
+/* Form Inputs */
+.ui-input,
+input[data-component="ui-input"],
+select[data-component="ui-select"],
+textarea[data-component="ui-textarea"] {
+  background-color: var(--ui-input-background) !important;
+  border-color: var(--ui-input-border) !important;
+  color: var(--ui-input-text) !important;
+}
+
+.ui-input:focus,
+input[data-component="ui-input"]:focus,
+select[data-component="ui-select"]:focus,
+textarea[data-component="ui-textarea"]:focus {
+  border-color: var(--ui-input-focus-border) !important;
+}
+
+/* Tables */
+.ui-table thead,
+table[data-component="ui-table"] thead {
+  background-color: var(--ui-table-header-background) !important;
+}
+
+.ui-table tbody tr:hover,
+table[data-component="ui-table"] tbody tr:hover {
+  background-color: var(--ui-table-row-hover) !important;
+}
+
+.ui-table,
+table[data-component="ui-table"] {
+  border-color: var(--ui-table-border) !important;
+}

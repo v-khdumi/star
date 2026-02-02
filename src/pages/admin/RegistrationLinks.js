@@ -2,21 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../../components/common/AdminLayout';
-import { StandardCard, StandardButton, StandardAlert, StandardTable } from '../../components/common';
+import { StandardCard, StandardButton, StandardAlert, StandardTable, DateInput } from '../../components/common';
 import apiAdapter from '../../services/apiAdapter';
 
 const RegistrationLinks = () => {
   const { isAdmin } = useAuth();
   const [links, setLinks] = useState([]);
   const [institutions, setInstitutions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+
   useEffect(() => {
-    fetchLinks();
-    fetchInstitutions();
-  }, []);
+    if (isAdmin()) {
+      console.log('🔄 RegistrationLinks - Starting to fetch data...');
+      fetchLinks();
+      fetchInstitutions();
+    }
+  }, [isAdmin]);
 
   // Redirect if not admin
   if (!isAdmin()) {
@@ -38,30 +41,53 @@ const RegistrationLinks = () => {
     } finally {
       setLoading(false);
     }
-  };
-  const fetchInstitutions = async () => {
+  };  const fetchInstitutions = async () => {
     try {
       const response = await apiAdapter.getInstitutions({ limit: 1000 });
       if (response.success) {
-        setInstitutions(response.data || []);
+        // Handle different API response structures
+        let allInstitutions = [];
+        if (Array.isArray(response.data)) {
+          allInstitutions = response.data;
+        } else if (response.data?.data && Array.isArray(response.data.data)) {
+          allInstitutions = response.data.data;
+        } else if (response.data?.institutions && Array.isArray(response.data.institutions)) {
+          allInstitutions = response.data.institutions;
+        } else {
+          allInstitutions = [];
+        }
+        
+        console.log('🏛️ RegistrationLinks - Fetched institutions:', allInstitutions.length, allInstitutions);
+        setInstitutions(allInstitutions);
       }
     } catch (err) {
       console.error('Error fetching institutions:', err);
+      setInstitutions([]);
     }
   };
-
   const handleCreateLink = async (linkData) => {
+    console.log('🔍 RegistrationLinks - handleCreateLink called', linkData);
+    
     try {
+      setError('');
+      setSuccess('');
+      console.log('📤 RegistrationLinks - Calling apiAdapter.createRegistrationLink...');
+      
       const response = await apiAdapter.createRegistrationLink(linkData);
+      console.log('📥 RegistrationLinks - API response:', response);
+      
       if (response.success) {
         setSuccess('Link-ul de înregistrare a fost creat cu succes');
+        console.log('✅ RegistrationLinks - Link created successfully, fetching updated links...');
         fetchLinks();
         setShowCreateModal(false);
       } else {
-        setError(response.error || 'Eroare la crearea link-ului');
+        const errorMsg = response.error || 'Eroare la crearea link-ului';
+        setError(errorMsg);
+        console.error('❌ RegistrationLinks - API returned error:', errorMsg);
       }
     } catch (err) {
-      console.error('Error creating registration link:', err);
+      console.error('❌ RegistrationLinks - Exception creating registration link:', err);
       setError('Eroare la crearea link-ului');
     }
   };
@@ -393,6 +419,15 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Log institutions received by modal
+  useEffect(() => {
+    console.log('🏛️ CreateLinkModal - Received institutions:', {
+      count: institutions?.length || 0,
+      isArray: Array.isArray(institutions),
+      institutions: institutions
+    });
+  }, [institutions]);
+
   // Set default expiration to 30 days from now
   useEffect(() => {
     const defaultExpiration = new Date();
@@ -402,21 +437,35 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
       expires_at: defaultExpiration.toISOString().split('T')[0]
     }));
   }, []);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    console.log('🔍 CreateLinkModal - handleSubmit called', {
+      formData,
+      institution_id: formData.institution_id
+    });
+    
     if (!formData.institution_id) {
       setError('Instituția este obligatorie');
+      console.log('❌ CreateLinkModal - Validation failed: institution_id is empty');
       return;
     }
 
     setLoading(true);
+    setError('');
+    console.log('⏳ CreateLinkModal - Starting link creation...');
+    
     try {
-      await onSubmit({
+      const payload = {
         ...formData,
         max_uses: formData.max_uses ? parseInt(formData.max_uses) : null
-      });
+      };
+      console.log('📤 CreateLinkModal - Sending payload:', payload);
+      
+      await onSubmit(payload);
+      console.log('✅ CreateLinkModal - Link created successfully');
     } catch (err) {
+      console.error('❌ CreateLinkModal - Error creating link:', err);
       setError('Eroare la crearea link-ului');
     } finally {
       setLoading(false);
@@ -498,11 +547,11 @@ const CreateLinkModal = ({ institutions, onSubmit, onClose }) => {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Data expirării
-              </label>              <input
-                type="date"
+              </label>              <DateInput
+                name="expires_at"
                 value={formData.expires_at}
                 onChange={(e) => setFormData(prev => ({ ...prev, expires_at: e.target.value }))}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                placeholder="Selectează data expirării"
               />
             </div>
             

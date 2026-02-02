@@ -71,11 +71,14 @@ const RegisterPage = () => {
           }));
         }
       } else {
-        setError('Link-ul de înregistrare este invalid sau a expirat.');
+        // Use the error message from backend if available
+        setError(response.error || 'Link-ul de înregistrare este invalid sau a expirat.');
       }
     } catch (err) {
       console.error('Error validating token:', err);
-      setError('Eroare la validarea link-ului de înregistrare.');
+      // Try to extract error message from backend response
+      const errorMessage = err?.response?.data?.error || 'Eroare la validarea link-ului de înregistrare.';
+      setError(errorMessage);
     }
   };
   
@@ -99,18 +102,37 @@ const RegisterPage = () => {
     if (!registrationToken && !formData.institution_id) {
       setError('Selectarea unei instituții este obligatorie.');
       return;
-    }
-    
-    setLoading(true);
+    }    setLoading(true);
     
     try {
-      const response = await apiAdapter.register({
-        name: formData.name,
+      // Split name into first_name and last_name
+      const nameParts = formData.name.trim().split(' ');
+      const first_name = nameParts[0] || '';
+      const last_name = nameParts.slice(1).join(' ') || '';
+      
+      // Build registration payload
+      const registrationPayload = {
+        first_name,
+        last_name,
         email: formData.email,
         password: formData.password,
-        institution_id: formData.institution_id,
         registration_token: formData.registration_token
+      };
+
+      // Only include institution_id if it has a valid value
+      // Don't send empty string or null if token already specifies institution
+      if (formData.institution_id && formData.institution_id !== '') {
+        registrationPayload.institution_id = formData.institution_id;
+      }
+
+      console.log('📝 Submitting registration:', {
+        ...registrationPayload,
+        password: '***', // Don't log password
+        hasToken: !!formData.registration_token,
+        hasInstitutionId: !!registrationPayload.institution_id
       });
+
+      const response = await apiAdapter.register(registrationPayload);
 
       if (response.success) {
         if (registrationToken) {
@@ -195,14 +217,14 @@ const RegisterPage = () => {
         )}
         
         <StandardCard>
-          <StandardForm onSubmit={handleSubmit} title="Înregistrare">
-            <StandardInput
+          <StandardForm onSubmit={handleSubmit} title="Înregistrare">            <StandardInput
               label="Nume complet"
               type="text"
               name="name"
               value={formData.name}
               onChange={handleChange}
               required
+              autoComplete="name"
             />
             
             <StandardInput
@@ -212,6 +234,7 @@ const RegisterPage = () => {
               value={formData.email}
               onChange={handleChange}
               required
+              autoComplete="email"
             />
 
             {/* Institution selection - only show if no token or token doesn't specify institution */}
@@ -255,8 +278,7 @@ const RegisterPage = () => {
                 </p>
               </div>
             )}
-            
-            <StandardInput
+              <StandardInput
               label="Parolă"
               type="password"
               name="password"
@@ -264,6 +286,7 @@ const RegisterPage = () => {
               onChange={handleChange}
               required
               minLength="6"
+              autoComplete="new-password"
             />
             
             <StandardInput
@@ -273,6 +296,7 @@ const RegisterPage = () => {
               value={formData.confirmPassword}
               onChange={handleChange}
               required
+              autoComplete="new-password"
             />
 
             {/* Info about approval process */}

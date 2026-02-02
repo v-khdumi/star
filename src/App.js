@@ -12,7 +12,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import NotFoundPage from './pages/NotFoundPage';
 import ProductionDetailPage from './pages/ProductionDetailPage';
-import InlineEditProductionPage from './pages/admin/InlineEditProductionPage';
+import EditProductionPage from './pages/admin/EditProductionPage';
 import AddProductionPage from './pages/admin/AddProductionPage';
 import WorkDetailPage from './pages/WorkDetailPage';
 import InlineEditWorkPage from './pages/admin/InlineEditWorkPage';
@@ -32,7 +32,7 @@ import UserManagement from './pages/admin/UserManagement';
 import RegistrationLinks from './pages/admin/RegistrationLinks';
 import Reports from './pages/admin/Reports';
 import AIManagement from './pages/admin/AIManagement';
-import HomepageManagement from './pages/admin/HomepageManagement';
+
 import FormFieldsManagement from './pages/admin/FormFieldsManagement';
 import BlogManagement from './pages/admin/BlogManagement';
 import AboutContentManagement from './pages/admin/AboutContentManagement';
@@ -71,12 +71,10 @@ function App() {
         <Header />
         <main className="flex-grow">
           <Routes>            <Route path="/" element={<HomePage />} />
-            
-            {/* Spectacole - Public routes */}
+              {/* Spectacole Routes */}
             <Route path="/spectacole" element={<ProductionsPage />} />
-            <Route path="/spectacole/:id" element={<ProductionDetailPage />} />
             
-            {/* Spectacole - Protected routes (Editor/Admin only) */}
+            {/* Spectacole - Protected routes (Editor/Admin only) - Must come before :id routes */}
             <Route path="/spectacole/nou" element={
               <EditorRoute>
                 <AddProductionPage />
@@ -84,15 +82,16 @@ function App() {
             } />
             <Route path="/spectacole/:id/edit" element={
               <EditorRoute>
-                <InlineEditProductionPage />
+                <EditProductionPage />
               </EditorRoute>
             } />
             
-            {/* Lucrari - Public routes */}
+            {/* Spectacole - Public dynamic routes (must come after specific routes) */}
+            <Route path="/spectacole/:id" element={<ProductionDetailPage />} />
+              {/* Lucrari Routes */}
             <Route path="/lucrari" element={<WorksPage />} />
-            <Route path="/lucrari/:id" element={<WorkDetailPage />} />
             
-            {/* Lucrari - Protected routes (Editor/Admin only) */}
+            {/* Lucrari - Protected routes (Editor/Admin only) - Must come before :id routes */}
             <Route path="/lucrari/nou" element={
               <EditorRoute>
                 <AddWorkPage />
@@ -104,11 +103,12 @@ function App() {
               </EditorRoute>
             } />
             
-            {/* Persoane - Public routes */}
+            {/* Lucrari - Public dynamic routes (must come after specific routes) */}
+            <Route path="/lucrari/:id" element={<WorkDetailPage />} />
+              {/* Persoane Routes */}
             <Route path="/persoane" element={<PersonsPage />} />
-            <Route path="/persoane/:id" element={<PersonDetailPage />} />
             
-            {/* Persoane - Protected routes (Editor/Admin only) */}
+            {/* Persoane - Protected routes (Editor/Admin only) - Must come before :id routes */}
             <Route path="/persoane/nou" element={
               <EditorRoute>
                 <AddPersonPage />
@@ -120,9 +120,14 @@ function App() {
               </EditorRoute>
             } />
             
+            {/* Persoane - Public dynamic routes (must come after specific routes) */}
+            <Route path="/persoane/:id" element={<PersonDetailPage />} />
+            
             {/* Institutii - Public routes */}
             <Route path="/institutii" element={<InstitutionsPage />} />
             <Route path="/institutii/:id" element={<InstitutionDetailPage />} />
+            {/* FIX #10: Organization routes (unified with institutions) */}
+            <Route path="/institutii/organizatie/:id" element={<InstitutionDetailPage isOrganization={true} />} />
             
             {/* Institutii - Protected routes (Editor/Admin only) */}
             <Route path="/institutii/nou" element={
@@ -133,6 +138,12 @@ function App() {
             <Route path="/institutii/:id/edit" element={
               <EditorRoute>
                 <InlineEditInstitutionPage />
+              </EditorRoute>
+            } />
+            {/* FIX #10: Organization edit route */}
+            <Route path="/institutii/organizatie/:id/edit" element={
+              <EditorRoute>
+                <InlineEditInstitutionPage isOrganization={true} />
               </EditorRoute>
             } /><Route path="/contact" element={<ContactPage />} />
             <Route path="/despre-noi" element={<AboutPage />} />
@@ -160,10 +171,6 @@ function App() {
             } />            <Route path="/admin/ai" element={
               <AdminRoute>
                 <AIManagement />
-              </AdminRoute>
-            } />            <Route path="/admin/homepage" element={
-              <AdminRoute>
-                <HomepageManagement />
               </AdminRoute>
             } />
             <Route path="/admin/design" element={

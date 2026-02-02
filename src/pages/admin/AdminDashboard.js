@@ -66,23 +66,29 @@
       }
     };    const StatCard = ({ title, value, icon, color, subtitle, onClick }) => (
       <StandardCard 
-        className={`shadow-sm border border-gray-200 cursor-pointer transition-all hover:shadow-md ${onClick ? 'hover:scale-105' : ''}`}
+        className={`shadow-sm border border-gray-100 cursor-pointer transition-all duration-300 hover:shadow-lg hover:-translate-y-1 ${onClick ? '' : ''}`}
         onClick={onClick}
+        hoverable
       >
-      <div className="p-3 sm:p-4">
+      <div className="p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
-              <p className={`text-xl sm:text-2xl font-bold ${color || 'text-gray-900'} mb-1`}>{value}</p>
+              <p className={`text-2xl sm:text-3xl font-bold ${color || 'text-gray-900'} mb-1`}>{value}</p>
               {subtitle && (
                 <p className="text-xs text-gray-400 mt-1">{subtitle}</p>
               )}
             </div>
-            <div className={`p-2 sm:p-3 rounded-full flex-shrink-0 ml-4 ${color?.includes('blue') ? 'bg-blue-50' : 
-                                                color?.includes('green') ? 'bg-green-50' :
-                                                color?.includes('yellow') ? 'bg-yellow-50' :
-                                                color?.includes('red') ? 'bg-red-50' : 'bg-gray-50'}`}>
-              <i className={`${icon} text-lg sm:text-xl ${color || 'text-gray-600'}`}></i>
+            <div className={`p-3 sm:p-4 rounded-xl flex-shrink-0 ml-4 ${color?.includes('blue') ? 'bg-gradient-to-br from-blue-50 to-blue-100' : 
+                                                color?.includes('green') ? 'bg-gradient-to-br from-green-50 to-green-100' :
+                                                color?.includes('yellow') ? 'bg-gradient-to-br from-amber-50 to-amber-100' :
+                                                color?.includes('purple') ? 'bg-gradient-to-br from-purple-50 to-purple-100' :
+                                                color?.includes('indigo') ? 'bg-gradient-to-br from-indigo-50 to-indigo-100' :
+                                                color?.includes('cyan') ? 'bg-gradient-to-br from-cyan-50 to-cyan-100' :
+                                                color?.includes('pink') ? 'bg-gradient-to-br from-pink-50 to-pink-100' :
+                                                color?.includes('emerald') ? 'bg-gradient-to-br from-emerald-50 to-emerald-100' :
+                                                color?.includes('red') ? 'bg-gradient-to-br from-red-50 to-red-100' : 'bg-gradient-to-br from-gray-50 to-gray-100'}`}>
+              <i className={`${icon} text-xl sm:text-2xl ${color || 'text-gray-600'}`}></i>
             </div>
           </div>
         </div>
@@ -111,19 +117,30 @@
           </div>
         </AdminLayout>
       );
-    }
-    return (
+    }    return (
       <AdminLayout title="Dashboard" subtitle="Prezentare generală a platformei">
-        <div className="space-y-4 sm:space-y-6">{/* Welcome Section */}
-          <div className="bg-gradient-to-r from-primary-600 to-primary-700 rounded-lg p-4 text-white">
-            <h2 className="text-lg sm:text-xl font-bold mb-2">
-              Bună, {user?.name ? user.name.split(' ')[0] : user?.email}!
-            </h2>
-            <p className="text-primary-100 text-sm sm:text-base">
-              Administrezi platforma STAR-CIMEC cu {stats.content.persons + stats.content.institutions + stats.content.productions + stats.content.works} înregistrări totale.
-            </p>
+        <div className="space-y-6 sm:space-y-8">{/* Welcome Section */}
+          <div className="bg-gradient-to-r from-primary-600 via-primary-700 to-primary-800 rounded-2xl p-5 sm:p-6 text-white shadow-lg shadow-primary-500/20">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-bold mb-2">
+                  Bună, {user?.name ? user.name.split(' ')[0] : user?.email}! 👋
+                </h2>
+                <p className="text-primary-100 text-sm sm:text-base">
+                  Administrezi platforma STAR-CIMEC cu <span className="font-semibold text-white">{stats.content.persons + stats.content.institutions + stats.content.productions + stats.content.works}</span> înregistrări totale.
+                </p>
+              </div>
+              <div className="hidden sm:block">
+                <div className="w-16 h-16 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-sm">
+                  <i className="fas fa-chart-line text-3xl text-white/80"></i>
+                </div>
+              </div>
+            </div>
           </div>        {/* User Statistics */}
-          <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Utilizatori</h3>
+          <div>          <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+              <span className="w-1 h-5 bg-blue-500 rounded-full mr-2"></span>
+              Utilizatori
+            </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <StatCard
                 title="Total utilizatori"
@@ -153,7 +170,10 @@
               />
             </div>
           </div>        {/* Content Statistics */}
-          <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Conținut</h3>
+          <div>          <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+              <span className="w-1 h-5 bg-indigo-500 rounded-full mr-2"></span>
+              Conținut
+            </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <StatCard
                 title="Persoane"
@@ -184,12 +204,13 @@
                 onClick={() => window.location.href = '/lucrari'}
               />
             </div>
-          </div>
-
-
-          {/* Quick Actions */}
-          <div>          <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-3">Acțiuni rapide</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">            <StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
+          </div>          {/* Quick Actions */}
+          <div>
+            <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+              <span className="w-1 h-5 bg-orange-500 rounded-full mr-2"></span>
+              Acțiuni rapide
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"><StandardCard className="p-4 hover:shadow-lg transition-shadow cursor-pointer"
                           onClick={() => window.location.href = '/admin/users'}>
                 <div className="flex items-center">
                   <div className="p-2 bg-blue-50 rounded-full flex-shrink-0">

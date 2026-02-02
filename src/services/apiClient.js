@@ -96,10 +96,10 @@ const AUTH_ENDPOINTS = [
 ];
 
 // Helper function to check if endpoint is public based on URL and HTTP method
-const isPublicEndpoint = (url, method = 'GET') => {  // Always public endpoints (regardless of method)
+const isPublicEndpoint = (url, method = 'GET') => {
+  // Always public endpoints (regardless of method)
   const alwaysPublicEndpoints = [
     '/statistics',
-    '/images/gallery',
     '/files',
     '/fix-db-columns',
     '/ai/status',
@@ -107,14 +107,17 @@ const isPublicEndpoint = (url, method = 'GET') => {  // Always public endpoints 
     '/about',
     '/auth/login',
     '/auth/register',
-    '/auth/register-editor'
+    '/auth/register-editor',
+    '/auth/validate-token',
+    '/public/colors'  // Color settings are public - accessible to non-authenticated users
   ];
   // Read-only public endpoints (only GET method is public, POST/PUT/DELETE require auth)
   const readOnlyPublicEndpoints = [
     '/institutions',
     '/productions', 
     '/persons',
-    '/works'
+    '/works',
+    '/images/gallery'  // Gallery images: GET is public, DELETE/POST/PUT require auth
   ];
   
   // Check always public endpoints

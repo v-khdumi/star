@@ -1,5 +1,6 @@
 import React from 'react';
 import FormInput from '../form/FormInput';
+import RichTextEditor from '../common/RichTextEditor';
 
 const DescriptionTab = ({ 
   formData, 
@@ -9,75 +10,48 @@ const DescriptionTab = ({
   handleAiSuggestionApply,
   textSizeOverride,
   labelSizeOverride
-}) => {  return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
-      <div className="space-y-6 bg-gray-50 rounded-lg p-6">{/* Descriere instituție - main description field */}
-        <div>          <FormInput
-            label="Descrierea instituției"
-            name="description"
-            type="textarea"
-            value={formData.description}
-            onChange={handleChange}
-            error={errors.description}
-            placeholder="Descrieți istoricul, misiunea și activitățile instituției..."
-            textareaRows={4}
-            maxRows={12}
-            autoResize={true}
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            compact={true}
-          />
-        </div>        {/* Descriere în engleză */}
-        <div>          <FormInput
-            label="Descriere în engleză (opțional)"
-            name="description_en"
-            type="textarea"
-            value={formData.description_en}
-            onChange={handleChange}
-            error={errors.description_en}
-            placeholder="Description in English..."
-            textareaRows={4}
-            maxRows={10}
-            autoResize={true}
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            compact={true}
-          />
-        </div>        {/* Additional fields */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Misiune */}
-          <div>            <FormInput
-              label="Misiune"
-              name="mission"
-              type="textarea"
-              value={formData.mission}
-              onChange={handleChange}
-              placeholder="Misiunea instituției..."
-              textareaRows={3}
-              maxRows={8}
-              autoResize={true}
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-          </div>
+}) => {
+  // Handler for rich text editor changes
+  const handleRichTextChange = (fieldName, value) => {
+    handleChange({
+      target: {
+        name: fieldName,
+        value: value
+      }
+    });
+  };
 
-          {/* Viziune */}
-          <div>            <FormInput
-              label="Viziune"
-              name="vision"
-              type="textarea"
-              value={formData.vision}
-              onChange={handleChange}
-              placeholder="Viziunea instituției..."
-              textareaRows={3}
-              maxRows={8}
-              autoResize={true}
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-          </div>
+  return (
+    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+      <div className="space-y-6 bg-gray-50 rounded-lg p-6">      {/* Descriere instituție - main description field */}
+        <div>
+          <label className={`block font-medium text-gray-700 mb-2 ${labelSizeOverride || 'text-sm'}`}>
+            Descrierea instituției
+          </label>
+          <RichTextEditor
+            value={formData.description || ''}
+            onChange={(value) => handleRichTextChange('description', value)}
+            placeholder="Descrieți istoricul, misiunea și activitățile instituției..."
+            minHeight="200px"
+          />
+          {errors.description && (
+            <p className="mt-1 text-sm text-red-600">{errors.description}</p>
+          )}
+        </div>
+
+        {/* Descriere în engleză */}
+        <div>
+          <label className={`block font-medium text-gray-700 mb-2 ${labelSizeOverride || 'text-sm'}`}>
+            Descriere în engleză (opțional)
+          </label>
+          <RichTextEditor
+            value={formData.description_en || ''}
+            onChange={(value) => handleRichTextChange('description_en', value)}
+            placeholder="Description in English..."
+            minHeight="200px"
+          />
+          {errors.description_en && (
+            <p className="mt-1 text-sm text-red-600">{errors.description_en}</p>          )}
         </div>        {/* Istoric */}
         <div>          <FormInput
             label="Istoric"

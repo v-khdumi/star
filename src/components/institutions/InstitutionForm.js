@@ -17,6 +17,8 @@ import FormInput from '../form/FormInput';
 // Import tab components
 import TabsNavigation from './TabsNavigation';
 import BasicInfoTab from './institutionsBasicInfoTab';
+// AddressContactTab is available but currently using inline implementation
+// import AddressContactTab from './institutionsAddressContactTab';
 import DescriptionTab from './institutionsDescriptionTab';
 import ExternalLinksTab from './institutionsExternalLinksTab';
 import UnifiedGallery from '../galleries/UnifiedGallery';
@@ -76,8 +78,6 @@ const InstitutionForm = ({
     { id: 'basic', label: 'Informații de bază', icon: 'fas fa-building' },
     { id: 'address', label: 'Adresă & Contact', icon: 'fas fa-map-marker-alt' },
     { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
-    { id: 'details', label: 'Detalii și structură', icon: 'fas fa-info-circle' },
-    { id: 'programs', label: 'Programe și activități', icon: 'fas fa-calendar' },
     ...(isAdmin() || iseditor() ? [
       { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
     ] : []),
@@ -104,77 +104,98 @@ const InstitutionForm = ({
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);  const [formData, setFormData] = useState({
-    // Basic Information
+    // ===== ALL FIELDS FROM __institution SCHEMA (69 columns) =====
+    
+    // Basic identification
+    id: null,
+    code: '',
     name: '',
+    name_ro: '',
     name_en: '',
+    full_name: '',
     short_name: '',
+    acronym: '',
+    
+    // Type and classification
     type: '',
-    is_public: null, // Default to null (unselected)
+    institution_type: '',
+    category: '',
+    is_public: null,
+    
+    // Dates and status
     founded_year: '',
-    closed_year: '',
-    // Contact & Location
+    founding_year: '',
+    founding_date: '',
+    closure_year: '',
+    is_active: true,
+    
+    // Location
     address: '',
     city: '',
     county: '',
+    region: '',
     country: '',
     postal_code: '',
+    location: '', // PostGIS
+    
+    // Contact information
     phone: '',
     telephone: '',
+    fax: '',
     email: '',
+    contact_person: '',
+    
+    // Web presence
+    website: '',
+    website_url: '',
+    facebook: '',
+    instagram: '',
+    twitter: '',
+    youtube: '',
+    social_media: '',
+    wikipedia_url: '',
+    
     // Descriptions
     description: '',
+    description_ro: '',
     description_en: '',
-    // Social Media & Links
-    website: '',
-    facebook: '',
-    facebook_url: '',
-    instagram: '',
-    instagram_url: '',
-    twitter: '',
-    twitter_url: '',
-    youtube: '',
-    youtube_url: '',
-    linkedin_url: '',
-    digital_library_url: '',
-    wikipedia_url: '',
-    // Images & Media
+    narrative: '',
+    narrative_en: '',
+    mission: '',
+    vision: '',
+    history: '',
+    
+    // Media
     image_url: '',
-    logo: '',
-    logo_url: '',    // Structure & Facilities
+    image: '',
+    
+    // Facilities and structure
     capacity: '',
-    stages: '',
-    facilities: '',
-    architectural_style: '',
-    architect: '',
-    renovations: '',
-    technical_specifications: '',
-    accessibility_features: '',
-    // Personnel & Management
-    current_director: '',
-    director: '', // Database field
-    former_directors: '',
-    key_personnel: '',
-    // Institution Details  
-    history: '', // Database field
-    location: '', // Database field
-    code: '', // Database field
-    // Activities & Programs
+    number_of_seats: '',
+    accreditation: '',
+    director: '',
+    parent_institution_id: '',
+    
+    // Activities
     notable_productions: '',
     activities: '',
-    achievements: '', // Database field
-    educational_programs: '',
-    partnerships: '',
-    funding: '',
-    // Operations
-    ticket_office_hours: '',
-    season_schedule: '',
-    // Awards & Recognition
+    achievements: '',
+    special_programs: '',
     awards: '',
+    
     // Documentation
-    bibliography: '',
-    notes: '',
-    // System
-    isActive: true,
+    notes_ro: '',
+    notes_en: '',
+    internal_notes: '',
+    
+    // System fields
+    slug: '',
+    status: '',
+    created_at: '',
+    updated_at: '',
+    created_by: '',
+    updated_by: '',
+    
     // Dynamic fields will be added here via useEffect
     ...getInitialFormData()
   });
@@ -215,88 +236,159 @@ const InstitutionForm = ({
     console.log('🔄 Initializing form data with institution:', institution);
     
     // Only initialize if we have an institution
-    if (institution) {
-      // Enhanced mapping that handles different field names from backend
+    if (institution) {      // Enhanced mapping that handles different field names from backend
       const mappedData = {
-        // Basic Information tab fields - Handle multiple possible field names
+        // Map ALL fields from __institution schema (correct snake_case)
+        id: institution.id,
+        code: institution.code || '',
         name: institution.name || '',
+        name_ro: institution.name_ro || '',
         name_en: institution.name_en || institution.nameEn || '',
+        full_name: institution.full_name || '',
         short_name: institution.short_name || institution.shortName || '',
+        acronym: institution.acronym || '',
         
-        // Handle type mapping - could be text or ID
         type: institution.type_id || institution.typeId || institution.type || '',
+        institution_type: institution.institution_type || '',
+        category: institution.category || '',
         is_public: institution.is_public !== undefined ? institution.is_public : null,
         
         founded_year: institution.founded_year || institution.foundedYear || '',
-        closed_year: institution.closed_year || institution.closedYear || '',
-        isActive: institution.isActive !== undefined ? institution.isActive : true,
+        founding_year: institution.founding_year || '',
+        founding_date: institution.founding_date || '',
+        closure_year: institution.closure_year || '',
+        is_active: institution.is_active !== undefined ? institution.is_active : true,
         
-        // Description tab fields
-        description: institution.description || institution.narrative || '',
-        description_en: institution.description_en || institution.narrative_en || '',
-        
-        // Address & Contact tab fields - Handle multiple possible field names
         address: institution.address || '',
         city: institution.city || '',
         county: institution.county || '',
+        region: institution.region || '',
         country: institution.country || 'România',
         postal_code: institution.postal_code || institution.postalCode || '',
-        phone: institution.phone || institution.telephone || '',
-        email: institution.email || '',
+        location: institution.location || '',
         
-        // External links tab fields - Handle URL mapping
-        website: institution.website || institution.website_url || '',
-        facebook: institution.facebook || institution.facebook_url || '',
-        instagram: institution.instagram || institution.instagram_url || '',
-        twitter: institution.twitter || institution.twitter_url || '',
-        youtube: institution.youtube || institution.youtube_url || '',
-        digital_library_url: institution.digital_library_url || '',
+        phone: institution.phone || institution.telephone || '',
+        telephone: institution.telephone || '',
+        fax: institution.fax || '',
+        email: institution.email || '',
+        contact_person: institution.contact_person || '',
+        
+        website: institution.website || '',
+        website_url: institution.website_url || '',
+        facebook: institution.facebook || '',
+        instagram: institution.instagram || '',
+        twitter: institution.twitter || '',
+        youtube: institution.youtube || '',
+        social_media: institution.social_media || '',
         wikipedia_url: institution.wikipedia_url || '',
         
-        // Media fields
-        image_url: institution.image_url || institution.imageUrl || '',
-        
-        // Additional content fields
+        description: institution.description || '',
+        description_ro: institution.description_ro || '',
+        description_en: institution.description_en || '',
+        narrative: institution.narrative || '',
+        narrative_en: institution.narrative_en || '',
         mission: institution.mission || '',
         vision: institution.vision || '',
         history: institution.history || '',
-        awards: institution.awards || '',
+        
+        image_url: institution.image_url || institution.imageUrl || '',
+        image: institution.image || '',
+          capacity: institution.capacity || '',
+        number_of_seats: institution.number_of_seats || '',
+        accreditation: institution.accreditation || '',
         director: institution.director || '',
-        capacity: institution.capacity || '',
+        parent_institution_id: institution.parent_institution_id || '',
+        
         notable_productions: institution.notable_productions || '',
         activities: institution.activities || '',
-        achievements: institution.achievements || ''
+        achievements: institution.achievements || '',
+        special_programs: institution.special_programs || '',
+        awards: institution.awards || '',
+        
+        notes_ro: institution.notes_ro || '',
+        notes_en: institution.notes_en || '',
+        internal_notes: institution.internal_notes || '',
+        
+        slug: institution.slug || '',
+        status: institution.status || '',
+        created_at: institution.created_at || '',
+        updated_at: institution.updated_at || '',
+        created_by: institution.created_by || '',
+        updated_by: institution.updated_by || ''
       };
       
       console.log('✅ Mapped institution data for form:', mappedData);
-      setFormData(mappedData);
-    } else if (!institution) {
-      // Reset to empty form
+      setFormData(mappedData);    } else if (!institution) {
+      // Reset to empty form - ALL fields from __institution schema
       setFormData({
+        id: null,
+        code: '',
         name: '',
+        name_ro: '',
         name_en: '',
+        full_name: '',
         short_name: '',
+        acronym: '',
         type: '',
+        institution_type: '',
+        category: '',
+        is_public: null,
         founded_year: '',
-        closed_year: '',
-        description: '',
-        description_en: '',
+        founding_year: '',
+        founding_date: '',
+        closure_year: '',
+        is_active: true,
         address: '',
         city: '',
-        country: 'România', // Default to România
+        county: '',
+        region: '',
+        country: 'România',
+        postal_code: '',
+        location: '',
         phone: '',
+        telephone: '',
+        fax: '',
         email: '',
+        contact_person: '',
         website: '',
+        website_url: '',
         facebook: '',
         instagram: '',
         twitter: '',
         youtube: '',
-        digital_library_url: '',
+        social_media: '',
         wikipedia_url: '',
+        description: '',
+        description_ro: '',
+        description_en: '',
+        narrative: '',
+        narrative_en: '',
+        mission: '',
+        vision: '',
+        history: '',
         image_url: '',
-        isActive: true
+        image: '',
+        capacity: '',
+        number_of_seats: '',
+        accreditation: '',
+        director: '',
+        parent_institution_id: '',
+        notable_productions: '',
+        activities: '',
+        achievements: '',
+        special_programs: '',
+        awards: '',
+        notes_ro: '',
+        notes_en: '',
+        internal_notes: '',
+        slug: '',
+        status: '',
+        created_at: '',
+        updated_at: '',
+        created_by: '',
+        updated_by: ''
       });
-    }  }, [institution]); // Simplified dependencies to prevent infinite loop
+    }}, [institution]); // Simplified dependencies to prevent infinite loop
 
   // Initialize dynamic fields separately to prevent conflicts
   useEffect(() => {
@@ -951,23 +1043,21 @@ const InstitutionForm = ({
   const handleViewDuplicate = (duplicateId) => {
     // Open the duplicate institution in a new tab
     window.open(`/institutions/${duplicateId}`, '_blank');
-  };
-  return (
-    <div className="flex flex-col bg-white rounded-lg shadow h-[90vh] max-h-[900px]">
+  };  return (
+    <div className="flex flex-col bg-white rounded-lg shadow">
       {errors.form ? (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
         </div>
       ) : null}
-        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">
+        <form onSubmit={handleSubmit} className="flex flex-col">
         {/* AI Search Area - Only show if AI search is enabled */}
         {!searchLoading && searchEnabled && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
               <i className="fas fa-robot text-blue-600"></i>
               <span className="text-sm font-medium text-blue-700">Căutare inteligentă</span>
-            </div>
-            <div className="flex gap-2">
+            </div>            <div className="flex gap-2">
               <input
                 type="text" 
                 value={aiSearchQuery}
@@ -983,7 +1073,7 @@ const InstitutionForm = ({
                   }
                 }}
                 placeholder="Introduceți numele instituției..." 
-                className="flex-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm shadow-sm hover:border-gray-400 transition-colors"
                 disabled={isAiSearching}
                 autoComplete="off"
               />
@@ -991,7 +1081,7 @@ const InstitutionForm = ({
                 type="button"
                 onClick={handleAiSearch}
                 disabled={isAiSearching || !aiSearchQuery.trim()}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1"
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm flex items-center gap-1 transition-colors"
                 title="Căutare cu inteligență artificială"
               >
                 {isAiSearching ? (
@@ -1057,11 +1147,10 @@ const InstitutionForm = ({
               onToggle={toggleTextSize}
               className="flex-shrink-0"
             />
-          </div>
-        </div>
+          </div>        </div>
 
         {/* Tab Content - Scrollable area with proper height management */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">          {/* Basic Information Tab */}          {activeTab === 'basic' ? (
+        <div className="flex-1 p-4">          {/* Basic Information Tab */}          {activeTab === 'basic' ? (
             <BasicInfoTab 
               formData={formData}
               handleChange={handleChange}
@@ -1074,10 +1163,9 @@ const InstitutionForm = ({
               selectedGalleryImage={selectedGalleryImage}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
-            />
-          ) : null}          {/* Address & Contact Tab */}
+            />          ) : null}          {/* Address & Contact Tab */}
           {activeTab === 'address' ? (
-            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+            <div className="h-full">
               <div className="space-y-6 bg-gray-50 rounded-lg p-6">
                 {/* Address section */}
                 <div>
@@ -1088,7 +1176,7 @@ const InstitutionForm = ({
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="space-y-4">
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Adresa completă
                         </label>
                         <input
@@ -1097,13 +1185,13 @@ const InstitutionForm = ({
                           value={formData.address || ''}
                           onChange={handleChange}
                           placeholder="ex: Strada Teatrului Nr. 5"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.address && <p className="text-red-500 text-sm">{errors.address}</p>}
+                        {errors.address && <p className="text-red-500 text-xs mt-1">{errors.address}</p>}
                       </div>
                       
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Orașul
                         </label>
                         <input
@@ -1112,15 +1200,14 @@ const InstitutionForm = ({
                           value={formData.city || ''}
                           onChange={handleChange}
                           placeholder="ex: București"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.city && <p className="text-red-500 text-sm">{errors.city}</p>}
+                        {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
                       </div>
                     </div>
-                    
-                    <div className="space-y-4">
+                      <div className="space-y-4">
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Județul
                         </label>
                         <input
@@ -1129,14 +1216,14 @@ const InstitutionForm = ({
                           value={formData.county || ''}
                           onChange={handleChange}
                           placeholder="ex: Ilfov"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.county && <p className="text-red-500 text-sm">{errors.county}</p>}
+                        {errors.county && <p className="text-red-500 text-xs mt-1">{errors.county}</p>}
                       </div>
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                             Cod poștal
                           </label>
                           <input
@@ -1145,13 +1232,13 @@ const InstitutionForm = ({
                             value={formData.postal_code || ''}
                             onChange={handleChange}
                             placeholder="ex: 010101"
-                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                           />
-                          {errors.postal_code && <p className="text-red-500 text-sm">{errors.postal_code}</p>}
+                          {errors.postal_code && <p className="text-red-500 text-xs mt-1">{errors.postal_code}</p>}
                         </div>
                         
                         <div className="space-y-2">
-                          <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                          <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                             Țara
                           </label>
                           <input
@@ -1160,9 +1247,9 @@ const InstitutionForm = ({
                             value={formData.country || 'România'}
                             onChange={handleChange}
                             placeholder="ex: România"
-                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                            className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                           />
-                          {errors.country && <p className="text-red-500 text-sm">{errors.country}</p>}
+                          {errors.country && <p className="text-red-500 text-xs mt-1">{errors.country}</p>}
                         </div>
                       </div>
                     </div>
@@ -1178,7 +1265,7 @@ const InstitutionForm = ({
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="space-y-4">
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Telefon principal
                         </label>
                         <input
@@ -1187,13 +1274,13 @@ const InstitutionForm = ({
                           value={formData.phone || ''}
                           onChange={handleChange}
                           placeholder="ex: +40 21 123 4567"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.phone && <p className="text-red-500 text-sm">{errors.phone}</p>}
+                        {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
                       </div>
                       
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Email oficial
                         </label>
                         <input
@@ -1202,15 +1289,14 @@ const InstitutionForm = ({
                           value={formData.email || ''}
                           onChange={handleChange}
                           placeholder="ex: contact@teatru.ro"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.email && <p className="text-red-500 text-sm">{errors.email}</p>}
+                        {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email}</p>}
                       </div>
                     </div>
-                    
-                    <div className="space-y-4">
+                      <div className="space-y-4">
                       <div className="space-y-2">
-                        <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
                           Fax
                         </label>
                         <input
@@ -1219,9 +1305,24 @@ const InstitutionForm = ({
                           value={formData.fax || ''}
                           onChange={handleChange}
                           placeholder="ex: +40 21 123 4568"
-                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent ${textSizeClass}`}
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
                         />
-                        {errors.fax && <p className="text-red-500 text-sm">{errors.fax}</p>}
+                        {errors.fax && <p className="text-red-500 text-xs mt-1">{errors.fax}</p>}
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
+                          Website
+                        </label>
+                        <input
+                          type="url"
+                          name="website"
+                          value={formData.website || ''}
+                          onChange={handleChange}
+                          placeholder="ex: https://www.teatru.ro"
+                          className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
+                        />
+                        {errors.website && <p className="text-red-500 text-xs mt-1">{errors.website}</p>}
                       </div>
                       
                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
@@ -1232,10 +1333,60 @@ const InstitutionForm = ({
                         <ul className="text-sm text-blue-700 space-y-1">
                           <li>• Folosește format internațional pentru telefon (+40)</li>
                           <li>• Verifică corectitudinea adresei de email</li>
+                          <li>• Website-ul trebuie să înceapă cu http:// sau https://</li>
                           <li>• Câmpurile opționale pot fi lăsate goale</li>
                         </ul>
                       </div>
                     </div>
+                  </div>
+                </div>
+                
+                {/* Geographic Coordinates section */}
+                <div>
+                  <h3 className="text-base font-medium text-gray-900 mb-4 flex items-start gap-2">
+                    <i className="fas fa-map-marked-alt text-indigo-600 mr-2"></i>
+                    Coordonate geografice
+                  </h3>
+                  
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
+                        Latitudine
+                      </label>
+                      <input
+                        type="number"
+                        name="latitude"
+                        step="0.000001"
+                        value={formData.latitude || ''}
+                        onChange={handleChange}
+                        placeholder="ex: 44.432251"
+                        className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
+                      />
+                      {errors.latitude && <p className="text-red-500 text-xs mt-1">{errors.latitude}</p>}
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <label className={`block text-left font-medium text-gray-700 ${labelSizeClass}`}>
+                        Longitudine
+                      </label>
+                      <input
+                        type="number"
+                        name="longitude"
+                        step="0.000001"
+                        value={formData.longitude || ''}
+                        onChange={handleChange}
+                        placeholder="ex: 26.103910"
+                        className={`w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors ${textSizeClass}`}
+                      />
+                      {errors.longitude && <p className="text-red-500 text-xs mt-1">{errors.longitude}</p>}
+                    </div>
+                  </div>
+                  
+                  <div className="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+                    <p className="text-xs text-gray-600">
+                      <i className="fas fa-lightbulb text-yellow-600 mr-1"></i>
+                      <strong>Sfat:</strong> Poți obține coordonatele exacte folosind Google Maps: click dreapta pe locație → "Ce este aici?"
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1255,12 +1406,11 @@ const InstitutionForm = ({
               }}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
-            />
-          ) : null}
+            />          ) : null}
 
           {/* Details and Structure Tab */}
           {activeTab === 'details' ? (
-            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+            <div className="h-full">
               <div className="space-y-6 bg-gray-50 rounded-lg p-6">
                 <div className="flex items-center gap-2 mb-4">
                   <i className="fas fa-info-circle text-blue-600"></i>
@@ -1351,12 +1501,11 @@ const InstitutionForm = ({
                   </ul>
                 </div>
               </div>
-            </div>
-          ) : null}
+            </div>          ) : null}
 
           {/* Programs and Activities Tab */}
           {activeTab === 'programs' ? (
-            <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+            <div className="h-full">
               <div className="space-y-6 bg-gray-50 rounded-lg p-6">
                 <div className="flex items-center gap-2 mb-4">
                   <i className="fas fa-calendar text-blue-600"></i>

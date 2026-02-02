@@ -7,29 +7,20 @@ const DescriptionTab = ({
   errors,
   textSizeOverride,
   labelSizeOverride
-}) => {  return (
+}) => {
+  return (
     <div className="h-full">
-      <div className="space-y-8 bg-white rounded-xl shadow-sm border border-gray-200 p-8">
-        <div className="w-full">          
+      <div className="space-y-6 bg-gray-50 rounded-lg p-6">
+        
+        {/* Keep only essential description fields */}
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <h3 className={`font-semibold text-gray-700 mb-4 flex items-center ${labelSizeOverride || 'text-sm'}`}>
+            <i className="fas fa-book-open mr-2 text-blue-600"></i>
+            Biografie
+          </h3>
+          
           <FormInput
-            label="Descriere scurtă"
-            name="description"
-            type="textarea"
-            value={formData.description}
-            onChange={handleChange}
-            error={errors.description}
-            placeholder="O scurtă descriere a persoanei (1-2 propoziții)"
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
-            maxRows={12}
-            autoResize={true}
-            compact={true}
-          />
-        </div>
-
-        <div className="w-full">          <FormInput
-            label="Biografie detaliată"
+            label="Biografie"
             name="biography"
             type="textarea"
             value={formData.biography}
@@ -38,15 +29,21 @@ const DescriptionTab = ({
             placeholder="Biografie detaliată a persoanei..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
-            textareaRows={4}
-            maxRows={15}
+            textareaRows={8}
+            maxRows={20}
             autoResize={true}
             compact={true}
           />
         </div>
 
-        <div className="w-full">          <FormInput
-            label="Educație"
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <h3 className={`font-semibold text-gray-700 mb-4 flex items-center ${labelSizeOverride || 'text-sm'}`}>
+            <i className="fas fa-graduation-cap mr-2 text-blue-600"></i>
+            Educație
+          </h3>
+          
+          <FormInput
+            label="Educație și formare"
             name="education"
             type="textarea"
             value={formData.education}
@@ -55,13 +52,21 @@ const DescriptionTab = ({
             placeholder="ex: Absolvent al Conservatorului din București, Facultatea de Arte Dramatice..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
+            textareaRows={4}
             maxRows={12}
             autoResize={true}
             compact={true}
           />
-        </div>        <div className="w-full">          <FormInput
-            label="Premii și distincții"
+        </div>
+
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <h3 className={`font-semibold text-gray-700 mb-4 flex items-center ${labelSizeOverride || 'text-sm'}`}>
+            <i className="fas fa-award mr-2 text-blue-600"></i>
+            Premii și distincții
+          </h3>
+          
+          <FormInput
+            label="Premii"
             name="awards"
             type="textarea"
             value={formData.awards}
@@ -70,49 +75,21 @@ const DescriptionTab = ({
             placeholder="Premii și distincții importante..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
+            textareaRows={4}
             maxRows={12}
             autoResize={true}
             compact={true}
           />
         </div>
 
-        <div className="w-full">          <FormInput
-            label="Realizări"
-            name="achievements"
-            type="textarea"
-            value={formData.achievements}
-            onChange={handleChange}
-            error={errors.achievements}
-            placeholder="Alte realizări importante ale persoanei..."
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
-            maxRows={12}
-            autoResize={true}
-            compact={true}
-          />
-        </div>
-
-        <div className="w-full">          <FormInput
-            label="Realizări importante"
-            name="career_highlights"
-            type="textarea"
-            value={formData.career_highlights}
-            onChange={handleChange}
-            error={errors.career_highlights}
-            placeholder="Roluri importante, spectacole memorabile, colaborări semnificative..."
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
-            maxRows={12}
-            autoResize={true}
-            compact={true}
-          />
-        </div>
-
-        <div className="w-full">          <FormInput
-            label="Bibliografie"
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <h3 className={`font-semibold text-gray-700 mb-4 flex items-center ${labelSizeOverride || 'text-sm'}`}>
+            <i className="fas fa-list mr-2 text-blue-600"></i>
+            Bibliografie
+          </h3>
+          
+          <FormInput
+            label="Bibliografie și surse"
             name="bibliography"
             type="textarea"
             value={formData.bibliography}
@@ -121,7 +98,7 @@ const DescriptionTab = ({
             placeholder="Bibliografie și surse de referință despre această persoană..."
             textSizeOverride={textSizeOverride}
             labelSizeOverride={labelSizeOverride}
-            textareaRows={3}
+            textareaRows={4}
             maxRows={12}
             autoResize={true}
             compact={true}

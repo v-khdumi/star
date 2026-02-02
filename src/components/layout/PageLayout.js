@@ -93,10 +93,8 @@ const PageLayout = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Main Content */}
-      <main className={withPadding ? 'py-6 md:py-8' : ''}>
+      )}      {/* Main Content */}
+      <main className={withPadding ? 'py-6 md:py-8 pb-16 md:pb-20' : ''}>
         <div className={`${fullWidth ? 'w-full px-6' : 'max-w-none mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16'}`}>
           {children}
         </div>

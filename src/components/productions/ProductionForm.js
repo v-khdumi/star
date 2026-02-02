@@ -18,13 +18,14 @@ import TabsNavigation from './TabsNavigation';
 import ProductionBasicInfoTab from './ProductionBasicInfoTab';
 import ProductionDescriptionTab from './ProductionDescriptionTab';
 import ProductionTeamTab from './ProductionTeamTab';
+import ProductionBibliographyTab from './ProductionBibliographyTab';
 import UnifiedGallery from '../galleries/UnifiedGallery';
 import ProductionExternalLinksTab from './ProductionExternalLinksTab';
 import ProductionRoleMapper from './ProductionRoleMapper';
 import DynamicFields from '../common/DynamicFields';
 import SizeToggleButton from '../common/SizeToggleButton';
 
-const ProductionForm = ({ 
+const ProductionForm = ({
   production = null, 
   editMode = false, 
   readOnlyMode = false,
@@ -111,194 +112,304 @@ const ProductionForm = ({
   // Related persons state for role mapping
   const [relatedPersons, setRelatedPersons] = useState([]);// Form data state
   const [formData, setFormData] = useState({
-    // Basic Information
+    // ===== ALL FIELDS FROM __production SCHEMA (103 columns) =====
+    
+    // Basic identification
+    id: null,
     title: '',
+    title_ro: '',
     title_en: '',
-    original_title: '',
-    production_type: '',
+    name_original: '',
+    subtitle: '',
+    
+    // Descriptions
+    description: '',
+    description_ro: '',
+    description_en: '',
+    synopsis: '',
+    synopsis_ro: '',
+    synopsis_en: '',
+    program_notes: '',
+    internal_notes: '',
+    
+    // Dates and venues
     premiere_date: '',
+    premiere_year: '',
     closing_date: '',
     venue: '',
     premiere_venue: '',
     premiere_hall: '',
     city: '',
     country: '',
-    poster_url: '',
-    // Description
-    synopsis: '',
-    synopsis_en: '',
-    description: '',
-    description_en: '',
-    program_notes: '',
-    internal_notes: '',
-    // Team & Creative
-    team_members: '',
+      // Production details
+    production_type: '',
+    genre: '',
+    duration: '',
+    language: '',
+    age_restriction: '',
+    season: '',
+    acts: '',
+    tableaux: '',
+    performances_count: '',
+    total_performances: '',
+    
+    // Creative team
     director: '',
-    writer: '',
-    author: '',
-    composer: '',
+    music_composer: '',
     choreographer: '',
-    conductor: '',
     scenographer: '',
     costume_designer: '',
     lighting_designer: '',
     sound_designer: '',
+    assistant_director: '',
+    dramaturg: '',
+    video_designer: '',
+    producer: '',
+    executive_producer: '',
+    team_members: '',
     cast: '',
-    crew: '',
-    // Performance Details
-    duration: '',
-    duration_minutes: '',
-    language: '',
-    genre: '',
-    age_restriction: '',
-    season: '',
-    performances_count: '',
-    total_performances: '',
-    // Critical & Reception
+    
+    // Analysis and awards
     awards: '',
-    critical_reception: '',
-    press_coverage: '',
-    audience_reception: '',
     historical_context: '',
     critical_analysis: '',
-    reception_impact: '',
-    // Production Details
     production_notes: '',
-    artistic_concept: '',
-    technical_requirements: '',
-    tour_history: '',
     bibliography: '',
-    // External Links
+    bibliography_entries: [],
+    
+    // Web presence
     website: '',
     facebook: '',
     instagram: '',
     youtube: '',
-    twitter: '',
     wikipedia_url: '',
     imdb_url: '',
-    digital_library_url: '',
     trailer_url: '',
-    // System Fields
+    
+    // Media
+    poster_url: '',
+    image_url: '',
+    image: '',
+    
+    // System fields
     institution_id: '',
+    slug: '',
+    status: '',
+    created_at: '',
+    updated_at: '',
+    created_by: '',
+    updated_by: '',
+    is_active: true,
+    
+    // Work relationship
+    work_id: '',
     works: [],
-    isActive: true
+    
+    // Production version
+    adaptation: '',
+    translation: '',
+    version: '',
+    
+    // Business details
+    production_company: '',
+    financial_info: '',
+    sponsors: '',
+    budget: '',
+    ticket_info: '',
+    
+    // Technical details
+    accessibility_features: '',
+    technical_requirements: '',
+    stage_dimensions: '',
+    
+    // Tour information
+    tour_dates: '',
+    tour_venues: '',
+    
+    // Collaborations and events
+    collaborations: '',
+    festivals: '',
+    
+    // Media and documentation
+    media_coverage: '',
+    reviews_url: '',
+    video_recording_url: '',
+    audio_recording_url: '',
+    script_available: '',
+    costume_sketches_url: '',
+    set_design_url: '',
+    rehearsal_notes: '',
+    
+    // Reception and impact
+    premiere_reception: '',
+    audience_demographics: '',
+    educational_programs: '',
+    post_show_discussions: '',
+    social_impact: '',
+    innovation_features: '',
+    digitalization_efforts: '',
+    archive_materials: ''
   });
-
   // Production type options
   const productionTypeOptions = [
     { value: 'teatru', label: 'Teatru' },
-    { value: 'opera', label: 'Opera' },
+    { value: 'opera', label: 'OperÄƒ' },
     { value: 'balet', label: 'Balet' },
-    { value: 'opereta', label: 'Opereta' },
+    { value: 'opereta', label: 'OperetÄƒ' },
     { value: 'musical', label: 'Musical' },
     { value: 'dans', label: 'Dans' },
     { value: 'concert', label: 'Concert' },
-    { value: 'spectacol_coupe', label: 'Spectacol coupé' },
+    { value: 'spectacol_coupe', label: 'Spectacol coupÃ©' },
     { value: 'film', label: 'Film' },
     { value: 'altele', label: 'Altele' }
   ];  // Tabs configuration
   const tabs = [
-    { id: 'basic', label: 'Informa?ii de baza', icon: 'fas fa-theater-masks' },
-    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },    { id: 'team', label: 'Echipa', icon: 'fas fa-users' },
-    { id: 'performance', label: 'Detalii spectacol', icon: 'fas fa-calendar-alt' },
+    { id: 'basic', label: 'InformaÈ›ii de bazÄƒ', icon: 'fas fa-theater-masks' },
+    { id: 'description', label: 'Descriere', icon: 'fas fa-file-alt' },
+    { id: 'team', label: 'Echipa', icon: 'fas fa-users' },
     ...(production && production.id ? [
       { id: 'roles', label: 'Roluri specifice', icon: 'fas fa-users-cog' }
     ] : []),
-    { id: 'reception', label: 'Recep?ie & critica', icon: 'fas fa-comments' },
-    { id: 'production', label: 'Note de produc?ie', icon: 'fas fa-clipboard' },
+    { id: 'bibliography', label: 'Bibliografie', icon: 'fas fa-book' },
     ...(isAdmin() || isEditor() ? [
-      { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },    
+      { id: 'gallery', label: 'Galerie', icon: 'fas fa-images' },
     ] : []),
     { id: 'external', label: 'Linkuri externe', icon: 'fas fa-link' },
     ...(dynamicFields.length > 0 ? [
-      { id: 'custom', label: 'Câmpuri personalizate', icon: 'fas fa-cog' }
+      { id: 'custom', label: 'CÃ¢mpuri personalizate', icon: 'fas fa-cog' }
     ] : [])
-  ];
-  // Initialize form data from production (only for EDIT mode)
+  ];  // Initialize form data from production (only for EDIT mode)
   useEffect(() => {
     // Only populate form if we're in EDIT mode (production exists and has an id)
     if (production && production.id) {
       setFormData({
-        // Basic Information
-        title: production.title || production.name_ro || '',
+        // Map ALL fields from __production schema (103 columns)
+        id: production.id,
+        title: production.title || '',
+        title_ro: production.title_ro || production.name_ro || '',
         title_en: production.title_en || production.name_en || '',
-        original_title: production.original_title || '',
-        production_type: production.production_type || production.type || '',
+        name_original: production.name_original || production.original_title || '',
+        subtitle: production.subtitle || '',
+        
+        description: production.description || '',
+        description_ro: production.description_ro || '',
+        description_en: production.description_en || '',
+        synopsis: production.synopsis || '',
+        synopsis_ro: production.synopsis_ro || '',
+        synopsis_en: production.synopsis_en || '',
+        program_notes: production.program_notes || '',
+        internal_notes: production.internal_notes || '',
+        
         premiere_date: production.premiere_date || '',
+        premiere_year: production.premiere_year || '',
         closing_date: production.closing_date || '',
         venue: production.venue || production.theater || '',
         premiere_venue: production.premiere_venue || '',
-        premiere_hall: production.premiere_hall || '',
-        city: production.city || '',
-        country: production.country || 'România',
-        poster_url: production.poster_url || production.image_url || '',
-        // Description
-        synopsis: production.synopsis || production.description || '',
-        synopsis_en: production.synopsis_en || production.description_en || '',
-        description: production.description || '',
-        description_en: production.description_en || '',
-        program_notes: production.program_notes || '',
-        internal_notes: production.internal_notes || '',
-        // Team & Creative
-        team_members: production.team_members || '',
+        premiere_hall: production.premiere_hall || '',        city: production.city || '',
+        country: production.country || 'RomÃ¢nia',
+        // Use ID if available (from type_id, genre_id, language_id), fallback to name
+        production_type: production.type_id || production.production_type || production.type || '',
+        genre: production.genre_id || production.genre || '',
+        duration: production.duration || production.runtime || '',
+        language: production.language_id || production.language || '',
+        age_restriction: production.age_restriction || '',
+        season: production.season || '',
+        acts: production.acts || '',
+        tableaux: production.tableaux || '',
+        performances_count: production.performances_count || '',
+        total_performances: production.total_performances || '',
+        
         director: production.director || '',
-        writer: production.writer || production.playwright || '',
-        author: production.author || '',
-        composer: production.composer || '',
+        music_composer: production.music_composer || '',
         choreographer: production.choreographer || '',
-        conductor: production.conductor || '',
         scenographer: production.scenographer || '',
         costume_designer: production.costume_designer || '',
         lighting_designer: production.lighting_designer || '',
         sound_designer: production.sound_designer || '',
+        assistant_director: production.assistant_director || '',
+        dramaturg: production.dramaturg || '',
+        video_designer: production.video_designer || '',
+        producer: production.producer || '',
+        executive_producer: production.executive_producer || '',
+        team_members: production.team_members || '',
         cast: production.cast || '',
-        crew: production.crew || '',
-        // Performance Details
-        duration: production.duration || production.runtime || '',
-        duration_minutes: production.duration_minutes || '',
-        language: production.language || '',
-        genre: production.genre || '',
-        age_restriction: production.age_restriction || '',
-        season: production.season || '',
-        performances_count: production.performances_count || '',
-        total_performances: production.total_performances || '',
-        // Critical & Reception
+        
         awards: production.awards || '',
-        critical_reception: production.critical_reception || '',
-        press_coverage: production.press_coverage || '',
-        audience_reception: production.audience_reception || '',
         historical_context: production.historical_context || '',
         critical_analysis: production.critical_analysis || '',
-        reception_impact: production.reception_impact || '',
-        // Production Details
         production_notes: production.production_notes || '',
-        artistic_concept: production.artistic_concept || '',
-        technical_requirements: production.technical_requirements || '',
-        tour_history: production.tour_history || '',
         bibliography: production.bibliography || '',
-        // External Links
+        bibliography_entries: production.bibliography_entries || [],
+        
         website: production.website || '',
         facebook: production.facebook || '',
-        instagram: production.instagram || '',
-        youtube: production.youtube || '',
-        twitter: production.twitter || '',
+        instagram: production.instagram || production.instagram_url || '',
+        youtube: production.youtube || production.youtube_url || '',
         wikipedia_url: production.wikipedia_url || '',
         imdb_url: production.imdb_url || '',
-        digital_library_url: production.digital_library_url || '',
         trailer_url: production.trailer_url || '',
-        // System Fields
+        
+        poster_url: production.poster_url || production.image_url || '',
+        image_url: production.image_url || '',
+        image: production.image || '',
+        
         institution_id: production.institution_id || '',
+        slug: production.slug || '',
+        status: production.status || '',
+        created_at: production.created_at || '',
+        updated_at: production.updated_at || '',
+        created_by: production.created_by || '',
+        updated_by: production.updated_by || '',
+        is_active: production.is_active !== undefined ? production.is_active : true,
+        
+        work_id: production.work_id || '',
         works: production.works || [],
-        isActive: production.isActive !== undefined ? production.isActive : true
-      });      // Set dynamic field values if available
-      if (production.dynamicFields) {
-        setDynamicValues(production.dynamicFields);
-      }      // Set dynamic field values if available
+        
+        adaptation: production.adaptation || '',
+        translation: production.translation || '',
+        version: production.version || '',
+        
+        production_company: production.production_company || '',
+        financial_info: production.financial_info || '',
+        sponsors: production.sponsors || '',
+        budget: production.budget || '',
+        ticket_info: production.ticket_info || '',
+        
+        accessibility_features: production.accessibility_features || '',
+        technical_requirements: production.technical_requirements || '',
+        stage_dimensions: production.stage_dimensions || '',
+        
+        tour_dates: production.tour_dates || '',
+        tour_venues: production.tour_venues || '',
+        
+        collaborations: production.collaborations || '',
+        festivals: production.festivals || '',
+        
+        media_coverage: production.media_coverage || '',
+        reviews_url: production.reviews_url || '',
+        video_recording_url: production.video_recording_url || '',
+        audio_recording_url: production.audio_recording_url || '',
+        script_available: production.script_available || '',
+        costume_sketches_url: production.costume_sketches_url || '',
+        set_design_url: production.set_design_url || '',
+        rehearsal_notes: production.rehearsal_notes || '',
+        
+        premiere_reception: production.premiere_reception || '',
+        audience_demographics: production.audience_demographics || '',
+        educational_programs: production.educational_programs || '',
+        post_show_discussions: production.post_show_discussions || '',
+        social_impact: production.social_impact || '',
+        innovation_features: production.innovation_features || '',
+        digitalization_efforts: production.digitalization_efforts || '',
+        archive_materials: production.archive_materials || ''
+      });
+
+      // Set dynamic field values if available
       if (production.dynamicFields) {
         setDynamicValues(production.dynamicFields);
       }
     }
-  }, [production, setDynamicValues]); // Keep required dependencies  // OPTIMIZED: Memoized function to check if form has unsaved changes
+  }, [production, setDynamicValues]);// OPTIMIZED: Memoized function to check if form has unsaved changes
   const checkUnsavedChanges = useCallback(() => {
     // For edit mode, check if current form differs from original production
     if (production && production.id) {
@@ -332,9 +443,8 @@ const ProductionForm = ({
               formData.venue.trim() !== '');
     }
   }, [formData, production]);  // Function to handle form exit with confirmation
-  const handleFormExit = useCallback(() => {
-    if (checkUnsavedChanges()) {
-      const confirmExit = window.confirm('E?ti sigur ca ie?i fara sa salvezi?');
+  const handleFormExit = useCallback(() => {    if (checkUnsavedChanges()) {
+      const confirmExit = window.confirm('EÈ™ti sigur cÄƒ ieÈ™i fÄƒrÄƒ sÄƒ salvezi?');
       if (confirmExit) {
         if (onCancel) {
           onCancel();
@@ -410,14 +520,24 @@ const ProductionForm = ({
       selectedGalleryImageId: null
     }));
   };
-
   // Load existing gallery images
   const loadGalleryImages = useCallback(async (productionId) => {
     try {
       if (!productionId) return;
-      setImageGallery([]);
+      
+      console.log('ðŸ–¼ï¸ Loading gallery images for production:', productionId);
+      const response = await apiAdapter.get(`/images/gallery/production/${productionId}`);
+      
+      if (response.success && Array.isArray(response.images)) {
+        console.log('âœ… Loaded', response.images.length, 'gallery images');
+        setImageGallery(response.images);
+      } else {
+        console.log('âš ï¸ No images found or invalid response');
+        setImageGallery([]);
+      }
     } catch (error) {
       console.error('Error loading gallery images:', error);
+      setImageGallery([]);
     }
   }, []);
 
@@ -433,10 +553,12 @@ const ProductionForm = ({
     if (production?.id) {
       loadGalleryImages(production.id);
     }
-  }, [production, loadGalleryImages]);  // AI Search functionality for auto-completion with form pre-population
+  }, [production, loadGalleryImages]);
+
+  // AI Search functionality for auto-completion with form pre-population
   const handleAiSearch = async () => {
     if (!aiSearchQuery.trim()) {
-      setErrors(prev => ({ ...prev, aiSearch: 'Introduce?i un titlu pentru cautare' }));
+      setErrors(prev => ({ ...prev, aiSearch: 'IntroduceÈ›i un titlu pentru cÄƒutare' }));
       return;
     }
     if (isAiSearching) {
@@ -463,24 +585,23 @@ const ProductionForm = ({
         setFormData(mappedData);
         
         // Switch to basic tab to show the user the results
-        setActiveTab('basic');
-      } else {
+        setActiveTab('basic');      } else {
         setErrors(prev => ({ 
           ...prev, 
-          aiSearch: result.error || 'Nu s-au gasit date pentru aceasta produc?ie' 
+          aiSearch: result.error || 'Nu s-au gÄƒsit date pentru aceastÄƒ producÈ›ie' 
         }));
         setAiSearchResults(null);
       }
     } catch (error) {
-      console.error('? AI Search error:', error);
+      console.error('âŒ AI Search error:', error);
       
-      let errorMessage = 'Eroare la cautarea cu AI';
+      let errorMessage = 'Eroare la cÄƒutarea cu AI';
       if (error.message?.includes('not available')) {
-        errorMessage = 'Serviciul AI nu este disponibil momentan. Contacta?i administratorul.';
+        errorMessage = 'Serviciul AI nu este disponibil momentan. ContactaÈ›i administratorul.';
       } else if (error.message?.includes('timeout') || error.code === 'ECONNABORTED') {
-        errorMessage = 'Cautarea a durat prea mult. Încerca?i din nou.';
+        errorMessage = 'CÄƒutarea a durat prea mult. ÃŽncercaÈ›i din nou.';
       } else if (error.response?.status === 429) {
-        errorMessage = 'Prea multe cautari în timp scurt. Încerca?i din nou în câteva momente.';
+        errorMessage = 'Prea multe cÄƒutÄƒri Ã®n timp scurt. ÃŽncercaÈ›i din nou Ã®n cÃ¢teva momente.';
       }
       
       setErrors(prev => ({ ...prev, aiSearch: errorMessage }));
@@ -508,18 +629,20 @@ const ProductionForm = ({
         premiere_venue: production.premiere_venue || '',
         premiere_hall: production.premiere_hall || '',
         city: production.city || '',
-        country: production.country || 'România',
+        country: production.country || 'Romï¿½nia',
         poster_url: production.poster_url || production.image_url || '',
         synopsis: production.synopsis || production.description || '',
         synopsis_en: production.synopsis_en || production.description_en || '',
         program_notes: production.program_notes || '',
         internal_notes: production.internal_notes || '',
-        team_members: production.team_members || '',
-        director: production.director || '',
+        team_members: production.team_members || '',        director: production.director || '',
         writer: production.writer || production.playwright || '',
         duration: production.duration || production.runtime || '',
         language: production.language || '',
         genre: production.genre || '',
+        acts: production.acts || '',
+        tableaux: production.tableaux || '',
+        performances_count: production.performances_count || '',
         cast: production.cast || '',
         crew: production.crew || '',
         awards: production.awards || '',
@@ -590,10 +713,13 @@ const ProductionForm = ({
           // editors can only see their own institution
           institutions = institutions.filter(inst => inst.id === userInstitution);
         }
-        
-        setAvailableInstitutions(institutions);        // Auto-select institution for new productions if user is editor
-        if (!production && isEditor() && institutions.length > 0) {
+          setAvailableInstitutions(institutions);        // Auto-select institution for editors ONLY for NEW productions
+        // Do NOT auto-set for existing productions to prevent unwanted institution attachment
+        if (isEditor() && institutions.length > 0 && !production) {
           const selectedInstitutionId = String(institutions[0].id);
+          
+          // Only set institution_id for NEW productions (when production is null)
+          console.log('ðŸ›ï¸ Auto-selecting institution for editor (new production only):', selectedInstitutionId);
           setFormData(prev => ({
             ...prev,
             institution_id: selectedInstitutionId
@@ -606,7 +732,7 @@ const ProductionForm = ({
     } finally {
       setLoadingInstitutions(false);
     }
-  }, [isEditor, getUserInstitution, production]);  // Load related persons for role mapping (only for existing productions)
+  }, [isEditor, getUserInstitution, production]);// Load related persons for role mapping (only for existing productions)
   const loadRelatedPersons = useCallback(async (productionId) => {
     if (!productionId) return;
     
@@ -736,7 +862,7 @@ const ProductionForm = ({
         return; // Don't show other errors when duplicate is detected
       }
       
-      setErrors({ form: error.message || 'Eroare la salvarea produc?iei' });
+      setErrors({ form: error.message || 'Eroare la salvarea productiei' });
     } finally {
       setIsLoading(false);
     }
@@ -768,13 +894,13 @@ const ProductionForm = ({
   // Debug log to see what's happening with dynamic fields
   
   return (
-    <div className="flex flex-col h-[90vh] max-h-[900px]">
+    <div className="flex flex-col">
       {errors.form && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-3 py-2 rounded mb-2 flex-shrink-0 text-xs">
           {errors.form}
         </div>
       )}
-        <form onSubmit={handleSubmit} className="flex flex-col h-full min-h-0">        {/* AI Search Area */}
+        <form onSubmit={handleSubmit} className="flex flex-col">        {/* AI Search Area */}
         {!searchLoading && searchEnabled && !readOnlyMode && (
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100 mb-4 flex-shrink-0">
             <div className="flex items-center gap-2 mb-2">
@@ -796,16 +922,16 @@ const ProductionForm = ({
                     setAiSearchQuery('');
                   }
                 }}
-                placeholder="Introduce?i titlul produc?iei..." 
-                className="flex-1 px-3 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs"
+                placeholder="IntroduceÈ›i titlul producÈ›iei..." 
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 text-sm shadow-sm hover:border-gray-400 transition-colors"
                 disabled={isAiSearching}
                 autoComplete="off"
               />              <button 
                 type="button"
                 onClick={handleAiSearch}
                 disabled={isAiSearching || !aiSearchQuery.trim()}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs flex items-center gap-1.5"
-                title="Cautare cu inteligen?a artificiala"
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm flex items-center gap-1.5 transition-colors"
+                title="CÄƒutare cu inteligenÈ›Äƒ artificialÄƒ"
               >
                 {isAiSearching ? (
                   <>
@@ -824,7 +950,7 @@ const ProductionForm = ({
               </button>
             </div>
             <p className="text-xs text-gray-600 mt-2">
-              Introdu titlul produc?iei pentru a cauta automat informa?ii despre aceasta folosind AI.
+              Introdu titlul productiei pentru a cauta automat informa?ii despre aceasta folosind AI.
             </p>
             
             {errors.aiSearch && (
@@ -841,7 +967,7 @@ const ProductionForm = ({
                   <span>Informa?ii gasite ?i pre-completate</span>
                 </div>
                 <div className="text-xs text-gray-600 mb-2">
-                  <p>S-au gasit informa?ii despre "{aiSearchResults.title || aiSearchQuery}" ?i s-au completat automat în formular.</p>
+                  <p>S-au gasit informa?ii despre "{aiSearchResults.title || aiSearchQuery}" ?i s-au completat automat ï¿½n formular.</p>
                 </div>
                 <button
                   type="button"
@@ -884,9 +1010,8 @@ const ProductionForm = ({
               onToggle={toggleTextSize}
               className="flex-shrink-0"
             />
-          </div>
-        )}{/* Tab Content */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0 max-h-[calc(100vh-300px)]">
+          </div>        )}{/* Tab Content */}
+        <div className="flex-1 p-4">
           
           {/* Read-only Header - Beautiful header with image and title */}
           {readOnlyMode && (
@@ -956,14 +1081,15 @@ const ProductionForm = ({
               errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
-            />
-          )}          {activeTab === 'team' && (
+            />          )}          {activeTab === 'team' && (
             <ProductionTeamTab 
+              productionId={production?.id || formData?.id}
               formData={formData}
               handleChange={handleChange}
               errors={errors}
               textSizeOverride={textSizeClass}
               labelSizeOverride={labelSizeClass}
+              readOnlyMode={readOnlyMode}
             />
           )}          {activeTab === 'roles' && production && production.id && (
             <div className="space-y-4 bg-gray-50 rounded-lg p-4">
@@ -971,10 +1097,10 @@ const ProductionForm = ({
                 <div className="mb-4">
                   <i className="fas fa-info-circle text-blue-500 text-2xl mb-2"></i>
                   <h3 className="text-lg font-semibold text-gray-700 mb-2">
-                    Mapare roluri specifice produc?iei
+                    Mapare roluri specifice productiei
                   </h3>
                   <p className="text-sm text-gray-600 mb-4">
-                    Aici pute?i specifica rolurile exacte pe care le joaca persoanele în acest spectacol, 
+                    Aici pute?i specifica rolurile exacte pe care le joaca persoanele ï¿½n acest spectacol, 
                     diferit de profesiile lor generale.
                   </p>
                 </div>
@@ -983,9 +1109,9 @@ const ProductionForm = ({
                   productionId={production.id}
                   relatedPersons={relatedPersons}
                   onRolesUpdated={() => {
-                    // Callback pentru actualizarea datelor când rolurile se modifica
+                    // Callback pentru actualizarea datelor cï¿½nd rolurile se modifica
                     console.log('? Roles updated in ProductionForm');
-                    // Reîncarca persoanele asociate pentru a reflecta noile roluri
+                    // Reï¿½ncarca persoanele asociate pentru a reflecta noile roluri
                     loadRelatedPersons(production.id);
                   }}
                 />
@@ -993,316 +1119,7 @@ const ProductionForm = ({
             </div>
           )}
 
-          {activeTab === 'performance' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Durata (formate: 2h 30min, 150 min)
-                  </label>
-                  <input
-                    type="text"
-                    name="duration"
-                    value={formData.duration}
-                    onChange={handleChange}
-                    placeholder="2h 30min"
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Durata în minute
-                  </label>
-                  <input
-                    type="number"
-                    name="duration_minutes"
-                    value={formData.duration_minutes}
-                    onChange={handleChange}
-                    min="0"
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Limba spectacolului
-                  </label>
-                  <select
-                    name="language"
-                    value={formData.language}
-                    onChange={handleChange}
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  >
-                    <option value="">Selecteaza limba</option>
-                    <option value="româna">Româna</option>
-                    <option value="engleza">Engleza</option>
-                    <option value="franceza">Franceza</option>
-                    <option value="germana">Germana</option>
-                    <option value="italiana">Italiana</option>
-                    <option value="altele">Altele</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Gen
-                  </label>
-                  <input
-                    type="text"
-                    name="genre"
-                    value={formData.genre}
-                    onChange={handleChange}
-                    placeholder="Drama, Comedie, Tragedie..."
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Restric?ie de vârsta
-                  </label>
-                  <select
-                    name="age_restriction"
-                    value={formData.age_restriction}
-                    onChange={handleChange}
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  >
-                    <option value="">Fara restric?ii</option>
-                    <option value="3+">3+</option>
-                    <option value="7+">7+</option>
-                    <option value="12+">12+</option>
-                    <option value="15+">15+</option>
-                    <option value="18+">18+</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Sezon
-                  </label>
-                  <input
-                    type="text"
-                    name="season"
-                    value={formData.season}
-                    onChange={handleChange}
-                    placeholder="2023-2024"
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Numar de reprezenta?ii din sezon
-                  </label>
-                  <input
-                    type="number"
-                    name="performances_count"
-                    value={formData.performances_count}
-                    onChange={handleChange}
-                    min="0"
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-
-                <div>
-                  <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                    Total reprezenta?ii
-                  </label>
-                  <input
-                    type="number"
-                    name="total_performances"
-                    value={formData.total_performances}
-                    onChange={handleChange}
-                    min="0"
-                    className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 ${textSizeClass}`}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'reception' && (
-            <div className="space-y-4">
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Premii ?i distinc?ii
-                </label>
-                <textarea
-                  name="awards"
-                  value={formData.awards}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Premii câ?tigate, nominalizari, distinc?ii..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Recep?ia critica
-                </label>
-                <textarea
-                  name="critical_reception"
-                  value={formData.critical_reception}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Recenzii ?i opinii ale criticilor..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Acoperire media
-                </label>
-                <textarea
-                  name="press_coverage"
-                  value={formData.press_coverage}
-                  onChange={handleChange}
-                  rows={3}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Articole în presa, interviuri, reportaje..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Recep?ia publicului
-                </label>
-                <textarea
-                  name="audience_reception"
-                  value={formData.audience_reception}
-                  onChange={handleChange}
-                  rows={3}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Reac?ia publicului, rating-uri, feedback..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Context istoric
-                </label>
-                <textarea
-                  name="historical_context"
-                  value={formData.historical_context}
-                  onChange={handleChange}
-                  rows={3}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Contextul istoric în care a avut loc spectacolul..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Analiza critica
-                </label>
-                <textarea
-                  name="critical_analysis"
-                  value={formData.critical_analysis}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Analiza detaliata a spectacolului..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Impact ?i mo?tenire
-                </label>
-                <textarea
-                  name="reception_impact"
-                  value={formData.reception_impact}
-                  onChange={handleChange}
-                  rows={3}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Impactul spectacolului asupra teatrului ?i culturii..."
-                />
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'production' && (
-            <div className="space-y-4">
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Note de produc?ie
-                </label>
-                <textarea
-                  name="production_notes"
-                  value={formData.production_notes}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Note interne despre produc?ie..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Concept artistic
-                </label>
-                <textarea
-                  name="artistic_concept"
-                  value={formData.artistic_concept}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Conceptul artistic al spectacolului..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Cerin?e tehnice
-                </label>
-                <textarea
-                  name="technical_requirements"
-                  value={formData.technical_requirements}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Cerin?e de scena, lumini, sunet, costume..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Istoric turnee
-                </label>
-                <textarea
-                  name="tour_history"
-                  value={formData.tour_history}
-                  onChange={handleChange}
-                  rows={3}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Ora?ele ?i salile unde a fost prezentat spectacolul..."
-                />
-              </div>
-
-              <div>
-                <label className={`block font-medium text-gray-700 ${labelSizeClass}`}>
-                  Bibliografie
-                </label>
-                <textarea
-                  name="bibliography"
-                  value={formData.bibliography}
-                  onChange={handleChange}
-                  rows={4}
-                  className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 resize-y ${textSizeClass}`}
-                  placeholder="Surse bibliografice, materiale de referin?a..."
-                />
-              </div>
-            </div>
-          )}          {activeTab === 'gallery' && (
+          {activeTab === 'gallery' && (
             <UnifiedGallery
               entityType="production"
               entityId={production?.id}
@@ -1334,17 +1151,27 @@ const ProductionForm = ({
             />
           )}
 
+          {activeTab === 'bibliography' && (
+            <ProductionBibliographyTab 
+              formData={formData}
+              handleChange={handleChange}
+              errors={errors}
+              textSizeOverride={textSizeClass}
+              labelSizeOverride={labelSizeClass}
+            />
+          )}
+
           {activeTab === 'custom' && dynamicFields.length > 0 && (
             <div className="space-y-3 bg-gray-50 rounded-lg p-4">
               <h3 className="text-xs font-medium text-gray-700 flex items-start gap-1">
                 <i className="fas fa-plus-circle text-gray-500"></i>
-                Câmpuri personalizate
+                Campuri personalizate
               </h3>
               
               {dynamicFieldsLoading ? (
                 <div className="text-center py-8">
                   <i className="fas fa-spinner fa-spin text-2xl text-gray-400 mb-2"></i>
-                  <p className="text-gray-600 text-xs">Se încarca câmpurile...</p>
+                  <p className="text-gray-600 text-xs">Se ï¿½ncarca cï¿½mpurile...</p>
                 </div>
               ) : (
                 <DynamicFields 
@@ -1472,7 +1299,7 @@ const ProductionForm = ({
                   className="flex-1 px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 transition-colors text-sm flex items-center justify-center gap-2"
                 >
                   <i className="fas fa-arrow-left"></i>
-                  Înapoi la formular
+                  ï¿½napoi la formular
                 </button>
                 <button
                   onClick={handleProceedWithDuplicate}

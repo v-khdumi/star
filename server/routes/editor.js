@@ -54,10 +54,6 @@ router.get('/dashboard/stats', async (req, res) => {
          JOIN __cast c ON p.id = c.performer_id 
          JOIN __production prod ON c.production_id = prod.id 
          WHERE prod.institution_id = $1) as persons_count,
-        (SELECT COUNT(DISTINCT w.id) 
-         FROM __work w 
-         JOIN __production prod ON w.id = prod.work_id 
-         WHERE prod.institution_id = $1) as works_count,
         (SELECT name FROM __institution WHERE id = $1) as institution_name
     `;
     
@@ -70,13 +66,12 @@ router.get('/dashboard/stats', async (req, res) => {
         institution: {
           id: institutionId,
           name: stats.institution_name
-        },        content: {
+        },
+        content: {
           persons: parseInt(stats.persons_count) || 0,
           productions: parseInt(stats.productions_count) || 0,
-          works: parseInt(stats.works_count) || 0,
           total: (parseInt(stats.persons_count) || 0) + 
-                 (parseInt(stats.productions_count) || 0) + 
-                 (parseInt(stats.works_count) || 0)
+                 (parseInt(stats.productions_count) || 0)
         }
       }
     };
@@ -156,60 +151,14 @@ router.get('/dashboard/incomplete-stats', async (req, res) => {
         THEN 1 END) as incomplete_count
       FROM __production
       WHERE institution_id = $1
-    `;    const worksQuery = `
-      SELECT 
-        COUNT(*) as total_count,
-        COUNT(CASE WHEN 
-          (w.name_ro IS NOT NULL AND w.name_ro != '') AND
-          (w.author IS NOT NULL AND w.author != '') AND
-          (w.description IS NOT NULL AND w.description != '') AND
-          (w.image_url IS NOT NULL AND w.image_url != '') AND
-          (w.genre IS NOT NULL AND w.genre != '') AND
-          (w.year_written IS NOT NULL) AND
-          (w.language IS NOT NULL AND w.language != '') AND
-          (w.synopsis IS NOT NULL AND w.synopsis != '') AND
-          (w.publication_year IS NOT NULL) AND
-          (w.publisher IS NOT NULL AND w.publisher != '') AND
-          (w.isbn IS NOT NULL AND w.isbn != '') AND
-          (w.pages IS NOT NULL AND w.pages > 0) AND
-          (w.literary_analysis IS NOT NULL AND w.literary_analysis != '') AND
-          (w.historical_context IS NOT NULL AND w.historical_context != '') AND
-          (w.notable_quotes IS NOT NULL AND w.notable_quotes != '') AND
-          (w.reception_impact IS NOT NULL AND w.reception_impact != '')
-        THEN 1 END) as complete_count,
-        COUNT(CASE WHEN 
-          (w.name_ro IS NULL OR w.name_ro = '') OR
-          (w.author IS NULL OR w.author = '') OR
-          (w.description IS NULL OR w.description = '') OR
-          (w.image_url IS NULL OR w.image_url = '') OR
-          (w.genre IS NULL OR w.genre = '') OR
-          (w.year_written IS NULL) OR
-          (w.language IS NULL OR w.language = '') OR
-          (w.synopsis IS NULL OR w.synopsis = '') OR
-          (w.publication_year IS NULL) OR
-          (w.publisher IS NULL OR w.publisher = '') OR
-          (w.isbn IS NULL OR w.isbn = '') OR
-          (w.pages IS NULL OR w.pages <= 0) OR
-          (w.literary_analysis IS NULL OR w.literary_analysis = '') OR
-          (w.historical_context IS NULL OR w.historical_context = '') OR
-          (w.notable_quotes IS NULL OR w.notable_quotes = '') OR
-          (w.reception_impact IS NULL OR w.reception_impact = '')
-        THEN 1 END) as incomplete_count
-      FROM __work w
-      JOIN __production prod ON w.id = prod.work_id
-      WHERE prod.institution_id = $1
-    `;
-
-    // Execute all queries
-    const [personsResult, productionsResult, worksResult] = await Promise.all([
+    `;    // Execute queries (NOTE: __work table does not exist in this database)
+    const [personsResult, productionsResult] = await Promise.all([
       pool.query(personsQuery, [institutionId]),
-      pool.query(productionsQuery, [institutionId]),
-      pool.query(worksQuery, [institutionId])
+      pool.query(productionsQuery, [institutionId])
     ]);
 
     const persons = personsResult.rows[0];
     const productions = productionsResult.rows[0];
-    const works = worksResult.rows[0];
 
     const stats = {
       persons: {
@@ -225,20 +174,13 @@ router.get('/dashboard/incomplete-stats', async (req, res) => {
         incomplete: parseInt(productions.incomplete_count) || 0,
         completion_percentage: productions.total_count > 0 ? 
           Math.round((parseInt(productions.complete_count) / parseInt(productions.total_count)) * 100) : 0
-      },
-      works: {
-        total: parseInt(works.total_count) || 0,
-        complete: parseInt(works.complete_count) || 0,
-        incomplete: parseInt(works.incomplete_count) || 0,
-        completion_percentage: works.total_count > 0 ? 
-          Math.round((parseInt(works.complete_count) / parseInt(works.total_count)) * 100) : 0
       }
     };
 
-    // Calculate overall stats
-    const totalItems = stats.persons.total + stats.productions.total + stats.works.total;
-    const totalComplete = stats.persons.complete + stats.productions.complete + stats.works.complete;
-    const totalIncomplete = stats.persons.incomplete + stats.productions.incomplete + stats.works.incomplete;
+    // Calculate overall stats (only persons + productions, no works table)
+    const totalItems = stats.persons.total + stats.productions.total;
+    const totalComplete = stats.persons.complete + stats.productions.complete;
+    const totalIncomplete = stats.persons.incomplete + stats.productions.incomplete;
 
     const overallStats = {
       total: totalItems,
@@ -263,12 +205,15 @@ router.get('/dashboard/incomplete-stats', async (req, res) => {
   }
 });
 
-// Get incomplete content for editor's institution
+// Get incomplete content for a specific type (persons, productions, works)
 router.get('/content/incomplete/:type', async (req, res) => {
   try {
     const { type } = req.params;
+    const limit = parseInt(req.query.limit) || 50;
     const institutionId = req.user.institution_id;
-
+    
+    console.log(`🔍 [EditorAPI] Getting incomplete ${type} for institution ${institutionId}, limit: ${limit}`);
+    
     if (!institutionId) {
       return res.status(400).json({ 
         success: false, 
@@ -278,141 +223,123 @@ router.get('/content/incomplete/:type', async (req, res) => {
 
     let query;
     
-    switch (type) {      case 'persons':        query = `
-          SELECT DISTINCT p.id, COALESCE(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), 'Fără nume') as name, p.biography as description, p.image_url,
-                 -- Calculate completion score for ALL important person fields
-                 CASE WHEN p.first_name IS NULL OR p.first_name = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.last_name IS NULL OR p.last_name = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.biography IS NULL OR p.biography = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.image_url IS NULL OR p.image_url = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.birth_year IS NULL OR p.birth_year = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.birth_place IS NULL OR p.birth_place = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.death_year IS NULL OR p.death_year = '' THEN 0 ELSE 1 END +                 CASE WHEN p.education IS NULL OR p.education = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.awards IS NULL OR p.awards = '' THEN 0 ELSE 1 END +                 CASE WHEN p.nationality IS NULL OR p.nationality = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.actor IS NULL OR p.actor = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.birth_year IS NULL OR p.birth_year = '' THEN 0 ELSE 1 END +                 CASE WHEN p.other_names IS NULL OR p.other_names = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.career_highlights IS NULL OR p.career_highlights = '' THEN 0 ELSE 1 END +                 CASE WHEN p.wikipedia_url IS NULL OR p.wikipedia_url = '' THEN 0 ELSE 1 END +
-                 CASE WHEN p.imdb_url IS NULL OR p.imdb_url = '' THEN 0 ELSE 1 END +                 CASE WHEN p.sex IS NULL OR p.sex = '' THEN 0 ELSE 1 END as completion_score,
-                 17 as total_fields
-          FROM __person p
-          JOIN __cast c ON p.id = c.performer_id
-          JOIN __production prod ON c.production_id = prod.id
-          WHERE prod.institution_id = $1
-            AND (p.first_name IS NULL OR p.first_name = '' OR 
-                 p.last_name IS NULL OR p.last_name = '' OR 
-                 p.biography IS NULL OR p.biography = '' OR 
-                 p.image_url IS NULL OR p.image_url = '' OR
-                 p.birth_year IS NULL OR p.birth_year = '' OR
-                 p.birth_place IS NULL OR p.birth_place = '' OR
-                 p.death_year IS NULL OR p.death_year = '' OR                 p.education IS NULL OR p.education = '' OR                 p.awards IS NULL OR p.awards = '' OR                 p.nationality IS NULL OR p.nationality = '' OR
-                 p.actor IS NULL OR p.actor = '' OR
-                 p.birth_year IS NULL OR p.birth_year = '' OR                 p.other_names IS NULL OR p.other_names = '' OR
-                 p.career_highlights IS NULL OR p.career_highlights = '' OR                 p.wikipedia_url IS NULL OR p.wikipedia_url = '' OR
-                 p.imdb_url IS NULL OR p.imdb_url = '' OR
-                 p.sex IS NULL OR p.sex = '')
-          ORDER BY completion_score ASC
-        `;
-        break;
-          case 'productions':        query = `
-          SELECT id, COALESCE(title, 'Fără titlu') as name, description, image_url,
-                 -- Calculate completion score for ALL important fields
-                 CASE WHEN title IS NULL OR title = '' THEN 0 ELSE 1 END +
-                 CASE WHEN description IS NULL OR description = '' THEN 0 ELSE 1 END +
-                 CASE WHEN synopsis IS NULL OR synopsis = '' THEN 0 ELSE 1 END +
-                 CASE WHEN image_url IS NULL OR image_url = '' THEN 0 ELSE 1 END +
-                 CASE WHEN director IS NULL OR director = '' THEN 0 ELSE 1 END +
-                 CASE WHEN premiere_date IS NULL OR premiere_date = '' THEN 0 ELSE 1 END +
-                 CASE WHEN venue IS NULL OR venue = '' THEN 0 ELSE 1 END +
-                 CASE WHEN production_type IS NULL OR production_type = '' THEN 0 ELSE 1 END +
-                 CASE WHEN production_cast IS NULL OR production_cast = '' THEN 0 ELSE 1 END +
-                 CASE WHEN writer IS NULL OR writer = '' THEN 0 ELSE 1 END +
-                 CASE WHEN duration IS NULL OR duration = '' THEN 0 ELSE 1 END +
-                 CASE WHEN genre IS NULL OR genre = '' THEN 0 ELSE 1 END +                 CASE WHEN language IS NULL OR language = '' THEN 0 ELSE 1 END +
-                 CASE WHEN program_notes IS NULL OR program_notes = '' THEN 0 ELSE 1 END +
-                 CASE WHEN awards IS NULL OR awards = '' THEN 0 ELSE 1 END +
-                 CASE WHEN team_members IS NULL OR team_members = '' THEN 0 ELSE 1 END +
-                 CASE WHEN season IS NULL OR season = '' THEN 0 ELSE 1 END +
-                 CASE WHEN closing_date IS NULL OR closing_date = '' THEN 0 ELSE 1 END as completion_score,
-                 18 as total_fields
-          FROM __production          WHERE institution_id = $1
-            AND (title IS NULL OR title = '' OR 
-                 description IS NULL OR description = '' OR 
-                 synopsis IS NULL OR synopsis = '' OR
-                 image_url IS NULL OR image_url = '' OR
-                 director IS NULL OR director = '' OR
-                 premiere_date IS NULL OR premiere_date = '' OR
-                 venue IS NULL OR venue = '' OR
-                 production_type IS NULL OR production_type = '' OR
-                 production_cast IS NULL OR production_cast = '' OR
-                 writer IS NULL OR writer = '' OR                 duration IS NULL OR duration = '' OR
-                 genre IS NULL OR genre = '' OR
-                 language IS NULL OR language = '' OR
-                 program_notes IS NULL OR program_notes = '' OR
-                 awards IS NULL OR awards = '' OR
-                 team_members IS NULL OR team_members = '' OR
-                 season IS NULL OR season = '' OR
-                 closing_date IS NULL OR closing_date = '')
-          ORDER BY completion_score ASC
-        `;
-        break;      case 'works':        query = `
-          SELECT DISTINCT w.id, COALESCE(w.name_ro, w.name_original, 'Fără titlu') as name, w.description, w.image_url,
-                 CASE WHEN w.name_ro IS NULL OR w.name_ro = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.author IS NULL OR w.author = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.description IS NULL OR w.description = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.image_url IS NULL OR w.image_url = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.genre IS NULL OR w.genre = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.year_written IS NULL THEN 0 ELSE 1 END +
-                 CASE WHEN w.language IS NULL OR w.language = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.synopsis IS NULL OR w.synopsis = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.publication_year IS NULL THEN 0 ELSE 1 END +
-                 CASE WHEN w.publisher IS NULL OR w.publisher = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.isbn IS NULL OR w.isbn = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.pages IS NULL OR w.pages <= 0 THEN 0 ELSE 1 END +
-                 CASE WHEN w.literary_analysis IS NULL OR w.literary_analysis = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.historical_context IS NULL OR w.historical_context = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.notable_quotes IS NULL OR w.notable_quotes = '' THEN 0 ELSE 1 END +
-                 CASE WHEN w.reception_impact IS NULL OR w.reception_impact = '' THEN 0 ELSE 1 END as completion_score,
-                 16 as total_fields
-          FROM __work w
-          JOIN __production prod ON w.id = prod.work_id
-          WHERE prod.institution_id = $1
-            AND (w.name_ro IS NULL OR w.name_ro = '' OR 
-                 w.author IS NULL OR w.author = '' OR
-                 w.description IS NULL OR w.description = '' OR 
-                 w.image_url IS NULL OR w.image_url = '' OR
-                 w.genre IS NULL OR w.genre = '' OR
-                 w.year_written IS NULL OR
-                 w.language IS NULL OR w.language = '' OR
-                 w.synopsis IS NULL OR w.synopsis = '' OR
-                 w.publication_year IS NULL OR
-                 w.publisher IS NULL OR w.publisher = '' OR
-                 w.isbn IS NULL OR w.isbn = '' OR
-                 w.pages IS NULL OR w.pages <= 0 OR
-                 w.literary_analysis IS NULL OR w.literary_analysis = '' OR
-                 w.historical_context IS NULL OR w.historical_context = '' OR
-                 w.notable_quotes IS NULL OR w.notable_quotes = '' OR
-                 w.reception_impact IS NULL OR w.reception_impact = '')
-          ORDER BY completion_score ASC
-        `;
-        break;default:
-        return res.status(400).json({ success: false, error: 'Invalid content type' });
+    if (type === 'persons') {
+      // Calculate completion percentage based on ONLY existing fields
+      query = `
+        SELECT DISTINCT
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.name,
+          COALESCE(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), p.name, 'Nume necunoscut') as title,
+          p.biography,
+          p.image_url,
+          p.birth_year,
+          p.birth_place,
+          p.nationality,
+          'persons' as type,
+          -- Calculate completion percentage (only 6 key fields)
+          ROUND(
+            (
+              (CASE WHEN p.biography IS NOT NULL AND p.biography != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN p.image_url IS NOT NULL AND p.image_url != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN p.birth_year IS NOT NULL THEN 1 ELSE 0 END) +
+              (CASE WHEN p.birth_place IS NOT NULL AND p.birth_place != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN p.nationality IS NOT NULL AND p.nationality != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN (p.first_name IS NOT NULL AND p.first_name != '') OR (p.last_name IS NOT NULL AND p.last_name != '') THEN 1 ELSE 0 END)
+            ) * 100.0 / 6
+          ) as completion_percentage
+        FROM __person p
+        JOIN __cast c ON p.id = c.performer_id 
+        JOIN __production prod ON c.production_id = prod.id
+        WHERE prod.institution_id = $1
+        AND (
+          p.biography IS NULL OR p.biography = '' OR
+          p.image_url IS NULL OR p.image_url = '' OR
+          p.birth_year IS NULL OR
+          p.birth_place IS NULL OR p.birth_place = '' OR
+          p.nationality IS NULL OR p.nationality = '' OR
+          ((p.first_name IS NULL OR p.first_name = '') AND (p.last_name IS NULL OR p.last_name = ''))
+        )
+        ORDER BY completion_percentage ASC, p.id
+        LIMIT $2
+      `;
+      
+    } else if (type === 'productions') {
+      // Calculate completion percentage based on ONLY existing fields in __production
+      query = `
+        SELECT 
+          id,
+          title,
+          title as name,
+          synopsis,
+          image_url,
+          director,
+          venue,
+          premiere_date,
+          duration,
+          genre,
+          description,
+          'productions' as type,
+          -- Calculate completion percentage (8 key fields that exist)
+          ROUND(
+            (
+              (CASE WHEN synopsis IS NOT NULL AND synopsis != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN image_url IS NOT NULL AND image_url != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN director IS NOT NULL AND director != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN venue IS NOT NULL AND venue != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN premiere_date IS NOT NULL AND premiere_date != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN duration IS NOT NULL THEN 1 ELSE 0 END) +
+              (CASE WHEN genre IS NOT NULL AND genre != '' THEN 1 ELSE 0 END) +
+              (CASE WHEN description IS NOT NULL AND description != '' THEN 1 ELSE 0 END)
+            ) * 100.0 / 8
+          ) as completion_percentage
+        FROM __production
+        WHERE institution_id = $1
+        AND (
+          synopsis IS NULL OR synopsis = '' OR
+          image_url IS NULL OR image_url = '' OR
+          director IS NULL OR director = '' OR
+          venue IS NULL OR venue = '' OR
+          premiere_date IS NULL OR premiere_date = '' OR
+          duration IS NULL OR
+          genre IS NULL OR genre = '' OR
+          description IS NULL OR description = ''
+        )
+        ORDER BY completion_percentage ASC, id
+        LIMIT $2
+      `;
+        } else if (type === 'works') {
+      // NOTE: __work table does not exist in this database schema
+      return res.status(400).json({
+        success: false,
+        error: 'Works content type is not available in this database'
+      });
+      
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid content type. Must be: persons or productions'
+      });
     }
     
-    const result = await pool.query(query, [institutionId]);
-      // Calculate completion percentage
-    const enrichedData = result.rows.map(item => ({
-      ...item,
-      completion_percentage: Math.round((item.completion_score / item.total_fields) * 100),
-      type: type
-    }));
+    const result = await pool.query(query, [institutionId, limit]);
+    
+    console.log(`📊 [EditorAPI] Found ${result.rows.length} incomplete ${type} items`);
     
     res.json({
       success: true,
-      data: enrichedData
+      data: result.rows,
+      total: result.rows.length
     });
-  } catch (error) {
-    console.error('Error fetching incomplete content:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch incomplete content' });
+      } catch (error) {
+    const contentType = req.params.type || 'content';
+    console.error(`❌ [EditorAPI] Error fetching incomplete ${contentType}:`, error);
+    res.status(500).json({ 
+      success: false, 
+      error: `Failed to fetch incomplete ${contentType}`,
+      details: error.message
+    });
   }
 });
 
@@ -426,10 +353,10 @@ router.get('/content/recent', async (req, res) => {
         success: false, 
         error: 'No institution assigned to editor' 
       });
-    }    // Get ALL content from editor's institution for management view - COMPREHENSIVE
-    // This includes persons through cast relationships, productions directly, and works through productions
-    // Using UNION to eliminate duplicates, without problematic created_at references
-    const query = `      (SELECT DISTINCT p.id, 
+    }    // Get content from editor's institution (persons and productions only)
+    // NOTE: __work table does not exist in this database schema
+    const query = `
+      (SELECT DISTINCT p.id, 
               COALESCE(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), 'Fără nume') as name,
               COALESCE(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), 'Fără nume') as title, 
               'person' as type, 
@@ -441,7 +368,8 @@ router.get('/content/recent', async (req, res) => {
        JOIN __cast c ON p.id = c.performer_id
        JOIN __production prod ON c.production_id = prod.id
        WHERE prod.institution_id = $1)
-      UNION      (SELECT id, 
+      UNION
+      (SELECT id, 
               COALESCE(title, 'Fără titlu') as name,
               COALESCE(title, 'Fără titlu') as title, 
               'production' as type, 
@@ -451,18 +379,6 @@ router.get('/content/recent', async (req, res) => {
               premiere_date::text as premiere_date
        FROM __production 
        WHERE institution_id = $1)
-      UNION
-      (SELECT DISTINCT w.id, 
-              COALESCE(w.name_ro, w.name_original, 'Fără titlu') as name,
-              COALESCE(w.name_ro, w.name_original, 'Fără titlu') as title,
-              'work' as type, 
-              w.description,
-              w.author as author,
-              NULL as director,
-              w.year_written::text as premiere_date
-       FROM __work w
-       JOIN __production prod ON w.id = prod.work_id       
-       WHERE prod.institution_id = $1)
       ORDER BY id DESC
     `;
     const result = await pool.query(query, [institutionId]);
@@ -541,8 +457,7 @@ router.get('/form-fields/:entityType', async (req, res) => {
     console.log(`✅ Found ${result.rows.length} form fields for ${entityType}`);
     
     res.json({
-      success: true,
-      data: result.rows
+      success: true,    data: result.rows
     });
 
   } catch (error) {
@@ -550,6 +465,127 @@ router.get('/form-fields/:entityType', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to get form fields'
+    });
+  }
+});
+
+// ============= EDITABLE CONTENT MANAGEMENT FOR EDITORS =============
+
+// Generic content update endpoint for EditableTextSection and EditableDropdownSection
+// This allows editors to update content fields on entities
+router.put('/:type/:entityId/content', async (req, res) => {
+  try {
+    const { type, entityId } = req.params;
+    const { field, content } = req.body;
+    
+    console.log(`📋 [Editor] Updating content for ${type} ${entityId}, field: ${field}, content length: ${content?.length || 0}`);
+    
+    // Validate inputs
+    if (!type || !entityId || !field) {
+      return res.status(400).json({
+        success: false,
+        error: 'Type, entity ID, and field are required'
+      });
+    }
+
+    // Map type to table name
+    let tableName;
+    switch (type) {
+      case 'production':
+        tableName = '__production';
+        break;
+      case 'person':
+        tableName = '__person';
+        break;
+      case 'work':
+        tableName = '__work';
+        break;
+      case 'institution':
+        tableName = '__institution';
+        break;
+      default:
+        return res.status(400).json({
+          success: false,
+          error: `Unsupported entity type: ${type}`
+        });
+    }
+
+    // Check if entity exists
+    const checkQuery = `SELECT id FROM ${tableName} WHERE id = $1`;
+    const checkResult = await pool.query(checkQuery, [entityId]);
+    
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: `${type} with ID ${entityId} not found`
+      });
+    }
+
+    // VALIDATION: Check if the field exists in the table (case-insensitive)
+    const columnCheckQuery = `
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = $1 
+      AND LOWER(column_name) = LOWER($2)
+    `;
+    const columnCheckResult = await pool.query(columnCheckQuery, [tableName, field]);
+    
+    if (columnCheckResult.rows.length === 0) {
+      console.error(`❌ Column '${field}' does not exist in table '${tableName}'`);
+      
+      // Try to add the column automatically (for TEXT fields only)
+      try {
+        console.log(`🔧 Attempting to add column '${field}' to table '${tableName}'...`);
+        const alterQuery = `ALTER TABLE ${tableName} ADD COLUMN "${field}" TEXT`;
+        await pool.query(alterQuery);
+        console.log(`✅ Successfully added column '${field}' to table '${tableName}'`);
+      } catch (alterError) {
+        console.error(`❌ Failed to add column '${field}':`, alterError);
+        return res.status(400).json({
+          success: false,
+          error: `Field '${field}' does not exist in ${type} table and could not be created automatically.`
+        });
+      }
+    }
+
+    // Update the specific field
+    // Sync title_ro to title (and name_ro to name) for backward compatibility
+    let updateQuery;
+    const syncFields = {
+      'title_ro': 'title',
+      'name_ro': 'name'
+    };
+    
+    if (syncFields[field]) {
+      const mainField = syncFields[field];
+      updateQuery = `UPDATE ${tableName} SET "${field}" = $1, "${mainField}" = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+      console.log(`🔄 Syncing ${field} to ${mainField} for backward compatibility`);
+    } else {
+      updateQuery = `UPDATE ${tableName} SET "${field}" = $1, updated_at = NOW() WHERE id = $2 RETURNING *`;
+    }
+    
+    const updateResult = await pool.query(updateQuery, [content || '', entityId]);
+    
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: `Failed to update ${type}`
+      });
+    }
+    
+    console.log(`✅ [Editor] Successfully updated ${field} for ${type} ${entityId}`);
+    
+    res.json({
+      success: true,
+      data: updateResult.rows[0],
+      message: `Successfully updated ${field}`
+    });
+
+  } catch (error) {
+    console.error(`❌ [Editor] Error updating content:`, error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to update content'
     });
   }
 });

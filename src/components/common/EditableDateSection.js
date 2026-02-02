@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
 /**
- * Editable date section that shows date input for admins
+ * Editable date section that shows date input for admins and editors
  * and static display for other users
  */
 const EditableDateSection = ({
@@ -17,10 +17,13 @@ const EditableDateSection = ({
   className = "bg-gray-50 rounded-lg p-3",
   compact = false
 }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isEditor } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tempValue, setTempValue] = useState('');
+
+  // Check if user can edit (admin or editor)
+  const canEdit = () => isAdmin() || isEditor();
 
   // Format date for display
   const formatDateForDisplay = (dateString) => {
@@ -47,7 +50,6 @@ const EditableDateSection = ({
       return dateString;
     }
   };
-
   // Handle saving the date to the database
   const handleSave = async (newValue) => {
     setSaving(true);
@@ -59,17 +61,34 @@ const EditableDateSection = ({
         value: newValue 
       });
       
-      const response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+      const token = JSON.parse(localStorage.getItem('userData') || '{}').token;
+      const requestBody = JSON.stringify({
+        field: fieldName,
+        content: newValue || null
+      });
+      
+      // Try editor endpoint first, then fallback to admin
+      let response = await fetch(`/api/editor/${type}/${entityId}/content`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${JSON.parse(localStorage.getItem('userData') || '{}').token}`
+          'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({
-          field: fieldName,
-          content: newValue || null
-        })
+        body: requestBody
       });
+
+      // If editor endpoint returns 403, try admin endpoint
+      if (response.status === 403) {
+        console.log('Editor endpoint returned 403, trying admin endpoint...');
+        response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: requestBody
+        });
+      }
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -150,7 +169,7 @@ const EditableDateSection = ({
           ) : (
             <span className="flex items-center justify-between group">              {displayValue || (
                 <span className="text-gray-500 italic text-xs">
-                  {isAdmin() ? (
+                  {canEdit() ? (
                     <button onClick={handleEdit} className="text-indigo-600 hover:text-indigo-800 text-xs">
                       {placeholder}
                     </button>
@@ -159,7 +178,7 @@ const EditableDateSection = ({
                   )}
                 </span>
               )}
-              {isAdmin() && displayValue && (
+              {canEdit() && displayValue && (
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={handleEdit}
@@ -237,7 +256,7 @@ const EditableDateSection = ({
                 </span>
               )}
             </span>
-            {isAdmin() && displayValue && (
+            {canEdit() && displayValue && (
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleEdit}
@@ -266,7 +285,7 @@ const EditableDateSection = ({
               {displayValue}
             </div>
           ) : (            <div className="text-gray-500 text-xs italic">
-              {isAdmin() ? (
+              {canEdit() ? (
                 <button
                   onClick={handleEdit}
                   className="text-indigo-600 hover:text-indigo-800 not-italic text-xs"

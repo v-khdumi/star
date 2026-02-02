@@ -1,7 +1,10 @@
+// PersonBasicInfoTab - Simplified version
+// Keep only essential fields: name, birth/death dates, country, qualifier
 import React from 'react';
 import FormInput from '../form/FormInput';
 import DateFieldsInput from '../form/DateFieldsInput';
 import VocabularyRequestDropdown from '../common/VocabularyRequestDropdown';
+import NameVariantsManager from './NameVariantsManager';
 
 const BasicInfoTab = ({ 
   formData = {}, 
@@ -10,42 +13,15 @@ const BasicInfoTab = ({
   professionOptions = [], 
   qualificationOptions = [],
   countryOptions = [],
-  newCountry = '',
-  setNewCountry = () => {},
-  handleAddCountry = () => {},
-  handleRemoveCountry = () => {},
   setFormData = () => {},
-  // Institution fields
-  availableInstitutions = [],
-  loadingInstitutions = false,
-  userRole = '',
   // Text size override props
   textSizeOverride,
   labelSizeOverride
 }) => {
-  // Debug log to see what we receive
-  console.log('🔍 BasicInfoTab: professionOptions received:', professionOptions);
-  console.log('🔍 BasicInfoTab: professionOptions type:', typeof professionOptions);
-  console.log('🔍 BasicInfoTab: professionOptions length:', Array.isArray(professionOptions) ? professionOptions.length : 'not array');
+  // Countries come from DB - no fallback needed
+  console.log('🔍 BasicInfoTab: countryOptions received:', countryOptions?.length || 0);
   
-  // Use professionOptions from API directly, or empty array if not available
-  // This ensures we always try to use database data first
-  const effectiveProfessions = Array.isArray(professionOptions) ? professionOptions : [];
-  
-  console.log('🔍 BasicInfoTab: Using professions:', effectiveProfessions.length, 'items from database');
-  if (effectiveProfessions.length > 0) {
-    console.log('🔍 BasicInfoTab: First few professions:', effectiveProfessions.slice(0, 5));
-  } else {
-    console.log('⚠️ BasicInfoTab: No professions available from database');
-  }
-
-  const formattedProfessionOptions = effectiveProfessions.map(profession => ({
-    value: profession,
-    label: profession
-  }));
-  
-  // Convert qualificationOptions to the format expected by VocabularyRequestDropdown
-  // Add default options if array is empty
+  // Convert qualificationOptions for dropdown
   const defaultQualifications = [
     'Actor principal', 'Actor secundar', 'Regizor principal', 'Regizor asistent',
     'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 'Director artistic',
@@ -61,301 +37,188 @@ const BasicInfoTab = ({
     label: qualification
   }));
 
+  // Countries of activity handlers - direct add on select
+  const handleCountrySelect = (e) => {
+    const selectedCountry = e.target.value;
+    if (!selectedCountry || !selectedCountry.trim()) return;
+    
+    const countries = formData.countries_of_activity || [];
+    if (!countries.includes(selectedCountry)) {
+      setFormData(prev => ({
+        ...prev,
+        countries_of_activity: [...countries, selectedCountry]
+      }));
+    }
+  };
+  
+  const handleRemoveCountry = (country) => {
+    const countries = formData.countries_of_activity || [];
+    setFormData(prev => ({
+      ...prev,
+      countries_of_activity: countries.filter(c => c !== country)
+    }));
+  };
   return (
-    <div className="h-full overflow-y-auto custom-scrollbar max-h-[calc(100vh-400px)]">
+    <div className="h-full">
       <div className="space-y-6 bg-gray-50 rounded-lg p-6">
-      
-        {/* Two-column layout for basic info fields */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-4">            
-            <FormInput
-              label="Prenume"
-              name="firstName"
-              value={formData.firstName}
-              onChange={handleChange}
-              required={true}
-              autoCapitalize={true}
-              error={errors.firstName}
-              placeholder="ex: Ion"
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
+        
+        {/* Essential Fields Only */}
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+            <i className="fas fa-user mr-2 text-blue-600"></i>
+            Informații de bază
+          </h3>
+          
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Left Column */}
+            <div className="space-y-3">            
               <FormInput
-              label="Nume"
-              name="lastName"
-              value={formData.lastName}
-              onChange={handleChange}
-              required={true}
-              autoCapitalize={true}
-              error={errors.lastName}
-              placeholder="ex: Popescu"
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-              <FormInput
-              label="Alte nume"
-              name="otherNames"
-              value={formData.otherNames}
-              onChange={handleChange}
-              error={errors.otherNames}
-              placeholder="ex: pseudonime, nume de scenă..."
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-          </div>
-            <div className="space-y-4">            
-            <VocabularyRequestDropdown
-              label="Calificare/Rol"
-              name="qualification"
-              value={formData.qualification}
-              onChange={handleChange}
-              options={formattedQualificationOptions}
-              placeholder="Selectează calificarea..."
-              error={errors.qualification}
-              entityType="person"
-              requestType="qualification"
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />            <VocabularyRequestDropdown
-              label="Profesie"
-              name="profession"
-              value={formData.profession}
-              onChange={handleChange}
-              options={formattedProfessionOptions}
-              error={errors.profession}
-              entityType="person"
-              requestType="profession"
-              required
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-
-            <FormInput
-              label="Calificator"
-              name="qualifier"
-              value={formData.qualifier}
-              onChange={handleChange}
-              error={errors.qualifier}
-              placeholder="ex: Actor român de teatru și cinematografie"
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-
-            <FormInput
-              label="Date generale"
-              name="dates"
-              value={formData.dates}
-              onChange={handleChange}
-              error={errors.dates}
-              placeholder="ex: 1950 - 2020"
-              textSizeOverride={textSizeOverride}
-              labelSizeOverride={labelSizeOverride}
-              compact={true}
-            />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">              <FormInput
-                label="Sex"
-                name="sex"
-                type="select"
-                value={formData.sex}
+                label="Prenume"
+                name="first_name"
+                value={formData.first_name}
                 onChange={handleChange}
-                options={[
-                  { value: "M", label: "Masculin" },
-                  { value: "F", label: "Feminin" },
-                  { value: "X", label: "Alt/Nedefinit" }
-                ]}
-                placeholder="Selectează..."
-                error={errors.sex}
+                required={true}
+                autoCapitalize={true}
+                error={errors.first_name}
+                placeholder="ex: Ion"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
-              /><FormInput
-                label="Naționalitate"
-                name="nationality"
-                value={formData.nationality}
+              />
+              
+              <FormInput
+                label="Nume"
+                name="last_name"
+                value={formData.last_name}
                 onChange={handleChange}
-                error={errors.nationality}
-                placeholder="ex: Română..."
+                required={true}
+                autoCapitalize={true}
+                error={errors.last_name}
+                placeholder="ex: Popescu"
+                textSizeOverride={textSizeOverride}
+                labelSizeOverride={labelSizeOverride}
+                compact={true}
+              />
+              
+              <VocabularyRequestDropdown
+                label="Calificare/Rol"
+                name="qualification"
+                value={formData.qualification}
+                onChange={handleChange}
+                options={formattedQualificationOptions}
+                placeholder="Selectează calificarea..."
+                error={errors.qualification}
+                entityType="person"
+                requestType="qualification"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
               />
             </div>
-          </div>
-        </div>
-
-        {/* Additional fields in single row */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <FormInput
-            label="Cod persoană"
-            name="code"
-            value={formData.code}
-            onChange={handleChange}
-            error={errors.code}
-            placeholder="ex: P001"
-            textSizeOverride={textSizeOverride}
-            labelSizeOverride={labelSizeOverride}
-            compact={true}
-          />
-          
-          <div className="flex items-center">
-            <input
-              id="actor"
-              type="checkbox"
-              name="actor"
-              checked={formData.actor}
-              onChange={handleChange}
-              className="h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-            />
-            <label htmlFor="actor" className={`ml-1.5 block text-gray-700 ${labelSizeOverride || 'text-xs'}`}>
-              Are statut de actor
-            </label>
-          </div>
-        </div>        
-        {/* Institution - simple dropdown without header like in ProductionBasicInfoTab */}
-        <div className="grid grid-cols-1 gap-3">
-          <div>
-            <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
-              Instituție *
-            </label>
-            <select
-              name="institution_id"
-              value={formData.institution_id || ''}
-              onChange={handleChange}
-              required={true}
-              disabled={loadingInstitutions || (userRole === 'editor' && availableInstitutions?.length === 1)}
-              className={`w-full py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'} disabled:bg-gray-50 disabled:text-gray-500`}
-            >
-              <option value="">{loadingInstitutions ? 'Se încarcă...' : 'Selectează instituția...'}</option>
-              {Array.isArray(availableInstitutions) && availableInstitutions.map(inst => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.name}
-                </option>
-              ))}
-            </select>
-            {errors.institution_id && (
-              <p className="mt-1 text-xs text-red-600">{errors.institution_id}</p>
-            )}
-          </div>
-        </div>        {/* Birth and death information - without header like in ProductionBasicInfoTab */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">            <div className="space-y-4">              <DateFieldsInput
+              {/* Right Column */}
+            <div className="space-y-3">
+              <DateFieldsInput
                 label="Data nașterii"
+                name="birth_date"
                 value={formData.birth_date}
-                onChange={(value) => handleChange({ target: { name: 'birth_date', value } })}
+                onChange={handleChange}
                 error={errors.birth_date}
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
               />
-                
-              <FormInput
-                label="Locul nașterii"
-                name="birth_place"
-                value={formData.birth_place}
-                onChange={handleChange}
-                error={errors.birth_place}
-                placeholder="ex: București, România"
-                textSizeOverride={textSizeOverride}
-                labelSizeOverride={labelSizeOverride}
-                compact={true}
-              />
-            </div>
-              <div className="space-y-4">              <DateFieldsInput
+                <DateFieldsInput
                 label="Data decesului"
+                name="death_date"
                 value={formData.death_date}
-                onChange={(value) => handleChange({ target: { name: 'death_date', value } })}
+                onChange={handleChange}
                 error={errors.death_date}
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
               />
-                
+              
               <FormInput
-                label="Locul decesului"
-                name="death_place"
-                value={formData.death_place}
+                label="Țara"
+                name="nationality"
+                value={formData.nationality}
                 onChange={handleChange}
-                error={errors.death_place}
-                placeholder="ex: București, România"
+                error={errors.nationality}
+                placeholder="ex: Română"
                 textSizeOverride={textSizeOverride}
                 labelSizeOverride={labelSizeOverride}
                 compact={true}
               />
             </div>
           </div>
-        
-        {/* Countries of activity */}
-        <div>
-          <label className={`block font-medium text-gray-700 mb-1 ${labelSizeOverride || 'text-xs'}`}>
+        </div>
+          {/* Countries of Activity */}
+        <div className="bg-white rounded-lg p-4 border border-gray-200">
+          <label className={`block text-left font-medium text-gray-700 mb-3 ${labelSizeOverride || 'text-sm'}`}>
+            <i className="fas fa-globe mr-2 text-blue-600"></i>
             Țări de activitate
           </label>
-            <div className="min-h-[30px] flex flex-wrap items-center gap-1 mb-1">
-            {formData.countries_of_activity.length > 0 ? (
-              formData.countries_of_activity.map((country, index) => (
-                <span 
-                  key={index} 
-                  className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-700 rounded-full text-xs"
-                >
-                  {country}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveCountry(country)}
-                    className="p-0.5 hover:text-blue-800 focus:outline-none"
-                  >
-                    <i className="fas fa-times-circle text-xs"></i>
-                  </button>
-                </span>
-              ))
-            ) : (
-              <p className="text-gray-500 text-xs italic">Nicio țară selectată</p>
-            )}
-          </div>
           
-          <div className="flex">
-            <select
-              value={newCountry}
-              onChange={(e) => setNewCountry(e.target.value)}
-              className={`flex-1 py-1.5 pl-2 pr-8 border border-gray-300 bg-white rounded-l-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent ${textSizeOverride || 'text-xs'}`}
-            >              <option value="">Selectează o țară...</option>
-              {(Array.isArray(countryOptions) ? countryOptions : [])
-                .filter(country => !(formData.countries_of_activity || []).includes(country))
-                .sort((a, b) => String(a || '').localeCompare(String(b || '')))
-                .map((country, index) => (
-                  <option key={index} value={country}>{country}</option>
-                ))
-            }</select>
-            <button
-              type="button"
-              onClick={handleAddCountry}
-              disabled={!newCountry}
-              className="px-2 py-1 bg-blue-600 text-white rounded-r-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs"
-            >
-              <i className="fas fa-plus"></i>
-              Adaugă
-            </button>
-          </div>
-        </div>
-        
-        {/* Active status */}
-        <div className="flex items-center">
-          <input
-            id="isActive"
-            type="checkbox"
-            name="isActive"
-            checked={formData.isActive}
-            onChange={(e) => setFormData(prev => ({ ...prev, isActive: e.target.checked }))}
-            className="h-3 w-3 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+          {/* Display current countries */}
+          <div className="min-h-[40px] flex flex-wrap items-center gap-2 mb-3">
+            {(formData.countries_of_activity || []).length === 0 && (
+              <span className="text-gray-400 text-xs italic">
+                Nicio țară selectată
+              </span>
+            )}
+            {(formData.countries_of_activity || []).map((country, index) => (
+              <span 
+                key={index} 
+                className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium"
+              >
+                {country}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveCountry(country)}
+                  className="p-0.5 hover:text-blue-900 focus:outline-none transition-colors"
+                  title="Elimină"
+                >
+                  <i className="fas fa-times-circle"></i>
+                </button>
+              </span>
+            ))}          </div>          {/* Add country selector - direct selection adds to list */}
+          <VocabularyRequestDropdown
+            label=""
+            hideLabel={true}
+            name="country_select"
+            value=""
+            onChange={handleCountrySelect}
+            options={(countryOptions || [])
+              .filter(country => !(formData.countries_of_activity || []).includes(country))
+              .sort((a, b) => String(a || '').localeCompare(String(b || '')))
+              .map(country => ({
+                value: country,
+                label: country
+              }))}
+            placeholder="Selectează o țară pentru a o adăuga..."
+            entityType="person"
+            requestType="country"
+            textSizeOverride={textSizeOverride}
+            labelSizeOverride={labelSizeOverride}
+            compact={true}
           />
-          <label htmlFor="isActive" className={`ml-1.5 block text-gray-700 ${labelSizeOverride || 'text-xs'}`}>
-            Persoană activă în baza de date
-          </label>
         </div>
+      </div>
+
+      {/* Name Variants Section */}
+      <div className="bg-white rounded-lg border border-gray-200 p-4">
+        <NameVariantsManager
+          personId={formData.id}
+          onVariantsChange={(variants) => {
+            // Update formData with variants for display
+            if (setFormData) {
+              setFormData(prev => ({
+                ...prev,
+                nameVariants: variants
+              }));
+            }
+          }}
+        />
       </div>
     </div>
   );

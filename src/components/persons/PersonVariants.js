@@ -138,9 +138,8 @@ const PersonVariants = ({ personId, showTitle = true, compact = false }) => {
       </StandardCard>
     );
   }
-  
-  // Nu afișa componenta deloc dacă nu există variante sau dacă e compact și nu sunt variante
-  if (variants.length === 0) {
+    // Nu afișa componenta deloc dacă nu există variante SAU dacă există doar 1 variantă (numele principal)
+  if (variants.length === 0 || variants.length === 1) {
     return null;
   }
 

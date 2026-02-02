@@ -77,7 +77,6 @@ const DateFieldsInput = ({
     }
       return { year, month, day };
   };
-
   // Simple direct handlers that immediately call parent onChange
   const handleYearChange = (e) => {
     const inputValue = e.target.value;
@@ -85,36 +84,52 @@ const DateFieldsInput = ({
     
     // Validate year (allow empty or 1-4 digits)
     if (inputValue === '' || /^\d{1,4}$/.test(inputValue)) {
-      // Get other components
+      // Get other components from current value
       const { month, day } = parseDate(value);
       
-      // Build new date string
+      // Build new date string - only add month/day if they exist
       let newValue = inputValue;
       if (inputValue && month) {
-        newValue += `-${month.padStart(2, '0')}`;
+        newValue += `-${month}`;
         if (day) {
-          newValue += `-${day.padStart(2, '0')}`;
+          newValue += `-${day}`;
         }
       }
       
       // Call parent directly
       onChange({
-        target: { name, value: newValue }      });
+        target: { name, value: newValue }
+      });
     }
-  };  const handleMonthChange = (e) => {
+  };
+
+  const handleMonthChange = (e) => {
     const inputValue = e.target.value;
     console.log('🔧 Month onChange:', inputValue);
     
-    // Get other components
+    // Get other components from current value
     const { year, day } = parseDate(value);
     
-    // Always build the new value - simple and direct like handleYearChange
-    let newValue = year || '';
+    // Build new value
+    let newValue = '';
     if (inputValue) {
-      newValue += newValue ? `-${inputValue.padStart(2, '0')}` : `0000-${inputValue.padStart(2, '0')}`;
-      if (day) {
-        newValue += `-${day.padStart(2, '0')}`;
+      // Format month with leading zero if needed
+      const formattedMonth = inputValue.padStart(2, '0');
+      if (year) {
+        newValue = `${year}-${formattedMonth}`;
+        if (day) {
+          newValue += `-${day}`;
+        }
+      } else {
+        // No year yet - store just the month with placeholder year
+        newValue = `0000-${formattedMonth}`;
+        if (day) {
+          newValue += `-${day}`;
+        }
       }
+    } else {
+      // Month cleared - keep only year if exists
+      newValue = year || '';
     }
     
     console.log('🔧 Month newValue:', newValue);
@@ -124,31 +139,41 @@ const DateFieldsInput = ({
       target: { name, value: newValue }
     });
   };
+
   const handleDayChange = (e) => {
     const inputValue = e.target.value;
     console.log('🔧 Day onChange:', inputValue);
     
-    // Validate day (allow empty or 1-2 digits)
-    if (inputValue === '' || /^\d{1,2}$/.test(inputValue)) {
-      // Get other components
+    // Validate day (allow empty or 1-2 digits, max 31)
+    if (inputValue === '' || (/^\d{1,2}$/.test(inputValue) && parseInt(inputValue, 10) <= 31)) {
+      // Get other components from current value
       const { year, month } = parseDate(value);
       
-      // Build new value - simple and direct
+      // Build new value
       let newValue = '';
-      if (year) {
-        newValue = year;
-        if (month) {
-          newValue += `-${month.padStart(2, '0')}`;
-        } else if (inputValue) {
-          // Day but no month - add default month
-          newValue += `-01`;
+      if (inputValue) {
+        // Format day with leading zero if needed
+        const formattedDay = inputValue.padStart(2, '0');
+        if (year) {
+          newValue = year;
+          if (month) {
+            newValue += `-${month}-${formattedDay}`;
+          } else {
+            // No month - add default month 01
+            newValue += `-01-${formattedDay}`;
+          }
+        } else {
+          // No year - use placeholder
+          newValue = `0000-${month || '01'}-${formattedDay}`;
         }
-        if (inputValue) {
-          newValue += `-${inputValue.padStart(2, '0')}`;
+      } else {
+        // Day cleared - keep year and month
+        if (year) {
+          newValue = year;
+          if (month) {
+            newValue += `-${month}`;
+          }
         }
-      } else if (inputValue) {
-        // Only day - add placeholder year and month
-        newValue = `0000-01-${inputValue.padStart(2, '0')}`;
       }
       
       console.log('🔧 Day newValue:', newValue);
@@ -159,22 +184,27 @@ const DateFieldsInput = ({
       });
     }
   };
-
   // Calculate date components for rendering (recalculated on each render to reflect current value)
   const dateComponents = parseDate(value);
+  
+  // For display, remove leading zeros from month and day
+  const displayYear = dateComponents.year || '';
+  const displayMonth = dateComponents.month || '';  // Keep as-is for select (values are '01', '02', etc.)
+  const displayDay = dateComponents.day ? String(parseInt(dateComponents.day, 10)) : '';  // Remove leading zero for input
+  
   // Debug only for specific cases
   if (name && (name.includes('birth') || name.includes('death'))) {
-    console.log('🔧 DateFieldsInput render:', { name, value, dateComponents });
-  }
-
-  // Style classes
+    console.log('🔧 DateFieldsInput render:', { name, value, dateComponents, displayYear, displayMonth, displayDay });
+  }// Style classes
   const labelClass = labelSizeOverride || (compact ? 'text-xs' : 'text-sm');
   const inputClass = `
-    ${textSizeOverride || (compact ? 'text-xs' : 'text-sm')}
-    px-2 py-1.5 border border-gray-300 rounded-md 
+    w-full
+    ${textSizeOverride || (compact ? 'text-sm' : 'text-sm')}
+    px-3 py-2 border border-gray-300 rounded-md 
     focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500
     disabled:bg-gray-50 disabled:text-gray-500
-    ${error ? 'border-red-500' : ''}
+    shadow-sm hover:border-gray-400 transition-colors
+    ${error ? 'border-red-500 ring-1 ring-red-100' : ''}
   `;
 
   // Month options
@@ -193,23 +223,21 @@ const DateFieldsInput = ({
     { value: '11', label: 'Noiembrie' },
     { value: '12', label: 'Decembrie' }
   ];
-
   return (
     <div className={`${compact ? 'mb-2' : 'mb-4'} ${className}`}>
       {/* Label */}
-      <div className="flex items-center mb-1">
-        <label className={`block font-medium text-gray-700 ${labelClass}`}>
+      <div className="mb-1">
+        <label className={`block text-left font-medium text-gray-700 ${labelClass}`}>
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
-      </div>
-
-      {/* Date inputs in a row */}
-      <div className="flex space-x-2">        {/* Year - optional */}
-        <div className="flex-1">
+      </div>      {/* Date inputs in a row */}
+      <div className="flex space-x-2 max-w-full">
+        {/* Year - optional */}
+        <div className="w-20 flex-shrink-0">
           <input
             type="text"
-            value={dateComponents.year || ''}
+            value={displayYear}
             onChange={handleYearChange}
             placeholder="An"
             disabled={disabled}
@@ -218,9 +246,9 @@ const DateFieldsInput = ({
         </div>
 
         {/* Month - optional */}
-        <div className="flex-1">
+        <div className="w-28 flex-shrink-0">
           <select
-            value={dateComponents.month || ''}
+            value={displayMonth}
             onChange={handleMonthChange}
             disabled={disabled}
             className={inputClass}
@@ -234,10 +262,10 @@ const DateFieldsInput = ({
         </div>
 
         {/* Day - optional */}
-        <div className="flex-1">
+        <div className="w-14 flex-shrink-0">
           <input
             type="text"
-            value={dateComponents.day || ''}
+            value={displayDay}
             onChange={handleDayChange}
             placeholder="Zi"
             disabled={disabled}
@@ -245,7 +273,7 @@ const DateFieldsInput = ({
             maxLength="2"
           />
         </div>
-      </div>      {/* Help text */}
+      </div>{/* Help text */}
       <div className="mt-1 text-xs text-gray-500">
         Toate câmpurile sunt opționale. Puteți completa doar informațiile disponibile.
       </div>

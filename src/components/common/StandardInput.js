@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
+import SearchableSelect from './SearchableSelect';
 
 /**
  * StandardInput - Componenta input standard pentru formuri
@@ -33,15 +34,11 @@ const StandardInput = ({
   error = '',
   helpText = '',
   icon = '',
-  options = [],
-  rows = 4,
+  options = [],  rows = 4,
   className = '',
   autoFocus = false,
   ...props
 }) => {
-  // State for focus management
-  const [focused, setFocused] = useState(false);
-
   const baseInputClasses = `
     block w-full px-4 py-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg
     focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all duration-200
@@ -57,16 +54,13 @@ const StandardInput = ({
   `;
 
   const renderInput = () => {
-    switch (type) {
-      case 'textarea':
+    switch (type) {      case 'textarea':
         return (
           <textarea
             id={name}
             name={name}
             value={value || ''}
             onChange={onChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             placeholder={placeholder}
             required={required}
             disabled={disabled}
@@ -75,33 +69,22 @@ const StandardInput = ({
             className={baseInputClasses}
             {...props}
           />
-        );
-
-      case 'select':
+        );case 'select':
         return (
-          <select
-            id={name}
+          <SearchableSelect
             name={name}
             value={value || ''}
             onChange={onChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            required={required}
-            disabled={disabled}
-            autoFocus={autoFocus}
-            className={baseInputClasses}
-            {...props}
-          >
-            {placeholder && <option value="">{placeholder}</option>}
-            {options.map((option, index) => (
-              <option 
-                key={index} 
-                value={typeof option === 'object' ? option.value : option}
-              >
-                {typeof option === 'object' ? option.label : option}
-              </option>
-            ))}
-          </select>
+            options={options.map(option => 
+              typeof option === 'object' 
+                ? option 
+                : { value: option, label: option }
+            )}
+            placeholder={placeholder}
+            emptyMessage="Nicio opțiune disponibilă"
+            className="text-sm"
+            icon={icon}
+          />
         );
 
       case 'checkbox':
@@ -123,9 +106,7 @@ const StandardInput = ({
               {required && <span className="text-red-500 ml-1">*</span>}
             </label>
           </div>
-        );
-
-      default:
+        );      default:
         return (
           <input
             id={name}
@@ -133,8 +114,6 @@ const StandardInput = ({
             type={type}
             value={value || ''}
             onChange={onChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
             placeholder={placeholder}
             required={required}
             disabled={disabled}

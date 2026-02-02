@@ -3,6 +3,7 @@ import StandardCard from '../common/StandardCard';
 import PersonDropdown from '../common/PersonDropdown';
 import StandardButton from '../common/StandardButton';
 import PersonCreateModal from '../modals/PersonCreateModal';
+import SearchableSelect from '../common/SearchableSelect';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
 
@@ -14,29 +15,48 @@ const ProductionRoleMapper = ({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
+    // State for performance types from database
+  const [performanceTypes, setPerformanceTypes] = useState([]);
+  const [loadingTypes, setLoadingTypes] = useState(true); // eslint-disable-line no-unused-vars
 
-  // Common role options for theater productions
-  const commonRoles = [
-    'Protagonist',
-    'Antagonist',
-    'Personajul principal',
-    'Personaj secundar',
-    'Narator',
-    'Corul',
-    'Figurant',
-    'Danser',
-    'Solist',
-    'Acompaniator',
-    'Costumier',
-    'Machiator',
-    'Sufleur',
-    'Operator lumini',
-    'Operator sunet',
-    'Regizor asistent',
-    'Scenarist',
-    'Dramaturg',
-    'Traducător'
-  ];
+  // Load performance types from database
+  useEffect(() => {
+    const loadPerformanceTypes = async () => {
+      try {
+        setLoadingTypes(true);
+        const response = await apiClient.get('/lookup/performance_type');
+        if (response.data?.success && response.data?.data) {
+          setPerformanceTypes(response.data.data);
+          console.log('✅ Loaded performance types:', response.data.data.length);
+        }
+      } catch (error) {
+        console.error('❌ Error loading performance types:', error);
+        // Fallback to empty - will use inline text input
+      } finally {
+        setLoadingTypes(false);
+      }
+    };
+    
+    loadPerformanceTypes();
+  }, []);
+
+  // Get role options from database performance types
+  const commonRoles = performanceTypes.length > 0
+    ? performanceTypes.map(pt => pt.name)
+    : [
+        // Fallback to basic roles if API fails
+        'Regie',
+        'Asistent regie',
+        'Decoruri',
+        'Costume',
+        'Lumini',
+        'Muzică de scenă',
+        'Mișcare scenică',
+        'Actor',
+        'Dirijor',
+        'Solist vocal',
+        'Dansator'
+      ];
   // Function to get display role for a person, filtering out invalid values
   const getDisplayRole = (person) => {
     // Filter out invalid or empty values
@@ -337,42 +357,43 @@ const ProductionRoleMapper = ({
                       : (role.currentRole || 'Niciun rol specific')
                     }
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Rol nou în spectacol
+                </div>                <div>                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Rol / Personaj în spectacol
                   </label>
                   <div className="relative">
                     <input
                       type="text"
                       value={role.newRole}
                       onChange={(e) => handleRoleChange(role.personId, e.target.value)}
-                      placeholder="Ex: Hamlet, Ofelia, Corul, etc."
-                      className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Ex: Hamlet, Ofelia, Regizor, etc."
+                      className="block w-full px-3 py-2 pr-32 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     />
                     
-                    {/* Dropdown with common roles */}
+                    {/* Dropdown with common roles/prestații */}
                     <div className="absolute right-0 top-0 h-full">
-                      <select
+                      <SearchableSelect
+                        name={`role-suggestions-${role.personId}`}
+                        value=""
                         onChange={(e) => {
                           if (e.target.value) {
                             handleRoleChange(role.personId, e.target.value);
-                            e.target.value = ''; // Reset select
                           }
                         }}
-                        className="h-full px-2 border-l border-gray-300 bg-gray-50 text-gray-600 text-xs rounded-r-md focus:outline-none cursor-pointer"
-                        title="Selectează un rol comun"
-                      >
-                        <option value="">Roluri comune</option>
-                        {commonRoles.map(commonRole => (
-                          <option key={commonRole} value={commonRole}>
-                            {commonRole}
-                          </option>
-                        ))}
-                      </select>
+                        options={commonRoles.map(commonRole => ({
+                          value: commonRole,
+                          label: commonRole
+                        }))}
+                        placeholder="Prestații"
+                        emptyMessage="Niciun rol disponibil"
+                        className="text-xs"
+                        icon="fa-theater-masks"
+                      />
                     </div>
-                  </div>                  {((role.currentRole !== role.newRole && role.newRole) || role.isNewlyAdded) && (
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    <i className="fas fa-info-circle mr-1"></i>
+                    Scrieți numele personajului (ex: "Căpitan Shotover") sau selectați un tip de prestație din dropdown
+                  </p>{((role.currentRole !== role.newRole && role.newRole) || role.isNewlyAdded) && (
                     <p className="text-xs text-blue-600 mt-1">
                       <i className={`fas ${role.isNewlyAdded ? 'fa-plus' : 'fa-edit'} mr-1`}></i>
                       {role.isNewlyAdded ? 'Nou adăugat' : 'Modificat'}
@@ -389,19 +410,18 @@ const ProductionRoleMapper = ({
           <p>Nu sunt persoane asociate cu acest spectacol.</p>
           <p className="text-sm mt-1">Adaugă persoane folosind câmpul de mai sus.</p>
         </div>
-      )}
-
-      {/* Help text */}
+      )}      {/* Help text */}
       <div className="mt-6 p-4 bg-blue-50 rounded-lg">
         <div className="flex items-start">
           <i className="fas fa-info-circle text-blue-500 mr-2 mt-0.5"></i>
           <div className="text-sm text-blue-700">
             <p className="font-medium mb-1">Cum să folosești maparea rolurilor:</p>
             <ul className="text-xs space-y-1">
-              <li>• Specifică rolul exact pe care îl joacă fiecare persoană în acest spectacol</li>
-              <li>• Poți folosi roluri precum "Hamlet", "Regina", "Corul", "Narator", etc.</li>
-              <li>• Aceste roluri vor fi afișate în loc de profesiile generale</li>
-              <li>• Modificările se salvează doar după apăsarea butonului "Salvează rolurile"</li>
+              <li>• <strong>Pentru actori:</strong> scrieți numele personajului în câmpul text (ex: "Hamlet", "Căpitan Shotover", "Nora")</li>
+              <li>• <strong>Pentru echipa creativă:</strong> selectați din dropdown tipul de prestație (Regie, Costume, Decoruri, etc.)</li>
+              <li>• Dacă selectați o prestație din dropdown (ex: "Actor", "Regie"), persoana va fi salvată în echipa creativă</li>
+              <li>• Dacă scrieți un nume de personaj (ex: "Hamlet"), persoana va fi salvată ca actor în distribuție</li>
+              <li>• Modificările se salvează doar după apăsarea butonului "Salvează modificările"</li>
             </ul>
           </div>
         </div>

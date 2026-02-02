@@ -54,69 +54,47 @@ const ImageManagementPage = () => {
     }
   };
   const config = entityConfig[selectedEntity];
-
   // Fetch items
   const fetchItems = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await apiClient.get(config.endpoint, {
-        params: {
-          page: currentPage,
-          limit: itemsPerPage
-        }
-      });      if (response.data.success) {
-        let fetchedItems = response.data.data || [];
+      const params = {
+        page: currentPage,
+        limit: itemsPerPage
+      };
+      
+      // Add imageFilter only if not 'all'
+      if (filter !== 'all') {
+        params.imageFilter = filter;
+      }
+
+      const response = await apiClient.get(config.endpoint, { params });
+
+      if (response.data.success) {
+        const fetchedItems = response.data.data || [];
         
-        // Check images for each item
-        const itemsWithImageStatus = await Promise.all(
-          fetchedItems.map(async (item) => {
-            try {
-              const galleryResponse = await apiClient.get(config.galleryEndpoint(item[config.idField]));
-              const hasImages = galleryResponse.data.success && 
-                               galleryResponse.data.images && 
-                               galleryResponse.data.images.length > 0;
-              
-              return {
-                ...item,
-                hasImages,
-                imageCount: hasImages ? galleryResponse.data.images.length : 0,
-                primaryImage: hasImages ? galleryResponse.data.images[0]?.url : null
-              };
-            } catch (err) {
-              console.error(`Error fetching gallery for item ${item[config.idField]}:`, err);
-              return {
-                ...item,
-                hasImages: false,
-                imageCount: 0,
-                primaryImage: null
-              };
-            }
-          })
-        );
-
-        console.log('📊 Items with image status:', itemsWithImageStatus.length);
+        console.log('📊 Items fetched from API:', fetchedItems.length);
         console.log('🔍 Applied filter:', filter);
+        
+        // Map items to include image status (already included by backend)
+        const itemsWithImageStatus = fetchedItems.map(item => ({
+          ...item,
+          hasImages: item.has_images || false,
+          imageCount: item.image_count || 0,
+          primaryImage: null // Will be loaded on demand if needed
+        }));
 
-        // Apply filter
-        let filteredItems = itemsWithImageStatus;
-        if (filter === 'with-images') {
-          filteredItems = itemsWithImageStatus.filter(item => item.hasImages);
-          console.log('✅ Items with images:', filteredItems.length);
-        } else if (filter === 'without-images') {
-          filteredItems = itemsWithImageStatus.filter(item => !item.hasImages);
-          console.log('❌ Items without images:', filteredItems.length);
-        }
-
-        setItems(filteredItems);
-        setTotal(filteredItems.length);
-        console.log('📦 Final items to display:', filteredItems.length);
+        setItems(itemsWithImageStatus);
+        setTotal(response.data.total || itemsWithImageStatus.length);
+        console.log('📦 Final items to display:', itemsWithImageStatus.length);
       }
     } catch (err) {
       console.error('Error fetching items:', err);
       setError('Eroare la încărcarea datelor');
-    } finally {      setLoading(false);
+    } finally {
+      setLoading(false);
     }
   };
 

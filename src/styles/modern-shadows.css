@@ -91,10 +91,23 @@
   box-shadow: 0 10px 15px -3px rgba(27, 48, 88, 0.15), 0 4px 6px -4px rgba(27, 48, 88, 0.1);
 }
 
-/* Search card with subtle elevation */
+/* Search card with modern elevated shadow - NO BORDER - ULTRA DRAMATIC VERSION */
 .search-card-elevated {
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 
+    0 20px 60px -10px rgba(0, 0, 0, 0.25),
+    0 10px 30px -8px rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.08) !important;
+  border: none !important;
+  position: relative;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.search-card-elevated:hover {
+  box-shadow: 
+    0 30px 80px -12px rgba(0, 0, 0, 0.35),
+    0 20px 40px -10px rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(0, 0, 0, 0.1) !important;
+  transform: translateY(-6px) !important;
 }
 
 /* Hero section subtle shadows */
@@ -112,15 +125,22 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-/* Stats card micro-interactions */
+/* Stats card micro-interactions - Modern shadow without border - ULTRA DRAMATIC VERSION */
 .stats-card-hover {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  box-shadow: 
+    0 8px 20px -2px rgba(0, 0, 0, 0.15),
+    0 10px 16px -2px rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(0, 0, 0, 0.06) !important;
+  border: none !important;
 }
 
 .stats-card-hover:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  transform: translateY(-3px) !important;
+  box-shadow: 
+    0 16px 40px -4px rgba(0, 0, 0, 0.22),
+    0 12px 24px -4px rgba(0, 0, 0, 0.18),
+    0 0 0 1px rgba(0, 0, 0, 0.08) !important;
 }
 
 /* Production image container with modern shadows */

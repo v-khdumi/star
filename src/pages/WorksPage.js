@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDesignSettings } from '../hooks/useDesignSettings';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
+import SearchableSelect from '../components/common/SearchableSelect';
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
 import settingsService from '../services/settingsService';
@@ -13,9 +14,104 @@ import {
   StandardButton,
   StandardAlert
 } from '../components/common';
-import SafeImage from '../components/common/SafeImage';
-import externalImageService from '../services/externalImageService';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+// Toolbar Component - Simple and clean layout (like ProductionsToolbar)
+const WorksToolbar = React.memo(({ 
+  showFilters, 
+  setShowFilters, 
+  resultsText,
+  viewMode, 
+  setViewMode, 
+  sort, 
+  setSort 
+}) => {
+  return (
+    <div className="mb-3 bg-white rounded-lg shadow-sm border border-gray-200 px-4 py-3">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {/* Left side - Filter button + Count */}
+        <div className="flex items-center gap-3">
+          <StandardButton
+            onClick={() => setShowFilters(!showFilters)}
+            size="sm"
+            variant={showFilters ? 'primary' : 'secondary'}
+          >
+            <i className="fas fa-filter mr-2"></i>
+            Filtre
+          </StandardButton>
+          
+          {resultsText && (
+            <div className="text-sm font-medium text-gray-700">
+              <i className="fas fa-book mr-2 text-primary-600"></i>
+              {resultsText}
+            </div>
+          )}
+        </div>
+        
+        {/* Right side - View mode + Sort */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* View Mode Toggle */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => setViewMode('cards')}
+              size="sm"
+              variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-th mr-2"></i>
+              <span className="hidden sm:inline">Cards</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setViewMode('list')}
+              size="sm"
+              variant={viewMode === 'list' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-list mr-2"></i>
+              <span className="hidden sm:inline">Lista</span>
+            </StandardButton>
+          </div>
+          
+          {/* Sorting */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => setSort('titleAsc')}
+              size="sm"
+              variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="A-Z"
+            >
+              <i className="fas fa-sort-alpha-down"></i>
+              <span className="ml-2 hidden md:inline">A-Z</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('titleDesc')}
+              size="sm"
+              variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Z-A"
+            >
+              <i className="fas fa-sort-alpha-up"></i>
+              <span className="ml-2 hidden md:inline">Z-A</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('recentlyAdded')}
+              size="sm"
+              variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Recent"
+            >
+              <i className="fas fa-clock"></i>
+              <span className="ml-2 hidden md:inline">Recent</span>
+            </StandardButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+WorksToolbar.displayName = 'WorksToolbar';
 
 const WorksPage = () => {
   console.log('WorksPage component loaded successfully');
@@ -210,18 +306,15 @@ const WorksPage = () => {
           );
           console.log(`🌍 After language filtering: ${filteredWorks.length} works`);
         }
-        
-        if (filters.publicationPlace && filters.publicationPlace.trim()) {
+          if (filters.publicationPlace && filters.publicationPlace.trim()) {
           filteredWorks = filteredWorks.filter(work => 
             (work.publication_place)?.toLowerCase().includes(filters.publicationPlace.toLowerCase())
           );
           console.log(`📍 After publication place filtering: ${filteredWorks.length} works`);
-        }        if (filters.authorId && filters.authorId.toString().trim()) {
-          filteredWorks = filteredWorks.filter(work => 
-            work.authors_names?.toLowerCase().includes(filters.authorId.toLowerCase())
-          );
-          console.log(`👤 After author filtering: ${filteredWorks.length} works`);
         }
+        
+        // ❌ REMOVED: Author filter is handled by backend via authorId parameter
+        // Client-side filtering was causing issues because authorId is numeric, not text
         
         // 🚀 CRITICAL: Stop loading BEFORE image checks to show UI immediately
         setLoading(false);        // 🚀 OPTIMIZED: Progressive image loading - INSTANT display, background verification
@@ -293,42 +386,54 @@ const WorksPage = () => {
           setWorks(finalWorks);
           setTotal(worksWithImages.length);
           console.log(`✅ hasImages filter complete: ${worksWithImages.length} works with images found`);
-          
-        } else {
+            } else {
           // Normal mode: show all, then load images in background
           const paginatedWorks = filteredWorks;
           setWorks(paginatedWorks);
           setTotal(response.pagination?.total || response.total || filteredWorks.length);
           
-          // Background image loading
-          const batchSize = 5;
-          for (let i = 0; i < paginatedWorks.length; i += batchSize) {
-            const batch = paginatedWorks.slice(i, i + batchSize);
-            await Promise.all(
-              batch.map(async (work) => {
-                try {
-                  const res = await apiClient.get(`/images/gallery/work/${work.id}`);
-                  if (res.data.success && res.data.images?.length > 0) {
-                    setWorks(prev => {
-                      const updated = [...prev];
-                      const idx = updated.findIndex(w => w.id === work.id);
-                      if (idx !== -1) {
-                        updated[idx] = {
-                          ...updated[idx],
-                          image: res.data.images[0].url,
-                          image_url: res.data.images[0].url,
-                          gallery: res.data.images
-                        };
-                      }
-                      return updated;
-                    });
+          // 🚀 PERFORMANCE FIX: Load images in background WITHOUT blocking UI
+          // Fire and forget - no await, no blocking
+          const loadImagesInBackground = async () => {
+            const batchSize = 10; // Increased batch size for better performance
+            for (let i = 0; i < paginatedWorks.length; i += batchSize) {
+              const batch = paginatedWorks.slice(i, i + batchSize);
+              
+              // Process batch in parallel, but don't wait for it
+              Promise.all(
+                batch.map(async (work) => {
+                  try {
+                    const res = await apiClient.get(`/images/gallery/work/${work.id}`);
+                    if (res.data.success && res.data.images?.length > 0) {
+                      setWorks(prev => {
+                        const updated = [...prev];
+                        const idx = updated.findIndex(w => w.id === work.id);
+                        if (idx !== -1) {
+                          updated[idx] = {
+                            ...updated[idx],
+                            image: res.data.images[0].url,
+                            image_url: res.data.images[0].url,
+                            gallery: res.data.images
+                          };
+                        }
+                        return updated;
+                      });
+                    }
+                  } catch {
+                    // Silently ignore errors
                   }
-                } catch {
-                  // Silently ignore
-                }
-              })
-            );
-          }
+                })
+              ).catch(() => {
+                // Silently ignore batch errors
+              });
+              
+              // Small delay between batches to avoid overwhelming the server
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+          };
+          
+          // Start loading images in background WITHOUT waiting
+          loadImagesInBackground();
           return;
         }
       } else {
@@ -349,19 +454,71 @@ const WorksPage = () => {
     fetchWorks();
   }, [fetchWorks]);  // Handlers
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
+    const newFilters = { ...filters, [e.target.name]: e.target.value };
+    setFilters(newFilters);
     setCurrentPage(1); // Reset to first page when filters change
+    
+    // 🔧 Update URL with filter parameters for shareable links
+    updateURLWithFilters(newFilters);
   };
+  
+  // 🔧 Function to update URL with current filters
+  const updateURLWithFilters = (currentFilters) => {
+    const params = new URLSearchParams();
+    
+    if (currentFilters.title) params.set('title', currentFilters.title);
+    if (currentFilters.authorId) params.set('authorId', currentFilters.authorId);
+    if (currentFilters.category) params.set('category', currentFilters.category);
+    if (currentFilters.genre) params.set('genre', currentFilters.genre);
+    if (currentFilters.language) params.set('language', currentFilters.language);
+    if (currentFilters.publicationPlace) params.set('publicationPlace', currentFilters.publicationPlace);
+    if (currentFilters.hasImages) params.set('hasImages', 'true');
+    
+    const queryString = params.toString();
+    const newUrl = queryString ? `/lucrari?${queryString}` : '/lucrari';
+    
+    // Update URL without reloading page
+    window.history.replaceState({}, '', newUrl);
+    
+    console.log('🔗 URL updated with filters:', newUrl);
+  };
+  
+  // 🔧 Load filters from URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlFilters = {
+      title: params.get('title') || '',
+      authorId: params.get('authorId') || '',
+      category: params.get('category') || '',
+      genre: params.get('genre') || '',
+      language: params.get('language') || '',
+      publicationPlace: params.get('publicationPlace') || '',
+      hasImages: params.get('hasImages') === 'true'
+    };
+    
+    // Only update if URL has filters
+    if (Object.values(urlFilters).some(v => v)) {
+      console.log('🔗 Loading filters from URL:', urlFilters);
+      setFilters(urlFilters);
+      setShowFilters(true); // Show filters panel if URL has filters
+      setCurrentPage(1); // ✅ Force trigger reload
+    }
+  }, []); // Run once on mount
     const handleResetFilters = () => {    
-    setFilters({ 
+    const resetFilters = { 
       title: '', 
       authorId: '', 
       category: '', 
       genre: '', 
       language: '',
       publicationPlace: '',
-      hasImages: false    });
+      hasImages: false    };
+    setFilters(resetFilters);
     setCurrentPage(1); // Reset to first page when filters are reset
+    
+    // 🔧 Clear URL parameters when resetting
+    window.history.replaceState({}, '', '/lucrari');
+    console.log('🔗 URL cleared (filters reset)');
   };
   // Admin functionality handlers
   const handleAdd = () => {
@@ -382,12 +539,20 @@ const WorksPage = () => {
     console.log('🔍 handleEdit called - navigating to inline edit page for work:', work.id);
     // Navigate to inline edit page instead of showing modal
     navigate(`/lucrari/${work.id}/edit`);
-  };
-  const handleViewWork = (work, e) => {
+  };  const handleViewWork = (work, e) => {
     e.preventDefault();
     
     console.log('📚 [WorksPage] handleViewWork called for:', work.id);
     console.log('🔧 [WorksPage] useSeparatePages value:', useSeparatePages);
+    
+    // 🔧 FILTER PERSISTENCE: Save current filters to sessionStorage before navigating
+    const currentSearch = window.location.search;
+    if (currentSearch) {
+      sessionStorage.setItem('worksFilters', currentSearch);
+      console.log('💾 Saved works filters to sessionStorage:', currentSearch);
+    } else {
+      sessionStorage.removeItem('worksFilters');
+    }
     
     if (useSeparatePages) {
       console.log('✅ [WorksPage] Navigating to detail page...');
@@ -488,12 +653,22 @@ const WorksPage = () => {
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Lucrări', to: '/works' }  ];
+
+  // Calculate results text ONCE in parent, outside toolbar (like ProductionsPage)
+  const resultsText = React.useMemo(() => {
+    if (total === 0) return '';
+    const startIndex = (currentPage - 1) * itemsPerPage + 1;
+    const endIndex = Math.min(currentPage * itemsPerPage, total);
+    return `${startIndex}-${endIndex} / ${total}`;
+  }, [total, currentPage, itemsPerPage]);
+
   return (
     <StandardPageLayout
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Lucrări"
       icon="fas fa-book"
       breadcrumbs={breadcrumbs}
+      hideTitle={true}
     >
       {/* Centered Add Button */}
       {canManageContent() && (
@@ -508,10 +683,22 @@ const WorksPage = () => {
           </StandardButton>
         </div>
       )}      <div className="pb-6">
-        {/* Subtitle above search bar */}
-        <div className="mb-3 text-center">
-          <p className="text-sm text-gray-600">Descoperă lucrările și textele din literatura română</p>
-        </div>        {/* Compact search bar */}
+        {/* Modern page intro */}
+        <div className="mb-4 px-4 xl:px-12 2xl:px-16">
+          <div className="flex items-center justify-center gap-3 py-3">
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <i className="fas fa-book text-primary-500"></i>
+              <span className="font-medium">Lucrări din literatura dramatică</span>
+              <span className="text-gray-400">•</span>
+              <span className="text-primary-600 font-semibold">{total}</span>
+              <span className="text-gray-500">înregistrări</span>
+            </div>
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+          </div>
+        </div>
+
+        {/* Compact search bar */}
         <div className="mb-1 px-4 xl:px-12 2xl:px-16">
           <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
             <div className="p-2">
@@ -541,107 +728,84 @@ const WorksPage = () => {
           </StandardCard>
         </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-          <div className="flex flex-col lg:flex-row gap-6">
-            {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
-                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
-                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
+          <div className="flex flex-col lg:flex-row gap-6">            {/* Better positioned Filters Sidebar - reduced width */}            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden" noPadding>
+                  <div className="filter-header-padding bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-xs"></i>
                       <span>Filtre avansate</span>
                     </h3>
-                  </div>
-                    {/* Manual compact filters implementation */}
-                  <div className="space-y-3">
-                    {/* Author Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-user mr-1 text-gray-500"></i>
-                        Autor
-                      </label>
-                      <select
-                        name="authorId"
-                        value={filters.authorId}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toți autorii</option>
-                        {authors.map(author => (
-                          <option key={author.id} value={author.id}>{author.name}</option>
-                        ))}
-                      </select>
-                    </div>
+                  </div>                  {/* Manual compact filters implementation with SearchableSelect */}
+                  <div className="filter-body-padding space-y-2.5">
+                    {/* Author Filter - FIXED: Send author ID not name */}
+                    <SearchableSelect
+                      name="authorId"
+                      value={filters.authorId}
+                      onChange={(e) => {
+                        // Find author object and set authorId (numeric)
+                        const selectedName = e.target.value;
+                        const author = authors.find(a => a.name === selectedName);
+                        handleFilterChange({
+                          target: {
+                            name: 'authorId',
+                            value: author ? author.id : ''
+                          }
+                        });
+                      }}
+                      options={authors.map(a => a.name)}
+                      label="Autor"
+                      icon="fas fa-user"
+                      placeholder="autor"
+                      emptyMessage="Toți autorii"
+                      displayValue={authors.find(a => a.id === filters.authorId)?.name || ''}
+                    />
 
                     {/* Category Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-tags mr-1 text-gray-500"></i>
-                        Categorie
-                      </label>
-                      <select
-                        name="category"
-                        value={filters.category}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate categoriile</option>
-                        {categories.map(category => (
-                          <option key={category} value={category}>{category}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="category"
+                      value={filters.category}
+                      onChange={handleFilterChange}
+                      options={categories}
+                      label="Categorie"
+                      icon="fas fa-tags"
+                      placeholder="categorie"
+                      emptyMessage="Toate categoriile"
+                    />
 
                     {/* Genre Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-bookmark mr-1 text-gray-500"></i>
-                        Gen literar
-                      </label>
-                      <select
-                        name="genre"
-                        value={filters.genre}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate genurile</option>
-                        {genres.map(genre => (
-                          <option key={genre} value={genre}>{genre}</option>
-                        ))}                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="genre"
+                      value={filters.genre}
+                      onChange={handleFilterChange}
+                      options={genres}
+                      label="Gen literar"
+                      icon="fas fa-bookmark"
+                      placeholder="gen"
+                      emptyMessage="Toate genurile"
+                    />
 
                     {/* Language Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-globe mr-1 text-gray-500"></i>
-                        Limba
-                      </label>
-                      <select
-                        name="language"
-                        value={filters.language}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate limbile</option>
-                        {languages.map(language => (
-                          <option key={language} value={language}>{language}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="language"
+                      value={filters.language}
+                      onChange={handleFilterChange}
+                      options={languages}
+                      label="Limba"
+                      icon="fas fa-globe"
+                      placeholder="limbă"
+                      emptyMessage="Toate limbile"
+                    />
 
                     {/* Publication Place Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
-                        Loc publicare
-                      </label>                      <select
-                        name="publicationPlace"
-                        value={filters.publicationPlace}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate locurile</option>
-                        {publicationPlaces.map(place => (
-                          <option key={place} value={place}>{place}</option>
-                        ))}                      </select>                    </div>
+                    <SearchableSelect
+                      name="publicationPlace"
+                      value={filters.publicationPlace}
+                      onChange={handleFilterChange}
+                      options={publicationPlaces}
+                      label="Loc publicare"
+                      icon="fas fa-map-marker-alt"
+                      placeholder="loc"
+                      emptyMessage="Toate locurile"
+                    />
 
                     {/* Reset Button */}
                     <button
@@ -657,88 +821,16 @@ const WorksPage = () => {
               </div>
             </div>            {/* Main Content */}
             <div className="flex-1 min-w-0">
-              {/* Compact Status Bar */}
-              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
-                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
-                    {/* Filter toggle button */}
-                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
-                        onClick={() => setShowFilters(!showFilters)}
-                        size="sm"
-                        variant={showFilters ? 'primary' : 'secondary'}
-                        className="rounded-none border-0"
-                      >
-                        <i className="fas fa-filter mr-1"></i>
-                        Filtre
-                      </StandardButton>
-                    </div>
-                    
-                    {/* Results count */}
-                    {total > 0 && (
-                      <div className="text-sm text-gray-700 font-medium">
-                        <i className="fas fa-book mr-2 text-primary-600"></i>
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage + 1;
-                          const endIndex = Math.min(currentPage * itemsPerPage, total);
-                          return `${startIndex} - ${endIndex} din ${total.toLocaleString()}`;
-                        })()}
-                      </div>
-                    )}
-                  </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
-                          onClick={() => setViewMode('cards')}
-                          size="sm"
-                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-th mr-1"></i>
-                          Cards
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setViewMode('list')}
-                          size="sm"
-                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-list mr-1"></i>
-                          Listă
-                        </StandardButton>
-                      </div>
-                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
-                          onClick={() => setSort('titleAsc')}
-                          size="sm"
-                          variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-down mr-1"></i>
-                          A-Z
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('titleDesc')}
-                          size="sm"
-                          variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-up mr-1"></i>
-                          Z-A
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('recentlyAdded')}
-                          size="sm"
-                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-clock mr-1"></i>
-                          Recent
-                        </StandardButton>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </StandardCard>
+              {/* Modern Toolbar - Consistent with ProductionsPage */}
+              <WorksToolbar
+                showFilters={showFilters}
+                setShowFilters={setShowFilters}
+                resultsText={resultsText}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                sort={sort}
+                setSort={setSort}
+              />
 
               {/* Success and error messages */}
               {success && (
@@ -758,10 +850,9 @@ const WorksPage = () => {
                   className="mb-3"
                 >
                   {error}
-                </StandardAlert>
-              )}
+                </StandardAlert>              )}
 
-              <StandardCard className="mb-8">
+              <StandardCard className="mb-3" noPadding>
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
                     Încărcăm conținutul...
@@ -772,38 +863,18 @@ const WorksPage = () => {
                   </div>
                 ) : (
                   <>                    {/* Paginated Works Display */}                    {viewMode === 'cards' ? (
-                      <div className={`grid gap-2 sm:gap-3 p-2 sm:p-3 ${showFilters 
+                      <div className={`grid gap-2 sm:gap-3 p-1.5 sm:p-2 ${showFilters
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-                      }`}>
-                        {works.map((work) => (
+                      }`}>                        {works.map((work) => (
                             <StandardCard
                               key={work.id}
-                              className="overflow-hidden h-full cursor-pointer"
-                              hoverable
+                              className="overflow-hidden cursor-pointer"                              hoverable
                               noPadding
-                              onClick={(e) => handleViewWork(work, e)}
-                            >                              <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
-                                {(work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)) ? (
-                                  <SafeImage 
-                                    src={work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)} 
-                                    alt={work.title} 
-                                    className="w-full h-full object-cover"
-                                    fallbackSrc={externalImageService.getFallbackImage('work')}
-                                    fallbackIcon={externalImageService.getFallbackIcon('work')}
-                                    onError={(e) => {
-                                      externalImageService.handleImageError(
-                                        work.image || work.image_url, 
-                                        'work', 
-                                        `WorksPage card for ${work.title}`
-                                      );
-                                    }}                                  />
-                                ) : (
-                                  <div className="flex justify-center items-center h-full text-gray-300">
-                                    <i className="fas fa-book text-2xl sm:text-3xl"></i>
-                                  </div>
-                                )}{canEditContent(work.institution_id) && (
-                                  <div className="absolute top-1 right-1 flex space-x-1">                                    <StandardButton
+                              onClick={(e) => handleViewWork(work, e)}                            >                              <div className="relative bg-gradient-to-br from-gray-50 to-sky-50 p-2">
+                                {canEditContent(work.institution_id) && (
+                                  <div className="absolute top-1 right-1 flex space-x-1">
+                                    <StandardButton
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleEdit(work);
@@ -828,11 +899,17 @@ const WorksPage = () => {
                                       Șterge
                                     </StandardButton>
                                   </div>
-                                )}</div>
+                                )}
+                              </div>
                               <div className="p-2">
                                 <h3 className="text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
-                                  {work.title}
+                                  {work.title || work.name_ro}
                                 </h3>
+                                {work.name_original && work.name_original !== work.title && (
+                                  <p className="text-xs text-gray-500 italic mt-0.5 line-clamp-1">
+                                    {work.name_original}
+                                  </p>
+                                )}
                                 
                                 <div className="mt-1 flex flex-wrap gap-1">
                                   {work.category && (
@@ -845,58 +922,76 @@ const WorksPage = () => {
                                       {work.genre}
                                     </span>
                                   )}
-                                </div>
-                                
-                                <div className="text-xs text-gray-600 mt-1 space-y-0.5">
-                                  {work.author && (
-                                    <p className="line-clamp-1">Autor: {work.author.name}</p>
+                                </div>                                <div className="text-xs text-gray-600 mt-1 space-y-0.5">
+                                  {/* For TEATRU: Show Author */}
+                                  {!work.is_music && work.authors_names && (
+                                    <p className="line-clamp-1">
+                                      <i className="fas fa-user mr-1 text-gray-400"></i>
+                                      {work.authors_names}
+                                    </p>
                                   )}
-                                  {work.publicationDate && (
-                                    <p>Publicat: {work.publicationDate}</p>
+                                  {/* For MUZICĂ: Show Composer (derived from authors if needed) */}
+                                  {work.is_music && (work.composer || work.composer_name) && (
+                                    <p className="line-clamp-1">
+                                      <i className="fas fa-music mr-1 text-blue-400"></i>
+                                      Compozitor: {work.composer || work.composer_name}
+                                    </p>
                                   )}
-                                </div>
-                              </div>                            </StandardCard>
-                          ))}
-                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
-                        {works.map((work) => (<div key={work.id} className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer shadow-sm"
-                               onClick={(e) => handleViewWork(work, e)}><div className="flex items-start gap-2 sm:gap-3">
-                                {/* Image/Logo - Smaller on mobile */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  {(work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)) ? (
-                                    <SafeImage 
-                                      src={work.image_url || work.image || (work.gallery && work.gallery.length > 0 && work.gallery[0]?.url)} 
-                                      alt={work.title}
-                                      className="w-full h-full object-cover"
-                                      fallbackSrc={externalImageService.getFallbackImage('work')}
-                                      fallbackIcon={externalImageService.getFallbackIcon('work')}
-                                      onError={(e) => {
-                                        externalImageService.handleImageError(
-                                          work.image || work.image_url, 
-                                          'work', 
-                                          `WorksPage list for ${work.title}`
-                                        );
-                                      }}
-                                    />
-                                  ) : (
-                                    <div className="flex justify-center items-center h-full text-gray-300">
-                                      <i className="fas fa-book text-lg sm:text-xl"></i>
-                                    </div>
+                                  {work.librettist && (
+                                    <p className="line-clamp-1">
+                                      <i className="fas fa-pen mr-1 text-blue-400"></i>
+                                      Libret: {work.librettist}
+                                    </p>
+                                  )}
+                                  {(work.publication_year || work.year_written) && (
+                                    <p>
+                                      <i className="fas fa-calendar mr-1 text-gray-400"></i>
+                                      {work.publication_year || work.year_written}
+                                    </p>
                                   )}
                                 </div>
-                                
+                              </div></StandardCard>
+                          ))}                      </div>                    ) : (                      <div className="p-1.5 sm:p-2 space-y-1">
+                        {works.map((work) => (<div key={work.id} className="border border-gray-300 rounded-lg p-1.5 sm:p-2 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer shadow-sm"onClick={(e) => handleViewWork(work, e)}><div className="flex items-start gap-2 sm:gap-3">
                                 {/* Content - Flexible width */}
                                 <div className="flex-1 min-w-0">
                                   <h3 className="text-sm font-semibold text-gray-900 line-clamp-2 leading-tight">
-                                    {work.title}
+                                    {work.title || work.name_ro}
                                   </h3>
-                                  <div className="mt-1 space-y-0.5">
-                                    {work.author && (
+                                  {work.name_original && work.name_original !== work.title && (
+                                    <p className="text-xs text-gray-500 italic line-clamp-1">
+                                      {work.name_original}
+                                    </p>
+                                  )}                                  <div className="mt-1 space-y-0.5">
+                                    {/* For TEATRU: Show Author */}
+                                    {!work.is_music && work.authors_names && (
                                       <div className="text-xs text-gray-600 truncate">
-                                        Autor: {work.author.name}
+                                        <i className="fas fa-user mr-1 text-gray-400"></i>
+                                        {work.authors_names}
+                                      </div>
+                                    )}
+                                    {/* For MUZICĂ: Show Composer (derived from authors if needed) */}
+                                    {work.is_music && (work.composer || work.composer_name) && (
+                                      <div className="text-xs text-gray-600 truncate">
+                                        <i className="fas fa-music mr-1 text-blue-400"></i>
+                                        Compozitor: {work.composer || work.composer_name}
+                                      </div>
+                                    )}
+                                    {work.librettist && (
+                                      <div className="text-xs text-gray-600 truncate">
+                                        <i className="fas fa-pen mr-1 text-blue-400"></i>
+                                        Libret: {work.librettist}
                                       </div>
                                     )}
                                     {work.category && (
                                       <div className="text-xs text-gray-600 truncate">
-                                        Categorie: {work.category}
+                                        <i className="fas fa-tag mr-1 text-gray-400"></i>
+                                        {work.category}
+                                      </div>
+                                    )}                                    {(work.publication_year || work.year_written) && (
+                                      <div className="text-xs text-gray-600 truncate">
+                                        <i className="fas fa-calendar mr-1 text-gray-400"></i>
+                                        {work.publication_year || work.year_written}
                                       </div>
                                     )}
                                   </div>
@@ -931,11 +1026,9 @@ const WorksPage = () => {
                               </div>                            </div>
                           ))}
                       </div>
-                    )}
-
-                    {/* Pagination */}
+                    )}                    {/* Pagination */}
                     {total > itemsPerPage && (
-                      <div className="flex justify-center items-center mt-6 space-x-2">
+                      <div className="flex justify-center items-center mt-3 space-x-2">
                         <StandardButton
                           onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                           disabled={currentPage === 1}

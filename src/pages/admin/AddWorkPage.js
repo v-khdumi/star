@@ -20,17 +20,33 @@ const AddWorkPage = () => {
 
     setIsLoading(true);
     setError('');
-    
-    try {
+      try {
       console.log('📝 Submitting new work:', data);
       
       // Create new work - call API directly (no approval flow)
-      await apiAdapter.createWork(data);
+      const response = await apiAdapter.createWork(data);
+        console.log('✅ Work created successfully:', response);
+      console.log('🔍 Full response structure:', JSON.stringify(response, null, 2));
+      console.log('🔍 response.data:', response.data);
+      console.log('🔍 response.data.id:', response?.data?.id);
+      
+      // Extract work ID from response
+      const workId = response?.data?.id || response?.id;
+      
+      console.log('🎯 Extracted workId:', workId);
+      
+      if (!workId) {
+        console.error('❌ No work ID returned from API:', response);
+        console.error('❌ Full response dump:', JSON.stringify(response, null, 2));
+        setError('Lucrarea a fost salvată dar nu s-a putut naviga la pagina ei.');
+        return;
+      }
+      
       setSuccess('Lucrarea a fost adăugată cu succes.');
       
-      // Redirect to works page after successful creation
+      // Redirect to the newly created work's detail page
       setTimeout(() => {
-        navigate('/lucrari');
+        navigate(`/lucrari/${workId}`);
       }, 1500);
       
     } catch (error) {

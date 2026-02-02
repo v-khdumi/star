@@ -1,15 +1,31 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
-import { StandardCard, StandardAlert } from '../../components/common';
+import { StandardAlert } from '../../components/common';
 import EditableTextSection from '../../components/common/EditableTextSection';
 import DateFieldsInput from '../../components/form/DateFieldsInput';
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
-import apiAdapter from '../../services/apiAdapter';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
 import externalImageService from '../../services/externalImageService';
+
+// DetailCard - Component that matches detail page styling exactly
+const DetailCard = ({ title, icon, children, className = '' }) => (
+  <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${className}`}>
+    {title && (
+      <div className="px-5 py-3 border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
+        <h3 className="text-base font-semibold text-gray-800 flex items-center">
+          {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
+          {title}
+        </h3>
+      </div>
+    )}
+    <div className="p-5">
+      {children}
+    </div>
+  </div>
+);
 
 const InlineEditInstitutionPage = () => {
   const { id } = useParams();
@@ -21,8 +37,27 @@ const InlineEditInstitutionPage = () => {
   const [saving, setSaving] = useState(false);  const [error, setError] = useState(null);  const [success, setSuccess] = useState('');
   const [imageVersion, setImageVersion] = useState(0); // For forcing header image refresh
   const [gallery, setGallery] = useState([]); // Gallery images
+  const [videos, setVideos] = useState([]); // Video gallery
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null); // Selected image for profile
   const [imageSourceType, setImageSourceType] = useState('url'); // 'url' or 'gallery'
+
+  // Combined gallery with images and videos for UnifiedGallery
+  const combinedGallery = useMemo(() => {
+    return [...gallery, ...videos];
+  }, [gallery, videos]);
+
+  // Current main image - use image_url or first gallery image as fallback
+  const currentMainImage = useMemo(() => {
+    if (editData?.image_url || editData?.image || editData?.imageUrl) {
+      return { url: editData.image_url || editData.image || editData.imageUrl };
+    }
+    // Fallback to first image in gallery
+    if (gallery && gallery.length > 0) {
+      const firstImage = gallery[0];
+      return { url: firstImage.url || `/api/files/${firstImage.image_id}` };
+    }
+    return null;
+  }, [editData, gallery]);
 
   // Load institution data
   useEffect(() => {
@@ -38,9 +73,10 @@ const InlineEditInstitutionPage = () => {
         } catch (singleErr) {
           console.warn('Primary endpoint failed, trying fallback...');
           // Fallback to list endpoint
-          const response = await apiAdapter.getInstitutions();
-          if (response.data && Array.isArray(response.data)) {
-            institutionData = response.data.find((i) => String(i.id) === String(id));
+          const response = await apiClient.get('/institutions');
+          const institutions = response?.data?.data || response?.data;
+          if (institutions && Array.isArray(institutions)) {
+            institutionData = institutions.find((i) => String(i.id) === String(id));
           }
         }
         
@@ -53,6 +89,7 @@ const InlineEditInstitutionPage = () => {
 
         // Load gallery images
         loadGalleryImages(institutionData.id);
+        loadVideos(institutionData.id);
       } catch (err) {
         console.error('Error fetching institution:', err);
         setError('Eroare la încărcarea datelor instituției.');
@@ -89,6 +126,31 @@ const InlineEditInstitutionPage = () => {
       setGallery([]); // Set empty array on error to avoid undefined issues
     }
   };
+
+  // Load videos for institution gallery
+  const loadVideos = async (institutionId) => {
+    try {
+      if (!institutionId) return;
+      console.log('🎬 InlineEditInstitutionPage: Loading videos for institution:', institutionId);
+      const response = await apiClient.get(`/videos/institution/${institutionId}`);
+      
+      if (response.data?.success && Array.isArray(response.data.videos)) {
+        // Mark videos with type for UnifiedGallery to recognize
+        const videosWithType = response.data.videos.map(video => ({
+          ...video,
+          type: 'video'
+        }));
+        setVideos(videosWithType);
+        console.log('✅ InlineEditInstitutionPage: Videos loaded:', videosWithType.length);
+      } else {
+        setVideos([]);
+      }
+    } catch (error) {
+      console.warn('❌ InlineEditInstitutionPage: Could not load videos:', error);
+      setVideos([]);
+    }
+  };
+
   // Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
     setEditData(prev => ({
@@ -169,7 +231,8 @@ const InlineEditInstitutionPage = () => {
       
       console.log('💾 Transformed data for backend:', transformedData);
       
-      await apiAdapter.updateInstitution(id, transformedData);
+      // Use entities endpoint for more complete field mapping
+      await apiClient.put(`/entities/institutions/${id}`, transformedData);
       
       setSuccess('Instituția a fost actualizată cu succes!');
       setOriginalData(editData);
@@ -230,12 +293,12 @@ const InlineEditInstitutionPage = () => {
         subtitle="Se încarcă..."
         icon="fas fa-building"
       >
-        <StandardCard>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mx-auto mb-4"></div>
             <p className="text-gray-500">Se încarcă datele instituției...</p>
           </div>
-        </StandardCard>
+        </div>
       </StandardPageLayout>
     );
   }
@@ -248,14 +311,14 @@ const InlineEditInstitutionPage = () => {
         subtitle="Nu s-au putut încărca datele"
         icon="fas fa-exclamation-triangle"
       >
-        <StandardCard>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="text-center py-8">
             <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <i className="fas fa-exclamation-triangle text-red-600 text-2xl"></i>
             </div>
             <p className="text-gray-600">{error}</p>
           </div>
-        </StandardCard>
+        </div>
       </StandardPageLayout>
     );
   }
@@ -283,13 +346,12 @@ const InlineEditInstitutionPage = () => {
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center">
         <i className="fas fa-edit text-blue-600 mr-2"></i>
         <span className="text-blue-800 text-sm font-medium">Mod editare activat - toate câmpurile sunt editabile</span>
-      </div>
-
-      <div className="space-y-6 pb-24"> {/* Added bottom padding for fixed save bar */}
-        {/* Profile Header Card */}
-        <StandardCard>
-          <div className="relative">            {/* Header Background */}
-            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+      </div>      <div className="space-y-6 pb-24"> {/* Added bottom padding for fixed save bar */}
+        {/* Profile Header Card - matching detail page style */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-4">
+          <div className="relative">
+            {/* Header Background - Reduced height like detail page */}
+            <div className="relative h-20 sm:h-24 rounded-t-lg" style={{ 
               background: 'rgb(44, 82, 130)'
             }}>
               <div className="absolute inset-0 opacity-20" style={{ 
@@ -297,12 +359,13 @@ const InlineEditInstitutionPage = () => {
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
               }}></div>
-                {/* Institution Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
-                  key={`header-image-${editData?.image || editData?.image_url || editData?.imageUrl || 'no-src'}-v${imageVersion}`}
-                  src={editData?.image || editData?.image_url || editData?.imageUrl || (editData?.images && editData?.images[0]?.url) || externalImageService.getFallbackImage('institution')} 
+                {/* Institution Image - Smaller like detail page */}
+              <div className="absolute -bottom-12 sm:-bottom-14 left-4 sm:left-6 w-28 sm:w-32 h-36 sm:h-44 rounded-lg overflow-hidden border-4 border-white shadow-xl bg-white flex items-center justify-center">
+                <img 
+                  key={`header-image-${currentMainImage?.url || 'no-src'}-v${imageVersion}`}
+                  src={currentMainImage?.url || externalImageService.getFallbackImage('institution')} 
                   alt={editData?.name}
-                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200"
+                  className="w-full h-full object-cover object-center hover:scale-105 transition-transform duration-200"
                   onError={(e) => { 
                     e.target.onerror = null;
                     e.target.src = externalImageService.getFallbackImage('institution');
@@ -310,30 +373,38 @@ const InlineEditInstitutionPage = () => {
                 />
               </div>
               
-              {/* Name and Type */}
-              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
-                <h1 className="text-lg sm:text-xl font-bold truncate">{editData?.name || 'Instituție'}</h1>
+              {/* Name and Type - Adjusted position like detail page */}
+              <div className="absolute bottom-2 left-36 sm:left-44 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold break-words leading-tight">{editData?.name || 'Instituție'}</h1>
                 {editData?.type && (
-                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{editData.type}</p>
+                  <p className="text-indigo-100 font-medium text-xs sm:text-sm break-words mt-1">{editData.type}</p>
                 )}
               </div>
             </div>
-            
-            {/* Space for institution image */}
-            <div className="mt-20 sm:mt-24"></div>
           </div>
-        </StandardCard>
+          
+          {/* Quick Info Strip - Inline horizontal like detail page */}
+          <div className="mt-14 sm:mt-16 px-4 sm:px-6 pb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+            {editData?.city && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-map-marker-alt text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.city)}</span>
+              </span>
+            )}
+            {editData?.type && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-building text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.type)}</span>
+              </span>
+            )}
+          </div>
+        </div>
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
-          {/* Left Column - Basic Information */}
-          <div className="xl:col-span-1 space-y-4 sm:space-y-6">
+        {/* 🔥 MODERNIZED Single Column Layout - Full width content like detail page */}
+        <div className="space-y-4">
             {/* Basic Information */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
-                Informații de bază
-              </h3>              <div className="space-y-4">                <EditableTextSection
+            <DetailCard title="Informații de bază" icon="fas fa-info-circle">
+              <div className="space-y-4">                <EditableTextSection
                   title="Nume instituție (română)"
                   content={editData?.name || ''}
                   type="institution"
@@ -452,16 +523,12 @@ const InlineEditInstitutionPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Introduceți informații despre buget"
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Location Information */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-map-marker-alt text-indigo-500 mr-2"></i>
-                Locație
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Locație" icon="fas fa-map-marker-alt">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Adresă"
                   content={editData?.address || ''}
@@ -542,16 +609,12 @@ const InlineEditInstitutionPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Introduceți longitudinea"
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Contact Information */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-address-card text-indigo-500 mr-2"></i>
-                Informații de contact
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Informații de contact" icon="fas fa-address-card">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Telefon"
                   content={editData?.telephone || editData?.phone || ''}
@@ -596,16 +659,12 @@ const InlineEditInstitutionPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Introduceți adresa website-ului"
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Social Media & External Links */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-link text-indigo-500 mr-2"></i>
-                Social media și linkuri externe
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Social media și linkuri externe" icon="fas fa-link">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Facebook"
                   content={editData?.facebook || editData?.facebook_url || ''}
@@ -680,24 +739,16 @@ const InlineEditInstitutionPage = () => {
                   title="Bibliotecă digitală"
                   content={editData?.digital_library_url || ''}
                   type="institution"
-                  entityId={id}
-                  fieldName="digital_library_url"
+                  entityId={id}                  fieldName="digital_library_url"
                   onContentUpdate={handleContentUpdate}
                   placeholder="Introduceți linkul bibliotecii digitale"
                   compact={true}
-                />
-              </div>
-            </StandardCard>
-          </div>
+                />              </div>
+            </DetailCard>
 
-          {/* Right Column - Detailed Information */}
-          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Content and Description */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
-                Descriere și informații detaliate
-              </h3>              <div className="space-y-6">
+            <DetailCard title="Descriere și informații detaliate" icon="fas fa-file-alt">
+              <div className="space-y-6">
                 <EditableTextSection
                   title="Descriere"
                   content={editData?.description || editData?.narrative || ''}
@@ -828,16 +879,12 @@ const InlineEditInstitutionPage = () => {
                   onContentUpdate={handleContentUpdate}
                   placeholder="Introduceți informații despre finanțare"
                   isRichText={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Management and Personnel */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-user-tie text-indigo-500 mr-2"></i>
-                Management și personal
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Management și personal" icon="fas fa-user-tie">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Director general"
                   content={editData?.director || editData?.artistic_director || editData?.general_director || ''}
@@ -902,16 +949,12 @@ const InlineEditInstitutionPage = () => {
                   onContentUpdate={handleContentUpdate}
                   placeholder="Introduceți informații despre management"
                   isRichText={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Structure and Facilities */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-building text-indigo-500 mr-2"></i>
-                Structură și facilități
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Structură și facilități" icon="fas fa-building">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Săli/Scene"
                   content={editData?.stages || ''}
@@ -998,16 +1041,12 @@ const InlineEditInstitutionPage = () => {
                   onContentUpdate={handleContentUpdate}
                   placeholder="Introduceți detalii despre locație"
                   isRichText={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Operations */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-cogs text-indigo-500 mr-2"></i>
-                Operațiuni și program
-              </h3>              <div className="space-y-4">
+            <DetailCard title="Operațiuni și program" icon="fas fa-cogs">
+              <div className="space-y-4">
                 <EditableTextSection
                   title="Program casă de bilete"
                   content={editData?.ticket_office_hours || ''}
@@ -1049,13 +1088,12 @@ const InlineEditInstitutionPage = () => {
                   fieldName="notes"
                   onContentUpdate={handleContentUpdate}
                   placeholder="Introduceți note suplimentare"
-                  isRichText={true}
-                />              </div>
-            </StandardCard>            {/* Gallery Management */}            <UnifiedGallery
+                  isRichText={true}                />              </div>
+            </DetailCard>            {/* Gallery Management */}            <UnifiedGallery
               entityType="institution"
               entityId={editData.id}
-              gallery={gallery}
-              currentMainImage={editData.image || editData.image_url || editData.imageUrl ? { url: editData.image || editData.image_url || editData.imageUrl, id: editData.selectedGalleryImageId } : null}              onGalleryUpdate={(newGallery) => {
+              gallery={combinedGallery}
+              currentMainImage={currentMainImage}              onGalleryUpdate={(newGallery) => {
                 // Update gallery state - don't reload from backend to avoid overwriting changes
                 console.log('🔄 Gallery updated, new count:', newGallery.length);
                 setGallery(newGallery);
@@ -1075,10 +1113,9 @@ const InlineEditInstitutionPage = () => {
               formMode={true}
               selectedGalleryImage={selectedGalleryImage}
               handleSelectFromGallery={handleSelectFromGallery}
-              handleSwitchToUrl={handleSwitchToUrl}
-              imageSourceType={imageSourceType}
+              handleSwitchToUrl={handleSwitchToUrl}              imageSourceType={imageSourceType}
               setImageSourceType={setImageSourceType}
-            /></div>
+            />
         </div>
       </div>
 

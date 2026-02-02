@@ -8,14 +8,15 @@ import SearchTabs from '../components/SearchTabs';
 const SearchPage = () => {
   const [searchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') || '';
-  const category = searchParams.get('category') || 'all';
+  // Acceptă atât 'type' cât și 'category' pentru compatibilitate
+  const category = searchParams.get('type') || searchParams.get('category') || 'all';
   const [loading, setLoading] = useState(true);
   const [results, setResults] = useState({
     productions: [],
     works: [],
     persons: [],
     institutions: []
-  });  const [error, setError] = useState(null);
+  });const [error, setError] = useState(null);
   // eslint-disable-next-line no-unused-vars
   const [prioritizedCategory, setPrioritizedCategory] = useState(null); // Used for search result prioritization
   const [viewType, setViewType] = useState('list'); // 'cards' or 'list' - default to list
@@ -113,15 +114,13 @@ const SearchPage = () => {
           searchQuery.toLowerCase().includes('teatrul');
         
         // NEW: Detect if this is a simple search for a work/production title (single word or short phrase)
-        const isLikelyTitleSearch = !isProbablyPersonName && !isProbablyInstitution && searchQuery.trim().split(' ').length <= 3;
-
-        // Fetch data based on the selected category or all categories
+        const isLikelyTitleSearch = !isProbablyPersonName && !isProbablyInstitution && searchQuery.trim().split(' ').length <= 3;        // Fetch data based on the selected category or all categories
         if (category === 'all' || category === 'productions') {
           console.log('🔍 SearchPage - About to search productions with query:', searchQuery);
           try {
             const productionsData = await apiAdapter.getProductions({ 
               title: searchQuery, 
-              limit: 1000  // Increased from 20 to show ALL results (Hamlet: 54, O noapte furtunoasa: 125)
+              limit: 10000  // Increased to show ALL results (no artificial limit)
             });
             console.log('✅ SearchPage - Productions data received:', productionsData);
             searchResults.productions = productionsData.data || [];
@@ -152,13 +151,12 @@ const SearchPage = () => {
             searchResults.productions = [];
           }
         }
-          
-        if (category === 'all' || category === 'works') {
+            if (category === 'all' || category === 'works') {
           console.log('🔍 SearchPage - About to search works with query:', searchQuery);
           try {
             const worksData = await apiAdapter.getWorks({ 
               title: searchQuery, 
-              limit: 500  // Increased from 20 to show ALL relevant works
+              limit: 10000  // Increased to show ALL relevant works
             });
             console.log('✅ SearchPage - Works data received:', worksData);
             // Filter out invalid works IDs for "Baltagul" search
@@ -194,14 +192,13 @@ const SearchPage = () => {
             console.error('❌ SearchPage - Error fetching works:', worksError);
             searchResults.works = [];          }
         }
-        
-        // ✅ NEW: Add search for PERSONS (was missing!)
+          // ✅ NEW: Add search for PERSONS (was missing!)
         if (category === 'all' || category === 'persons') {
           console.log('🔍 SearchPage - About to search persons with query:', searchQuery);
           try {
             const personsData = await apiAdapter.getPersons({ 
               name: searchQuery, 
-              limit: 500  // Increased from 20 to show ALL relevant persons
+              limit: 10000  // Increased to show ALL relevant persons
             });
             console.log('✅ SearchPage - Persons data received:', personsData);
             searchResults.persons = personsData.data || [];
@@ -210,14 +207,13 @@ const SearchPage = () => {
             searchResults.persons = [];
           }
         }
-        
-        // ✅ NEW: Add search for INSTITUTIONS (was missing!)
+          // ✅ NEW: Add search for INSTITUTIONS (was missing!)
         if (category === 'all' || category === 'institutions') {
           console.log('🔍 SearchPage - About to search institutions with query:', searchQuery);
           try {
             const institutionsData = await apiAdapter.getInstitutions({ 
               name: searchQuery, 
-              limit: 200  // Increased from 20 to show ALL relevant institutions
+              limit: 10000  // Increased to show ALL relevant institutions
             });
             console.log('✅ SearchPage - Institutions data received:', institutionsData);
             searchResults.institutions = institutionsData.data || [];
@@ -645,16 +641,14 @@ const SearchPage = () => {
     };    // Render cards view - matching WorksPage and PersonsPage styling
     if (viewType === 'cards') {
       return (
-        <div className="grid gap-2 sm:gap-3 p-2 sm:p-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {uniqueItems.map(item => (
+        <div className="grid gap-2 sm:gap-3 p-2 sm:p-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">          {uniqueItems.map(item => (
             <StandardCard
               key={`${type}-${item.id}`}
-              className="overflow-hidden h-full cursor-pointer"
+              className="overflow-hidden cursor-pointer"
               hoverable
               noPadding
-              onClick={() => window.location.href = getDetailLink(item, type)}
-            >
-              <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
+              onClick={() => window.location.href = getDetailLink(item, type)}            >
+              <div className="relative h-10 sm:h-12 bg-gradient-to-br from-gray-50 to-sky-50">
                 {getThumbnail(item) !== '/images/profile-placeholder.jpg' ? (
                   <img 
                     src={getThumbnail(item)} 
@@ -662,14 +656,13 @@ const SearchPage = () => {
                     className="w-full h-full object-cover"
                     onError={(e) => {
                       e.target.src = '/images/profile-placeholder.jpg';
-                    }}
-                  />
+                    }}                  />
                 ) : (
-                  <div className="flex justify-center items-center h-full text-gray-300">
-                    {type === 'persons' && <i className="fas fa-user text-2xl sm:text-3xl"></i>}
-                    {type === 'institutions' && <i className="fas fa-building text-2xl sm:text-3xl"></i>}
-                    {type === 'works' && <i className="fas fa-book text-2xl sm:text-3xl"></i>}
-                    {type === 'productions' && <i className="fas fa-theater-masks text-2xl sm:text-3xl"></i>}
+                  <div className="flex justify-center items-center h-10 sm:h-12 text-gray-300">
+                    {type === 'persons' && <i className="fas fa-user text-2xl"></i>}
+                    {type === 'institutions' && <i className="fas fa-building text-2xl"></i>}
+                    {type === 'works' && <i className="fas fa-book text-2xl"></i>}
+                    {type === 'productions' && <i className="fas fa-theater-masks text-2xl"></i>}
                   </div>
                 )}
               </div>
@@ -745,31 +738,9 @@ const SearchPage = () => {
             key={`${type}-${item.id}`} 
             className="border border-gray-200 rounded-lg p-2 sm:p-3 hover:bg-gray-50 transition-colors cursor-pointer max-w-full overflow-hidden"
             onClick={() => window.location.href = getDetailLink(item, type)}
-          >
-            <div className="flex items-start justify-between gap-3">
+          >            <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 flex-1 min-w-0">
-                {/* Image/Logo - More compact sizing */}
-                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                  {getThumbnail(item) !== '/images/profile-placeholder.jpg' ? (
-                    <img 
-                      src={getThumbnail(item)} 
-                      alt={getTitle(item, type)}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        e.target.src = '/images/profile-placeholder.jpg';
-                      }}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      {type === 'persons' && <i className="fas fa-user text-gray-400"></i>}
-                      {type === 'institutions' && <i className="fas fa-building text-gray-400"></i>}
-                      {type === 'works' && <i className="fas fa-book text-gray-400"></i>}
-                      {type === 'productions' && <i className="fas fa-theater-masks text-gray-400"></i>}
-                    </div>
-                  )}
-                </div>
-                
-                {/* Content - More compact text and spacing */}
+                {/* Content - compact text and spacing (no thumbnails in list view) */}
                 <div className="flex-1 min-w-0 space-y-0.5">
                   <h3 className="text-sm font-semibold text-gray-900 truncate">
                     {getTitle(item, type)}
@@ -859,11 +830,12 @@ const SearchPage = () => {
       subtitle={`"${searchQuery}" în ${getCategoryTitle().toLowerCase()}`}
       icon="fas fa-search"
       breadcrumbs={breadcrumbs}
+      fullWidth={true}
     >
-      <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">        {/* Search Tab */}
-        <div className="mb-6">
-          <SearchTabs initialQuery={searchQuery} />
-        </div>
+      {/* Search Tab */}
+      <div className="mb-6">
+        <SearchTabs initialQuery={searchQuery} />
+      </div>
         
         {error && (
           <StandardAlert type="error" message={error} />
@@ -1164,11 +1136,9 @@ const SearchPage = () => {
                     )}
                   </div>
                 )
-              )}
-            </StandardCard>
+              )}            </StandardCard>
           </div>
         )}
-      </div>
     </StandardPageLayout>
   );
 };

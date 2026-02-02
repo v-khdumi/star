@@ -278,11 +278,10 @@ const VocabularyManagement = () => {
                 <i className="fas fa-tags text-gray-400 text-4xl mb-4"></i>
                 <p className="text-gray-500">Nu există elemente de vocabular pentru filtrele selectate</p>
               </div>
-            ) : (
-              <>
+            ) : (              <>
                 {/* Desktop Table */}
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
+                <div className="hidden lg:block">
+                  <table className="w-full divide-y divide-gray-200 table-fixed">
                     <thead className="bg-gray-50">
                       <tr>
                         <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider min-w-0 w-1/4">

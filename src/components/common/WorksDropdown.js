@@ -214,17 +214,15 @@ const WorksDropdown = ({
 
   const displayPlaceholder = maxSelections && selectedWorks.length >= maxSelections 
     ? `Limită atinsă (${maxSelections} lucrări max)`
-    : placeholder;
-  return (
+    : placeholder;  return (
     <div>
       {/* Label */}
-      <label className={`block ${compact ? 'text-xs' : 'text-sm'} font-medium text-gray-700 mb-1`}>
+      <label className={`block text-left ${compact ? 'text-xs' : 'text-sm'} font-medium text-gray-700 mb-1`}>
         {label}
         {required && <span className="text-red-500 ml-1">*</span>}
       </label>      {/* Dropdown container */}
       <div className="relative" ref={dropdownRef}>
-        {/* Search input / trigger */}
-        <div className="relative">
+        {/* Search input / trigger */}        <div className="relative">
           <input
             ref={searchInputRef}
             type="text"
@@ -235,10 +233,10 @@ const WorksDropdown = ({
             placeholder={displayPlaceholder}
             disabled={disabled || (maxSelections && selectedWorks.length >= maxSelections)}
             className={`
-              w-full border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent transition-colors
-              py-1.5 px-2 text-xs
+              w-full border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-colors shadow-sm hover:border-gray-400
+              py-2 px-3 text-sm
               ${disabled ? 'bg-gray-50 cursor-not-allowed' : ''}
-              ${error ? 'border-red-500 ring-red-100' : ''}
+              ${error ? 'border-red-500 ring-1 ring-red-100' : ''}
               ${showCreateButton && canCreateNew && !disabled ? 'pr-16' : 'pr-8'}
             `}
           />
@@ -286,14 +284,13 @@ const WorksDropdown = ({
 
         {/* Dropdown list */}
         {isOpen && (
-          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
-            {loading && availableWorks.length === 0 ? (
-              <div className="px-3 py-2 text-sm text-gray-500 text-center">
+          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">            {loading && availableWorks.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-gray-500 text-left">
                 <i className="fas fa-spinner fa-spin mr-2"></i>
                 Se încarcă lucrările...
-              </div>            ) : availableWorks.length === 0 ? (
-              <div className="px-3 py-2">
-                <div className={`text-gray-500 mb-2 ${compact ? 'text-xs' : 'text-sm'} text-center`}>
+              </div>) : availableWorks.length === 0 ? (
+              <div className="px-3 py-2 text-left">
+                <div className={`text-gray-500 mb-2 ${compact ? 'text-xs' : 'text-sm'}`}>
                   Nu s-au găsit lucrări{searchTerm.trim() && ` pentru "${searchTerm.trim()}"`}
                 </div>
                 {showCreateButton && canCreateNew && searchTerm.trim() && (
@@ -316,19 +313,18 @@ const WorksDropdown = ({
                   const isSelected = selectedWorks.find(w => w.id === work.id);
                   const isDisabled = maxSelections && !isSelected && selectedWorks.length >= maxSelections;
                   
-                  return (
-                    <div
+                  return (                    <div
                       key={work.id}
                       onClick={() => !isDisabled && handleWorkSelect(work)}
                       className={`
-                        px-3 py-2 cursor-pointer border-b border-gray-100 last:border-b-0
+                        px-3 py-2 cursor-pointer border-b border-gray-100 last:border-b-0 text-left
                         ${isSelected ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50'}
                         ${isDisabled ? 'opacity-50 cursor-not-allowed' : ''}
                         transition-colors duration-150
                       `}
-                    >                      <div className="flex items-center justify-between">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
+                    >                      <div className="flex items-center justify-start">
+                        <div className="flex-1 min-w-0 text-left">
+                          <div className="flex items-center gap-2 flex-wrap justify-start">
                             {work.category_name && (
                               <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-700 rounded flex-shrink-0">
                                 {work.category_name}

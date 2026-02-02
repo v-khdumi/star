@@ -1,9 +1,11 @@
-const express = require('express');
+﻿const express = require('express');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
+const { Pool } = require('pg');
 const config = require('../config');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const multer = require('multer');
+const fieldMappings = require('../data/fieldMappings');
 require('fs');
 require('path');
 
@@ -330,10 +332,1264 @@ router.get('/dashboard/completeness', async (req, res) => {
     res.json({
       success: true,
       data: result.rows
-    });
-  } catch (error) {
+    });  } catch (error) {
     console.error('Error fetching data completeness:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch data completeness' });
+  }
+});
+
+// ============= NOTIFICATIONS SYSTEM =============
+
+// Ensure notifications table exists
+const ensureNotificationsTable = async () => {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS admin_notifications (
+        id SERIAL PRIMARY KEY,
+        type VARCHAR(50) NOT NULL DEFAULT 'system',
+        title VARCHAR(255) NOT NULL,
+        message TEXT,
+        status VARCHAR(20) DEFAULT 'unread',
+        priority VARCHAR(20) DEFAULT 'info',
+        related_entity_type VARCHAR(50),
+        related_entity_id INTEGER,
+        user_id INTEGER,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        read_at TIMESTAMP,
+        metadata JSONB
+      )
+    `);
+  } catch (error) {
+    console.error('Error creating notifications table:', error);
+  }
+};
+
+// Ensure content_approvals table exists
+const ensureContentApprovalsTable = async () => {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS content_approvals (
+        id SERIAL PRIMARY KEY,
+        entity_type VARCHAR(50) NOT NULL,
+        entity_id INTEGER NOT NULL,
+        action_type VARCHAR(50) NOT NULL DEFAULT 'create',
+        submitted_by INTEGER NOT NULL,
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        status VARCHAR(20) DEFAULT 'pending',
+        reviewed_by INTEGER,
+        reviewed_at TIMESTAMP,
+        review_notes TEXT,
+        changes_data JSONB,
+        entity_title VARCHAR(255)
+      )
+    `);
+  } catch (error) {
+    console.error('Error creating content_approvals table:', error);
+  }
+};
+
+// Initialize tables on startup
+ensureNotificationsTable();
+ensureContentApprovalsTable();
+
+// Get notifications for admin panel (real data from DB)
+router.get('/notifications', async (req, res) => {
+  try {
+    console.log('🔔 Admin notifications requested by user:', req.user?.email);
+    
+    const { status = 'all', limit = 50 } = req.query;
+    
+    // Build query based on status filter
+    let whereClause = '';
+    if (status !== 'all') {
+      whereClause = `WHERE status = '${status}'`;
+    }
+    
+    // Get notifications from multiple sources:
+    // 1. User registrations
+    // 2. System events (from admin_notifications table if exists)
+    
+    const notifications = [];
+    
+    // 1. Get recent user registrations as notifications
+    const userNotificationsQuery = `
+      SELECT 
+        id,
+        'user_registration' as type,
+        CONCAT('Utilizator nou: ', first_name, ' ', last_name) as title,
+        CONCAT('Email: ', email, ' | Rol: ', COALESCE(role, 'Editor')) as message,
+        CASE WHEN status = 'pending' THEN 'unread' ELSE 'read' END as status,
+        CASE 
+          WHEN status = 'pending' THEN 'warning'
+          WHEN status = 'active' THEN 'success'
+          ELSE 'info'
+        END as priority,
+        created_at,
+        NULL as read_at
+      FROM users 
+      WHERE role != 'Administrator'
+      ORDER BY created_at DESC
+      LIMIT 20
+    `;
+    
+    try {
+      const usersResult = await pool.query(userNotificationsQuery);
+      notifications.push(...usersResult.rows.map((row, idx) => ({
+        ...row,
+        id: `user_${row.id}`,
+        source: 'users'
+      })));
+    } catch (err) {
+      console.log('Could not fetch user notifications:', err.message);
+    }
+    
+    // 2. Get notifications from admin_notifications table
+    try {
+      const adminNotifQuery = `
+        SELECT * FROM admin_notifications 
+        ${whereClause}
+        ORDER BY created_at DESC 
+        LIMIT ${parseInt(limit)}
+      `;
+      const adminResult = await pool.query(adminNotifQuery);
+      notifications.push(...adminResult.rows.map(row => ({
+        ...row,
+        source: 'admin_notifications'
+      })));
+    } catch (err) {
+      console.log('Admin notifications table may not exist yet:', err.message);
+    }
+    
+    // 3. Get vocabulary requests as notifications
+    try {
+      const vocabQuery = `
+        SELECT 
+          vr.id,
+          'vocabulary_request' as type,
+          CONCAT('Cerere vocabular: ', vr.requested_value) as title,
+          CONCAT('Tip: ', vr.entity_type, ' / ', vr.request_type, ' - de la utilizator #', vr.user_id) as message,
+          CASE WHEN vr.status = 'pending' THEN 'unread' ELSE 'read' END as status,
+          'info' as priority,
+          vr.created_at,
+          CASE WHEN vr.status != 'pending' THEN vr.updated_at ELSE NULL END as read_at
+        FROM vocabulary_requests vr
+        WHERE vr.status = 'pending'
+        ORDER BY vr.created_at DESC
+        LIMIT 10
+      `;
+      const vocabResult = await pool.query(vocabQuery);
+      notifications.push(...vocabResult.rows.map(row => ({
+        ...row,
+        id: `vocab_${row.id}`,
+        source: 'vocabulary_requests'
+      })));
+    } catch (err) {
+      console.log('Could not fetch vocabulary notifications:', err.message);
+    }
+    
+    // Sort all notifications by date
+    notifications.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    
+    // Filter by status if needed
+    let filteredNotifications = notifications;
+    if (status !== 'all') {
+      filteredNotifications = notifications.filter(n => n.status === status);
+    }
+    
+    // Apply limit
+    const limitedNotifications = filteredNotifications.slice(0, parseInt(limit));
+    
+    // Count unread
+    const unreadCount = notifications.filter(n => n.status === 'unread').length;
+
+    res.json({
+      success: true,
+      data: limitedNotifications,
+      counts: {
+        total: notifications.length,
+        unread: unreadCount,
+        read: notifications.length - unreadCount
+      },
+      meta: {
+        total: filteredNotifications.length,
+        unread: unreadCount
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching notifications:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch notifications',
+      details: error.message 
+    });
+  }
+});
+
+// Mark notification as read
+router.post('/notifications/:id/read', async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    // Handle different notification sources
+    if (id.startsWith('user_')) {
+      // User registration notification - mark user as reviewed
+      const userId = id.replace('user_', '');
+      // We don't actually change anything for user notifications
+      res.json({ success: true, message: 'Notification marked as read' });
+    } else if (id.startsWith('vocab_')) {
+      // Vocabulary request - handled separately
+      res.json({ success: true, message: 'Vocabulary notification acknowledged' });
+    } else {
+      // Admin notification from table
+      await pool.query(
+        'UPDATE admin_notifications SET status = $1, read_at = NOW() WHERE id = $2',
+        ['read', id]
+      );
+      res.json({ success: true, message: 'Notification marked as read' });
+    }
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ success: false, error: 'Failed to mark as read' });
+  }
+});
+
+// Mark all notifications as read
+router.post('/notifications/mark-all-read', async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE admin_notifications SET status = $1, read_at = NOW() WHERE status = $2',
+      ['read', 'unread']
+    );
+    res.json({ success: true, message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('Error marking all as read:', error);
+    res.status(500).json({ success: false, error: 'Failed to mark all as read' });
+  }
+});
+
+// ============= VOCABULARY REQUESTS =============
+
+// Get vocabulary requests for admin
+router.get('/vocabulary-requests', async (req, res) => {
+  console.log('📚 Fetching vocabulary requests for admin');
+  
+  const { status = 'all', page = 1, limit = 20 } = req.query;
+  const pageNum = parseInt(page) || 1;
+  const limitNum = parseInt(limit) || 20;
+  const offset = (pageNum - 1) * limitNum;
+  
+  // Ensure table exists
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS vocabulary_requests (
+        id SERIAL PRIMARY KEY,
+        entity_type VARCHAR(50) NOT NULL DEFAULT 'general',
+        request_type VARCHAR(50) NOT NULL DEFAULT 'add',
+        requested_value VARCHAR(255) NOT NULL,
+        description TEXT,
+        user_id INTEGER,
+        status VARCHAR(20) DEFAULT 'pending',
+        reviewed_by INTEGER,
+        review_notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    console.log('✅ vocabulary_requests table ensured');
+  } catch (tableError) {
+    console.log('⚠️ Could not create vocabulary_requests table:', tableError.message);
+  }
+  
+  try {
+    // Get total count
+    let total = 0;
+    try {
+      const countQuery = status !== 'all' 
+        ? 'SELECT COUNT(*) as total FROM vocabulary_requests WHERE status = $1'
+        : 'SELECT COUNT(*) as total FROM vocabulary_requests';
+      const countResult = await pool.query(countQuery, status !== 'all' ? [status] : []);
+      total = parseInt(countResult.rows[0]?.total || 0);
+      console.log(`📚 Total vocabulary requests: ${total}`);
+    } catch (countError) {
+      console.log('⚠️ Count query error:', countError.message);
+    }
+    
+    // Get requests with user info
+    let data = [];
+    try {
+      let query;
+      let params;
+      
+      if (status !== 'all') {
+        query = `
+          SELECT 
+            vr.*,
+            u.email as user_email,
+            u.first_name as user_first_name,
+            u.last_name as user_last_name,
+            reviewer.email as reviewer_email
+          FROM vocabulary_requests vr
+          LEFT JOIN __users u ON vr.user_id = u.id
+          LEFT JOIN __users reviewer ON vr.reviewed_by = reviewer.id
+          WHERE vr.status = $1
+          ORDER BY 
+            CASE WHEN vr.status = 'pending' THEN 0 ELSE 1 END,
+            vr.created_at DESC
+          LIMIT $2 OFFSET $3
+        `;
+        params = [status, limitNum, offset];
+      } else {
+        query = `
+          SELECT 
+            vr.*,
+            u.email as user_email,
+            u.first_name as user_first_name,
+            u.last_name as user_last_name,
+            reviewer.email as reviewer_email
+          FROM vocabulary_requests vr
+          LEFT JOIN __users u ON vr.user_id = u.id
+          LEFT JOIN __users reviewer ON vr.reviewed_by = reviewer.id
+          ORDER BY 
+            CASE WHEN vr.status = 'pending' THEN 0 ELSE 1 END,
+            vr.created_at DESC
+          LIMIT $1 OFFSET $2
+        `;
+        params = [limitNum, offset];
+      }
+      
+      const result = await pool.query(query, params);
+      data = result.rows;
+      console.log(`📚 Found ${data.length} vocabulary requests`);
+    } catch (queryError) {
+      console.error('❌ Query error:', queryError.message);
+    }
+    
+    res.json({
+      success: true,
+      data: data,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: total,
+        totalPages: Math.ceil(total / limitNum) || 1
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching vocabulary requests:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch vocabulary requests',
+      details: error.message 
+    });
+  }
+});
+
+// ============= VOCABULARY ITEMS (for VocabularyManagement page) =============
+
+// Get vocabulary items (genres, types, categories, etc.)
+router.get('/vocabulary-items', async (req, res) => {
+  console.log('📖 Fetching vocabulary items for admin');
+  
+  const { page = 1, limit = 20, type = 'all' } = req.query;
+  const pageNum = parseInt(page) || 1;
+  const limitNum = parseInt(limit) || 20;
+  const offset = (pageNum - 1) * limitNum;
+  
+  try {
+    // Get vocabulary items from multiple tables
+    const vocabularyItems = [];
+    
+    // Get genres
+    try {
+      const genresResult = await pool.query(`
+        SELECT id, name_ro as name, name_en, 'genre' as type, 'Genres' as category
+        FROM __genre 
+        ORDER BY name_ro
+        LIMIT 100
+      `);
+      vocabularyItems.push(...genresResult.rows);
+    } catch (e) {
+      console.log('Could not fetch genres:', e.message);
+    }
+    
+    // Get production types
+    try {
+      const typesResult = await pool.query(`
+        SELECT id, name_ro as name, name_en, 'production_type' as type, 'Production Types' as category
+        FROM __type 
+        ORDER BY name_ro
+        LIMIT 100
+      `);
+      vocabularyItems.push(...typesResult.rows);
+    } catch (e) {
+      console.log('Could not fetch types:', e.message);
+    }
+    
+    // Get categories
+    try {
+      const categoriesResult = await pool.query(`
+        SELECT id, name_ro as name, name_en, 'category' as type, 'Categories' as category
+        FROM __category 
+        ORDER BY name_ro
+        LIMIT 100
+      `);
+      vocabularyItems.push(...categoriesResult.rows);
+    } catch (e) {
+      console.log('Could not fetch categories:', e.message);
+    }
+    
+    // Get professions/roles
+    try {
+      const professionsResult = await pool.query(`
+        SELECT id, name_ro as name, name_en, 'profession' as type, 'Professions' as category
+        FROM __profession 
+        ORDER BY name_ro
+        LIMIT 100
+      `);
+      vocabularyItems.push(...professionsResult.rows);
+    } catch (e) {
+      console.log('Could not fetch professions:', e.message);
+    }
+    
+    // Filter by type if specified
+    let filteredItems = vocabularyItems;
+    if (type !== 'all') {
+      filteredItems = vocabularyItems.filter(item => item.type === type);
+    }
+    
+    // Apply pagination
+    const total = filteredItems.length;
+    const paginatedItems = filteredItems.slice(offset, offset + limitNum);
+    
+    console.log(`📖 Found ${paginatedItems.length} vocabulary items (total: ${total})`);
+    
+    res.json({
+      success: true,
+      data: paginatedItems,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: total,
+        totalPages: Math.ceil(total / limitNum) || 1
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching vocabulary items:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch vocabulary items',
+      details: error.message 
+    });
+  }
+});
+
+// ============= ADMIN CONFIG =============
+
+// Get admin configuration
+router.get('/config', async (req, res) => {
+  console.log('⚙️ Fetching admin configuration');
+  
+  try {
+    // Return default configuration
+    res.json({
+      success: true,
+      data: {
+        allowUserRegistration: true,
+        requireEmailVerification: false,
+        defaultUserRole: 'Editor',
+        maxUploadSize: 10 * 1024 * 1024, // 10MB
+        supportedImageFormats: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
+        features: {
+          aiEnabled: true,
+          blogEnabled: true,
+          vocabularyManagement: true
+        }
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching admin config:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch admin configuration' 
+    });
+  }
+});
+
+// ============= BLOG MANAGEMENT =============
+
+// Ensure blog tables exist
+async function ensureBlogTables() {
+  try {
+    // Create blog_categories if not exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS blog_categories (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        slug VARCHAR(100) UNIQUE NOT NULL,
+        description TEXT,
+        color VARCHAR(20) DEFAULT '#3b82f6',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    // Create blog_posts if not exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS blog_posts (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        slug VARCHAR(255) UNIQUE NOT NULL,
+        excerpt TEXT,
+        content TEXT,
+        featured_image VARCHAR(500),
+        category_id INTEGER REFERENCES blog_categories(id),
+        author_id INTEGER,
+        status VARCHAR(20) DEFAULT 'draft',
+        tags TEXT[],
+        is_featured BOOLEAN DEFAULT false,
+        view_count INTEGER DEFAULT 0,
+        published_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    // Check if blog_posts table has id column (fix for tables created without id)
+    const columnCheck = await pool.query(`
+      SELECT column_name FROM information_schema.columns 
+      WHERE table_name = 'blog_posts' AND column_name = 'id'
+    `);
+    
+    if (columnCheck.rows.length === 0) {
+      console.log('⚠️ blog_posts table missing id column, attempting to fix...');
+      // Add id column if missing
+      await pool.query(`ALTER TABLE blog_posts ADD COLUMN id SERIAL PRIMARY KEY`);
+      console.log('✅ Added id column to blog_posts');
+    }
+    
+    console.log('✅ Blog tables ensured');
+  } catch (error) {
+    console.log('⚠️ Could not create blog tables:', error.message);
+  }
+}
+
+// Call on startup
+ensureBlogTables();
+
+// Diagnostic endpoint - check blog_posts table structure
+router.get('/blog/diagnose', async (req, res) => {
+  console.log('🔍 Diagnosing blog_posts table');
+  
+  try {
+    // Check table columns
+    const columnsResult = await pool.query(`
+      SELECT column_name, data_type, is_nullable, column_default
+      FROM information_schema.columns 
+      WHERE table_name = 'blog_posts'
+      ORDER BY ordinal_position
+    `);
+    
+    // Get sample data
+    const sampleResult = await pool.query(`SELECT * FROM blog_posts LIMIT 5`);
+    
+    res.json({
+      success: true,
+      columns: columnsResult.rows,
+      sampleData: sampleResult.rows,
+      sampleCount: sampleResult.rows.length
+    });
+  } catch (error) {
+    console.error('❌ Error diagnosing blog_posts:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Repair blog_posts table - fix missing IDs
+router.post('/blog/repair', async (req, res) => {
+  console.log('🔧 Repairing blog_posts table');
+  
+  try {
+    // Check if id column exists
+    const columnCheck = await pool.query(`
+      SELECT column_name, data_type, column_default
+      FROM information_schema.columns 
+      WHERE table_name = 'blog_posts' AND column_name = 'id'
+    `);
+    
+    if (columnCheck.rows.length === 0) {
+      // No id column - need to recreate table or add column
+      console.log('⚠️ blog_posts table has no id column, attempting to add...');
+      
+      // First, backup existing data
+      const existingPosts = await pool.query('SELECT * FROM blog_posts');
+      console.log(`📦 Backing up ${existingPosts.rows.length} posts`);
+      
+      // Drop and recreate table
+      await pool.query('DROP TABLE IF EXISTS blog_post_images');
+      await pool.query('DROP TABLE IF EXISTS blog_posts');
+      
+      // Recreate with proper structure
+      await pool.query(`
+        CREATE TABLE blog_posts (
+          id SERIAL PRIMARY KEY,
+          title VARCHAR(255) NOT NULL,
+          slug VARCHAR(255) UNIQUE NOT NULL,
+          excerpt TEXT,
+          content TEXT,
+          featured_image VARCHAR(500),
+          category_id INTEGER,
+          author_id INTEGER,
+          status VARCHAR(20) DEFAULT 'draft',
+          tags TEXT[],
+          is_featured BOOLEAN DEFAULT false,
+          view_count INTEGER DEFAULT 0,
+          published_at TIMESTAMP,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      console.log('✅ Recreated blog_posts table with id column');
+      
+      // Restore data
+      for (const post of existingPosts.rows) {
+        await pool.query(`
+          INSERT INTO blog_posts (title, slug, excerpt, content, featured_image, category_id, author_id, status, tags, is_featured, view_count, published_at, created_at, updated_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        `, [
+          post.title, post.slug, post.excerpt, post.content, post.featured_image,
+          post.category_id, post.author_id, post.status, post.tags, post.is_featured,
+          post.view_count || 0, post.published_at, post.created_at, post.updated_at
+        ]);
+      }
+      console.log(`✅ Restored ${existingPosts.rows.length} posts with new IDs`);
+      
+      return res.json({
+        success: true,
+        message: `Table recreated and ${existingPosts.rows.length} posts restored with new IDs`,
+        action: 'recreated'
+      });
+    }
+    
+    // id column exists - check for posts with null id
+    const nullIdPosts = await pool.query('SELECT COUNT(*) FROM blog_posts WHERE id IS NULL');
+    const nullCount = parseInt(nullIdPosts.rows[0].count);
+    
+    if (nullCount > 0) {
+      console.log(`⚠️ Found ${nullCount} posts with null ID`);
+      
+      // This shouldn't happen with SERIAL, but if it does, we need to fix it
+      // Get max id and update null rows
+      const maxIdResult = await pool.query('SELECT COALESCE(MAX(id), 0) as max_id FROM blog_posts WHERE id IS NOT NULL');
+      let nextId = parseInt(maxIdResult.rows[0].max_id) + 1;
+      
+      const nullPosts = await pool.query('SELECT ctid FROM blog_posts WHERE id IS NULL');
+      for (const post of nullPosts.rows) {
+        await pool.query('UPDATE blog_posts SET id = $1 WHERE ctid = $2', [nextId, post.ctid]);
+        nextId++;
+      }
+      
+      return res.json({
+        success: true,
+        message: `Fixed ${nullCount} posts with null IDs`,
+        action: 'fixed_null_ids'
+      });
+    }
+    
+    // Check if id column has proper serial/sequence
+    const idColumnInfo = columnCheck.rows[0];
+    console.log('📊 ID column info:', idColumnInfo);
+    
+    res.json({
+      success: true,
+      message: 'Table structure looks correct',
+      columnInfo: idColumnInfo,
+      action: 'no_action_needed'
+    });
+  } catch (error) {
+    console.error('❌ Error repairing blog_posts:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Get all blog posts (admin)
+router.get('/blog/posts', async (req, res) => {
+  console.log('📜 Fetching blog posts for admin');
+  
+  const { page = 1, limit = 20, status = 'all', category, search } = req.query;
+  const pageNum = parseInt(page) || 1;
+  const limitNum = parseInt(limit) || 20;
+  const offset = (pageNum - 1) * limitNum;
+  
+  try {
+    // Ensure tables exist
+    await ensureBlogTables();
+    
+    // Build WHERE clause
+    let whereConditions = [];
+    let params = [];
+    let paramCount = 0;
+    
+    if (status !== 'all') {
+      paramCount++;
+      whereConditions.push(`bp.status = $${paramCount}`);
+      params.push(status);
+    }
+    
+    if (category) {
+      paramCount++;
+      whereConditions.push(`bc.slug = $${paramCount}`);
+      params.push(category);
+    }
+    
+    if (search) {
+      paramCount++;
+      whereConditions.push(`(bp.title ILIKE $${paramCount} OR bp.excerpt ILIKE $${paramCount})`);
+      params.push(`%${search}%`);
+    }
+    
+    const whereClause = whereConditions.length > 0 ? 'WHERE ' + whereConditions.join(' AND ') : '';
+    
+    // Get total count
+    let total = 0;
+    try {
+      const countResult = await pool.query(
+        `SELECT COUNT(*) as total FROM blog_posts bp 
+         LEFT JOIN blog_categories bc ON bp.category_id = bc.id 
+         ${whereClause}`,
+        params
+      );
+      total = parseInt(countResult.rows[0]?.total || 0);
+    } catch (countError) {
+      console.log('Count error:', countError.message);
+    }
+    
+    // Get posts with author and category info
+    params.push(limitNum, offset);
+    const query = `
+      SELECT 
+        bp.*,
+        bc.name as category_name,
+        bc.slug as category_slug,
+        bc.color as category_color,
+        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as author_name,
+        u.email as author_email
+      FROM blog_posts bp
+      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
+      LEFT JOIN __users u ON bp.author_id = u.id
+      ${whereClause}
+      ORDER BY bp.created_at DESC
+      LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}
+    `;
+    
+    const result = await pool.query(query, params);
+    console.log(`📜 Found ${result.rows.length} blog posts`);
+    
+    // Log post IDs for debugging
+    if (result.rows.length > 0) {
+      console.log('📜 Blog posts IDs:', result.rows.map(p => ({ id: p.id, title: p.title })));
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: total,
+        totalPages: Math.ceil(total / limitNum) || 1
+      }
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog posts:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch blog posts',
+      details: error.message 
+    });
+  }
+});
+
+// Get single blog post by ID (admin)
+router.get('/blog/posts/:id', async (req, res) => {
+  const { id } = req.params;
+  console.log(`📜 Fetching blog post ${id}`);
+  
+  try {
+    const query = `
+      SELECT 
+        bp.*,
+        bc.name as category_name,
+        bc.slug as category_slug,
+        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as author_name,
+        u.email as author_email
+      FROM blog_posts bp
+      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
+      LEFT JOIN __users u ON bp.author_id = u.id
+      WHERE bp.id = $1
+    `;
+    
+    const result = await pool.query(query, [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    
+    res.json({
+      success: true,
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('❌ Error fetching blog post:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch blog post' });
+  }
+});
+
+// Create blog post (admin)
+router.post('/blog/posts', async (req, res) => {
+  console.log('📜 Creating new blog post');
+  
+  const { title, slug, excerpt, content, featured_image, category_id, tags, is_featured, status } = req.body;
+  const authorId = req.user?.id || null;
+  
+  // Generate slug if not provided
+  const postSlug = slug || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  
+  try {
+    const query = `
+      INSERT INTO blog_posts (title, slug, excerpt, content, featured_image, category_id, author_id, tags, is_featured, status, published_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING *
+    `;
+    
+    const publishedAt = status === 'published' ? new Date() : null;
+    const result = await pool.query(query, [
+      title, postSlug, excerpt, content, featured_image, category_id, authorId, tags || [], is_featured || false, status || 'draft', publishedAt
+    ]);
+    
+    console.log(`✅ Blog post created: ${result.rows[0].id}`);
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error creating blog post:', error);
+    res.status(500).json({ success: false, error: 'Failed to create blog post', details: error.message });
+  }
+});
+
+// Update blog post (admin)
+router.put('/blog/posts/:id', async (req, res) => {
+  const { id } = req.params;
+  const { title, slug, excerpt, content, featured_image, category_id, tags, is_featured, status } = req.body;
+  
+  console.log(`📜 Updating blog post ${id}`);
+  
+  try {
+    // Get current post to check if publishing for first time
+    const currentPost = await pool.query('SELECT * FROM blog_posts WHERE id = $1', [id]);
+    if (currentPost.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    
+    const wasPublished = currentPost.rows[0].status === 'published';
+    const isNowPublished = status === 'published';
+    const publishedAt = (!wasPublished && isNowPublished) ? new Date() : currentPost.rows[0].published_at;
+    
+    const query = `
+      UPDATE blog_posts 
+      SET title = $1, slug = $2, excerpt = $3, content = $4, featured_image = $5, 
+          category_id = $6, tags = $7, is_featured = $8, status = $9, 
+          published_at = $10, updated_at = NOW()
+      WHERE id = $11
+      RETURNING *
+    `;
+    
+    const result = await pool.query(query, [
+      title, slug, excerpt, content, featured_image, category_id, tags || [], is_featured || false, status, publishedAt, id
+    ]);
+    
+    console.log(`✅ Blog post updated: ${id}`);
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error updating blog post:', error);
+    res.status(500).json({ success: false, error: 'Failed to update blog post', details: error.message });
+  }
+});
+
+// Delete blog post (admin)
+router.delete('/blog/posts/:id', async (req, res) => {
+  const { id } = req.params;
+  console.log(`📜 Deleting blog post ${id}, type: ${typeof id}`);
+  
+  // Validate ID
+  const postId = parseInt(id);
+  if (isNaN(postId)) {
+    console.error('❌ Invalid blog post ID:', id);
+    return res.status(400).json({ success: false, error: 'Invalid post ID' });
+  }
+  
+  try {
+    // First, delete any related images (if table exists)
+    try {
+      await pool.query('DELETE FROM blog_post_images WHERE blog_post_id = $1', [postId]);
+      console.log(`✅ Deleted related images for post ${postId}`);
+    } catch (imgError) {
+      // Table might not exist, that's OK
+      console.log('Note: Could not delete blog_post_images (table may not exist):', imgError.message);
+    }
+    
+    // Now delete the blog post
+    const result = await pool.query('DELETE FROM blog_posts WHERE id = $1 RETURNING *', [postId]);
+    
+    if (result.rows.length === 0) {
+      console.log(`⚠️ Blog post not found: ${postId}`);
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    
+    console.log(`✅ Blog post deleted: ${postId}`, result.rows[0]);
+    res.json({ success: true, message: 'Blog post deleted successfully' });
+  } catch (error) {
+    console.error('❌ Error deleting blog post:', error);
+    console.error('❌ Error details:', error.message, error.code);
+    res.status(500).json({ success: false, error: 'Failed to delete blog post', details: error.message });
+  }
+});
+
+// Publish blog post
+router.patch('/blog/posts/:id/publish', async (req, res) => {
+  const { id } = req.params;
+  console.log(`📜 Publishing blog post ${id}`);
+  
+  try {
+    const result = await pool.query(
+      `UPDATE blog_posts SET status = 'published', published_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error publishing blog post:', error);
+    res.status(500).json({ success: false, error: 'Failed to publish blog post' });
+  }
+});
+
+// Unpublish blog post
+router.patch('/blog/posts/:id/unpublish', async (req, res) => {
+  const { id } = req.params;
+  console.log(`📜 Unpublishing blog post ${id}`);
+  
+  try {
+    const result = await pool.query(
+      `UPDATE blog_posts SET status = 'draft', updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id]
+    );
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Blog post not found' });
+    }
+    
+    res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('❌ Error unpublishing blog post:', error);
+    res.status(500).json({ success: false, error: 'Failed to unpublish blog post' });
+  }
+});
+
+// Get blog categories (admin)
+router.get('/blog/categories', async (req, res) => {
+  console.log('📜 Fetching blog categories');
+  
+  try {
+    const result = await pool.query('SELECT * FROM blog_categories ORDER BY name');
+    res.json({ success: true, data: result.rows });
+  } catch (error) {
+    console.error('❌ Error fetching blog categories:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch categories' });
+  }
+});
+
+// Approve vocabulary request
+router.post('/vocabulary-requests/:id/approve', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const reviewerId = req.user?.id;
+    
+    // Update request status
+    const updateQuery = `
+      UPDATE vocabulary_requests 
+      SET status = 'approved', 
+          reviewed_by = $1, 
+          review_notes = $2,
+          updated_at = NOW()
+      WHERE id = $3
+      RETURNING *
+    `;
+    
+    const result = await pool.query(updateQuery, [reviewerId, review_notes, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Request not found' });
+    }
+    
+    const request = result.rows[0];
+    
+    // TODO: Add the approved value to the actual vocabulary table
+    // This depends on the entity_type and request_type
+    // For example, if it's a new genre for productions, add it to __genre table
+    
+    // Create notification for the user who made the request
+    try {
+      await pool.query(`
+        INSERT INTO admin_notifications (type, title, message, user_id, priority)
+        VALUES ($1, $2, $3, $4, $5)
+      `, [
+        'vocabulary_approved',
+        'Cererea ta de vocabular a fost aprobată',
+        `Valoarea "${request.requested_value}" a fost adăugată în sistem.`,
+        request.user_id,
+        'success'
+      ]);
+    } catch (notifError) {
+      console.log('Could not create notification:', notifError.message);
+    }
+    
+    res.json({ 
+      success: true, 
+      message: 'Vocabulary request approved',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error approving vocabulary request:', error);
+    res.status(500).json({ success: false, error: 'Failed to approve request' });
+  }
+});
+
+// Reject vocabulary request
+router.post('/vocabulary-requests/:id/reject', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const reviewerId = req.user?.id;
+    
+    const updateQuery = `
+      UPDATE vocabulary_requests 
+      SET status = 'rejected', 
+          reviewed_by = $1, 
+          review_notes = $2,
+          updated_at = NOW()
+      WHERE id = $3
+      RETURNING *
+    `;
+    
+    const result = await pool.query(updateQuery, [reviewerId, review_notes, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Request not found' });
+    }
+    
+    const request = result.rows[0];
+    
+    // Create notification for the user
+    try {
+      await pool.query(`
+        INSERT INTO admin_notifications (type, title, message, user_id, priority)
+        VALUES ($1, $2, $3, $4, $5)
+      `, [
+        'vocabulary_rejected',
+        'Cererea ta de vocabular a fost respinsă',
+        `Valoarea "${request.requested_value}" nu a fost aprobată. ${review_notes ? 'Motiv: ' + review_notes : ''}`,
+        request.user_id,
+        'warning'
+      ]);
+    } catch (notifError) {
+      console.log('Could not create notification:', notifError.message);
+    }
+    
+    res.json({ 
+      success: true, 
+      message: 'Vocabulary request rejected',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error rejecting vocabulary request:', error);
+    res.status(500).json({ success: false, error: 'Failed to reject request' });
+  }
+});
+
+// ============= CONTENT APPROVALS =============
+
+// Get content approvals for admin
+router.get('/content-approvals', async (req, res) => {
+  try {
+    console.log('📝 Fetching content approvals for admin');
+    
+    const { status = 'all', page = 1, limit = 20 } = req.query;
+    const offset = (parseInt(page) - 1) * parseInt(limit);
+    
+    // Build query
+    let whereClause = '';
+    if (status !== 'all') {
+      whereClause = `WHERE ca.status = '${status}'`;
+    }
+    
+    // Get total count
+    const countQuery = `SELECT COUNT(*) as total FROM content_approvals ca ${whereClause}`;
+    let total = 0;
+    try {
+      const countResult = await pool.query(countQuery);
+      total = parseInt(countResult.rows[0].total);
+    } catch (err) {
+      console.log('Content approvals table may not exist yet');
+    }
+    
+    // Get approvals with user info
+    const query = `
+      SELECT 
+        ca.*,
+        u.email as submitter_email,
+        u.first_name as submitter_first_name,
+        u.last_name as submitter_last_name,
+        reviewer.email as reviewer_email
+      FROM content_approvals ca
+      LEFT JOIN __users u ON ca.submitted_by = u.id
+      LEFT JOIN __users reviewer ON ca.reviewed_by = reviewer.id
+      ${whereClause}
+      ORDER BY 
+        CASE WHEN ca.status = 'pending' THEN 0 ELSE 1 END,
+        ca.submitted_at DESC
+      LIMIT ${parseInt(limit)} OFFSET ${offset}
+    `;
+    
+    let data = [];
+    try {
+      const result = await pool.query(query);
+      data = result.rows;
+    } catch (err) {
+      console.log('Could not fetch content approvals:', err.message);
+    }
+    
+    res.json({
+      success: true,
+      data: data,
+      pagination: {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        total: total,
+        totalPages: Math.ceil(total / parseInt(limit))
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching content approvals:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: 'Failed to fetch content approvals',
+      details: error.message 
+    });
+  }
+});
+
+// Approve content
+router.post('/content-approvals/:id/approve', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const reviewerId = req.user?.id;
+    
+    const updateQuery = `
+      UPDATE content_approvals 
+      SET status = 'approved', 
+          reviewed_by = $1, 
+          review_notes = $2,
+          reviewed_at = NOW()
+      WHERE id = $3
+      RETURNING *
+    `;
+    
+    const result = await pool.query(updateQuery, [reviewerId, review_notes, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Content not found' });
+    }
+    
+    const approval = result.rows[0];
+    
+    // Create notification for the submitter
+    try {
+      await pool.query(`
+        INSERT INTO admin_notifications (type, title, message, user_id, priority)
+        VALUES ($1, $2, $3, $4, $5)
+      `, [
+        'content_approved',
+        'Conținutul tău a fost aprobat',
+        `${approval.entity_type}: "${approval.entity_title || 'Fără titlu'}" a fost publicat.`,
+        approval.submitted_by,
+        'success'
+      ]);
+    } catch (notifError) {
+      console.log('Could not create notification:', notifError.message);
+    }
+    
+    res.json({ 
+      success: true, 
+      message: 'Content approved',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error approving content:', error);
+    res.status(500).json({ success: false, error: 'Failed to approve content' });
+  }
+});
+
+// Reject content
+router.post('/content-approvals/:id/reject', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { review_notes } = req.body;
+    const reviewerId = req.user?.id;
+    
+    const updateQuery = `
+      UPDATE content_approvals 
+      SET status = 'rejected', 
+          reviewed_by = $1, 
+          review_notes = $2,
+          reviewed_at = NOW()
+      WHERE id = $3
+      RETURNING *
+    `;
+    
+    const result = await pool.query(updateQuery, [reviewerId, review_notes, id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Content not found' });
+    }
+    
+    const approval = result.rows[0];
+    
+    // Create notification for the submitter
+    try {
+      await pool.query(`
+        INSERT INTO admin_notifications (type, title, message, user_id, priority)
+        VALUES ($1, $2, $3, $4, $5)
+      `, [
+        'content_rejected',
+        'Conținutul tău a fost respins',
+        `${approval.entity_type}: "${approval.entity_title || 'Fără titlu'}" necesită modificări. ${review_notes ? 'Motiv: ' + review_notes : ''}`,
+        approval.submitted_by,
+        'warning'
+      ]);
+    } catch (notifError) {
+      console.log('Could not create notification:', notifError.message);
+    }
+    
+    res.json({ 
+      success: true, 
+      message: 'Content rejected',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Error rejecting content:', error);
+    res.status(500).json({ success: false, error: 'Failed to reject content' });
   }
 });
 
@@ -952,7 +2208,7 @@ router.post('/users/:userId/reset-password', async (req, res) => {
   try {
     const { userId } = req.params;
     
-    console.log(`🔄 Password reset requested for user ID: ${userId} by admin: ${req.user?.email}`);
+    console.log(`🔒 Password reset requested for user ID: ${userId} by admin: ${req.user?.email}`);
 
     // Check if user exists
     const userCheck = await pool.query('SELECT email, first_name, last_name FROM __users WHERE id = $1', [userId]);
@@ -1159,7 +2415,7 @@ router.get('/registration-links', async (req, res) => {
 // Create registration link
 router.post('/registration-links', async (req, res) => {
   try {
-    console.log('📝 Creating registration link with data:', req.body);
+    console.log('📋 Creating registration link with data:', req.body);
     console.log('👤 Created by user:', req.user?.id);
     
     const { description, institution_id, expires_at, max_uses, role } = req.body;
@@ -1461,7 +2717,7 @@ router.post('/fix-editor-institution/:userId', authenticateToken, requireAdmin, 
     const { institution_id } = req.body;
     
     console.log('🔧 Fixing institution for user:', userId);
-    console.log('🏛️ Setting institution to:', institution_id);
+    console.log('🏢 Setting institution to:', institution_id);
     
     // Verify user exists and is a editor
     const userCheck = await pool.query(`
@@ -1485,7 +2741,7 @@ router.post('/fix-editor-institution/:userId', authenticateToken, requireAdmin, 
     }
     
     const institution = instCheck.rows[0];
-    console.log('🏛️ Institution found:', institution);
+    console.log('🏢 Institution found:', institution);
     
     // Update user institution
     const updateResult = await pool.query(`
@@ -2026,7 +3282,7 @@ router.put('/:type/:entityId/content', async (req, res) => {
     const { type, entityId } = req.params;
     const { field, content } = req.body;
     
-    console.log(`📝 Updating content for ${type} ${entityId}, field: ${field}, content length: ${content?.length || 0}`);
+    console.log(`📋 Updating content for ${type} ${entityId}, field: ${field}, content length: ${content?.length || 0}`);
     
     // Validate inputs
     if (!type || !entityId || !field) {
@@ -2152,59 +3408,173 @@ router.get('/form-fields/:entityType', async (req, res) => {
     const { entityType } = req.params;
     const { management } = req.query;
     
-    console.log(`📋 Getting form fields for ${entityType} (management: ${management})`);
-      // Tables are created by middleware, just log what we're doing
-    console.log('🔍 Form fields tables should already exist from middleware...');
-      // Skip auto-creation of default fields - let admin manually add fields if needed
-    // This prevents unwanted recreation of fields after they've been deleted
-    console.log(`📋 Retrieving existing form fields for ${entityType}...`);
+    console.log(`📋 Getting form fields for ${entityType} (management=${management})`);
     
+    // Always fetch from database first
     let query = `
-      SELECT 
-        id,
-        field_id,
-        entity_type,
-        label,
-        field_type,
-        required,
-        editable,
-        custom,
-        options,
-        display_order,
-        is_active,
-        created_at,
-        updated_at
-      FROM form_fields 
+      SELECT id, entity_type, field_id, label, field_type, required, 
+             editable, custom, options, display_order, is_active, 
+             created_at, updated_at
+      FROM form_fields
       WHERE entity_type = $1
     `;
     
-    // If not in management mode, only return active fields
-    if (!management) {
+    // If not management mode, only return active fields
+    if (management !== 'true') {
       query += ' AND is_active = true';
     }
     
-    query += ' ORDER BY display_order ASC, label ASC';
+    query += ' ORDER BY display_order, id';
     
     const result = await pool.query(query, [entityType]);
     
-    console.log(`✅ Found ${result.rows.length} form fields for ${entityType}`);
+    if (result.rows.length > 0) {
+      console.log(`✅ Found ${result.rows.length} form fields from database for ${entityType}`);
+      return res.json({
+        success: true,
+        data: result.rows,
+        source: 'database'
+      });
+    }
+    
+    // Fallback to fieldMappings if no fields in database
+    console.log(`📋 No fields in database, falling back to fieldMappings for ${entityType}`);
+    
+    const entityMappings = fieldMappings[entityType];
+    
+    if (!entityMappings) {
+      return res.status(400).json({
+        success: false,
+        error: `Unknown entity type: ${entityType}. Available types: ${Object.keys(fieldMappings).join(', ')}`
+      });
+    }
+    
+    // Transform the mappings into the format expected by the frontend
+    const formFields = Object.entries(entityMappings).map(([label, fieldId], index) => {
+      let fieldType = 'text';
+      const lowerLabel = label.toLowerCase();
+      
+      if (lowerLabel.includes('date') || lowerLabel.includes('data')) {
+        fieldType = 'date';
+      } else if (lowerLabel.includes('year') || lowerLabel.includes('an')) {
+        fieldType = 'number';
+      } else if (lowerLabel.includes('notes') || lowerLabel.includes('description') || 
+                 lowerLabel.includes('observatii') || lowerLabel.includes('descriere')) {
+        fieldType = 'textarea';
+      } else if (lowerLabel.includes('email')) {
+        fieldType = 'email';
+      } else if (lowerLabel.includes('url') || lowerLabel.includes('link')) {
+        fieldType = 'url';
+      }
+      
+      return {
+        id: null, // No database ID for fallback fields
+        field_id: fieldId,
+        entity_type: entityType,
+        label: label,
+        field_type: fieldType,
+        required: false,
+        editable: true,
+        custom: false,
+        options: null,
+        display_order: index + 1,
+        is_active: true,
+        created_at: new Date(),
+        updated_at: new Date()
+      };
+    });
+    
+    console.log(`✅ Found ${formFields.length} form fields from fieldMappings for ${entityType}`);
     
     res.json({
       success: true,
-      data: result.rows
+      data: formFields,
+      source: 'fieldMappings'
     });
   } catch (error) {
-    console.error('❌ Error getting form fields:', error);
-    console.error('❌ Error details:', {
+    console.error('Error getting form fields:', error);
+    console.error('Error details:', {
       message: error.message,
-      code: error.code,
-      detail: error.detail,
       stack: error.stack
     });
     res.status(500).json({
       success: false,
       error: 'Failed to get form fields',
       details: error.message
+    });
+  }
+});
+
+// Get REAL database schema columns for an entity table
+router.get('/form-fields/:entityType/schema', async (req, res) => {
+  try {
+    const { entityType } = req.params;
+    
+    console.log(`📊 Getting real database schema for ${entityType}`);
+    
+    // Map entity type to actual table name
+    const tableMapping = {
+      'person': '__person',
+      'work': '__work',
+      'production': '__production',
+      'institution': '__institution'
+    };
+    
+    const tableName = tableMapping[entityType];
+    
+    if (!tableName) {
+      return res.status(400).json({
+        success: false,
+        error: `Unknown entity type: ${entityType}`
+      });
+    }
+    
+    // Query information_schema to get actual table columns
+    const query = `
+      SELECT 
+        column_name,
+        data_type,
+        is_nullable,
+        column_default,
+        character_maximum_length,
+        numeric_precision,
+        numeric_scale,
+        udt_name,
+        ordinal_position
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = $1
+      ORDER BY ordinal_position ASC
+    `;
+    
+    const result = await pool.query(query, [tableName]);
+    
+    console.log(`✅ Found ${result.rows.length} real columns in ${tableName}`);
+    
+    // Transform the data to a more friendly format
+    const columns = result.rows.map(col => ({
+      columnName: col.column_name,
+      dataType: col.data_type,
+      isNullable: col.is_nullable === 'YES',
+      defaultValue: col.column_default,
+      maxLength: col.character_maximum_length,
+      numericPrecision: col.numeric_precision,
+      numericScale: col.numeric_scale,
+      udtName: col.udt_name,
+      position: col.ordinal_position
+    }));
+    
+    res.json({
+      success: true,
+      tableName: tableName,
+      entityType: entityType,
+      data: columns
+    });
+  } catch (error) {
+    console.error('❌ Error getting database schema:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
     });
   }
 });
@@ -2464,7 +3834,6 @@ router.delete('/form-fields/:fieldId', async (req, res) => {
       data: deleteResult.rows[0],
       message: 'Form field deleted successfully'
     });
-    
   } catch (error) {
     console.error('❌ Error deleting form field:', error);
     res.status(500).json({
@@ -2474,2426 +3843,801 @@ router.delete('/form-fields/:fieldId', async (req, res) => {
   }
 });
 
-// ============= VOCABULARY MANAGEMENT =============
+// ============= FIELD MAPPINGS ENDPOINT =============
 
-// Get all vocabulary requests
-router.get('/vocabulary-requests', async (req, res) => {
+/**
+ * Get field mappings for entity types
+ * Returns a mapping of form field labels to database column names
+ * 
+ * GET /api/admin/form-fields/:entityType/mappings
+ * 
+ * Supports: person, work, production, institution
+ */
+router.get('/form-fields/:entityType/mappings', async (req, res) => {
   try {
-    const { status = 'all', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
-    let whereClause = '';
-    let params = [];
-
-    if (status !== 'all') {
-      whereClause = 'WHERE vr.status = $1';
-      params.push(status);
-    }
-
-    const query = `
-      SELECT 
-        vr.*,
-        du_requester.first_name || ' ' || du_requester.last_name as requester_name,
-        du_requester.email as requester_email,
-        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
-        i.name as requester_institution
-      FROM vocabulary_requests vr
-      LEFT JOIN __users du_requester ON vr.requested_by = du_requester.id
-      LEFT JOIN __users du_reviewer ON vr.reviewed_by = du_reviewer.id
-      LEFT JOIN __institution i ON du_requester.institution_id = i.id
-      ${whereClause}
-      ORDER BY vr.created_at DESC
-      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-    `;
-
-    params.push(limit, offset);
-    const result = await pool.query(query, params);
-
-    // Get total count
-    const countQuery = `SELECT COUNT(*) as total FROM vocabulary_requests vr ${whereClause}`;
-    const countParams = status !== 'all' ? [status] : [];
-    const countResult = await pool.query(countQuery, countParams);
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        total: parseInt(countResult.rows[0].total),
-        page: parseInt(page),
-        limit: parseInt(limit),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching vocabulary requests:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch vocabulary requests' });
-  }
-});
-
-// Approve vocabulary request
-router.post('/vocabulary-requests/:id/approve', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { review_notes } = req.body;
-    const adminId = req.user.id;
-
-    const client = await pool.connect();
+    const { entityType } = req.params;
     
-    try {
-      await client.query('BEGIN');
-
-      // Get the request details
-      const requestResult = await client.query(`
-        SELECT * FROM vocabulary_requests WHERE id = $1
-      `, [id]);
-
-      if (requestResult.rows.length === 0) {
-        return res.status(404).json({ success: false, error: 'Request not found' });
-      }
-
-      const request = requestResult.rows[0];
-
-      // Update request status
-      await client.query(`
-        UPDATE vocabulary_requests 
-        SET status = 'approved', reviewed_by = $1, review_notes = $2, approved_at = NOW()
-        WHERE id = $3
-      `, [adminId, review_notes, id]);
-
-      // Add the new vocabulary item
-      const categoryResult = await client.query(`
-        SELECT id FROM vocabulary_categories 
-        WHERE category_name = $1 AND entity_type = $2
-      `, [`${request.entity_type}_${request.request_type}s`, request.entity_type]);
-
-      if (categoryResult.rows.length > 0) {
-        await client.query(`
-          INSERT INTO vocabulary_items (category_id, value, display_name, description, created_by)
-          VALUES ($1, $2, $3, $4, $5)
-          ON CONFLICT (category_id, value) DO NOTHING
-        `, [
-          categoryResult.rows[0].id,
-          request.requested_value.toLowerCase(),
-          request.requested_value,
-          request.description,
-          adminId
-        ]);
-      }
-
-      // Update notification
-      await client.query(`
-        UPDATE admin_notifications 
-        SET status = 'read', read_at = NOW()
-        WHERE related_entity_type = 'vocabulary_request' AND related_entity_id = $1
-      `, [id]);
-
-      await client.query('COMMIT');
-
-      res.json({ success: true, message: 'Vocabulary request approved successfully' });
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }  } catch (error) {
-    console.error('Error approving vocabulary request:', error);
-    res.status(500).json({ success: false, error: 'Failed to approve vocabulary request' });
-  }
-});
-
-// Reject vocabulary request
-router.post('/vocabulary-requests/:id/reject', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { review_notes } = req.body;
-    const adminId = req.user.id;
-
-    await pool.query(`
-      UPDATE vocabulary_requests 
-      SET status = 'rejected', reviewed_by = $1, review_notes = $2
-      WHERE id = $3
-    `, [adminId, review_notes, id]);
-
-    // Update notification
-    await pool.query(`
-      UPDATE admin_notifications 
-      SET status = 'read', read_at = NOW()
-      WHERE related_entity_type = 'vocabulary_request' AND related_entity_id = $1
-    `, [id]);
-
-    res.json({ success: true, message: 'Vocabulary request rejected' });
-  } catch (error) {
-    console.error('Error rejecting vocabulary request:', error);
-    res.status(500).json({ success: false, error: 'Failed to reject vocabulary request' });
-  }
-});
-
-// ============= VOCABULARY ITEMS MANAGEMENT =============
-
-// Get all vocabulary items for management
-router.get('/vocabulary-items', async (req, res) => {
-  try {
-    const { category, search, page = 1, limit = 20 } = req.query; // Default to 20 items per page
-    const offset = (parseInt(page) - 1) * parseInt(limit);
-
-    console.log('🔍 Fetching vocabulary items with filters:', { category, search, page, limit });
-
-    // Start with vocabulary_requests table (the main source)
-    let vocabularyData = [];
+    console.log(`📋 Fetching field mappings for entity type: ${entityType}`);
     
-    try {
-      console.log('📊 Fetching from vocabulary_requests table...');
-      
-      // Get items from vocabulary_requests table (approved ones)
-      const vocabRequestsQuery = `
-        SELECT vr.*, 
-               COALESCE(du_requester.first_name || ' ' || du_requester.last_name, 'System') as requester_name,
-               COALESCE(du_requester.email, 'system@domain.com') as requester_email
-        FROM vocabulary_requests vr
-        LEFT JOIN __users du_requester ON vr.requested_by = du_requester.id
-        WHERE vr.status = 'approved'
-        ORDER BY vr.created_at DESC
-      `;
-      const vocabRequestsResult = await pool.query(vocabRequestsQuery);
-      
-      console.log(`📊 Found ${vocabRequestsResult.rows.length} approved vocabulary requests`);
-      
-      vocabRequestsResult.rows.forEach(row => {
-        vocabularyData.push({
-          id: row.id,
-          category: row.category,
-          value: row.value || row.requested_value || '',
-          requested_value: row.requested_value || row.value || '',
-          display_name: row.display_name || row.requested_value || row.value || '',
-          description: row.description || '',
-          status: row.status,
-          created_at: row.created_at,
-          source: 'vocabulary_requests',
-          requester_name: row.requester_name,
-          requester_email: row.requester_email,
-          editable: true // Items from vocabulary_requests can be edited/deleted
-        });
-      });
-
-    } catch (dbError) {
-      console.error('❌ Error fetching from vocabulary_requests:', dbError.message);
-      // Continue with empty data rather than failing
-    }
-
-    // Add a few key vocabulary items from other tables (read-only)
-    try {
-      console.log('📊 Fetching additional vocabulary from other tables...');
-        // Helper function to safely add items from other tables
-      const addVocabularyItems = (items, sourceCategory, source, tableName) => {
-        items.forEach((item, index) => {
-          const value = item.value || item.name || item.genre || item.language || item.qualifier || '';
-          if (value && value.trim()) {
-            vocabularyData.push({
-              id: `${source}_${index}_${Date.now()}`, // Unique ID for display purposes
-              category: sourceCategory,
-              value: value,
-              requested_value: value,
-              display_name: value,
-              description: `Existent în sistem (${tableName})`,
-              status: 'approved',
-              created_at: new Date().toISOString(),
-              source: source,
-              requester_name: 'System',
-              requester_email: 'system@domain.com',
-              editable: true // Allow admins to edit all vocabulary items
-            });
-          }
-        });
-      };// Get ALL vocabulary from different tables
-        // 1. Work categories from __work_category table
-      try {
-        const workCategoriesResult = await pool.query(`
-          SELECT DISTINCT wc.name as value 
-          FROM __work_category wc
-          INNER JOIN __work w ON w.category_id = wc.id
-          WHERE wc.name IS NOT NULL AND wc.name != '' AND LENGTH(TRIM(wc.name)) > 1
-        `);
-        
-        // Add hardcoded work categories from forms
-        const hardcodedWorkCategories = [
-          { value: 'Teatru' }, { value: 'Roman' }, { value: 'Poezie' }, 
-          { value: 'Dramă' }, { value: 'Nuvelă' }, { value: 'Eseu' }, 
-          { value: 'Proză' }, { value: 'Operă' }, { value: 'Operetă' }, 
-          { value: 'Musical' }, { value: 'Balet' }
-        ];
-        
-        // Combine DB categories with hardcoded ones
-        const allWorkCategories = [...workCategoriesResult.rows, ...hardcodedWorkCategories];
-        addVocabularyItems(allWorkCategories, 'work_category', '__work_category', 'Categorii lucrări');
-      } catch (err) {
-        console.log('⚠️ Could not fetch work categories:', err.message);
-      }      // 2. Work genres
-      try {
-        const workGenresResult = await pool.query(`
-          SELECT DISTINCT genre as value FROM __work 
-          WHERE genre IS NOT NULL AND genre != '' AND LENGTH(TRIM(genre)) > 1
-        `);
-        
-        // Add hardcoded work genres from forms
-        const hardcodedWorkGenres = [
-          { value: 'drama' }, { value: 'comedie' }, { value: 'tragedie' }, 
-          { value: 'roman' }, { value: 'nuvela' }, { value: 'poezie' }
-        ];
-        
-        // Combine DB genres with hardcoded ones
-        const allWorkGenres = [...workGenresResult.rows, ...hardcodedWorkGenres];
-        addVocabularyItems(allWorkGenres, 'work_genre', '__work', 'Lucrări');
-      } catch (err) {
-        console.log('⚠️ Could not fetch work genres:', err.message);
-      }      // 3. Work languages  
-      try {
-        const workLanguagesResult = await pool.query(`
-          SELECT DISTINCT language as value FROM __work 
-          WHERE language IS NOT NULL AND language != '' AND LENGTH(TRIM(language)) > 1
-          UNION
-          SELECT DISTINCT original_language as value FROM __work 
-          WHERE original_language IS NOT NULL AND original_language != '' AND LENGTH(TRIM(original_language)) > 1
-        `);
-        
-        // Add hardcoded work languages from forms
-        const hardcodedWorkLanguages = [
-          { value: 'romana' }, { value: 'engleza' }, { value: 'franceza' }, 
-          { value: 'germana' }, { value: 'italiana' }, { value: 'spaniola' }, 
-          { value: 'rusa' }
-        ];
-        
-        // Combine DB languages with hardcoded ones
-        const allWorkLanguages = [...workLanguagesResult.rows, ...hardcodedWorkLanguages];
-        addVocabularyItems(allWorkLanguages, 'work_language', '__work', 'Limbi lucrări');
-      } catch (err) {
-        console.log('⚠️ Could not fetch work languages:', err.message);
-      }// 4. Production genres
-      try {
-        const prodGenresResult = await pool.query(`
-          SELECT DISTINCT genre as value FROM __production 
-          WHERE genre IS NOT NULL AND genre != '' AND LENGTH(TRIM(genre)) > 1
-        `);
-        
-        // Add hardcoded production genres from forms
-        const hardcodedProductionGenres = [
-          { value: 'drama' }, { value: 'comedie' }, { value: 'tragedie' }, 
-          { value: 'musical' }, { value: 'opera' }, { value: 'balet' }, 
-          { value: 'opereta' }, { value: 'dans' }, { value: 'concert' }, 
-          { value: 'recital' }, { value: 'spectacol_coregrafic' }, 
-          { value: 'teatru_pentru_copii' }, { value: 'altele' }
-        ];
-        
-        // Combine DB genres with hardcoded ones
-        const allProductionGenres = [...prodGenresResult.rows, ...hardcodedProductionGenres];
-        addVocabularyItems(allProductionGenres, 'production_genre', '__production', 'Spectacole');
-      } catch (err) {
-        console.log('⚠️ Could not fetch production genres:', err.message);
-      }      // 5. Production types
-      try {
-        const prodTypesResult = await pool.query(`
-          SELECT DISTINCT production_type as value FROM __production 
-          WHERE production_type IS NOT NULL AND production_type != '' AND LENGTH(TRIM(production_type)) > 1
-        `);
-        
-        // Add hardcoded production types from forms
-        const hardcodedProductionTypes = [
-          { value: 'teatru' }, { value: 'opera' }, { value: 'balet' }, 
-          { value: 'opereta' }, { value: 'musical' }, { value: 'dans' }, 
-          { value: 'concert' }, { value: 'film' }, { value: 'altele' }
-        ];
-        
-        // Combine DB types with hardcoded ones
-        const allProductionTypes = [...prodTypesResult.rows, ...hardcodedProductionTypes];
-        addVocabularyItems(allProductionTypes, 'production_production_type', '__production', 'Tipuri spectacole');
-      } catch (err) {
-        console.log('⚠️ Could not fetch production types:', err.message);
-      }      // 6. Production languages
-      try {
-        const prodLanguagesResult = await pool.query(`
-          SELECT DISTINCT language as value FROM __production 
-          WHERE language IS NOT NULL AND language != '' AND LENGTH(TRIM(language)) > 1
-        `);
-        
-        // Add hardcoded production languages from forms
-        const hardcodedProductionLanguages = [
-          { value: 'romana' }, { value: 'engleza' }, { value: 'franceza' }, 
-          { value: 'germana' }, { value: 'italiana' }, { value: 'spaniola' }, 
-          { value: 'rusa' }, { value: 'maghiara' }, { value: 'bulgara' }, 
-          { value: 'sarba' }, { value: 'ucraineana' }, { value: 'altele' }
-        ];
-        
-        // Combine DB languages with hardcoded ones
-        const allProductionLanguages = [...prodLanguagesResult.rows, ...hardcodedProductionLanguages];
-        addVocabularyItems(allProductionLanguages, 'production_language', '__production', 'Limbi spectacole');
-      } catch (err) {
-        console.log('⚠️ Could not fetch production languages:', err.message);
-      }      // 7. Person professions from qualifier field
-      try {
-        const professionsResult = await pool.query(`
-          SELECT DISTINCT qualifier as value FROM __person 
-          WHERE qualifier IS NOT NULL AND qualifier != '' AND qualifier != 'Unknown' 
-          AND LENGTH(TRIM(qualifier)) > 2
-        `);
-        
-        // Add hardcoded person professions from forms
-        const hardcodedPersonProfessions = [
-          { value: 'Actor' }, { value: 'Actriță' }, { value: 'Regizor' }, 
-          { value: 'Dramaturg' }, { value: 'Scenograf' }, { value: 'Coregraf' }, 
-          { value: 'Compozitor' }, { value: 'Director artistic' }, 
-          { value: 'Director executiv' }, { value: 'Critic teatral' }, 
-          { value: 'Profesor' }, { value: 'Traducător' }, { value: 'Producător' }, 
-          { value: 'Scenograf lumini' }, { value: 'Scenograf sunet' }, { value: 'Altele' }
-        ];
-        
-        // Combine DB professions with hardcoded ones
-        const allPersonProfessions = [...professionsResult.rows, ...hardcodedPersonProfessions];
-        addVocabularyItems(allPersonProfessions, 'person_profession', '__person', 'Profesii persoane');
-      } catch (err) {
-        console.log('⚠️ Could not fetch person professions:', err.message);
-      }      // 8. Person qualifications (filtered from qualifier field for qualification-like values)
-      try {
-        const qualificationsResult = await pool.query(`
-          SELECT DISTINCT qualifier as value FROM __person 
-          WHERE qualifier IS NOT NULL AND qualifier != '' 
-          AND (qualifier ILIKE '%principal%' 
-               OR qualifier ILIKE '%secundar%' 
-               OR qualifier ILIKE '%asistent%' 
-               OR qualifier ILIKE '%artistic%' 
-               OR qualifier ILIKE '%executiv%'
-               OR qualifier ILIKE '%director%'
-               OR qualifier ILIKE '%critic%'
-               OR qualifier ILIKE '%profesor%'
-               OR qualifier ILIKE '%specialist%'
-               OR qualifier ILIKE '%expert%')
-        `);
-        
-        // Add hardcoded person qualifications from forms
-        const hardcodedPersonQualifications = [
-          { value: 'Actor principal' }, { value: 'Actor secundar' }, 
-          { value: 'Regizor principal' }, { value: 'Regizor asistent' },
-          { value: 'Dramaturg' }, { value: 'Scenograf' }, { value: 'Coregraf' }, 
-          { value: 'Compozitor' }, { value: 'Director artistic' },
-          { value: 'Director executiv' }, { value: 'Critic teatral' }, 
-          { value: 'Profesor' }, { value: 'Traducător' }, { value: 'Producător' }, 
-          { value: 'Scenograf lumini' }, { value: 'Scenograf sunet' }, { value: 'Altele' }
-        ];
-        
-        // Combine DB qualifications with hardcoded ones
-        const allPersonQualifications = [...qualificationsResult.rows, ...hardcodedPersonQualifications];
-        addVocabularyItems(allPersonQualifications, 'person_qualification', '__person', 'Calificări persoane');
-      } catch (err) {
-        console.log('⚠️ Could not fetch person qualifications:', err.message);
-      }
-
-      // 9. Countries from __country table
-      try {
-        const countriesResult = await pool.query(`
-          SELECT DISTINCT c.name as value 
-          FROM __country c
-          WHERE c.name IS NOT NULL AND c.name != '' AND LENGTH(TRIM(c.name)) > 1
-          UNION
-          SELECT DISTINCT nationality as value
-          FROM __person 
-          WHERE nationality IS NOT NULL 
-            AND nationality != '' 
-            AND nationality != 'Unknown'
-            AND LENGTH(TRIM(nationality)) > 1
-        `);
-        addVocabularyItems(countriesResult.rows, 'person_country', '__country', 'Țări/Naționalități');
-      } catch (err) {
-        console.log('⚠️ Could not fetch countries:', err.message);
-      }
-
-      // 10. Institution types
-      try {
-        const institutionTypesResult = await pool.query(`
-          SELECT DISTINCT type as value FROM __institution 
-          WHERE type IS NOT NULL AND type != '' AND LENGTH(TRIM(type)) > 1
-        `);
-        addVocabularyItems(institutionTypesResult.rows, 'institution_type', '__institution', 'Tipuri instituții');
-      } catch (err) {
-        console.log('⚠️ Could not fetch institution types:', err.message);
-      }
-
-      // 11. Cities from institutions
-      try {
-        const citiesResult = await pool.query(`
-          SELECT DISTINCT city as value FROM __institution 
-          WHERE city IS NOT NULL AND city != '' AND LENGTH(TRIM(city)) > 1
-        `);
-        addVocabularyItems(citiesResult.rows, 'location_city', '__institution', 'Orașe');
-      } catch (err) {
-        console.log('⚠️ Could not fetch cities:', err.message);
-      }
-
-    } catch (dbError) {
-      console.log('⚠️ Could not fetch additional vocabulary, continuing with vocabulary_requests only:', dbError.message);
-    }    // Remove duplicates and filter by category and search
-    const uniqueItems = [];
-    const seenValues = new Set();
+    // Import field mappings
+    const fieldMappings = require('../data/fieldMappings');
     
-    vocabularyData.forEach(item => {
-      // For items from vocabulary_requests, use the actual ID, for others use the generated key
-      const key = item.source === 'vocabulary_requests' ? 
-        `vocab_req_${item.id}` : 
-        `${item.category}_${item.requested_value.toLowerCase()}`;
-        
-      if (!seenValues.has(key)) {
-        seenValues.add(key);
-        
-        // Apply category filter
-        if (category && category !== 'all' && item.category !== category) {
-          return;
-        }
-        
-        // Apply search filter
-        if (search && search.trim()) {
-          const searchTerm = search.trim().toLowerCase();
-          const itemValue = (item.requested_value || '').toLowerCase();
-          if (!itemValue.includes(searchTerm)) {
-            return;
-          }
-        }
-        
-        uniqueItems.push(item);
-      }
-    });
-
-    // Sort by category then by value
-    uniqueItems.sort((a, b) => {
-      if (a.category !== b.category) {
-        return a.category.localeCompare(b.category);
-      }
-      return (a.requested_value || '').localeCompare(b.requested_value || '');
-    });
-
-    // Apply pagination
-    const total = uniqueItems.length;
-    const paginatedItems = uniqueItems.slice(offset, offset + parseInt(limit));
-
-    console.log(`✅ Found ${total} vocabulary items, returning ${paginatedItems.length} for page ${page}`);
-    
-    // Add some debug info about the data
-    const categoryBreakdown = {};
-    uniqueItems.forEach(item => {
-      categoryBreakdown[item.category] = (categoryBreakdown[item.category] || 0) + 1;
-    });
-    console.log('📊 Category breakdown:', categoryBreakdown);
-
-    res.json({
-      success: true,
-      data: paginatedItems,
-      pagination: {
-        total: total,
-        page: parseInt(page),
-        limit: parseInt(limit),
-        pages: Math.ceil(total / limit)
-      },
-      debug: {
-        categoriesFound: Object.keys(categoryBreakdown),
-        totalItems: total,
-        sources: [...new Set(uniqueItems.map(item => item.source))]
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error fetching vocabulary items:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: 'Failed to fetch vocabulary items',
-      details: error.message 
-    });
-  }
-});
-
-// Update vocabulary item
-router.put('/vocabulary-items/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { requested_value, description } = req.body;
-    const adminId = req.user.id;
-
-    console.log('🔧 PUT vocabulary-items called with ID:', id);
-    console.log('🔧 Request body:', { requested_value, description });
-
-    if (!requested_value || !requested_value.trim()) {
+    // Validate entity type
+    const validEntityTypes = ['person', 'work', 'production', 'institution'];
+    if (!validEntityTypes.includes(entityType)) {
       return res.status(400).json({
         success: false,
-        error: 'Termenul este obligatoriu'
+        error: `Invalid entity type. Must be one of: ${validEntityTypes.join(', ')}`
       });
     }
-
-    // Check if the ID is from vocabulary_requests (direct update) or from other sources (create new entry)
-    if (id.includes('__') || id.includes('_')) {
-      // This is a generated ID from other tables or hardcoded values
-      console.log('🔧 Processing generated ID:', id);
-      
-      // Parse the ID to extract category information
-      // Handle IDs like "__institution_16_1755729706778" or "production_genre_1_timestamp"
-      const parts = id.startsWith('__') ? id.substring(2).split('_') : id.split('_');
-      console.log('🔍 ID parts:', parts);
-      
-      let category = 'unknown';
-      let entityType = 'unknown';
-      let requestType = 'unknown';
-      
-      if (parts.length >= 1) {
-        const firstPart = parts[0];
-        const secondPart = parts[1];
-        
-        // Handle different ID patterns
-        if (firstPart === 'production' && secondPart === 'genre') {
-          category = 'production_genre';
-          entityType = 'production';
-          requestType = 'genre';
-        } else if (firstPart === 'production' && secondPart === 'production') {
-          category = 'production_production_type';
-          entityType = 'production';
-          requestType = 'type';
-        } else if (firstPart === 'production' && secondPart === 'language') {
-          category = 'production_language';
-          entityType = 'production';
-          requestType = 'language';
-        } else if (firstPart === 'work' && secondPart === 'category') {
-          category = 'work_category';
-          entityType = 'work';
-          requestType = 'category';
-        } else if (firstPart === 'work' && secondPart === 'genre') {
-          category = 'work_genre';
-          entityType = 'work';
-          requestType = 'genre';
-        } else if (firstPart === 'work' && secondPart === 'language') {
-          category = 'work_language';
-          entityType = 'work';
-          requestType = 'language';
-        } else if (firstPart === 'person' && secondPart === 'profession') {
-          category = 'person_profession';
-          entityType = 'person';
-          requestType = 'profession';
-        } else if (firstPart === 'person' && secondPart === 'qualification') {
-          category = 'person_qualification';
-          entityType = 'person';
-          requestType = 'qualification';
-        } else if (firstPart === 'person' && secondPart === 'country') {
-          category = 'person_country';
-          entityType = 'person';
-          requestType = 'country';
-        } else if (firstPart === 'institution' && secondPart === 'type') {
-          category = 'institution_type';
-          entityType = 'institution';
-          requestType = 'type';
-        } else if (firstPart === 'location' && secondPart === 'city') {
-          category = 'location_city';
-          entityType = 'location';
-          requestType = 'city';
-        } else {
-          // Single word categories (like "institution" from "__institution_16_1755729706778")
-          category = `institution_type`;  // Default institution entries to institution_type
-          entityType = 'institution';
-          requestType = 'type';
-        }
-      }
-      
-      console.log('📊 Parsed category info:', { category, entityType, requestType });
-
-      // Create a new vocabulary request entry for this system/hardcoded item
-      const insertQuery = `
-        INSERT INTO vocabulary_requests (
-          category, value, requested_value, display_name, description,
-          entity_type, request_type, status, requested_by, approved_by, created_at, approved_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        RETURNING *
-      `;
-
-      const result = await pool.query(insertQuery, [
-        category,
-        requested_value.trim(),
-        requested_value.trim(),
-        requested_value.trim(),
-        description || `Modificat din sistem de către admin`,
-        entityType,
-        requestType,
-        'approved', // Auto-approved since admin is making the change
-        adminId,
-        adminId, // Self-approved
-        new Date().toISOString(),
-        new Date().toISOString()
-      ]);
-
-      console.log('✅ Created new vocabulary request for system item:', result.rows[0]);
-
-      return res.json({
-        success: true,
-        message: 'Element de vocabular actualizat cu succes',
-        data: result.rows[0]
-      });    } else {
-      // This is a regular vocabulary_requests entry - update directly
-      const updateQuery = `
-        UPDATE vocabulary_requests 
-        SET requested_value = $1, 
-            value = $1,
-            display_name = $1,
-            description = $2,
-            updated_at = $3
-        WHERE id = $4
-        RETURNING id, category, value, requested_value, display_name, description, 
-                 status, created_at, updated_at, entity_type, request_type
-      `;
-
-      const result = await pool.query(updateQuery, [
-        requested_value.trim(),
-        description || '',
-        new Date().toISOString(),
-        id
-      ]);
-
-      if (result.rows.length === 0) {
-        return res.status(404).json({
-          success: false,
-          error: 'Elementul de vocabular nu a fost găsit'
-        });
-      }
-
-      console.log('✅ Updated vocabulary request:', result.rows[0]);
-
-      // Ensure the response includes all necessary fields including category
-      const updatedItem = result.rows[0];
-      
-      return res.json({
-        success: true,
-        message: 'Element de vocabular actualizat cu succes',
-        data: {
-          ...updatedItem,
-          editable: true,
-          source: 'vocabulary_requests'
-        }
+    
+    // Get mappings for the requested entity type
+    const mappings = fieldMappings[entityType];
+    
+    if (!mappings) {
+      return res.status(404).json({
+        success: false,
+        error: `No mappings found for entity type: ${entityType}`
       });
     }
+    
+    // Transform object into array of mapping objects for easier frontend display
+    const mappingsArray = Object.entries(mappings).map(([label, columnName]) => ({
+      fieldLabel: label,
+      databaseColumn: columnName,
+      entityType: entityType
+    }));
+    
+    console.log(`✅ Returning ${mappingsArray.length} field mappings for ${entityType}`);
+    
+    res.json({
+      success: true,
+      entityType: entityType,
+      totalFields: mappingsArray.length,
+      mappings: mappingsArray,
+      timestamp: new Date().toISOString()
+    });
+    
   } catch (error) {
-    console.error('❌ Error updating vocabulary item:', error);
+    console.error('❌ Error fetching field mappings:', error);
     res.status(500).json({
       success: false,
-      error: 'Eroare la actualizarea elementului de vocabular',
+      error: 'Failed to fetch field mappings',
       details: error.message
     });
   }
 });
 
-// Delete vocabulary item
-router.delete('/vocabulary-items/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    // Check if the ID is from vocabulary_requests (direct delete) or from other sources (mark as override)
-    if (id.includes('__') || id.includes('_')) {
-      // This is a generated ID from other tables or hardcoded values
-      // Parse the ID to extract category information (same logic as PUT)
-      const parts = id.split('_');
-      let category = 'unknown';
-      let entityType = 'unknown';
-      let requestType = 'unknown';
-      
-      if (parts.length >= 2) {
-        if (parts[0] === 'production' && parts[1] === 'genre') {
-          category = 'production_genre';
-          entityType = 'production';
-          requestType = 'genre';
-        } else if (parts[0] === 'production' && parts[1] === 'production') {
-          category = 'production_production_type';
-          entityType = 'production';
-          requestType = 'type';
-        } else if (parts[0] === 'production' && parts[1] === 'language') {
-          category = 'production_language';
-          entityType = 'production';
-          requestType = 'language';
-        } else if (parts[0] === 'work' && parts[1] === 'category') {
-          category = 'work_category';
-          entityType = 'work';
-          requestType = 'category';
-        } else if (parts[0] === 'work' && parts[1] === 'genre') {
-          category = 'work_genre';
-          entityType = 'work';
-          requestType = 'genre';
-        } else if (parts[0] === 'work' && parts[1] === 'language') {
-          category = 'work_language';
-          entityType = 'work';
-          requestType = 'language';
-        } else if (parts[0] === 'person' && parts[1] === 'profession') {
-          category = 'person_profession';
-          entityType = 'person';
-          requestType = 'profession';
-        } else if (parts[0] === 'person' && parts[1] === 'qualification') {
-          category = 'person_qualification';
-          entityType = 'person';
-          requestType = 'qualification';
-        } else if (parts[0] === 'person' && parts[1] === 'country') {
-          category = 'person_country';
-          entityType = 'person';
-          requestType = 'country';
-        } else if (parts[0] === 'institution' && parts[1] === 'type') {
-          category = 'institution_type';
-          entityType = 'institution';
-          requestType = 'type';
-        } else if (parts[0] === 'location' && parts[1] === 'city') {
-          category = 'location_city';
-          entityType = 'location';
-          requestType = 'city';
-        } else {
-          category = `${parts[0]}_${parts[1]}`;
-          entityType = parts[0];
-          requestType = parts[1];
-        }
-      }
-
-      // Create a "deletion override" entry in vocabulary_requests
-      // This will effectively hide the system/hardcoded item
-      const insertQuery = `
-        INSERT INTO vocabulary_requests (
-          category, value, requested_value, display_name, description,
-          entity_type, request_type, status, requested_by, approved_by, 
-          created_at, approved_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-        RETURNING *
-      `;
-
-      const originalValue = id.split('_').slice(2, -1).join('_'); // Extract original value from ID
-      const result = await pool.query(insertQuery, [
-        category,
-        `DELETED_${originalValue}`,
-        `DELETED_${originalValue}`,
-        `ȘTERS: ${originalValue}`,
-        `Element șters din sistem de către admin`,
-        entityType,
-        requestType,
-        'deleted', // Special status to mark as deleted override
-        req.user.id,
-        req.user.id,
-        new Date().toISOString(),
-        new Date().toISOString()
-      ]);
-
-      console.log('✅ Created deletion override for system item:', result.rows[0]);
-
-      return res.json({
-        success: true,
-        message: 'Element de vocabular șters cu succes',
-        data: result.rows[0]
-      });
-
-    } else {
-      // This is a regular vocabulary_requests entry - delete directly
-      const result = await pool.query(`
-        DELETE FROM vocabulary_requests
-        WHERE id = $1 AND status = 'approved'
-        RETURNING *
-      `, [id]);
-
-      if (result.rows.length === 0) {
-        return res.status(404).json({
-          success: false,
-          error: 'Elementul nu a fost găsit sau nu poate fi șters'
-        });
-      }
-
-      console.log('✅ Deleted vocabulary request:', result.rows[0]);
-
-      return res.json({
-        success: true,
-        message: 'Element șters cu succes',
-        data: result.rows[0]
-      });
-    }
-
-  } catch (error) {
-    console.error('❌ Error deleting vocabulary item:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: 'Eroare la ștergerea elementului',
-      details: error.message
-    });
-  }
-});
-
-// ============= NOTIFICATIONS MANAGEMENT =============
-
-// Get admin notifications
-router.get('/notifications', async (req, res) => {  try {
-    const { status = 'all', type = 'all', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-    let whereClause = 'WHERE 1=1';
-    let params = [];
-    
-    console.log('🔍 Notifications debug:', {
-      userId: req.user.id,
-      userIdType: typeof req.user.id,
-      params: params
-    });
-
-    if (status !== 'all') {
-      whereClause += ` AND status = $${params.length + 1}`;
-      params.push(status);
-    }
-
-    if (type !== 'all') {
-      whereClause += ` AND type = $${params.length + 1}`;      params.push(type);
-    }
-    
-    const query = `
-      SELECT 
-        an.*,
-        du.first_name || ' ' || du.last_name as created_by_name,
-        du.email as created_by_email
-      FROM admin_notifications an
-      LEFT JOIN __users du ON an.created_by = du.id
-      ${whereClause}
-      ORDER BY 
-        CASE WHEN an.status = 'unread' THEN 0 ELSE 1 END,
-        CASE an.priority 
-          WHEN 'urgent' THEN 0 
-          WHEN 'high' THEN 1 
-          WHEN 'normal' THEN 2 
-          WHEN 'low' THEN 3 
-        END,
-        an.created_at DESC
-      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-    `;
-
-    params.push(limit, offset);
-    const result = await pool.query(query, params);    // Get counts by status
-    const countsQuery = `
-      SELECT 
-        status,
-        COUNT(*) as count
-      FROM admin_notifications 
-      GROUP BY status
-    `;
-    const countsResult = await pool.query(countsQuery);
-
-    const statusCounts = countsResult.rows.reduce((acc, row) => {
-      acc[row.status] = parseInt(row.count);
-      return acc;
-    }, { unread: 0, read: 0, dismissed: 0 });
-
-    res.json({
-      success: true,
-      data: result.rows,
-      counts: statusCounts,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit)
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching notifications:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch notifications' });
-  }
-});
-
-// Mark notification as read
-router.post('/notifications/:id/read', async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    await pool.query(`
-      UPDATE admin_notifications 
-      SET status = 'read', read_at = NOW()
-      WHERE id = $1
-    `, [id]);
-
-    res.json({ success: true, message: 'Notification marked as read' });
-  } catch (error) {
-    console.error('Error marking notification as read:', error);
-    res.status(500).json({ success: false, error: 'Failed to mark notification as read' });
-  }
-});
-
-// Mark all notifications as read
-router.post('/notifications/mark-all-read', async (req, res) => {
-  try {
-    await pool.query(`
-      UPDATE admin_notifications 
-      SET status = 'read', read_at = NOW()
-      WHERE status = 'unread'
-    `);
-
-    res.json({ success: true, message: 'All notifications marked as read' });
-  } catch (error) {
-    console.error('Error marking all notifications as read:', error);
-    res.status(500).json({ success: false, error: 'Failed to mark all notifications as read' });
-  }
-});
-
-// ============= CONTENT APPROVAL MANAGEMENT =============
-
-// Get content approval requests
-router.get('/content-approvals', async (req, res) => {
-  try {
-    const { status = 'all', content_type = 'all', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
-
-    let whereClause = '';
-    let params = [];
-
-    const conditions = [];
-    if (status !== 'all') {
-      conditions.push(`car.status = $${params.length + 1}`);
-      params.push(status);
-    }
-
-    if (content_type !== 'all') {
-      conditions.push(`car.content_type = $${params.length + 1}`);
-      params.push(content_type);
-    }
-
-    if (conditions.length > 0) {
-      whereClause = 'WHERE ' + conditions.join(' AND ');
-    }
-
-    const query = `
-      SELECT 
-        car.*,
-        du_submitter.first_name || ' ' || du_submitter.last_name as submitter_name,
-        du_submitter.email as submitter_email,
-        du_reviewer.first_name || ' ' || du_reviewer.last_name as reviewer_name,
-        i.name as submitter_institution
-      FROM content_approval_requests car
-      LEFT JOIN __users du_submitter ON car.submitted_by = du_submitter.id
-      LEFT JOIN __users du_reviewer ON car.reviewed_by = du_reviewer.id
-      LEFT JOIN __institution i ON du_submitter.institution_id = i.id
-      ${whereClause}
-      ORDER BY car.created_at DESC
-      LIMIT $${params.length + 1} OFFSET $${params.length + 2}
-    `;
-
-
-
-    params.push(limit, offset);
-    const result = await pool.query(query, params);
-
-    // Get total count
-    const countQuery = `SELECT COUNT(*) as total FROM content_approval_requests car ${whereClause}`;
-    const countParams = status !== 'all' || content_type !== 'all' ? 
-      params.slice(0, params.length - 2) : [];
-    
-    const countResult = await pool.query(countQuery, countParams);
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        total: parseInt(countResult.rows[0].total),
-        page: parseInt(page),
-        limit: parseInt(limit),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching content approval requests:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch content approval requests' });
-  }
-});
-
-// Approve content
-router.post('/content-approvals/:id/approve', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { review_notes } = req.body;
-    const adminId = req.user.id;
-
-    const client = await pool.connect();
-    
-    try {
-      await client.query('BEGIN');
-
-      // Get the approval request
-      const requestResult = await client.query(`
-        SELECT * FROM content_approval_requests WHERE id = $1
-      `, [id]);
-
-      if (requestResult.rows.length === 0) {
-        return res.status(404).json({ success: false, error: 'Approval request not found' });
-      }
-
-      const request = requestResult.rows[0];
-      const contentData = request.content_data;
-
-      // Insert or update the actual content based on type
-      let insertedId = request.content_id;
-        if (request.content_type === 'person') {
-        if (request.is_update && request.content_id) {
-          // Update existing person
-          await client.query(`
-            UPDATE __person SET
-              first_name = $1, last_name = $2, birth_year = $3, death_year = $4,
-              birth_place = $5, biography = $6, image_url = $7, updated_at = NOW()
-            WHERE id = $8
-          `, [
-            contentData.first_name, contentData.last_name, contentData.birth_year,
-            contentData.death_year, contentData.birth_place, contentData.biography,
-            contentData.image_url, request.content_id
-          ]);
-        } else {
-          // Insert new person
-          const insertResult = await client.query(`
-            INSERT INTO __person (first_name, last_name, birth_year, death_year, birth_place, biography, image_url)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            RETURNING id
-          `, [
-            contentData.first_name, contentData.last_name, contentData.birth_year,
-            contentData.death_year, contentData.birth_place, contentData.biography,
-            contentData.image_url
-          ]);
-          insertedId = insertResult.rows[0].id;
-        }
-      }
-      // Add similar logic for work, production, institution...
-
-      // Update approval request status
-      await client.query(`
-        UPDATE content_approval_requests 
-        SET status = 'approved', reviewed_by = $1, review_notes = $2, approved_at = NOW()
-        WHERE id = $3
-      `, [adminId, review_notes, id]);
-
-      // Update notification
-      await client.query(`
-        UPDATE admin_notifications 
-        SET status = 'read', read_at = NOW()
-        WHERE related_entity_type = 'content_approval_request' AND related_entity_id = $1
-      `, [id]);
-
-      await client.query('COMMIT');
-
-      res.json({ 
-        success: true, 
-        message: 'Content approved successfully',
-        content_id: insertedId
-      });
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  } catch (error) {
-    console.error('Error approving content:', error);
-    res.status(500).json({ success: false, error: 'Failed to approve content' });
-  }
-});
-
-// Reject content approval
-router.post('/content-approvals/:id/reject', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { review_notes } = req.body;
-    const adminId = req.user.id;
-
-    await pool.query(`
-      UPDATE content_approval_requests 
-      SET status = 'rejected', reviewed_by = $1, review_notes = $2
-      WHERE id = $3
-    `, [adminId, review_notes, id]);
-
-    // Update notification
-    await pool.query(`
-      UPDATE admin_notifications 
-      SET status = 'read', read_at = NOW()
-      WHERE related_entity_type = 'content_approval_request' AND related_entity_id = $1
-    `, [id]);
-
-    res.json({ success: true, message: 'Content rejected' });
-  } catch (error) {
-    console.error('Error rejecting content:', error);
-    res.status(500).json({ success: false, error: 'Failed to reject content' });  }
-});
-
-// ============= BLOG MANAGEMENT =============
-
-// Get all blog posts for admin (including drafts and all statuses)
-router.get('/blog/posts', async (req, res) => {
-  try {
-    console.log('📝 Admin blog posts endpoint called with query:', req.query);
-    console.log('📝 Admin user:', req.user?.email);
-    
-    const { page = 1, limit = 10, status, category, search } = req.query;
-    const offset = (page - 1) * limit;
-    let whereClause = "1=1";
-    const params = [];
-    let paramCount = 0;
-    
-    console.log('🔍 Initial filters - status:', status, 'category:', category, 'search:', search);
-    
-    if (status && status !== 'all') {
-      paramCount++;
-      whereClause += ` AND bp.status = $${paramCount}`;
-      params.push(status);
-      console.log('📋 Status filter applied:', status);
-    }
-    
-    if (category && category !== 'all') {
-      paramCount++;
-      whereClause += ` AND bc.slug = $${paramCount}`;
-      params.push(category);
-    }
-    
-    if (search) {
-      paramCount++;
-      whereClause += ` AND (bp.title ILIKE $${paramCount} OR bp.excerpt ILIKE $${paramCount})`;
-      params.push(`%${search}%`);
-    }
-    
-    // Add pagination params
-    params.push(limit, offset);
-
-    console.log('🔍 Final WHERE clause:', whereClause);
-    console.log('🔍 Final params:', params);
-    console.log('🔍 Param count:', paramCount);
-    
-    // Use a safer query that handles potential user join issues
-    const fullQuery = `
-      SELECT bp.id, bp.title, bp.slug, bp.excerpt, bp.content, bp.featured_image,
-             bp.status, bp.is_featured, bp.tags, bp.created_at, bp.published_at, 
-             bp.view_count, bp.author_id,
-             bc.id as category_id, bc.name as category_name, bc.slug as category_slug,
-             COALESCE(
-               CASE 
-                 WHEN u.first_name IS NOT NULL AND u.last_name IS NOT NULL 
-                 THEN u.first_name || ' ' || u.last_name
-                 WHEN u.email IS NOT NULL THEN u.email
-                 ELSE 'Unknown Author'
-               END, 
-               'Unknown Author'
-             ) as author_name
-      FROM blog_posts bp
-      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN __users u ON bp.author_id = u.id
-      WHERE ${whereClause}
-      ORDER BY bp.created_at DESC
-      LIMIT $${paramCount + 1} OFFSET $${paramCount + 2}
-    `;
-    
-    console.log('🔍 Executing SQL query:', fullQuery);
-    const result = await pool.query(fullQuery, params);
-
-    console.log('🔍 Query result rows:', result.rows.length);
-    
-    // Get total count
-    const countResult = await pool.query(`
-      SELECT COUNT(*) as total
-      FROM blog_posts bp
-      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN __users u ON bp.author_id = u.id
-      WHERE ${whereClause}
-    `, params.slice(0, paramCount));
-
-    res.json({
-      success: true,
-      data: result.rows,
-      pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
-        total: parseInt(countResult.rows[0].total),
-        pages: Math.ceil(countResult.rows[0].total / limit)
-      }
-    });
-    
-    console.log('✅ Admin blog posts response sent:', {
-      success: true,
-      postsCount: result.rows.length,
-      total: countResult.rows[0].total
-    });
-  } catch (error) {
-    console.error('❌ Error fetching admin blog posts:', error);
-    console.error('❌ Error details:', {
-      message: error.message,
-      code: error.code,
-      detail: error.detail,
-      stack: error.stack
-    });
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog posts',
-      details: error.message
-    });
-  }
-});
-
-// Get single blog post by ID for admin
-router.get('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-      const result = await pool.query(`
-      SELECT bp.*, 
-             bc.name as category_name, bc.slug as category_slug, bc.color as category_color,
-             u.first_name || ' ' || u.last_name as author_name,
-             u.email as author_email
-      FROM blog_posts bp
-      LEFT JOIN blog_categories bc ON bp.category_id = bc.id
-      LEFT JOIN __users u ON bp.author_id = u.id
-      WHERE bp.id = $1
-    `, [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    // Get gallery images for the blog post
-    const galleryResult = await pool.query(`
-      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
-             df.filename_download, df.title as file_title, df.type, df.filesize
-      FROM blog_post_images bpi
-      LEFT JOIN directus_files df ON bpi.image_id = df.id::text
-      WHERE bpi.blog_post_id = $1
-      ORDER BY bpi.rank ASC
-    `, [id]);
-    
-    const blogPost = result.rows[0];
-    blogPost.gallery_images = galleryResult.rows || [];
-    
-    res.json({
-      success: true,
-      data: blogPost
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog post'
-    });
-  }
-});
-
-// Create new blog post
-router.post('/blog/posts', async (req, res) => {
-  try {
-    const { 
-      title, slug, excerpt, content, category_id, tags, 
-      status = 'draft', is_featured = false, featured_image, author_id,
-      gallery_images = [] 
-    } = req.body;
-    
-    console.log('📝 Creating blog post with gallery images:', gallery_images?.length || 0);
-    
-    // Generate slug if not provided
-    const finalSlug = slug || title.toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .trim('-');
-    
-    const published_at = status === 'published' ? new Date() : null;    const result = await pool.query(`
-      INSERT INTO blog_posts (title, slug, excerpt, content, category_id, tags, 
-                             status, is_featured, featured_image, author_id, published_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      RETURNING *
-    `, [title, finalSlug, excerpt, content, category_id, tags, 
-        status, is_featured, featured_image, author_id, published_at]);
-    
-    const blogPost = result.rows[0];
-    console.log('✅ Blog post created with ID:', blogPost.id);
-    
-    // Handle gallery images if provided
-    if (gallery_images && gallery_images.length > 0) {
-      console.log('📸 Processing gallery images for blog post:', blogPost.id);
-      
-      for (let i = 0; i < gallery_images.length; i++) {
-        const image = gallery_images[i];
-        if (image.id) { // image.id is the directus_files ID
-          await pool.query(`
-            INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
-            VALUES ($1, $2, $3, $4, $5)
-          `, [blogPost.id, image.id, image.title || '', image.description || '', i + 1]);
-          
-          console.log('📸 Added gallery image:', image.id);
-        }
-      }
-    }
-    
-    res.json({
-      success: true,
-      data: blogPost,
-      message: 'Blog post created successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error creating blog post:', error);
-    if (error.code === '23505') { // Unique constraint violation
-      res.status(400).json({
-        success: false,
-        error: 'A blog post with this slug already exists'
-      });
-    } else {
-      res.status(500).json({
-        success: false,
-        error: 'Failed to create blog post'
-      });
-    }
-  }
-});
-
-// Update blog post
-router.put('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { 
-      title, slug, excerpt, content, category_id, tags, 
-      status, is_featured, featured_image, gallery_images = []
-    } = req.body;
-    
-    console.log('📝 Updating blog post', id, 'with gallery images:', gallery_images?.length || 0);
-    
-    // If status is being changed to published and it wasn't published before, set published_at
-    const currentPost = await pool.query('SELECT status FROM blog_posts WHERE id = $1', [id]);
-    const published_at = (status === 'published' && currentPost.rows[0]?.status !== 'published') 
-      ? new Date() : undefined;
-    
-    let updateQuery = `
-      UPDATE blog_posts 
-      SET title = $1, slug = $2, excerpt = $3, content = $4, category_id = $5, 
-          tags = $6, status = $7, is_featured = $8, featured_image = $9, updated_at = NOW()
-    `;
-    
-    let params = [title, slug, excerpt, content, category_id, tags, status, is_featured, featured_image];
-    
-    if (published_at !== undefined) {
-      updateQuery += `, published_at = $${params.length + 1}`;
-      params.push(published_at);
-    }
-    
-    updateQuery += ` WHERE id = $${params.length + 1} RETURNING *`;
-    params.push(id);
-    
-    const result = await pool.query(updateQuery, params);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    // Handle gallery images update
-    if (gallery_images !== undefined) {
-      console.log('📸 Updating gallery images for blog post:', id);
-      
-      // Remove existing gallery images
-      await pool.query('DELETE FROM blog_post_images WHERE blog_post_id = $1', [id]);
-      
-      // Add new gallery images
-      if (gallery_images.length > 0) {
-        for (let i = 0; i < gallery_images.length; i++) {
-          const image = gallery_images[i];
-          if (image.id) { // image.id is the directus_files ID
-            await pool.query(`
-              INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
-              VALUES ($1, $2, $3, $4, $5)
-            `, [id, image.id, image.title || '', image.description || '', i + 1]);
-            
-            console.log('📸 Updated gallery image:', image.id);
-          }
-        }
-      }
-    }
-    
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: 'Blog post updated successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error updating blog post:', error);
-    if (error.code === '23505') { // Unique constraint violation
-      res.status(400).json({
-        success: false,
-        error: 'A blog post with this slug already exists'
-      });
-    } else {
-      res.status(500).json({
-        success: false,
-        error: 'Failed to update blog post'
-      });
-    }
-  }
-});
-
-// Delete blog post
-router.delete('/blog/posts/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query('DELETE FROM blog_posts WHERE id = $1 RETURNING *', [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: 'Blog post deleted successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error deleting blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to delete blog post'
-    });
-  }
-});
-
-// Associate gallery images with blog post
-router.post('/blog/posts/:id/gallery', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { gallery_images = [] } = req.body;
-    
-    console.log('📸 Associating gallery images with blog post:', id, 'images count:', gallery_images.length);
-    
-    // Verify blog post exists
-    const postCheck = await pool.query('SELECT id FROM blog_posts WHERE id = $1', [id]);
-    if (postCheck.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    // Remove existing gallery images for this post
-    await pool.query('DELETE FROM blog_post_images WHERE blog_post_id = $1', [id]);
-    
-    // Add new gallery images
-    const addedImages = [];
-    if (gallery_images.length > 0) {
-      for (let i = 0; i < gallery_images.length; i++) {
-        const image = gallery_images[i];
-        if (image.image_id) {
-          const result = await pool.query(`
-            INSERT INTO blog_post_images (blog_post_id, image_id, title, description, rank)
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING *
-          `, [id, image.image_id, image.title || '', image.description || '', i + 1]);
-          
-          addedImages.push(result.rows[0]);
-          console.log('📸 Added gallery image:', image.image_id, 'to post:', id);
-        }
-      }
-    }
-    
-    res.json({
-      success: true,
-      data: addedImages,
-      message: `Successfully associated ${addedImages.length} images with blog post`
-    });
-  } catch (error) {
-    console.error('❌ Error associating gallery images:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to associate gallery images with blog post'
-    });
-  }
-});
-
-// Get gallery images for blog post
-router.get('/blog/posts/:id/gallery', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    console.log('📸 Getting gallery images for blog post:', id);
-    
-    const galleryResult = await pool.query(`
-      SELECT bpi.image_id as id, bpi.title, bpi.description, bpi.rank,
-             df.filename_download, df.title as file_title, df.type, df.filesize
-      FROM blog_post_images bpi
-      LEFT JOIN directus_files df ON bpi.image_id = df.id::text
-      WHERE bpi.blog_post_id = $1
-      ORDER BY bpi.rank ASC
-    `, [id]);
-    
-    res.json({
-      success: true,
-      data: galleryResult.rows,
-      message: 'Gallery images retrieved successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog post gallery:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch gallery images'
-    });
-  }
-});
-
-// Publish blog post
-router.patch('/blog/posts/:id/publish', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      UPDATE blog_posts 
-      SET status = 'published', published_at = COALESCE(published_at, NOW()), updated_at = NOW()
-      WHERE id = $1 
-      RETURNING *
-    `, [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: 'Blog post published successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error publishing blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to publish blog post'
-    });
-  }
-});
-
-// Unpublish blog post
-router.patch('/blog/posts/:id/unpublish', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const result = await pool.query(`
-      UPDATE blog_posts 
-      SET status = 'draft', updated_at = NOW()
-      WHERE id = $1 
-      RETURNING *
-    `, [id]);
-    
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Blog post not found'
-      });
-    }
-    
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: 'Blog post unpublished successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error unpublishing blog post:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to unpublish blog post'
-    });
-  }
-});
-
-// Get blog categories for admin
-router.get('/blog/categories', async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT bc.id, bc.name, bc.slug, bc.description, bc.color,
-             COUNT(bp.id) as total_posts,
-             COUNT(CASE WHEN bp.status = 'published' THEN 1 END) as published_posts
-      FROM blog_categories bc
-      LEFT JOIN blog_posts bp ON bc.category_id = bp.id
-      GROUP BY bc.id, bc.name, bc.slug, bc.description, bc.color
-      ORDER BY bc.name ASC
-    `);
-    
-    res.json({
-      success: true,
-      data: result.rows
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog categories:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog categories'
-    });
-  }
-});
-
-// Get blog statistics
-router.get('/blog/stats', async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT 
-        COUNT(*) as totalPosts,
-        COUNT(CASE WHEN status = 'published' THEN 1 END) as publishedPosts,
-        COUNT(CASE WHEN status = 'draft' THEN 1 END) as draftPosts,
-        SUM(view_count) as totalViews,
-        (SELECT COUNT(*) FROM blog_categories) as totalCategories
-      FROM blog_posts
-    `);
-    
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-  } catch (error) {
-    console.error('❌ Error fetching blog stats:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch blog statistics'
-    });
-  }
-});
-
-// ============= HOMEPAGE MANAGEMENT =============
-
-// Upload image endpoint
-router.post('/upload', upload.single('image'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        error: 'No file uploaded'
-      });
-    }
-
-    const { originalname, mimetype, buffer } = req.file;
-    const filename = `${Date.now()}-${originalname}`;
-
-    // Store in directus_files table
-    const result = await pool.query(`
-      INSERT INTO directus_files (id, filename_download, filename_disk, title, type, filesize, uploaded_by, uploaded_on, storage)
-      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, NOW(), 'local')
-      RETURNING id, filename_download, filename_disk
-    `, [
-      originalname,
-      filename,
-      originalname,
-      mimetype,
-      buffer.length,
-      req.user.id
-    ]);
-
-    // Save file to uploads directory (in a real app, you'd save to filesystem or cloud storage)
-    const fs = require('fs');
-    const path = require('path');
-    const uploadsDir = path.join(__dirname, '../uploads');
-    
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-    
-    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
-
-    res.json({
-      success: true,
-      data: {
-        id: result.rows[0].id,
-        filename: result.rows[0].filename_download,
-        url: `/uploads/${filename}`
-      }
-    });
-
-  } catch (error) {
-    console.error('❌ Error uploading file:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to upload file'
-    });
-  }
-});
-
-// Get homepage settings
-router.get('/homepage/settings', async (req, res) => {
-  try {
-    console.log('🏠 Getting homepage settings for admin');    // Create table if it doesn't exist (ensure header title columns exist)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS homepage_settings (
-        id SERIAL PRIMARY KEY,
-        hero_background_image VARCHAR(500),
-        logo_url VARCHAR(500),
-        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
-        use_separate_pages BOOLEAN DEFAULT false,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )    `);
-
-    // Ensure header title columns exist for existing table
-    await pool.query(`
-      ALTER TABLE homepage_settings 
-      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
-      ADD COLUMN IF NOT EXISTS use_separate_pages BOOLEAN DEFAULT false
-    `);
-
-    // Get or create settings
-    let result = await pool.query('SELECT * FROM homepage_settings WHERE id = 1');
-    console.log('🏠 Current settings from DB:', result.rows);
-      if (result.rows.length === 0) {
-      // Create default settings with actual image paths and header titles
-      console.log('🏠 Creating default settings');      result = await pool.query(`
-        INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages) 
-        VALUES (1, '/assets/images/production.png', '/assets/images/logo_inp_directia_patrimoniului_digital.jpg', 'Repertoriul Digital', 'Spectacole teatrale și muzicale', false) 
-        RETURNING *
-      `);
-      console.log('🏠 Created settings:', result.rows[0]);
-    } else {
-      // Update existing settings if they have old values or missing header titles
-      const currentSettings = result.rows[0];      if (currentSettings.hero_background_image === '/assets/images/bg-hero.jpg' || 
-          currentSettings.logo_url === '/assets/images/logo.png' ||
-          !currentSettings.header_title || !currentSettings.header_subtitle ||
-          currentSettings.use_separate_pages === null || currentSettings.use_separate_pages === undefined) {
-        console.log('🏠 Updating old settings to correct defaults');
-        result = await pool.query(`
-          UPDATE homepage_settings 
-          SET hero_background_image = COALESCE(NULLIF(hero_background_image, '/assets/images/bg-hero.jpg'), '/assets/images/production.png'),
-              logo_url = COALESCE(NULLIF(logo_url, '/assets/images/logo.png'), '/assets/images/logo_inp_directia_patrimoniului_digital.jpg'),
-              header_title = COALESCE(header_title, 'Repertoriul Digital'),
-              header_subtitle = COALESCE(header_subtitle, 'Spectacole teatrale și muzicale'),
-              use_separate_pages = COALESCE(use_separate_pages, false),
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = 1 
-          RETURNING *
-        `);
-        console.log('🏠 Updated settings:', result.rows[0]);
-      }
-    }
-
-    console.log('🏠 Returning settings:', result.rows[0]);
-    res.json({
-      success: true,
-      data: result.rows[0]
-    });
-
-  } catch (error) {
-    console.error('❌ Error fetching homepage settings:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch homepage settings'
-    });
-  }
-});
-
-// Update homepage settings
-router.put('/homepage/settings', async (req, res) => {
-  try {    const { hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages } = req.body;
-    console.log('🏠 Updating homepage settings:', { hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages });    // Create table if it doesn't exist with header title columns
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS homepage_settings (
-        id SERIAL PRIMARY KEY,
-        hero_background_image VARCHAR(500),
-        logo_url VARCHAR(500),
-        header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-        header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
-        use_separate_pages BOOLEAN DEFAULT false,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
-
-    // Ensure header title columns exist for existing table
-    await pool.query(`
-      ALTER TABLE homepage_settings 
-      ADD COLUMN IF NOT EXISTS header_title VARCHAR(255) DEFAULT 'Repertoriul Digital',
-      ADD COLUMN IF NOT EXISTS header_subtitle VARCHAR(255) DEFAULT 'Spectacole teatrale și muzicale',
-      ADD COLUMN IF NOT EXISTS use_separate_pages BOOLEAN DEFAULT false
-    `);
-
-    const result = await pool.query(`
-      INSERT INTO homepage_settings (id, hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages, updated_at)
-      VALUES (1, $1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
-      ON CONFLICT (id) DO UPDATE SET        hero_background_image = EXCLUDED.hero_background_image,
-        logo_url = EXCLUDED.logo_url,
-        header_title = EXCLUDED.header_title,
-        header_subtitle = EXCLUDED.header_subtitle,
-        use_separate_pages = EXCLUDED.use_separate_pages,
-        updated_at = CURRENT_TIMESTAMP
-      RETURNING *
-    `, [hero_background_image, logo_url, header_title, header_subtitle, use_separate_pages]);
-
-    res.json({
-      success: true,
-      data: result.rows[0],
-      message: 'Homepage settings updated successfully'
-    });
-  } catch (error) {
-    console.error('❌ Error updating homepage settings:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to update homepage settings'
-    });
-  }
-});
-
-// ============= ADMIN CONFIGURATION =============
-
-// Get admin configuration (for checking permissions)
-router.get('/config', async (req, res) => {
-  try {
-    console.log('⚙️ Getting admin configuration');
-    
-    res.json({
-      success: true,
-      data: {
-        defaultAdminEmail: config.DEFAULT_ADMIN.email
-      }
-    });
-  } catch (error) {
-    console.error('❌ Error fetching admin configuration:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch admin configuration'
-    });
-  }
-});
-
-// ============= DATABASE SYNCHRONIZATION =============
-
-// Create connection pool for old database (REDACTED)
-const { Pool } = require('pg');
-const oldDbPool = new Pool({
-  host: process.env.DB_HOST || '194.102.35.244',
-  port: process.env.DB_PORT || 5432,
-  database: 'REDACTED', // Old database
-  user: process.env.DB_USER || 'REDACTED',
-  password: process.env.DB_PASSWORD || 'REDACTED',
-  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
-  max: 5, // Limit connections
-  connectionTimeoutMillis: 5000
-});
-
-console.log('🔌 Old database pool configured for: REDACTED on', process.env.DB_HOST || '194.102.35.244');
-
-// Analyze differences between old and new databases
+// ============================================================================
+// DATABASE SYNCHRONIZATION ENDPOINTS
+// Sincronizează date din REDACTED (baza veche) către REDACTED_v2 (baza nouă)
+// ============================================================================
+
+// Import tunnel information from database config (where the tunnel is actually created)
+const { getTunnelPort, isTunnelActive } = require('../config/database');
+
+/**
+ * 🔍 Analizează diferențele dintre cele două baze de date
+ * GET /api/admin/sync/analyze
+ */
 router.get('/sync/analyze', async (req, res) => {
+  console.log('Analyzing database differences...');
+  
+  let oldDbClient = null;
+  let newDbClient = null;
+  
   try {
-    console.log('🔍 Analyzing database differences between REDACTED and REDACTED_v2...');
-      // Test connection to old database first
-    try {
-      console.log('🔍 Testing connection to old database (REDACTED)...');
-      const testResult = await oldDbPool.query('SELECT current_database() as db, current_schema() as schema, version() as version');
-      console.log('✅ Connected to old database:', testResult.rows[0].db);
-      console.log('   Schema:', testResult.rows[0].schema);
-      console.log('   PostgreSQL version:', testResult.rows[0].version.split(',')[0]);
-      
-      // List all tables in the old database
-      const tablesResult = await oldDbPool.query(`
-        SELECT table_name, 
-               (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = t.table_name AND table_schema = 'public') as column_count
-        FROM information_schema.tables t
-        WHERE table_schema = 'public' 
-        AND table_type = 'BASE TABLE'
-        ORDER BY table_name
-      `);
-      console.log('📋 Tables in old database:');
-      tablesResult.rows.forEach(row => {
-        console.log(`   - ${row.table_name} (${row.column_count} columns)`);      });
-      
-    } catch (connError) {
-      console.error('❌ Failed to connect to old database (REDACTED):', connError.message);
-      console.error('   Full error:', connError);
-      return res.status(500).json({
-        success: false,
-        error: 'Nu se poate conecta la baza veche REDACTED: ' + connError.message
-      });
+    // Configurare conexiune la baza veche (REDACTED)
+    const { Pool: OldPool } = require('pg');
+    let oldPoolConfig;
+    
+    // Verifica daca folosim SSH tunnel sau conexiune directa
+    if (isTunnelActive()) {
+      const tunnelPort = getTunnelPort();
+      console.log(`Using SSH tunnel on localhost:${tunnelPort}`);
+      oldPoolConfig = {
+        host: 'localhost',
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        database: 'REDACTED',
+        port: tunnelPort,
+        ssl: false
+      };
+    } else {
+      // Conexiune directa (pentru productie unde DB ruleaza local)
+      const dbHost = process.env.DB_HOST || 'localhost';
+      const dbPort = parseInt(process.env.DB_PORT) || 5432;
+      console.log(`Using direct connection to ${dbHost}:${dbPort}`);
+      oldPoolConfig = {
+        host: dbHost,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        database: 'REDACTED',
+        port: dbPort,
+        ssl: false
+      };
     }
-      // Auto-detect table names from the old database
-    console.log('🔎 Fetching ALL tables from old database REDACTED...');
-    const allTablesResult = await oldDbPool.query(`
+    
+    const oldPool = new OldPool(oldPoolConfig);
+    oldDbClient = await oldPool.connect();
+    newDbClient = await pool.connect();
+    
+    console.log('Connected to both databases');
+    
+    // 🔍 First, discover what tables exist in the old database
+    console.log('🔍 Discovering tables in old database...');
+    const oldTablesResult = await oldDbClient.query(`
       SELECT table_name, table_schema
       FROM information_schema.tables 
-      WHERE table_type = 'BASE TABLE'
+      WHERE table_schema IN ('public', 'postgis') AND table_type = 'BASE TABLE'
       ORDER BY table_schema, table_name
     `);
-    
-    console.log('📋 ALL TABLES in REDACTED:', allTablesResult.rows);
-    console.log('📋 Table count:', allTablesResult.rows.length);
-    
-    // Now filter for relevant tables
-    const tableNamesResult = await oldDbPool.query(`
-      SELECT table_name 
-      FROM information_schema.tables 
-      WHERE table_schema = 'public' 
-      AND table_type = 'BASE TABLE'
-      AND (
-        table_name LIKE '%person%' OR
-        table_name LIKE '%institution%' OR
-        table_name LIKE '%production%' OR
-        table_name LIKE '%work%' OR
-        table_name LIKE '%image%' OR
-        table_name LIKE '%spectacol%' OR
-        table_name LIKE '%lucrare%' OR
-        table_name LIKE '%imagine%' OR
-        table_name LIKE '%persoana%' OR
-        table_name LIKE '%institutie%'
-      )
-      ORDER BY table_name
-    `);
-    
-    console.log('🔍 Auto-detected relevant tables:', tableNamesResult.rows.map(r => r.table_name));
-      // Map detected tables to our categories
-    const detectedTables = tableNamesResult.rows.map(r => r.table_name);
-    const tableMapping = {
-      persons: detectedTables.find(t => t.includes('person')) || '__person',
-      institutions: detectedTables.find(t => t.includes('institution')) || '__institution',
-      productions: detectedTables.find(t => t.includes('production')) || '__production',
-      works: detectedTables.find(t => t.includes('work')) || '__work',
-      images: detectedTables.find(t => t.includes('image')) || '__images'
-    };
-    
-    console.log('📋 Table mapping:', tableMapping);
-      // ✅ FIX: Tabelele din baza veche sunt în schema 'postgis', nu 'public'
-    // Folosim fully qualified names pentru citire: postgis.__person
-    const tables = {
-      persons: { oldTable: 'postgis.__person', newTable: '__person', idField: 'id' },
-      institutions: { oldTable: 'postgis.__institution', newTable: '__institution', idField: 'id' },
-      productions: { oldTable: 'postgis.__production', newTable: '__production', idField: 'id' },
-      works: { oldTable: 'postgis.__work', newTable: '__work', idField: 'id' }
-      // ❌ Removed images table - doesn't exist in old database
-    };
-
-    const results = {};
-
-    for (const [key, config] of Object.entries(tables)) {
-      try {        console.log(`📊 Analyzing ${key}...`);
-        
-        // Count in old database (exclude NULL IDs for consistency)
-        const oldCountResult = await oldDbPool.query(
-          `SELECT COUNT(*) as count FROM ${config.oldTable} WHERE ${config.idField} IS NOT NULL`
-        );
-        const oldCount = parseInt(oldCountResult.rows[0].count);
-        console.log(`  Old DB (production_arts): ${oldCount} records in ${config.oldTable}`);
-
-        // Count in new database (exclude NULL IDs for consistency)
-        const newCountResult = await pool.query(
-          `SELECT COUNT(*) as count FROM ${config.newTable} WHERE ${config.idField} IS NOT NULL`
-        );
-        const newCount = parseInt(newCountResult.rows[0].count);
-        console.log(`  New DB (production_arts_v2): ${newCount} records in ${config.newTable}`);// Get IDs from old database
-        const oldIdsResult = await oldDbPool.query(
-          `SELECT ${config.idField} FROM ${config.oldTable} WHERE ${config.idField} IS NOT NULL ORDER BY ${config.idField}`
-        );
-        const oldIds = new Set(oldIdsResult.rows.map(r => r[config.idField]));
-
-        // Get IDs from new database
-        const newIdsResult = await pool.query(
-          `SELECT ${config.idField} FROM ${config.newTable} WHERE ${config.idField} IS NOT NULL ORDER BY ${config.idField}`
-        );
-        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));
-          // 🔍 Check if there are NULL IDs
-        const oldNullCheck = await oldDbPool.query(
-          `SELECT COUNT(*) as null_count FROM ${config.oldTable} WHERE ${config.idField} IS NULL`
-        );
-        const newNullCheck = await pool.query(
-          `SELECT COUNT(*) as null_count FROM ${config.newTable} WHERE ${config.idField} IS NULL`
-        );
-        if (oldNullCheck.rows[0].null_count > 0 || newNullCheck.rows[0].null_count > 0) {
-          console.log(`  ⚠️ NULL IDs found: Old DB: ${oldNullCheck.rows[0].null_count}, New DB: ${newNullCheck.rows[0].null_count}`);
-        }
-        
-        // 🔍 Check for duplicate IDs
-        const oldDuplicateCheck = await oldDbPool.query(
-          `SELECT ${config.idField}, COUNT(*) as dup_count 
-           FROM ${config.oldTable} 
-           WHERE ${config.idField} IS NOT NULL 
-           GROUP BY ${config.idField} 
-           HAVING COUNT(*) > 1 
-           LIMIT 5`
-        );
-        const newDuplicateCheck = await pool.query(
-          `SELECT ${config.idField}, COUNT(*) as dup_count 
-           FROM ${config.newTable} 
-           WHERE ${config.idField} IS NOT NULL 
-           GROUP BY ${config.idField} 
-           HAVING COUNT(*) > 1 
-           LIMIT 5`
-        );
-        if (oldDuplicateCheck.rows.length > 0) {
-          console.log(`  ⚠️ Duplicate IDs in Old DB:`, oldDuplicateCheck.rows);
-        }
-        if (newDuplicateCheck.rows.length > 0) {
-          console.log(`  ⚠️ Duplicate IDs in New DB:`, newDuplicateCheck.rows);
-        }
-
-        // Log ID ranges for debugging
-        const oldIdsArray = [...oldIds].sort((a, b) => a - b);
-        const newIdsArray = [...newIds].sort((a, b) => a - b);
-        console.log(`  📊 Old DB IDs: ${oldIdsArray.length} total, range: ${oldIdsArray[0]} to ${oldIdsArray[oldIdsArray.length - 1]}`);
-        console.log(`  📊 New DB IDs: ${newIdsArray.length} total, range: ${newIdsArray[0]} to ${newIdsArray[newIdsArray.length - 1]}`);
-        console.log(`  📊 Old DB first 10 IDs: [${oldIdsArray.slice(0, 10).join(', ')}]`);
-        console.log(`  📊 New DB first 10 IDs: [${newIdsArray.slice(0, 10).join(', ')}]`);
-        console.log(`  📊 Old DB last 10 IDs: [${oldIdsArray.slice(-10).join(', ')}]`);
-        console.log(`  📊 New DB last 10 IDs: [${newIdsArray.slice(-10).join(', ')}]`);        // Calculate missing records (exist in old DB but not in new DB)
-        const missingIds = [...oldIds].filter(id => !newIds.has(id));
-        
-        // Calculate extra records (exist in new DB but not in old DB)
-        const extraIds = [...newIds].filter(id => !oldIds.has(id));
-        
-        // 🔍 DEBUG: Log extra IDs
-        console.log(`  🔍 EXTRA IDS DEBUG for ${key}:`);
-        console.log(`     - Count difference: ${newCount} - ${oldCount} = ${newCount - oldCount}`);
-        console.log(`     - Old IDs Set size: ${oldIds.size}`);
-        console.log(`     - New IDs Set size: ${newIds.size}`);
-        console.log(`     - Extra IDs found: ${extraIds.length}`);
-        if (extraIds.length > 0 && extraIds.length <= 20) {
-          console.log(`     - Extra IDs list: [${extraIds.join(', ')}]`);
-        } else if (extraIds.length > 20) {
-          console.log(`     - First 10 extra IDs: [${extraIds.slice(0, 10).join(', ')}]`);
-          console.log(`     - Last 10 extra IDs: [${extraIds.slice(-10).join(', ')}]`);
-        }// If there are extra records, get their titles/names
-        let extraItems = [];
-        if (extraIds.length > 0) {
-          try {
-            // First, check what columns exist in the table
-            const columnsQuery = `
-              SELECT column_name 
-              FROM information_schema.columns 
-              WHERE table_name = $1 
-              AND table_schema = 'public'
-              ORDER BY ordinal_position
-            `;
-            const columnsResult = await pool.query(columnsQuery, [config.newTable]);
-            const availableColumns = columnsResult.rows.map(r => r.column_name);
-            console.log(`  📋 Available columns in ${config.newTable}:`, availableColumns);
-              // Determine which field to use for title based on available columns
-            let titleAlias, selectClause;
-              if (key === 'works') {
-              // For works, use COALESCE to try multiple columns in order
-              const workColumns = ['title', 'title_ro', 'title_en', 'name_original', 'name_ro', 'name_en', 'original_title', 'name'];
-              const availableWorkColumns = workColumns.filter(col => availableColumns.includes(col));
-              if (availableWorkColumns.length > 0) {
-                titleAlias = 'title';
-                selectClause = `COALESCE(${availableWorkColumns.join(', ')}) as title`;
-              } else {
-                titleAlias = 'fallback_id';
-                selectClause = `${config.idField}::text as fallback_id`;
-              }
-            } else if (key === 'productions') {
-              // For productions, use COALESCE to try multiple columns in order
-              const prodColumns = ['title_ro', 'title_en', 'title', 'name_ro', 'name_en', 'name_original', 'original_title'];
-              const availableProdColumns = prodColumns.filter(col => availableColumns.includes(col));
-              if (availableProdColumns.length > 0) {
-                titleAlias = 'title';
-                selectClause = `COALESCE(${availableProdColumns.join(', ')}) as title`;
-              } else {
-                titleAlias = 'fallback_id';
-                selectClause = `${config.idField}::text as fallback_id`;
-              }
-            }else if (key === 'persons') {
-              // For persons, concatenate first_name and last_name if available
-              if (availableColumns.includes('first_name') && availableColumns.includes('last_name')) {
-                titleAlias = 'full_name';
-                selectClause = "CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) as full_name";
-              } else if (availableColumns.includes('name')) {
-                titleAlias = 'name';
-                selectClause = 'name';
-              } else {
-                titleAlias = 'fallback_id';
-                selectClause = `${config.idField}::text as fallback_id`;
-              }
-            } else if (key === 'institutions') {
-              // For institutions, try name_ro, then name
-              if (availableColumns.includes('name_ro')) {
-                titleAlias = 'name_ro';
-                selectClause = 'name_ro as name_ro';
-              } else if (availableColumns.includes('name')) {
-                titleAlias = 'name';
-                selectClause = 'name';
-              } else {
-                titleAlias = 'fallback_id';
-                selectClause = `${config.idField}::text as fallback_id`;
-              }
-            } else {
-              titleAlias = 'fallback_id';
-              selectClause = `${config.idField}::text as fallback_id`;
-            }
-            
-            // Query the new database to get titles of extra items
-            const extraItemsQuery = `
-              SELECT ${config.idField}, ${selectClause} 
-              FROM ${config.newTable} 
-              WHERE ${config.idField} = ANY($1::int[])
-              ORDER BY ${config.idField}
-              LIMIT 50
-            `;
-            console.log(`  🔍 Querying extra items for ${key} using field: ${selectClause}`);
-            console.log(`  📍 Will access result using alias: ${titleAlias}`);
-            const extraItemsResult = await pool.query(extraItemsQuery, [extraIds]);
-            console.log(`  📦 Raw query result rows:`, extraItemsResult.rows);
-            extraItems = extraItemsResult.rows.map(row => ({
-              id: row[config.idField],
-              title: row[titleAlias] || `ID: ${row[config.idField]}`
-            }));
-            console.log(`  📌 Found ${extraItems.length} extra items in new DB:`, extraItems.map(i => `${i.id}: ${i.title}`).join(', '));
-          } catch (extraError) {
-            console.error(`  ⚠️ Error fetching extra items for ${key}:`, extraError.message);
-            console.error(`  Full error:`, extraError);
-          }
-        }
-
-        results[key] = {
-          oldDb: oldCount,
-          newDb: newCount,
-          missing: missingIds.length,
-          missingIds: missingIds.slice(0, 10), // Sample of first 10 missing IDs
-          extra: extraIds.length, // Count of extra items in new DB
-          extraItems: extraItems // Array of extra items with titles
-        };
-
-        console.log(`✅ ${key}: ${oldCount} în old DB, ${newCount} în new DB, ${missingIds.length} lipsesc, ${extraIds.length} în plus`);
-      } catch (error) {
-        console.error(`❌ Error analyzing ${key}:`, error.message);
-        results[key] = {
-          oldDb: 0,
-          newDb: 0,
-          missing: 0,
-          error: error.message
-        };
-      }    }
-
-    // Log final results before sending to client
-    console.log('\n📤 FINAL RESULTS TO SEND:');
-    Object.entries(results).forEach(([key, stats]) => {
-      console.log(`\n  ${key}:`);
-      console.log(`    - extra: ${stats.extra}`);
-      console.log(`    - extraItems length: ${stats.extraItems?.length}`);
-      console.log(`    - extraItems:`, JSON.stringify(stats.extraItems, null, 2));
+    const oldTablesList = oldTablesResult.rows.map(r => {
+      // Use fully qualified name if in postgis schema
+      return r.table_schema === 'postgis' ? `${r.table_schema}.${r.table_name}` : r.table_name;
     });
-
-    const responseData = {
-      timestamp: new Date().toISOString(),
-      tables: results
-    };
-    
-    console.log('\n📤 COMPLETE RESPONSE:', JSON.stringify(responseData, null, 2));
-
-    res.json({
-      success: true,
-      data: responseData
-    });
-  } catch (error) {
-    console.error('💥 Error analyzing database differences:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Eroare la analiza diferențelor: ' + error.message
-    });
-  }
-});
-
-// Synchronize data from old database to new database
-router.post('/sync/execute', async (req, res) => {
-  try {
-    const { tables: tablesToSync } = req.body;
-
-    if (!tablesToSync || !Array.isArray(tablesToSync) || tablesToSync.length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'Trebuie să specifici tabelele pentru sincronizare'
+    console.log(`📋 Found ${oldTablesList.length} tables in old database:`, oldTablesList);    // Helper function to find table name with various patterns
+    const findOldTable = (keyword) => {
+      const patterns = [
+        `postgis.__${keyword}`,    // schema qualified first: "postgis.__person"
+        `public.__${keyword}`,     // public schema: "public.__person"
+        keyword,                    // exact match: "person"
+        `_${keyword}`,             // single underscore: "_person"
+        `__${keyword}`,            // double underscore: "__person"
+        `${keyword}s`,             // plural: "persons"
+        `_${keyword}s`,            // single underscore plural: "_persons"
+      ];
+      
+      // First, try exact matches (including schema-qualified)
+      for (const pattern of patterns) {
+        if (oldTablesList.includes(pattern)) {
+          console.log(`  ✅ Found exact match for ${keyword}: ${pattern}`);
+          return pattern;
+        }
+      }
+      
+      // Then try partial match on table name only (not full qualified name)
+      const partial = oldTablesList.find(t => {
+        const tableName = t.includes('.') ? t.split('.')[1] : t;
+        return tableName.toLowerCase().includes(keyword.toLowerCase());
       });
-    }
-
-    console.log('🔄 Starting database synchronization for tables:', tablesToSync);    const tableConfigs = {
-      persons: { 
-        oldTable: 'postgis.__person',  // ✅ Added postgis schema prefix
-        newTable: '__person', 
-        idField: 'id',
-        excludeFields: ['created_at', 'updated_at'] // Don't copy timestamps
-      },
-      institutions: { 
-        oldTable: 'postgis.__institution',  // ✅ Added postgis schema prefix
-        newTable: '__institution', 
-        idField: 'id',
-        excludeFields: ['created_at', 'updated_at']
-      },
-      productions: { 
-        oldTable: 'postgis.__production',  // ✅ Added postgis schema prefix
-        newTable: '__production', 
-        idField: 'id',
-        excludeFields: ['created_at', 'updated_at']
-      },
-      works: { 
-        oldTable: 'postgis.__work',  // ✅ Added postgis schema prefix
-        newTable: '__work', 
-        idField: 'id',
-        excludeFields: ['created_at', 'updated_at']
+      
+      if (partial) {
+        console.log(`  ⚠️ Found partial match for ${keyword}: ${partial}`);
+        return partial;
       }
-      // ❌ Removed images table - doesn't exist in old database
+      
+      console.log(`  ❌ No table found for ${keyword}`);
+      return null;
     };
-
-    const results = [];
-    const startTime = Date.now();
-
-    for (const tableKey of tablesToSync) {
-      const config = tableConfigs[tableKey];
-      if (!config) {
-        console.warn(`⚠️ Unknown table: ${tableKey}`);
-        continue;
-      }
-
-      try {
-        console.log(`🔄 Syncing ${tableKey}...`);
-
-        // Get existing IDs in new database
-        const existingIdsResult = await pool.query(
-          `SELECT ${config.idField} FROM ${config.newTable}`
-        );
-        const existingIds = new Set(existingIdsResult.rows.map(r => r[config.idField]));        // Get all columns from old table
-        // Extract schema and table name from qualified name (e.g., 'postgis.__person')
-        const [schema, tableName] = config.oldTable.includes('.') 
+    
+    // Dynamically build tables config based on what exists
+    const tables = {};
+    
+    const personTable = findOldTable('person');
+    if (personTable) {
+      tables.persons = {
+        oldTable: personTable,
+        newTable: '__person',
+        idField: 'id',
+        displayFields: ['first_name', 'last_name', 'name']
+      };
+    }
+    
+    const institutionTable = findOldTable('institution');
+    if (institutionTable) {
+      tables.institutions = {
+        oldTable: institutionTable,
+        newTable: '__institution',
+        idField: 'id',
+        displayFields: ['name', 'code']
+      };
+    }
+    
+    const productionTable = findOldTable('production');
+    if (productionTable) {
+      tables.productions = {
+        oldTable: productionTable,
+        newTable: '__production',
+        idField: 'id',
+        displayFields: ['title', 'title_ro', 'title_en']
+      };
+    }
+    
+    const workTable = findOldTable('work');
+    if (workTable) {
+      tables.works = {
+        oldTable: workTable,
+        newTable: '__work',
+        idField: 'id',
+        displayFields: ['name', 'name_ro', 'name_en']
+      };
+    }
+    
+    if (Object.keys(tables).length === 0) {
+      throw new Error(`No matching tables found in old database. Available tables: ${oldTablesList.slice(0, 20).join(', ')}`);
+    }
+    
+    console.log(`✅ Will analyze ${Object.keys(tables).length} table pairs`);
+    
+    const analysis = { tables: {} };
+      for (const [key, config] of Object.entries(tables)) {
+      console.log(`\n📊 Analyzing ${key}...`);
+        try {
+        // 🔍 Check which display fields actually exist in old table
+        // Extract schema and table name from fully qualified name (e.g., "postgis.__person")
+        const [tableSchema, tableName] = config.oldTable.includes('.') 
           ? config.oldTable.split('.') 
           : ['public', config.oldTable];
         
-        const columnsResult = await oldDbPool.query(`
-          SELECT column_name, data_type 
+        const columnsResult = await oldDbClient.query(`
+          SELECT column_name 
           FROM information_schema.columns 
           WHERE table_schema = $1 AND table_name = $2
-          ORDER BY ordinal_position
-        `, [schema, tableName]);
-
-        const columns = columnsResult.rows
-          .map(r => r.column_name)
-          .filter(col => !config.excludeFields.includes(col));
-
-        // Get records from old database that don't exist in new database
-        const oldRecordsResult = await oldDbPool.query(
-          `SELECT ${columns.join(', ')} FROM ${config.oldTable} ORDER BY ${config.idField}`
-        );
-
-        let inserted = 0;
-        let skipped = 0;        // Insert missing records
-        for (const record of oldRecordsResult.rows) {
-          if (existingIds.has(record[config.idField])) {
-            skipped++;
-            continue;
-          }
-
-          try {
-            const values = columns.map(col => record[col]);
-            const placeholders = columns.map((_, i) => `$${i + 1}`).join(', ');
-            
-            // Simple INSERT without ON CONFLICT since we already checked for existing IDs
-            await pool.query(
-              `INSERT INTO ${config.newTable} (${columns.join(', ')}) 
-               VALUES (${placeholders})`,
-              values
-            );
-            inserted++;
-          } catch (insertError) {
-            console.error(`❌ Error inserting record ${record[config.idField]} in ${tableKey}:`, insertError.message);
-          }
+        `, [tableSchema, tableName]);
+        
+        const availableColumns = columnsResult.rows.map(r => r.column_name);
+        const validDisplayFields = config.displayFields.filter(f => availableColumns.includes(f));
+        
+        if (validDisplayFields.length === 0) {
+          console.log(`  ⚠️ No valid display fields found for ${key}, using only ID`);
+          validDisplayFields.push(config.idField);
         }
-
-        results.push({
-          table: tableKey,
-          inserted,
-          skipped,
-          total: oldRecordsResult.rows.length
-        });
-
-        console.log(`✅ ${tableKey}: ${inserted} inserted, ${skipped} skipped`);
+          console.log(`  📋 Using display fields: ${validDisplayFields.join(', ')}`);
+        
+        // Helper function to build table reference (handles schema.table format)
+        const buildTableRef = (tableName) => {
+          if (tableName.includes('.')) {
+            const [schema, table] = tableName.split('.');
+            return `"${schema}"."${table}"`;
+          }
+          return `"${tableName}"`;
+        };
+        
+        const oldTableRef = buildTableRef(config.oldTable);
+        const newTableRef = buildTableRef(config.newTable);
+          // Count în baza veche
+        const oldCount = await oldDbClient.query(
+          `SELECT COUNT(*) as count FROM ${oldTableRef}`
+        );
+        
+        // Count în baza nouă
+        const newCount = await newDbClient.query(
+          `SELECT COUNT(*) as count FROM ${newTableRef}`
+        );
+        
+        // Găsește ID-urile care lipsesc în baza nouă
+        // Fetch IDs from old database
+        const oldIdsQuery = `
+          SELECT "${config.idField}"${validDisplayFields.length > 0 ? ', ' + validDisplayFields.map(f => `"${f}"`).join(', ') : ''}
+          FROM ${oldTableRef}
+          ORDER BY "${config.idField}"
+        `;        const oldIdsResult = await oldDbClient.query(oldIdsQuery);
+        
+        // Fetch IDs from new database (with display fields for extra records)
+        const newIdsQuery = `
+          SELECT "${config.idField}"${validDisplayFields.length > 0 ? ', ' + validDisplayFields.map(f => `"${f}"`).join(', ') : ''}
+          FROM ${newTableRef}
+        `;
+        const newIdsResult = await newDbClient.query(newIdsQuery);
+        
+        // Create a Set of new IDs for fast lookup
+        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));
+          // Find missing records (in old but not in new)
+        const missingRecords = oldIdsResult.rows.filter(r => !newIds.has(r[config.idField])).slice(0, 100);
+        
+        // Find extra records (in new but not in old)
+        const oldIds = new Set(oldIdsResult.rows.map(r => r[config.idField]));
+        const extraRecordsRaw = newIdsResult.rows.filter(r => !oldIds.has(r[config.idField]));
+        
+        // 🔍 IMPORTANT: Filter out records where ID is null or all display fields are null
+        // These are "phantom" records that shouldn't be counted as extra
+        const extraRecords = extraRecordsRaw.filter(r => {
+          // Must have a valid ID
+          if (!r[config.idField]) {
+            console.warn(`  ⚠️ Skipping extra record with null ID`);
+            return false;
+          }
+          
+          // Check if at least ONE display field has a non-null value
+          const hasAnyData = validDisplayFields.some(field => r[field] != null && r[field] !== '');
+          
+          if (!hasAnyData) {
+            console.warn(`  ⚠️ Skipping extra record ID ${r[config.idField]} - all display fields are null`);
+            return false;
+          }
+          
+          return true;
+        }).slice(0, 100);
+        
+        console.log(`  Found ${extraRecordsRaw.length} raw extra records, ${extraRecords.length} valid after filtering`);
+          analysis.tables[key] = {
+          oldDb: parseInt(oldCount.rows[0].count),
+          newDb: parseInt(newCount.rows[0].count),
+          missing: missingRecords.length,
+          missingItems: missingRecords.map(row => ({
+            id: row[config.idField],
+            ...validDisplayFields.reduce((acc, field) => {
+              acc[field] = row[field];
+              return acc;
+            }, {})
+          })),          extra: extraRecords.length,
+          extraItems: extraRecords.map(row => {
+            const item = {
+              id: row[config.idField],
+              ...validDisplayFields.reduce((acc, field) => {
+                acc[field] = row[field];
+                return acc;
+              }, {})
+            };
+            // 🔍 Debug: log each extra item to see what we're sending
+            if (!item.id) {
+              console.warn(`  ⚠️ Extra record has no ID:`, row);
+            } else {
+              console.log(`  📋 Extra record ID ${item.id}:`, Object.keys(item).filter(k => k !== 'id' && item[k] != null).map(k => `${k}=${item[k]}`).join(', '));
+            }
+            return item;
+          }),
+          oldTableName: config.oldTable,
+          newTableName: config.newTable
+        };
+        
+        console.log(`  Old DB: ${analysis.tables[key].oldDb}, New DB: ${analysis.tables[key].newDb}`);
+        console.log(`  Missing: ${analysis.tables[key].missing}, Extra: ${analysis.tables[key].extra}`);
+        
+        // 🔍 Debug: log extra items to see what we're sending to frontend
+        if (analysis.tables[key].extra > 0) {
+          console.log(`  📋 Extra items (first 3):`, 
+            analysis.tables[key].extraItems.slice(0, 3).map(item => ({
+              id: item.id,
+              hasId: !!item.id,
+              fields: Object.keys(item).filter(k => k !== 'id' && item[k] != null)
+            }))
+          );
+        }
+        
       } catch (error) {
-        console.error(`❌ Error syncing ${tableKey}:`, error);
-        results.push({
-          table: tableKey,
+        console.error(`  ❌ Error analyzing ${key}:`, error.message);
+        analysis.tables[key] = {
           error: error.message,
-          inserted: 0,
-          skipped: 0
-        });
+          oldDb: 0,
+          newDb: 0,
+          missing: 0,
+          missingItems: [],
+          extra: 0,
+          extraItems: []
+        };
       }
     }
-
-    const duration = Date.now() - startTime;
-
+      // Release connections
+    oldDbClient.release();
+    newDbClient.release();
+    await oldPool.end();
+    
     res.json({
       success: true,
       data: {
-        results,
-        duration,
+        ...analysis,
         timestamp: new Date().toISOString()
       }
     });
-
-    console.log(`✅ Database synchronization completed in ${duration}ms`);
+    
   } catch (error) {
-    console.error('💥 Error synchronizing databases:', error);
+    console.error('❌ Error analyzing differences:', error);
+    
+    if (oldDbClient) oldDbClient.release();
+    if (newDbClient) newDbClient.release();
+    
     res.status(500).json({
       success: false,
-      error: 'Eroare la sincronizare: ' + error.message
+      error: error.message
     });
   }
 });
 
-// Test connection to old database
-router.get('/sync/test-connection', async (req, res) => {
-  try {
-    console.log('🔍 Testing connection to old database (REDACTED)...');
+// ============= DATABASE SYNC EXECUTE ENDPOINT =============
+/**
+ * POST /api/admin/sync/execute
+ * Execute synchronization - copy missing records from old database to new database
+ */
+router.post('/sync/execute', async (req, res) => {
+  const { tables } = req.body;
+  
+  console.log('🔄 Starting database synchronization for tables:', tables);
+  
+  if (!tables || !Array.isArray(tables) || tables.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'No tables specified for synchronization'
+    });
+  }
+  
+  let oldDbClient = null;
+  let newDbClient = null;
+  let oldPool = null;
+  
+  const results = {
+    synced: {},
+    errors: {}
+  };
+    try {
+    // Import tunnel info from database config
+    const { getTunnelPort, isTunnelActive } = require('../config/database');
     
-    // Test basic connection
-    const result = await oldDbPool.query('SELECT NOW() as time, current_database() as db, current_schema() as schema, version() as version');
+    // Determine connection settings - use SSH tunnel if active
+    const tunnelPort = getTunnelPort();
+    const useTunnel = isTunnelActive();
     
-    console.log('✅ Connection successful!');
-    console.log('   Database:', result.rows[0].db);
-    console.log('   Schema:', result.rows[0].schema);
-    console.log('   Server time:', result.rows[0].time);
+    console.log(`🔐 SSH Tunnel active: ${useTunnel}, port: ${tunnelPort}`);
     
-    // List all tables
-    const tablesResult = await oldDbPool.query(`
-      SELECT 
-        table_name,
-        (SELECT COUNT(*) FROM information_schema.columns WHERE table_name = t.table_name AND table_schema = 'public') as column_count,
-        pg_size_pretty(pg_total_relation_size('"' || table_schema || '"."' || table_name || '"')) AS size
-      FROM information_schema.tables t
-      WHERE table_schema = 'public' 
-      AND table_type = 'BASE TABLE'
-      ORDER BY table_name
-    `);
+    // Create a temporary pool for the OLD database (REDACTED)
+    // Use the same tunnel connection as the main pool, but different database name
+    const oldDbConfig = {
+      host: useTunnel ? '127.0.0.1' : (process.env.OLD_DB_HOST || process.env.DB_HOST),
+      port: useTunnel ? tunnelPort : parseInt(process.env.OLD_DB_PORT || process.env.DB_PORT || '5432'),
+      database: process.env.OLD_DB_NAME || 'REDACTED', // Old database name
+      user: process.env.OLD_DB_USER || process.env.DB_USER,
+      password: process.env.OLD_DB_PASSWORD || process.env.DB_PASSWORD,
+      ssl: false, // No SSL needed through tunnel
+      connectionTimeoutMillis: 30000,
+      idleTimeoutMillis: 30000,
+      max: 5
+    };
     
-    // Get row counts for important tables
-    const tableCounts = {};
-    const importantTables = ['__person', '__institution', '__production', '__work', '__images'];
+    console.log(`📦 Connecting to OLD database: ${oldDbConfig.database} at ${oldDbConfig.host}:${oldDbConfig.port}`);
     
-    for (const tableName of importantTables) {
+    oldPool = new Pool(oldDbConfig);
+    oldDbClient = await oldPool.connect();
+    console.log('✅ Connected to OLD database');
+    
+    newDbClient = await pool.connect();
+    console.log('✅ Connected to NEW database');
+    
+    // Table configuration - OLD database uses 'postgis' schema, NEW uses 'public'
+    const tableConfig = {
+      persons: {
+        oldTable: 'postgis.__person',
+        newTable: 'public.__person',
+        idField: 'id'
+      },
+      institutions: {
+        oldTable: 'postgis.__institution',
+        newTable: 'public.__institution',
+        idField: 'id'
+      },
+      productions: {
+        oldTable: 'postgis.__production',
+        newTable: 'public.__production',
+        idField: 'id'
+      },
+      works: {
+        oldTable: 'postgis.__work',
+        newTable: 'public.__work',
+        idField: 'id'
+      }
+    };
+    
+    for (const tableName of tables) {
+      const config = tableConfig[tableName];
+      
+      if (!config) {
+        console.log(`⚠️ Unknown table: ${tableName}`);
+        results.errors[tableName] = `Unknown table: ${tableName}`;
+        continue;
+      }
+      
+      console.log(`\n📋 Synchronizing ${tableName}...`);
+      
       try {
-        const countResult = await oldDbPool.query(`SELECT COUNT(*) as count FROM ${tableName}`);
-        tableCounts[tableName] = parseInt(countResult.rows[0].count);
-      } catch (err) {
-        tableCounts[tableName] = `Error: ${err.message}`;
+        // Parse schema and table name from oldTable (format: schema.table)
+        const oldTableParts = config.oldTable.split('.');
+        const oldSchema = oldTableParts.length > 1 ? oldTableParts[0] : 'public';
+        const oldTableName = oldTableParts.length > 1 ? oldTableParts[1] : oldTableParts[0];
+        
+        // Get column names from the old table
+        const columnsResult = await oldDbClient.query(`
+          SELECT column_name 
+          FROM information_schema.columns 
+          WHERE table_schema = $1 AND table_name = $2
+          ORDER BY ordinal_position
+        `, [oldSchema, oldTableName]);
+        
+        const columns = columnsResult.rows.map(r => r.column_name);
+        console.log(`  Found ${columns.length} columns in ${config.oldTable}`);
+        
+        if (columns.length === 0) {
+          console.error(`  ❌ No columns found for ${config.oldTable} - table may not exist`);
+          results.errors[tableName] = `Table ${config.oldTable} not found or has no columns`;
+          continue;
+        }
+        
+        // Get IDs that exist in old but not in new
+        const oldIdsResult = await oldDbClient.query(
+          `SELECT "${config.idField}" FROM ${config.oldTable}`
+        );
+        const newIdsResult = await newDbClient.query(
+          `SELECT "${config.idField}" FROM ${config.newTable}`
+        );
+        
+        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));
+        const missingIds = oldIdsResult.rows
+          .map(r => r[config.idField])
+          .filter(id => !newIds.has(id));
+        
+        console.log(`  Found ${missingIds.length} missing records to sync`);
+        
+        if (missingIds.length === 0) {
+          results.synced[tableName] = { count: 0, message: 'No missing records' };
+          continue;
+        }
+        
+        // Get columns from new table to only insert common columns (do this once before batches)
+        const newTableParts = config.newTable.split('.');
+        const newSchema = newTableParts.length > 1 ? newTableParts[0] : 'public';
+        const newTableName = newTableParts.length > 1 ? newTableParts[1] : newTableParts[0];
+        
+        const newColumnsResult = await newDbClient.query(`
+          SELECT column_name 
+          FROM information_schema.columns 
+          WHERE table_schema = $1 AND table_name = $2
+        `, [newSchema, newTableName]);
+        const newColumns = new Set(newColumnsResult.rows.map(r => r.column_name));
+        console.log(`  New table has ${newColumns.size} columns`);
+        
+        // Check if constraint exists on the id column (do this once before batches)
+        const constraintCheck = await newDbClient.query(`
+          SELECT COUNT(*) as cnt FROM information_schema.table_constraints tc
+          JOIN information_schema.constraint_column_usage ccu 
+            ON tc.constraint_name = ccu.constraint_name
+          WHERE tc.table_schema = $1 
+            AND tc.table_name = $2 
+            AND ccu.column_name = $3
+            AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')
+        `, [newSchema, newTableName, config.idField]);
+        const hasConstraint = parseInt(constraintCheck.rows[0].cnt) > 0;
+        console.log(`  Table has ${hasConstraint ? 'UNIQUE/PK' : 'NO'} constraint on ${config.idField}`);
+        
+        // Copy missing records in batches
+        const batchSize = 100;
+        let totalSynced = 0;
+        
+        for (let i = 0; i < missingIds.length; i += batchSize) {
+          const batchIds = missingIds.slice(i, i + batchSize);
+          
+          // Fetch records from old database
+          const placeholders = batchIds.map((_, idx) => `$${idx + 1}`).join(', ');
+          const oldRecordsResult = await oldDbClient.query(
+            `SELECT * FROM ${config.oldTable} WHERE "${config.idField}" IN (${placeholders})`,
+            batchIds
+          );
+          
+          // Insert into new database
+          for (const record of oldRecordsResult.rows) {
+            try {
+              // Only include columns that exist in both tables
+              const cols = Object.keys(record).filter(c => newColumns.has(c));
+              const vals = cols.map(c => record[c]);
+              const colNames = cols.map(c => `"${c}"`).join(', ');
+              const valPlaceholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
+              
+              if (hasConstraint) {
+                // Use ON CONFLICT if constraint exists
+                await newDbClient.query(
+                  `INSERT INTO ${config.newTable} (${colNames}) VALUES (${valPlaceholders})
+                   ON CONFLICT ("${config.idField}") DO NOTHING`,
+                  vals
+                );
+              } else {
+                // Simple INSERT without ON CONFLICT - we already know these IDs don't exist
+                await newDbClient.query(
+                  `INSERT INTO ${config.newTable} (${colNames}) VALUES (${valPlaceholders})`,
+                  vals
+                );
+              }
+              totalSynced++;
+            } catch (insertError) {
+              console.error(`    ❌ Error inserting record ${record[config.idField]}:`, insertError.message);
+            }
+          }
+          
+          console.log(`  Synced batch ${Math.floor(i/batchSize) + 1}: ${totalSynced} records so far`);
+        }
+        
+        results.synced[tableName] = {
+          count: totalSynced,
+          message: `Successfully synced ${totalSynced} records`
+        };
+        console.log(`  ✅ Finished syncing ${tableName}: ${totalSynced} records`);
+        
+      } catch (tableError) {
+        console.error(`  ❌ Error syncing ${tableName}:`, tableError.message);
+        results.errors[tableName] = tableError.message;
       }
     }
     
+    // Release connections
+    if (oldDbClient) oldDbClient.release();
+    if (newDbClient) newDbClient.release();
+    if (oldPool) await oldPool.end();
+    
     res.json({
       success: true,
-      data: {
-        connected: true,
-        database: result.rows[0].db,
-        schema: result.rows[0].schema,
-        serverTime: result.rows[0].time,
-        postgresVersion: result.rows[0].version.split(',')[0],
-        allTables: tablesResult.rows,
-        tableCounts: tableCounts
-      }
+      data: results,
+      message: `Synchronization completed for ${tables.length} table(s)`
     });
-    
-    console.log('✅ Test connection completed successfully');
-    console.log('   Table counts:', tableCounts);
     
   } catch (error) {
-    console.error('❌ Error testing connection to old database:', error);
-    console.error('   Error details:', {
-      message: error.message,
-      code: error.code,
-      detail: error.detail,
-      hint: error.hint
-    });
+    console.error('❌ Error executing sync:', error);
+    
+    if (oldDbClient) oldDbClient.release();
+    if (newDbClient) newDbClient.release();
+    if (oldPool) {
+      try { await oldPool.end(); } catch (e) { /* ignore */ }
+    }
     
     res.status(500).json({
       success: false,
-      error: 'Nu se poate conecta la baza veche: ' + error.message,
-      details: {
-        code: error.code,
-        detail: error.detail
+      error: error.message
+    });
+  }
+});
+
+// ============= FIX VIDEO URLS ENDPOINT =============
+// POST /api/admin/fix-video-urls - Fix video URLs from video_id
+router.post('/fix-video-urls', async (req, res) => {
+  try {
+    console.log('🎬 Fixing video URLs...');
+    
+    // Update YouTube video URLs
+    const updateResult = await pool.query(`
+      UPDATE __production_video 
+      SET 
+        url = 'https://www.youtube.com/watch?v=' || video_id,
+        platform = 'youtube',
+        thumbnail_url = 'https://img.youtube.com/vi/' || video_id || '/maxresdefault.jpg'
+      WHERE video_id IS NOT NULL 
+        AND video_id != '' 
+        AND video_id != 'None'
+        AND (url IS NULL OR url = '' OR url = 'None')
+      RETURNING id, video_id, url
+    `);
+    
+    console.log(`✅ Updated ${updateResult.rowCount} video URLs`);
+    
+    // Get stats after update
+    const statsResult = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN url IS NOT NULL AND url != '' AND url != 'None' THEN 1 END) as with_url,
+        COUNT(CASE WHEN url IS NULL OR url = '' OR url = 'None' THEN 1 END) as without_url,
+        COUNT(CASE WHEN platform = 'youtube' THEN 1 END) as youtube,
+        COUNT(CASE WHEN platform = 'vimeo' THEN 1 END) as vimeo,
+        COUNT(CASE WHEN platform = 'local' THEN 1 END) as local,
+        COUNT(CASE WHEN platform = 'other' OR platform IS NULL THEN 1 END) as other
+      FROM __production_video
+    `);
+    
+    res.json({
+      success: true,
+      message: `Fixed ${updateResult.rowCount} video URLs`,
+      updatedVideos: updateResult.rows,
+      stats: statsResult.rows[0]
+    });
+    
+  } catch (error) {
+    console.error('❌ Error fixing video URLs:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= POPULATE LOOKUP TABLES ENDPOINT =============
+// POST /api/admin/populate-lookup-tables - Ensure lookup tables have data
+router.post('/populate-lookup-tables', async (req, res) => {
+  try {
+    console.log('📋 Checking and populating lookup tables...');
+    
+    const results = {
+      production_type: { existing: 0, added: 0 },
+      production_genre: { existing: 0, added: 0 },
+      language: { existing: 0, added: 0 },
+      performance_type: { existing: 0, added: 0 },
+      production_category: { existing: 0, added: 0 }
+    };
+    
+    // Check each table
+    for (const table of Object.keys(results)) {
+      const countResult = await pool.query(`SELECT COUNT(*) as count FROM __${table}`);
+      results[table].existing = parseInt(countResult.rows[0].count, 10);
+    }
+    
+    console.log('📊 Existing data:', results);
+    
+    res.json({
+      success: true,
+      message: 'Lookup tables checked',
+      stats: results
+    });
+    
+  } catch (error) {
+    console.error('❌ Error checking lookup tables:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+// ============= DATABASE DIAGNOSTICS ENDPOINT =============
+// GET /api/admin/database-diagnostics - Get database health info
+router.get('/database-diagnostics', async (req, res) => {
+  try {
+    console.log('🔍 Running database diagnostics...');
+    
+    const diagnostics = {};
+    
+    // Check lookup tables
+    const lookupTables = [
+      '__production_type',
+      '__production_genre', 
+      '__language',
+      '__performance_type',
+      '__production_category',
+      '__production_video'
+    ];
+    
+    diagnostics.lookupTables = {};
+    for (const table of lookupTables) {
+      try {
+        const countResult = await pool.query(`SELECT COUNT(*) as count FROM ${table}`);
+        diagnostics.lookupTables[table] = {
+          exists: true,
+          count: parseInt(countResult.rows[0].count, 10)
+        };
+      } catch (err) {
+        diagnostics.lookupTables[table] = {
+          exists: false,
+          error: err.message
+        };
       }
+    }
+    
+    // Check productions with missing lookup IDs
+    const missingIdsResult = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN type_id IS NULL THEN 1 END) as missing_type_id,
+        COUNT(CASE WHEN genre_id IS NULL THEN 1 END) as missing_genre_id,
+        COUNT(CASE WHEN language_id IS NULL THEN 1 END) as missing_language_id,
+        COUNT(CASE WHEN institution_id IS NULL THEN 1 END) as missing_institution_id
+      FROM __production
+    `);
+    diagnostics.productionsMissingIds = missingIdsResult.rows[0];
+    
+    // Check video stats
+    const videoStatsResult = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        COUNT(CASE WHEN url IS NOT NULL AND url != '' AND url != 'None' THEN 1 END) as with_url,
+        COUNT(CASE WHEN video_id IS NOT NULL AND video_id != '' AND video_id != 'None' THEN 1 END) as with_video_id
+      FROM __production_video
+    `);
+    diagnostics.videoStats = videoStatsResult.rows[0];
+    
+    console.log('✅ Diagnostics complete:', diagnostics);
+    
+    res.json({
+      success: true,
+      diagnostics
+    });
+    
+  } catch (error) {
+    console.error('❌ Error running diagnostics:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message
     });
   }
 });

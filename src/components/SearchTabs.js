@@ -11,11 +11,15 @@ const SearchTabs = ({ initialQuery = '' }) => {
   const [activeTab, setActiveTab] = useState('all');
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const navigate = useNavigate();
-
   const handleSearch = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}&category=${activeTab}`);
+      // Folosește 'type' în loc de 'category' pentru consistență cu homepage
+      if (activeTab !== 'all') {
+        navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}&type=${activeTab}`);
+      } else {
+        navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      }
     }
   };
 

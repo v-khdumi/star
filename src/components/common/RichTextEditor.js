@@ -143,26 +143,27 @@ const RichTextEditor = ({
     'Georgia',
     'Verdana'
   ];
-
   // Display mode (non-editing)
   if (!isEditMode) {
     return (
       <div className="relative group">
         {label && (
-          <h3 className="text-sm font-semibold text-gray-700 mb-3 flex items-start justify-between">
-            {label}
+          <div className="flex items-start justify-between mb-2">
+            <label className="block text-left text-sm font-medium text-gray-700">
+              {label}
+            </label>
             {isAdmin() && (
               <button
                 onClick={handleEdit}
-                className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-xs text-indigo-600 hover:text-indigo-800 flex items-center"
+                className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-xs text-blue-600 hover:text-blue-800 flex items-center"
                 title="Editează conținutul"
               >
                 <i className="fas fa-edit mr-1"></i>
                 Editează
               </button>
             )}
-          </h3>
-        )}        <div 
+          </div>
+        )}        <div
           className="text-gray-700 text-sm leading-relaxed rich-text-content"
           dangerouslySetInnerHTML={{ __html: content || placeholder }}
         />
@@ -183,12 +184,11 @@ const RichTextEditor = ({
   if (!isAdmin()) {
     return null;
   }
-
   return (
-    <div className="border border-gray-300 rounded-lg overflow-hidden bg-white">
+    <div className="border border-gray-300 rounded-lg overflow-hidden bg-white shadow-sm">
       {label && (
         <div className="bg-gray-50 px-3 py-2 border-b border-gray-200">
-          <h3 className="text-sm font-semibold text-gray-700">{label}</h3>
+          <label className="block text-left text-sm font-medium text-gray-700">{label}</label>
         </div>
       )}
       

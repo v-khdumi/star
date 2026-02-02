@@ -4,7 +4,7 @@ import RichTextEditor from './RichTextEditor';
 import '../../styles/rich-text-content.css';
 
 /**
- * Editable text section that shows rich text editor for admins
+ * Editable text section that shows rich text editor for admins and editors
  * and static display for other users
  */
 const EditableTextSection = ({
@@ -18,9 +18,14 @@ const EditableTextSection = ({
   onContentUpdate,
   className = "bg-gray-50 rounded-lg p-3"
 }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isEditor } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
-  const [saving, setSaving] = useState(false);  // Handle saving the content to the database
+  const [saving, setSaving] = useState(false);
+
+  // Check if user can edit (admin or editor)
+  const canEdit = () => isAdmin() || isEditor();
+
+  // Handle saving the content to the database
   const handleSave = async (newContent) => {
     setSaving(true);
     try {
@@ -31,7 +36,9 @@ const EditableTextSection = ({
         contentLength: newContent?.length || 0 
       });
       
-      const response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+      // Try editor endpoint first (works for both editors and admins)
+      // Then fall back to admin endpoint if editor endpoint fails with 403
+      let response = await fetch(`/api/editor/${type}/${entityId}/content`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -42,6 +49,22 @@ const EditableTextSection = ({
           content: newContent || ''
         })
       });
+
+      // If editor endpoint returns 403, try admin endpoint
+      if (response.status === 403) {
+        console.log('🔄 Editor endpoint returned 403, trying admin endpoint...');
+        response = await fetch(`/api/admin/${type}/${entityId}/content`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${JSON.parse(localStorage.getItem('userData') || '{}').token}`
+          },
+          body: JSON.stringify({
+            field: fieldName,
+            content: newContent || ''
+          })
+        });
+      }
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -67,15 +90,15 @@ const EditableTextSection = ({
       setSaving(false);
     }
   };
-
   const handleCancel = () => {
     setIsEditing(false);
   };
+
   const handleEdit = () => {
-    if (isAdmin()) {
+    if (canEdit()) {
       setIsEditing(true);
     }
-  };  const handleClear = async () => {
+  };const handleClear = async () => {
     if (window.confirm('Sigur doriți să ștergeți conținutul? Această acțiune nu poate fi anulată.')) {
       try {
         setSaving(true);
@@ -91,10 +114,9 @@ const EditableTextSection = ({
         setSaving(false);
       }
     }
-  };
-  // Always show the section if user is admin, or if there's content to display
-  // This ensures admins can always add content even if it doesn't exist
-  if (!content && !isAdmin()) {
+  };  // Always show the section if user is admin/editor, or if there's content to display
+  // This ensures admins/editors can always add content even if it doesn't exist
+  if (!content && !canEdit()) {
     return null;
   }
 
@@ -119,8 +141,9 @@ const EditableTextSection = ({
                   <i className="fas fa-spinner fa-spin mr-1"></i>
                   Se salvează...
                 </span>
-              )}
-            </span>            {isAdmin() && content && (
+              )}            </span>
+
+            {canEdit() && content && (
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleEdit}
@@ -143,12 +166,15 @@ const EditableTextSection = ({
               </div>
             )}
           </h3>
-            {content ? (
+
+          {content ? (
             <div 
               className="text-gray-700 text-sm leading-relaxed rich-text-content"
               dangerouslySetInnerHTML={{ __html: content }}
-            />) : (            <div className="text-gray-500 text-xs italic">
-              {isAdmin() ? (
+            />
+          ) : (
+            <div className="text-gray-500 text-xs italic">
+              {canEdit() ? (
                 <button
                   onClick={handleEdit}
                   className="text-indigo-600 hover:text-indigo-800 not-italic text-xs"

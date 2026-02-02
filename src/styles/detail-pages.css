@@ -1,0 +1,863 @@
+/* ============================================
+   DETAIL PAGES - Modern Styling
+   Applies to: ProductionDetailPage, WorkDetailPage, 
+               PersonDetailPage, InstitutionDetailPage
+   ============================================ */
+
+/* ============================================
+   GLOBAL IMPROVEMENTS FOR EXISTING DETAIL PAGES
+   These styles improve existing pages without 
+   requiring code changes
+   ============================================ */
+
+/* Improve all StandardCards on detail pages */
+[class*="DetailPage"] .ui-card,
+.detail-page .ui-card {
+  background: #ffffff !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.1), 0 2px 6px -2px rgba(0, 0, 0, 0.05) !important;
+  border: 1px solid #e5e7eb !important;
+  transition: all 0.3s ease !important;
+}
+
+[class*="DetailPage"] .ui-card:hover,
+.detail-page .ui-card:hover {
+  box-shadow: 0 6px 20px -3px rgba(0, 0, 0, 0.12), 0 3px 8px -2px rgba(0, 0, 0, 0.06) !important;
+  transform: translateY(-2px);
+}
+
+/* Modern header backgrounds for detail pages - white background */
+[class*="DetailPage"] .ui-card-header,
+.detail-page .ui-card-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  padding: 1rem 1.25rem !important;
+}
+
+/* Improve info rows in detail pages */
+[class*="DetailPage"] .flex.items-baseline.gap-3.py-2.border-b,
+.detail-page .flex.items-baseline.gap-3.py-2.border-b {
+  padding: 0.875rem 0 !important;
+  border-bottom-color: #f1f5f9 !important;
+}
+
+/* Related items styling */
+[class*="DetailPage"] a[class*="bg-gray-50"][class*="rounded-lg"],
+.detail-page a[class*="bg-gray-50"][class*="rounded-lg"] {
+  background: #f8fafc !important;
+  border: 1px solid transparent !important;
+  transition: all 0.2s ease !important;
+}
+
+[class*="DetailPage"] a[class*="bg-gray-50"][class*="rounded-lg"]:hover,
+.detail-page a[class*="bg-gray-50"][class*="rounded-lg"]:hover {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  transform: translateX(4px);
+}
+
+/* ============================================
+   DETAIL PAGE CONTAINER
+   ============================================ */
+.detail-page {
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  min-height: 100vh;
+}
+
+/* ============================================
+   HERO HEADER SECTION
+   ============================================ */
+.detail-hero {
+  position: relative;
+  background: linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #60a5fa 100%);
+  border-radius: 1rem;
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 10px 40px -10px rgba(59, 130, 246, 0.3);
+}
+
+.detail-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.5;
+}
+
+.detail-hero-content {
+  position: relative;
+  z-index: 1;
+  padding: 2rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-end;
+}
+
+.detail-hero-image {
+  width: 180px;
+  height: 240px;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.3);
+  border: 4px solid rgba(255, 255, 255, 0.9);
+  background: white;
+}
+
+.detail-hero-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.detail-hero-image:hover img {
+  transform: scale(1.05);
+}
+
+.detail-hero-info {
+  flex: 1;
+  color: white;
+  padding-bottom: 0.5rem;
+}
+
+.detail-hero-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 0.5rem;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.detail-hero-subtitle {
+  font-size: 1rem;
+  opacity: 0.9;
+  font-weight: 500;
+}
+
+.detail-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.detail-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(10px);
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* ============================================
+   INFO CARDS - Modern Glass Effect
+   ============================================ */
+.detail-card {
+  background: white;
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.1), 0 2px 6px -2px rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(229, 231, 235, 1);
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.detail-card:hover {
+  box-shadow: 0 6px 20px -3px rgba(0, 0, 0, 0.12), 0 3px 8px -2px rgba(0, 0, 0, 0.06);
+  transform: translateY(-2px);
+}
+
+.detail-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  background: #ffffff;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.detail-card-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: white;
+  border-radius: 0.625rem;
+  font-size: 1rem;
+  box-shadow: 0 4px 12px -2px rgba(59, 130, 246, 0.4);
+}
+
+.detail-card-icon.purple {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  box-shadow: 0 4px 12px -2px rgba(139, 92, 246, 0.4);
+}
+
+.detail-card-icon.green {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.4);
+}
+
+.detail-card-icon.orange {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  box-shadow: 0 4px 12px -2px rgba(245, 158, 11, 0.4);
+}
+
+.detail-card-icon.red {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  box-shadow: 0 4px 12px -2px rgba(239, 68, 68, 0.4);
+}
+
+.detail-card-icon.indigo {
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  box-shadow: 0 4px 12px -2px rgba(99, 102, 241, 0.4);
+}
+
+.detail-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.detail-card-body {
+  padding: 1.25rem;
+}
+
+/* ============================================
+   INFO ROWS - Clean Data Display
+   ============================================ */
+.detail-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.detail-info-row:last-child {
+  border-bottom: none;
+}
+
+.detail-info-label {
+  min-width: 140px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.detail-info-label i {
+  width: 1rem;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.detail-info-value {
+  flex: 1;
+  font-size: 0.9375rem;
+  color: #1e293b;
+  font-weight: 500;
+}
+
+.detail-info-value a {
+  color: #3b82f6;
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.detail-info-value a:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+/* ============================================
+   RELATED ITEMS LIST
+   ============================================ */
+.detail-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.detail-related-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: #f8fafc;
+  border-radius: 0.5rem;
+  transition: all 0.2s ease;
+  text-decoration: none;
+  color: inherit;
+  border: 1px solid transparent;
+}
+
+.detail-related-item:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  transform: translateX(4px);
+}
+
+.detail-related-item-icon {
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border-radius: 0.375rem;
+  color: #3b82f6;
+  font-size: 0.875rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.detail-related-item-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail-related-item-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail-related-item-subtitle {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 0.125rem;
+}
+
+.detail-related-item-arrow {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  transition: transform 0.2s;
+}
+
+.detail-related-item:hover .detail-related-item-arrow {
+  transform: translateX(4px);
+  color: #3b82f6;
+}
+
+/* ============================================
+   DESCRIPTION SECTION
+   ============================================ */
+.detail-description {
+  line-height: 1.75;
+  color: #475569;
+  font-size: 0.9375rem;
+}
+
+.detail-description p {
+  margin-bottom: 1rem;
+}
+
+.detail-description p:last-child {
+  margin-bottom: 0;
+}
+
+/* ============================================
+   GALLERY GRID
+   ============================================ */
+.detail-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.detail-gallery-item {
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transition: all 0.3s ease;
+}
+
+.detail-gallery-item:hover {
+  transform: scale(1.05);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+}
+
+.detail-gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ============================================
+   EXTERNAL LINKS
+   ============================================ */
+.detail-external-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.detail-external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9999px;
+  color: #475569;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.detail-external-link:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.detail-external-link.wikipedia {
+  background: linear-gradient(to right, #f8fafc, #fafafa);
+}
+
+.detail-external-link.wikipedia:hover {
+  background: #f1f5f9;
+}
+
+.detail-external-link.imdb {
+  background: linear-gradient(to right, #fef9c3, #fef3c7);
+  border-color: #fcd34d;
+}
+
+.detail-external-link.imdb:hover {
+  background: #fef08a;
+}
+
+.detail-external-link.facebook {
+  background: linear-gradient(to right, #eff6ff, #dbeafe);
+  border-color: #93c5fd;
+}
+
+.detail-external-link.facebook:hover {
+  background: #bfdbfe;
+  color: #1e40af;
+}
+
+.detail-external-link.youtube {
+  background: linear-gradient(to right, #fef2f2, #fee2e2);
+  border-color: #fca5a5;
+}
+
+.detail-external-link.youtube:hover {
+  background: #fecaca;
+  color: #b91c1c;
+}
+
+/* ============================================
+   STATS/QUICK INFO BAR
+   ============================================ */
+.detail-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: linear-gradient(to right, #f8fafc, #f1f5f9);
+  border-radius: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.detail-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.detail-stat-label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.detail-stat-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+/* ============================================
+   SECTION DIVIDER
+   ============================================ */
+.detail-section-divider {
+  height: 1px;
+  background: linear-gradient(to right, transparent, #e2e8f0, transparent);
+  margin: 1.5rem 0;
+}
+
+/* ============================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================ */
+@media (max-width: 768px) {
+  .detail-hero-content {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .detail-hero-image {
+    width: 140px;
+    height: 180px;
+  }
+
+  .detail-hero-title {
+    font-size: 1.375rem;
+  }
+
+  .detail-hero-meta {
+    justify-content: center;
+  }
+
+  .detail-info-row {
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .detail-info-label {
+    min-width: auto;
+  }
+
+  .detail-stats-bar {
+    justify-content: center;
+  }
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.detail-card {
+  animation: fadeInUp 0.4s ease-out;
+}
+
+.detail-card:nth-child(1) { animation-delay: 0s; }
+.detail-card:nth-child(2) { animation-delay: 0.1s; }
+.detail-card:nth-child(3) { animation-delay: 0.2s; }
+.detail-card:nth-child(4) { animation-delay: 0.3s; }
+.detail-card:nth-child(5) { animation-delay: 0.4s; }
+
+/* ============================================
+   TWO-COLUMN LAYOUT
+   ============================================ */
+.detail-two-columns {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .detail-two-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.detail-main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.detail-side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  position: sticky;
+  top: 1rem;
+}
+
+/* ============================================
+   QUICK ACTION BUTTONS
+   ============================================ */
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.detail-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  border: none;
+}
+
+.detail-action-btn.primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: white;
+  box-shadow: 0 4px 12px -2px rgba(59, 130, 246, 0.4);
+}
+
+.detail-action-btn.primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -2px rgba(59, 130, 246, 0.5);
+}
+
+.detail-action-btn.secondary {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.detail-action-btn.secondary:hover {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+/* ============================================
+   TAGS / BADGES
+   ============================================ */
+.detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.detail-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.detail-tag.purple {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+
+.detail-tag.green {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.detail-tag.orange {
+  background: #ffedd5;
+  color: #ea580c;
+}
+
+/* ============================================
+   EXISTING PAGE IMPROVEMENTS
+   These apply automatically to current pages
+   ============================================ */
+
+/* Hero card improvements - the main header card */
+[class*="DetailPage"] > div > .ui-card:first-of-type,
+.detail-page > div > .ui-card:first-of-type {
+  overflow: visible !important;
+}
+
+/* Improve the blue header band */
+[class*="DetailPage"] .rounded-t-lg[style*="background: rgb(44, 82, 130)"],
+.detail-page .rounded-t-lg[style*="background: rgb(44, 82, 130)"] {
+  background: linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #60a5fa 100%) !important;
+  border-radius: 1rem 1rem 0 0 !important;
+}
+
+/* Improve section headers with icons */
+[class*="DetailPage"] h3.text-lg.font-semibold,
+.detail-page h3.text-lg.font-semibold {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+}
+
+[class*="DetailPage"] h3.text-lg.font-semibold i,
+.detail-page h3.text-lg.font-semibold i {
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%) !important;
+  color: white !important;
+  border-radius: 0.5rem !important;
+  font-size: 0.75rem !important;
+  box-shadow: 0 2px 8px -2px rgba(59, 130, 246, 0.4) !important;
+}
+
+/* Different icon colors for different sections */
+[class*="DetailPage"] h3 i.text-purple-500,
+.detail-page h3 i.text-purple-500 {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%) !important;
+  box-shadow: 0 2px 8px -2px rgba(139, 92, 246, 0.4) !important;
+}
+
+[class*="DetailPage"] h3 i.text-green-500,
+.detail-page h3 i.text-green-500 {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  box-shadow: 0 2px 8px -2px rgba(16, 185, 129, 0.4) !important;
+}
+
+[class*="DetailPage"] h3 i.text-orange-500,
+.detail-page h3 i.text-orange-500 {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  box-shadow: 0 2px 8px -2px rgba(245, 158, 11, 0.4) !important;
+}
+
+[class*="DetailPage"] h3 i.text-red-500,
+.detail-page h3 i.text-red-500 {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+  box-shadow: 0 2px 8px -2px rgba(239, 68, 68, 0.4) !important;
+}
+
+[class*="DetailPage"] h3 i.text-indigo-500,
+.detail-page h3 i.text-indigo-500 {
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+  box-shadow: 0 2px 8px -2px rgba(99, 102, 241, 0.4) !important;
+}
+
+/* Improve external links */
+[class*="DetailPage"] a[target="_blank"][class*="border-gray-200"],
+.detail-page a[target="_blank"][class*="border-gray-200"] {
+  border-radius: 0.75rem !important;
+  transition: all 0.2s ease !important;
+}
+
+[class*="DetailPage"] a[target="_blank"][class*="border-gray-200"]:hover,
+.detail-page a[target="_blank"][class*="border-gray-200"]:hover {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  transform: translateX(4px);
+}
+
+/* Improve social share section */
+[class*="DetailPage"] [class*="SocialShare"],
+.detail-page [class*="SocialShare"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Improve breadcrumbs */
+nav[aria-label="Breadcrumb"] {
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+nav[aria-label="Breadcrumb"] a {
+  color: #3b82f6 !important;
+  transition: color 0.2s !important;
+}
+
+nav[aria-label="Breadcrumb"] a:hover {
+  color: #1d4ed8 !important;
+}
+
+/* Improve image hover effects in detail pages */
+[class*="DetailPage"] img[class*="hover:scale"],
+.detail-page img[class*="hover:scale"] {
+  transition: transform 0.3s ease !important;
+}
+
+/* Improve person/institution cards in lists */
+[class*="DetailPage"] .flex.items-center.p-2.bg-gray-50,
+.detail-page .flex.items-center.p-2.bg-gray-50 {
+  padding: 0.75rem !important;
+  border-radius: 0.625rem !important;
+  transition: all 0.2s ease !important;
+  border: 1px solid transparent !important;
+}
+
+[class*="DetailPage"] .flex.items-center.p-2.bg-gray-50:hover,
+.detail-page .flex.items-center.p-2.bg-gray-50:hover {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  transform: translateX(4px);
+}
+
+/* Improve description text readability */
+[class*="DetailPage"] .text-gray-700.leading-relaxed,
+.detail-page .text-gray-700.leading-relaxed {
+  font-size: 0.9375rem !important;
+  line-height: 1.75 !important;
+  color: #475569 !important;
+}
+
+/* Add subtle animation to cards */
+[class*="DetailPage"] .ui-card,
+.detail-page .ui-card {
+  animation: fadeInUp 0.4s ease-out;
+}
+
+[class*="DetailPage"] .ui-card:nth-child(1) { animation-delay: 0s; }
+[class*="DetailPage"] .ui-card:nth-child(2) { animation-delay: 0.05s; }
+[class*="DetailPage"] .ui-card:nth-child(3) { animation-delay: 0.1s; }
+[class*="DetailPage"] .ui-card:nth-child(4) { animation-delay: 0.15s; }
+[class*="DetailPage"] .ui-card:nth-child(5) { animation-delay: 0.2s; }
+
+/* Smooth scroll behavior */
+[class*="DetailPage"],
+.detail-page {
+  scroll-behavior: smooth;
+}
+
+/* Improve gallery grid */
+[class*="DetailPage"] .grid[class*="gap-2"],
+.detail-page .grid[class*="gap-2"] {
+  gap: 0.75rem !important;
+}
+
+[class*="DetailPage"] .grid img,
+.detail-page .grid img {
+  border-radius: 0.5rem !important;
+  transition: all 0.3s ease !important;
+}
+
+[class*="DetailPage"] .grid img:hover,
+.detail-page .grid img:hover {
+  transform: scale(1.05) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Better spacing between sections */
+[class*="DetailPage"] .space-y-6 > *,
+.detail-page .space-y-6 > * {
+  margin-bottom: 1.5rem !important;
+}
+
+[class*="DetailPage"] .space-y-6 > *:last-child,
+.detail-page .space-y-6 > *:last-child {
+  margin-bottom: 0 !important;
+}

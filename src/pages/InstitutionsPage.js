@@ -11,6 +11,103 @@ import StandardAlert from '../components/common/StandardAlert';
 import StandardButton from '../components/common/StandardButton';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
+// Toolbar Component - Simple and clean layout (like ProductionsToolbar)
+const InstitutionsToolbar = React.memo(({ 
+  showFilters, 
+  setShowFilters, 
+  resultsText,
+  viewMode, 
+  setViewMode, 
+  sort, 
+  setSort 
+}) => {
+  return (
+    <div className="mb-3 bg-white rounded-lg shadow-sm border border-gray-200 px-4 py-3">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {/* Left side - Filter button + Count */}
+        <div className="flex items-center gap-3">
+          <StandardButton
+            onClick={() => setShowFilters(!showFilters)}
+            size="sm"
+            variant={showFilters ? 'primary' : 'secondary'}
+          >
+            <i className="fas fa-filter mr-2"></i>
+            Filtre
+          </StandardButton>
+          
+          {resultsText && (
+            <div className="text-sm font-medium text-gray-700">
+              <i className="fas fa-building mr-2 text-primary-600"></i>
+              {resultsText}
+            </div>
+          )}
+        </div>
+        
+        {/* Right side - View mode + Sort */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* View Mode Toggle */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => setViewMode('cards')}
+              size="sm"
+              variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-th mr-2"></i>
+              <span className="hidden sm:inline">Cards</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setViewMode('list')}
+              size="sm"
+              variant={viewMode === 'list' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-list mr-2"></i>
+              <span className="hidden sm:inline">Lista</span>
+            </StandardButton>
+          </div>
+          
+          {/* Sorting */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => setSort('nameAsc')}
+              size="sm"
+              variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="A-Z"
+            >
+              <i className="fas fa-sort-alpha-down"></i>
+              <span className="ml-2 hidden md:inline">A-Z</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('nameDesc')}
+              size="sm"
+              variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Z-A"
+            >
+              <i className="fas fa-sort-alpha-up"></i>
+              <span className="ml-2 hidden md:inline">Z-A</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('recentlyAdded')}
+              size="sm"
+              variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Recent"
+            >
+              <i className="fas fa-clock"></i>
+              <span className="ml-2 hidden md:inline">Recent</span>
+            </StandardButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+InstitutionsToolbar.displayName = 'InstitutionsToolbar';
+
 // Helper function to normalize text for search (removes diacritics)
 const normalizeText = (text) => {
   return text
@@ -38,31 +135,35 @@ const getImageUrl = (institution) => {
     return imageUrl;
   }
   
+  // Convert relative URLs to use the backend API URL
+  // In development, backend is on localhost:3002
+  const backendBaseUrl = process.env.REACT_APP_API_URL || 'http://localhost:3002/api';
+  
   // If it's a relative URL but doesn't start with /api, prepend /api
   if (!imageUrl.startsWith('/api/')) {
     imageUrl = `/api/${imageUrl.replace(/^\//, '')}`;
-    console.log(`🔧 Fixed relative URL for institution ${institution.id}: ${imageUrl}`);
-  } else {
-    console.log(`✅ API URL for institution ${institution.id}: ${imageUrl}`);
   }
   
-  return imageUrl;
+  // Convert to absolute URL using backend base
+  const fullUrl = `${backendBaseUrl}${imageUrl.replace('/api', '')}`;
+  console.log(`✅ Full image URL for institution ${institution.id}: ${fullUrl}`);
+  
+  return fullUrl;
 };
 
 const InstitutionsPage = () => {
   console.log('InstitutionsPage component loaded successfully');
     const navigate = useNavigate();
-  const { user, canManageContent, canEditContent } = useAuth();
+  const { user, canManageContent, canEditContent, isAdmin } = useAuth();
   const { useSeparatePages } = useDesignSettings();
 
   console.log('🔧 InstitutionsPage: useSeparatePages value:', useSeparatePages);
-
   // State for institutions and filters
   const [institutions, setInstitutions] = useState([]);
   const [institutionTypes, setInstitutionTypes] = useState([]);
   const [cities, setCities] = useState([]);
-  const [countries, setCountries] = useState([]);
-  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '' });
+  const [entityTypes, setEntityTypes] = useState([]);  // FIX #10: For filtering institutions vs organizations
+  const [filters, setFilters] = useState({ name: '', type: [], city: [], organizationType: [], entityType: '' });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -94,36 +195,62 @@ const InstitutionsPage = () => {
         console.log('🔍 API RESPONSE: Institution filter options response:', filterOptionsResponse);
         
         if (filterOptionsResponse.success && filterOptionsResponse.data) {
-          const { types, cities, countries } = filterOptionsResponse.data;
+          const { types, cities, entityTypes: apiEntityTypes } = filterOptionsResponse.data;
           
           console.log('🔍 EXTRACTED DATA: Individual filter arrays:', {
             types: types,
             cities: cities,
-            countries: countries
+            entityTypes: apiEntityTypes
           });
           
-          setInstitutionTypes(types || []);
-          setCities(cities || []);
-          setCountries(countries || []);
+          // Transform types to {value, label} format if they are strings
+          const formattedTypes = (types || []).map(t => 
+            typeof t === 'string' ? { value: t, label: t } : t
+          );
+          
+          // Transform cities to {value, label} format if they are strings
+          const formattedCities = (cities || []).map(c => 
+            typeof c === 'string' ? { value: c, label: c } : c
+          );
+          
+          setInstitutionTypes(formattedTypes);
+          setCities(formattedCities);
+          setEntityTypes(apiEntityTypes || [
+            { value: '', label: 'Toate' },
+            { value: 'institution', label: 'Instituții' },
+            { value: 'organization', label: 'Organizații' }
+          ]);
           
           console.log('✅ SUCCESS: Institution filter options loaded from dedicated endpoint:', {
             types: types?.length || 0,
             cities: cities?.length || 0,
-            countries: countries?.length || 0
+            entityTypes: apiEntityTypes?.length || 0
           });
           
-          // Debug: Log actual array contents          console.log('🔍 ACTUAL ARRAYS SET:');
+          // Debug: Log actual array contents
+          console.log('🔍 ACTUAL ARRAYS SET:');
           console.log('  - Types:', types);
           console.log('  - Cities:', cities);
-          console.log('  - Countries:', countries);
-            } else {
+          console.log('  - Entity Types:', apiEntityTypes);
+        } else {
           console.warn('⚠️ FALLBACK: API response was not successful, using fallback options');
           console.log('🔍 FAILED RESPONSE:', filterOptionsResponse);
           
-          // Fallback if endpoint fails
-          setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
-          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-          setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
+          // Fallback if endpoint fails - use {value, label} format
+          setInstitutionTypes([
+            { value: 'Teatru', label: 'Teatru' },
+            { value: 'Operă', label: 'Operă' },
+            { value: 'Filarmonică', label: 'Filarmonică' },
+            { value: 'Universitate', label: 'Universitate' },
+            { value: 'Școală', label: 'Școală' }
+          ]);
+          setCities([
+            { value: 'București', label: 'București' },
+            { value: 'Cluj-Napoca', label: 'Cluj-Napoca' },
+            { value: 'Iași', label: 'Iași' },
+            { value: 'Timișoara', label: 'Timișoara' },
+            { value: 'Constanța', label: 'Constanța' }
+          ]);
           
           console.log('⚠️ Using fallback institution filter options');
         }
@@ -131,9 +258,21 @@ const InstitutionsPage = () => {
         console.error('❌ ERROR: Error loading institution filter options:', error);
         console.error('❌ ERROR DETAILS:', error.message, error.stack);
         
-        // Fallback options        setInstitutionTypes(['Teatru', 'Operă', 'Filarmonică', 'Universitate', 'Școală']);
-        setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-        setCountries(['România', 'Germania', 'Franța', 'Italia', 'Austria']);
+        // Fallback options - use {value, label} format
+        setInstitutionTypes([
+          { value: 'Teatru', label: 'Teatru' },
+          { value: 'Operă', label: 'Operă' },
+          { value: 'Filarmonică', label: 'Filarmonică' },
+          { value: 'Universitate', label: 'Universitate' },
+          { value: 'Școală', label: 'Școală' }
+        ]);
+        setCities([
+          { value: 'București', label: 'București' },
+          { value: 'Cluj-Napoca', label: 'Cluj-Napoca' },
+          { value: 'Iași', label: 'Iași' },
+          { value: 'Timișoara', label: 'Timișoara' },
+          { value: 'Constanța', label: 'Constanța' }
+        ]);
         
         console.log('❌ Using fallback options due to error');
       }
@@ -211,27 +350,58 @@ const InstitutionsPage = () => {
           console.log(`🔍 After search filtering: ${filteredInstitutions.length} institutions`);
         }
         
-        // Apply additional client-side filters
-        if (filters.type && filters.type.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.type || institution.type_name)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎭 After type filtering: ${filteredInstitutions.length} institutions`);
+        // FIX: Apply additional client-side filters with EXACT MATCH
+        // Changed from partial includes() to exact match for correct filtering
+        if (filters.type && Array.isArray(filters.type) && filters.type.length > 0) {
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            const institutionType = (institution.type || institution.type_name)?.toLowerCase().trim();
+            // Use exact match (case-insensitive)
+            return filters.type.some(filterType => 
+              institutionType === filterType.toLowerCase().trim()
+            );
+          });
+          console.log(`🎭 After type filtering (exact match): ${filteredInstitutions.length} institutions`);
         }
         
-        if (filters.city && filters.city.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.city)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredInstitutions.length} institutions`);
+        // FIX: City filter with EXACT MATCH
+        if (filters.city && Array.isArray(filters.city) && filters.city.length > 0) {
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            const institutionCity = institution.city?.toLowerCase().trim();
+            // Use exact match (case-insensitive)
+            return filters.city.some(filterCity => 
+              institutionCity === filterCity.toLowerCase().trim()
+            );
+          });
+          console.log(`🏙️ After city filtering (exact match): ${filteredInstitutions.length} institutions`);
         }
         
-        if (filters.country && filters.country.trim()) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            (institution.country)?.toLowerCase().includes(filters.country.toLowerCase())
-          );
-          console.log(`🌍 After country filtering: ${filteredInstitutions.length} institutions`);
-        }        
+        // FIX: Country filter with EXACT MATCH
+        if (filters.country && Array.isArray(filters.country) && filters.country.length > 0) {
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            const institutionCountry = institution.country?.toLowerCase().trim();
+            // Use exact match (case-insensitive)
+            return filters.country.some(filterCountry => 
+              institutionCountry === filterCountry.toLowerCase().trim()
+            );
+          });
+          console.log(`🌍 After country filtering (exact match): ${filteredInstitutions.length} institutions`);
+        }
+        
+        // Filter by organization type (Stat/Independent)
+        if (filters.organizationType && Array.isArray(filters.organizationType) && filters.organizationType.length > 0) {
+          filteredInstitutions = filteredInstitutions.filter(institution => {
+            return filters.organizationType.some(orgType => {
+              if (orgType === 'public') {
+                return institution.is_public === true || institution.is_public === 'true';
+              } else if (orgType === 'private') {
+                return institution.is_public === false || institution.is_public === 'false';
+              }
+              return false;
+            });
+          });
+          console.log(`🏛️ After organization type filtering: ${filteredInstitutions.length} institutions`);
+        }
+        
         // 🚀 OPTIMIZED: Show institutions immediately, load images progressively in batches
         console.log('🖼️ Starting progressive image loading for institutions...');
         
@@ -239,8 +409,7 @@ const InstitutionsPage = () => {
         
         // Apply "Has Images" filter logic        // 🚀 OPTIMIZED: Progressive loading for hasImages filter
         let finalInstitutions = institutionsWithImages;
-        
-        if (filters.hasImages) {
+          if (filters.hasImages) {
           console.log('🖼️ hasImages filter active - using progressive approach...');
           
           // First: Show institutions immediately with loading indicator
@@ -289,8 +458,7 @@ const InstitutionsPage = () => {
               .filter(result => result.status === 'fulfilled')
               .map(result => result.value)
               .filter(institution => institution.hasImages);
-            
-            institutionsWithImages.push(...batchInstitutionsWithImages);
+              institutionsWithImages.push(...batchInstitutionsWithImages);
             
             // Update display progressively
             const displayInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -306,61 +474,65 @@ const InstitutionsPage = () => {
           finalInstitutions = institutionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
           setInstitutions(finalInstitutions);
           setTotal(institutionsWithImages.length);
-          console.log(`✅ hasImages filter complete: ${institutionsWithImages.length} institutions with images found`);
-            } else {
+          console.log(`✅ hasImages filter complete: ${institutionsWithImages.length} institutions with images found`);        } else {
           // Normal mode: show institutions immediately, load images in background
           // ✅ FIX: Backend already paginated! Don't paginate again!
           finalInstitutions = institutionsWithImages; // Already contains ONLY current page items
           setTotal(response.pagination?.total || response.total || filteredInstitutions.length);
           
-          console.log(`✅ Setting ${finalInstitutions.length} institutions for page ${currentPage}`);
-          
-          // Set institutions immediately (without images)
+          console.log(`✅ Setting ${finalInstitutions.length} institutions for page ${currentPage}`);          // ✅ IMPORTANT: Set institutions with backend images FIRST
           setInstitutions(finalInstitutions);
           setLoading(false);
           
-          // Load images progressively in batches of 5
-          console.log('🖼️ Loading images progressively in background...');
-          const batchSize = 5;
-          for (let i = 0; i < finalInstitutions.length; i += batchSize) {
-            const batch = finalInstitutions.slice(i, i + batchSize);
-            await Promise.all(
-              batch.map(async (institution) => {
+          // Load images from gallery ONLY for institutions WITHOUT images from backend
+          // Backend already filters TIFF and returns best format (JPG/PNG/WebP)
+          const institutionsNeedingImages = finalInstitutions.filter(inst => !inst.image && !inst.image_url);
+          
+          if (institutionsNeedingImages.length > 0) {
+            console.log(`🖼️ Loading images for ${institutionsNeedingImages.length} institutions without backend images...`);
+            
+            const batchSize = 5;
+            for (let i = 0; i < institutionsNeedingImages.length; i += batchSize) {
+              const batch = institutionsNeedingImages.slice(i, i + batchSize);
+              await Promise.all(batch.map(async (institution) => {
                 try {
                   const galleryResponse = await apiClient.get(`/images/gallery/institution/${institution.id}`);
                   if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
                     const gallery = galleryResponse.data.images;
-                    institution.image = gallery[0].url;
-                    institution.image_url = gallery[0].url;
-                    institution.gallery = gallery;
                     
-                    // Update state progressively
+                    // 🔥 FIX: Create NEW object instead of mutating original
+                    const updatedInstitution = {
+                      ...institution,
+                      image: gallery[0].url,
+                      image_url: gallery[0].url,
+                      gallery: gallery
+                    };
+                    
+                    console.log(`✅ Loaded gallery for institution ${institution.id}: ${gallery.length} images`);
+                    
+                    // Update state progressively with NEW object
                     setInstitutions(prevInstitutions => {
                       const updated = [...prevInstitutions];
                       const instIndex = updated.findIndex(p => p.id === institution.id);
                       if (instIndex !== -1) {
-                        updated[instIndex] = { ...institution };
+                        updated[instIndex] = updatedInstitution;
                       }
                       return updated;
                     });
                   }
                 } catch (imageError) {
-                  // Silently fail
+                  console.warn(`⚠️ Failed to load images for institution ${institution.id}:`, imageError.message);
                 }
-              })
-            );
+              }));
+            }
           }
           console.log('✅ Progressive image loading complete');
-          
-          // Extract unique filter values from the actual institutions data (after loading images)
+            // Extract unique filter values from the actual institutions data (after loading images)
           const uniqueTypes = [...new Set(institutionsWithImages.map(inst => inst.type).filter(Boolean))].sort();
           const uniqueCities = [...new Set(institutionsWithImages.map(inst => inst.city).filter(Boolean))].sort();
-          const uniqueCountries = [...new Set(institutionsWithImages.map(inst => inst.country || inst.country_name).filter(Boolean))].sort();
-          
-          // Update filter dropdowns with actual data
+            // Update filter dropdowns with actual data
           if (uniqueTypes.length > 0) setInstitutionTypes(uniqueTypes);
           if (uniqueCities.length > 0) setCities(uniqueCities);
-          if (uniqueCountries.length > 0) setCountries(uniqueCountries);
             return; // Exit early since we already set state
         }
         
@@ -373,12 +545,10 @@ const InstitutionsPage = () => {
         // Extract unique filter values from the actual institutions data
         const uniqueTypes = [...new Set(institutionsWithImages.map(inst => inst.type).filter(Boolean))].sort();
         const uniqueCities = [...new Set(institutionsWithImages.map(inst => inst.city).filter(Boolean))].sort();
-        const uniqueCountries = [...new Set(institutionsWithImages.map(inst => inst.country || inst.country_name).filter(Boolean))].sort();
         
         // Update filter dropdowns with actual data
         if (uniqueTypes.length > 0) setInstitutionTypes(uniqueTypes);
         if (uniqueCities.length > 0) setCities(uniqueCities);
-        if (uniqueCountries.length > 0) setCountries(uniqueCountries);
 
         console.log(`✅ Final result: ${finalInstitutions.length} institutions displayed, total: ${finalInstitutions.length}`);
       } else {
@@ -398,16 +568,87 @@ const InstitutionsPage = () => {
   // Initial load and reload when dependencies change
   useEffect(() => {
     fetchInstitutions();
-  }, [fetchInstitutions]);
-
-  // Handlers
+  }, [fetchInstitutions]);  // Handlers
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
+    const { name, value, type, checked } = e.target;
+    
+    let newFilters;
+    
+    // Handle checkbox arrays (type, city, organizationType)
+    if (type === 'checkbox') {
+      const currentArray = filters[name] || [];
+      newFilters = {
+        ...filters,
+        [name]: checked 
+          ? [...currentArray, value]  // Add to array
+          : currentArray.filter(item => item !== value)  // Remove from array
+      };
+    } 
+    // Handle text input (name)
+    else {
+      newFilters = { ...filters, [name]: value };
+    }
+    
+    setFilters(newFilters);
     setCurrentPage(1); // Reset to first page when filters change
+    
+    // 🔧 Update URL with filter parameters for shareable links
+    updateURLWithFilters(newFilters);
   };
+  
+  // 🔧 Function to update URL with current filters
+  const updateURLWithFilters = (currentFilters) => {
+    const params = new URLSearchParams();
+    
+    if (currentFilters.name) params.set('name', currentFilters.name);
+    
+    // Multi-select filters as comma-separated values
+    if (currentFilters.type && currentFilters.type.length > 0) {
+      params.set('type', currentFilters.type.join(','));
+    }
+    if (currentFilters.city && currentFilters.city.length > 0) {
+      params.set('city', currentFilters.city.join(','));
+    }
+    if (currentFilters.organizationType && currentFilters.organizationType.length > 0) {
+      params.set('organizationType', currentFilters.organizationType.join(','));
+    }
+    
+    const queryString = params.toString();
+    const newUrl = queryString ? `/institutii?${queryString}` : '/institutii';
+    
+    // Update URL without reloading page
+    window.history.replaceState({}, '', newUrl);
+    
+    console.log('🔗 URL updated with filters:', newUrl);
+  };
+  
+  // 🔧 Load filters from URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlFilters = {
+      name: params.get('name') || '',
+      type: params.get('type') || '',
+      city: params.get('city') || '',
+      country: params.get('country') || '',
+      organizationType: params.get('organizationType') || ''
+    };
+    
+    // Only update if URL has filters
+    if (Object.values(urlFilters).some(v => v)) {
+      console.log('🔗 Loading filters from URL:', urlFilters);
+      setFilters(urlFilters);
+      setShowFilters(true); // Show filters panel if URL has filters
+      setCurrentPage(1); // ✅ Force trigger reload
+    }
+  }, []); // Run once on mount
     const handleResetFilters = () => {
-    setFilters({ name: '', type: '', city: '', country: '' });
+    const resetFilters = { name: '', type: [], city: [], organizationType: [] };
+    setFilters(resetFilters);
     setCurrentPage(1); // Reset to first page when filters are reset
+    
+    // 🔧 Clear URL parameters when resetting
+    window.history.replaceState({}, '', '/institutii');
+    console.log('🔗 URL cleared (filters reset)');
   };
   // Admin functionality handlers
   const handleAdd = () => {
@@ -425,14 +666,38 @@ const InstitutionsPage = () => {
   };
   
   const handleEdit = (institution) => {
-    console.log('🔍 handleEdit called - navigating to inline edit page for institution:', institution.id);
-    // Navigate to inline edit page instead of showing modal
-    navigate(`/institutii/${institution.id}/edit`);
-  };    const handleViewInstitution = (institution, e) => {
+    // FIX #10: Handle organization editing differently
+    if (institution.entity_type === 'organization' || institution.id < 0) {
+      console.log('🔍 handleEdit called for organization:', Math.abs(institution.id));
+      // For organizations, navigate to organization edit (using positive ID)
+      navigate(`/institutii/organizatie/${Math.abs(institution.id)}/edit`);
+    } else {
+      console.log('🔍 handleEdit called - navigating to inline edit page for institution:', institution.id);
+      navigate(`/institutii/${institution.id}/edit`);
+    }
+  };
+    const handleViewInstitution = (institution, e) => {
     e.preventDefault();
     
-    console.log('🏛️ [InstitutionsPage] handleViewInstitution called for:', institution.id);
+    console.log('🏛️ [InstitutionsPage] handleViewInstitution called for:', institution.id, 'entity_type:', institution.entity_type);
     console.log('🔧 [InstitutionsPage] useSeparatePages value:', useSeparatePages);
+    
+    // 🔧 FILTER PERSISTENCE: Save current filters to sessionStorage before navigating
+    const currentSearch = window.location.search;
+    if (currentSearch) {
+      sessionStorage.setItem('institutionsFilters', currentSearch);
+      console.log('💾 Saved institutions filters to sessionStorage:', currentSearch);
+    } else {
+      sessionStorage.removeItem('institutionsFilters');
+    }
+    
+    // FIX #10: Handle organization view differently
+    if (institution.entity_type === 'organization' || institution.id < 0) {
+      console.log('✅ [InstitutionsPage] This is an organization, navigating to organization detail...');
+      // Organizations use positive IDs in their own table, so we need absolute value
+      navigate(`/institutii/organizatie/${Math.abs(institution.id)}`);
+      return;
+    }
     
     if (useSeparatePages) {
       console.log('✅ [InstitutionsPage] Navigating to detail page...');
@@ -518,13 +783,24 @@ const InstitutionsPage = () => {
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Instituții', to: '/institutii' },
-  ];  return (
+  ];
+
+  // Calculate results text ONCE in parent, outside toolbar (like ProductionsPage)
+  const resultsText = React.useMemo(() => {
+    if (total === 0) return '';
+    const startIndex = (currentPage - 1) * itemsPerPage + 1;
+    const endIndex = Math.min(currentPage * itemsPerPage, total);
+    return `${startIndex}-${endIndex} / ${total}`;
+  }, [total, currentPage, itemsPerPage]);
+
+  return (
     <StandardPageLayout 
       backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Instituții"
       icon="fas fa-building"
       breadcrumbs={breadcrumbs}
-    >      {/* Centered Add Button */}
+      hideTitle={true}
+    >{/* Centered Add Button - For Admins and Editors */}
       {canManageContent() && (
         <div className="flex justify-center mb-6">
           <StandardButton
@@ -540,10 +816,22 @@ const InstitutionsPage = () => {
       )}
 
       <div className="pb-6">
-        {/* Subtitle above search bar */}
-        <div className="mb-3 text-center">
-          <p className="text-sm text-gray-600">Descoperă instituțiile teatrale din România</p>
-        </div>        {/* Compact search bar */}
+        {/* Modern page intro */}
+        <div className="mb-4 px-4 xl:px-12 2xl:px-16">
+          <div className="flex items-center justify-center gap-3 py-3">
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <i className="fas fa-building text-primary-500"></i>
+              <span className="font-medium">Instituții teatrale din România</span>
+              <span className="text-gray-400">•</span>
+              <span className="text-primary-600 font-semibold">{total}</span>
+              <span className="text-gray-500">înregistrări</span>
+            </div>
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+          </div>
+        </div>
+
+        {/* Compact search bar */}
         <div className="mb-1 px-4 xl:px-12 2xl:px-16">
           <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
             <div className="p-2">
@@ -576,70 +864,123 @@ const InstitutionsPage = () => {
         {/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
           
-          <div className="flex flex-col lg:flex-row gap-6">
-            {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
-                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
-                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
+          <div className="flex flex-col lg:flex-row gap-6">            {/* Better positioned Filters Sidebar - reduced width */}            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden" noPadding>
+                  <div className="filter-header-padding bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-xs"></i>
                       <span>Filtre avansate</span>
                     </h3>
-                  </div>
-                  
-                  {/* Manual compact filters implementation */}
-                  <div className="space-y-3">
-                    {/* Type Filter */}                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                  </div>                  {/* Manual compact filters implementation with Checkboxes */}
+                  <div className="filter-body-padding space-y-4">
+                    
+                    {/* Type Filter - Checkboxes */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-2">
                         <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
                         Tip instituție
+                        {filters.type.length > 0 && (
+                          <span className="ml-1 text-blue-600">({filters.type.length})</span>
+                        )}
                       </label>
-                      <select
-                        name="type"
-                        value={filters.type}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate tipurile</option>
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {institutionTypes.map(type => (
-                          <option key={type} value={type}>{type}</option>
+                          <label key={type.value} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1.5 rounded">
+                            <input
+                              type="checkbox"
+                              name="type"
+                              value={type.value}
+                              checked={filters.type.includes(type.value)}
+                              onChange={handleFilterChange}
+                              className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                            />
+                            <span className="text-xs text-gray-700">{type.label}</span>
+                          </label>
                         ))}
-                      </select>
+                      </div>
                     </div>
 
-                    {/* City Filter */}
+                    {/* City Filter - Checkboxes */}
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                      <label className="block text-xs font-medium text-gray-700 mb-2">
                         <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
                         Oraș
+                        {filters.city.length > 0 && (
+                          <span className="ml-1 text-blue-600">({filters.city.length})</span>
+                        )}
                       </label>
-                      <select
-                        name="city"
-                        value={filters.city}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate orașele</option>
+                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {cities.map(city => (
-                          <option key={city} value={city}>{city}</option>
+                          <label key={city.value} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1.5 rounded">
+                            <input
+                              type="checkbox"
+                              name="city"
+                              value={city.value}
+                              checked={filters.city.includes(city.value)}
+                              onChange={handleFilterChange}
+                              className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                            />
+                            <span className="text-xs text-gray-700">{city.label}</span>
+                          </label>
                         ))}
-                      </select>
+                      </div>
                     </div>
 
-                    {/* Country Filter */}
+                    {/* FIX #10: Entity Type Filter - Institution vs Organization */}
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-flag mr-1 text-gray-500"></i>
-                        Țara
-                      </label>                      <select
-                        name="country"
-                        value={filters.country}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate țările</option>
-                        {countries.map(country => (
-                          <option key={country} value={country}>{country}</option>
-                        ))}                    </select>
+                      <label className="block text-xs font-medium text-gray-700 mb-2">
+                        <i className="fas fa-layer-group mr-1 text-gray-500"></i>
+                        Categorie
+                      </label>
+                      <div className="space-y-1.5">
+                        {entityTypes.map(entityType => (
+                          <label key={entityType.value} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1.5 rounded">
+                            <input
+                              type="radio"
+                              name="entityType"
+                              value={entityType.value}
+                              checked={filters.entityType === entityType.value}
+                              onChange={handleFilterChange}
+                              className="w-4 h-4 text-blue-600 border-gray-300 focus:ring-blue-500"
+                            />
+                            <span className="text-xs text-gray-700">{entityType.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Organization Type Filter - Checkboxes (Independent/State) */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-2">
+                        <i className="fas fa-building mr-1 text-gray-500"></i>
+                        Tip organizație
+                        {filters.organizationType.length > 0 && (
+                          <span className="ml-1 text-blue-600">({filters.organizationType.length})</span>
+                        )}
+                      </label>
+                      <div className="space-y-1.5">
+                        <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1.5 rounded">
+                          <input
+                            type="checkbox"
+                            name="organizationType"
+                            value="public"
+                            checked={filters.organizationType.includes('public')}
+                            onChange={handleFilterChange}
+                            className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                          />
+                          <span className="text-xs text-gray-700">Stat (Publică)</span>
+                        </label>
+                        <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1.5 rounded">
+                          <input
+                            type="checkbox"
+                            name="organizationType"
+                            value="private"
+                            checked={filters.organizationType.includes('private')}
+                            onChange={handleFilterChange}
+                            className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                          />
+                          <span className="text-xs text-gray-700">Independent (Privată)</span>
+                        </label>
+                      </div>
                     </div>
 
                     {/* Reset Button */}
@@ -655,89 +996,16 @@ const InstitutionsPage = () => {
                 </StandardCard>
               </div>
             </div>            {/* Compact Main Content */}
-            <div className="flex-1 min-w-0">
-              {/* Compact Status Bar */}
-              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
-                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
-                    {/* Filter toggle button */}
-                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
-                        onClick={() => setShowFilters(!showFilters)}
-                        size="sm"
-                        variant={showFilters ? 'primary' : 'secondary'}
-                        className="rounded-none border-0"
-                      >
-                        <i className="fas fa-filter mr-1"></i>
-                        Filtre
-                      </StandardButton>
-                    </div>
-                    
-                    {/* Results count */}
-                    {total > 0 && (
-                      <div className="text-sm text-gray-700 font-medium">
-                        <i className="fas fa-building mr-2 text-primary-600"></i>
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage + 1;
-                          const endIndex = Math.min(currentPage * itemsPerPage, total);
-                          return `${startIndex} - ${endIndex} din ${total.toLocaleString()}`;
-                        })()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
-                          onClick={() => setViewMode('cards')}
-                          size="sm"
-                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-th mr-1"></i>
-                          Cards
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setViewMode('list')}
-                          size="sm"
-                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-list mr-1"></i>
-                          Lista
-                        </StandardButton>
-                      </div>
-                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                        <StandardButton
-                          onClick={() => setSort('nameAsc')}
-                          size="sm"
-                          variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-down mr-1"></i>
-                          A-Z
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('nameDesc')}
-                          size="sm"
-                          variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-up mr-1"></i>
-                          Z-A
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('recentlyAdded')}
-                          size="sm"
-                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-clock mr-1"></i>
-                          Recent
-                        </StandardButton>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </StandardCard>
+            <div className="flex-1 min-w-0">              {/* Toolbar - Consistent with ProductionsPage */}
+              <InstitutionsToolbar
+                showFilters={showFilters}
+                setShowFilters={setShowFilters}
+                resultsText={resultsText}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                sort={sort}
+                setSort={setSort}
+              />
 
               {/* Success and error messages */}
               {success && (
@@ -758,9 +1026,8 @@ const InstitutionsPage = () => {
                   className="mb-3"
                 >
                   {error}
-                </StandardAlert>
-              )}
-              <StandardCard className="mb-8">
+                </StandardAlert>              )}
+              <StandardCard className="mb-3" noPadding>
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
                     Încărcăm conținutul...
@@ -772,18 +1039,15 @@ const InstitutionsPage = () => {
                 ) : (
                   <>
                     {/* Institutions Display */}
-                    {viewMode === 'cards' ? (                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
+                    {viewMode === 'cards' ? (                      <div className={`grid gap-2 sm:gap-3 p-1.5 sm:p-2 ${showFilters
                         ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-                      }`}>
-                        {institutions.map(institution => (
+                      }`}>                        {institutions.map(institution => (
                           <StandardCard
                             key={institution.id}
-                            className="overflow-hidden h-full cursor-pointer"
+                            className="overflow-hidden cursor-pointer"
                             hoverable
-                            noPadding
-                            onClick={(e) => handleViewInstitution(institution, e)}
-                          >                            <div className="relative h-40 bg-gradient-to-br from-gray-50 to-sky-50">
+                            noPadding                            onClick={(e) => handleViewInstitution(institution, e)}                          >                            <div className="relative h-10 sm:h-12 bg-gradient-to-br from-gray-50 to-sky-50" style={{ overflow: 'hidden' }}>
                               {(() => {
                                 const imageUrl = getImageUrl(institution);
                                   return imageUrl ? (
@@ -791,6 +1055,11 @@ const InstitutionsPage = () => {
                                     src={imageUrl} 
                                     alt={institution.name} 
                                     className="w-full h-full object-cover"
+                                    style={{
+                                      objectFit: 'cover',
+                                      objectPosition: 'center',
+                                      display: 'block'
+                                    }}
                                     onError={(e) => {
                                       console.log(`❌ Image failed to load for institution ${institution.id}: ${imageUrl}`);
                                       e.target.style.display = 'none';
@@ -800,13 +1069,12 @@ const InstitutionsPage = () => {
                                       console.log(`✅ Image loaded successfully for institution ${institution.id}: ${imageUrl}`);
                                     }}
                                   />
-                                ) : null;
-                              })()}
+                                ) : null;                              })()}
                               <div 
-                                className="flex justify-center items-center h-full text-gray-300 absolute inset-0"
+                                className="flex justify-center items-center h-10 sm:h-12 text-gray-300 absolute inset-0"
                                 style={{ display: 'none' }}
                               >
-                                <i className="fas fa-building text-4xl"></i>
+                                <i className="fas fa-building text-2xl"></i>
                               </div>{canEditContent(institution.id) && (
                                 <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => { e.stopPropagation(); handleEdit(institution); }}
@@ -814,18 +1082,19 @@ const InstitutionsPage = () => {
                                     size="sm"
                                     className="bg-white bg-opacity-90 rounded-full min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
                                     icon="fas fa-edit"
-                                  >
-                                    Editează
+                                  >                                    Editează
                                   </StandardButton>
-                                  <StandardButton
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
-                                    variant="ghost"
-                                    size="sm"
-                                    className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
-                                    icon="fas fa-trash-alt"
-                                  >
-                                    Șterge
-                                  </StandardButton>
+                                  {isAdmin() && (
+                                    <StandardButton
+                                      onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
+                                      variant="ghost"
+                                      size="sm"
+                                      className="bg-white bg-opacity-90 rounded-full hover:text-red-600 min-h-[32px] min-w-[32px] flex items-center justify-center p-1"
+                                      icon="fas fa-trash-alt"
+                                    >
+                                      Șterge
+                                    </StandardButton>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -835,19 +1104,32 @@ const InstitutionsPage = () => {
                               </h3>
                               
                               <div className="mt-2 flex flex-wrap gap-1">
-                                {institution.type && (
+                                {/* FIX #10: Show entity type badge for organizations */}
+                                {institution.entity_type === 'organization' && (
+                                  <span className="inline-block px-2 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-full font-medium">
+                                    <i className="fas fa-users mr-1"></i>Organizație
+                                  </span>
+                                )}
+                                {institution.type_name && (
+                                  <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
+                                    {institution.type_name}
+                                  </span>
+                                )}
+                                {institution.type && !institution.type_name && (
                                   <span className="inline-block px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full">
                                     {institution.type}
                                   </span>
                                 )}
                               </div>
-                              
-                              <div className="text-xs text-gray-600 mt-2 space-y-1">
+                                <div className="text-xs text-gray-600 mt-2 space-y-1">
                                 {institution.city && (
                                   <p><i className="fas fa-map-marker-alt mr-1"></i>{institution.city}</p>
                                 )}
                                 {institution.country && (
                                   <p><i className="fas fa-flag mr-1"></i>{institution.country}</p>
+                                )}
+                                {institution.address && (
+                                  <p><i className="fas fa-location-dot mr-1"></i>{institution.address}</p>
                                 )}
                                 {institution.founded_year && (
                                   <p><i className="fas fa-calendar mr-1"></i>Înființată: {institution.founded_year}</p>
@@ -857,7 +1139,7 @@ const InstitutionsPage = () => {
                               {(institution.website || institution.phone) && (
                                 <div className="text-xs text-gray-600 mt-2 pt-2 border-t border-gray-100">
                                   {institution.website && (
-                                    <p><i className="fas fa-globe mr-1"></i>{institution.website}</p>
+                                    <p className="truncate"><i className="fas fa-globe mr-1"></i>{institution.website}</p>
                                   )}
                                   {institution.phone && (
                                     <p><i className="fas fa-phone mr-1"></i>{institution.phone}</p>
@@ -866,79 +1148,50 @@ const InstitutionsPage = () => {
                               )}
                             </div>
                           </StandardCard>
-                        ))}
-                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
+                        ))}                      </div>                    ) : (                      <div className="p-1.5 sm:p-2 space-y-1">
                         {institutions.map(institution => {
-                          const imageUrl = getImageUrl(institution);
-                          
-                          // Debug logging for first institution only
-                          if (institution.id === institutions[0]?.id) {
-                            console.log('🖼️ LIST VIEW - First institution render details:', {
-                              id: institution.id,
-                              name: institution.name,
-                              calculatedImageUrl: imageUrl
-                            });
-                          }
-                            return (                            <div 
+                          return (                            <div 
                               key={institution.id} 
-                              className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
+                              className="border border-gray-300 rounded-lg p-1.5 sm:p-2 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                               onClick={(e) => handleViewInstitution(institution, e)}
                             >
-                              <div className="flex items-start justify-between gap-3"><div className="flex items-start gap-3 flex-1 min-w-0">
-                                  {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100 relative">
-                                    {imageUrl ? (
-                                      <>
-                                        <img 
-                                          src={imageUrl} 
-                                          alt={institution.name}
-                                          className="w-full h-full object-cover"
-                                          onError={(e) => { 
-                                            console.error(`❌ Image load error for institution ${institution.id}: ${imageUrl}`);
-                                            e.target.style.display = 'none';
-                                            e.target.nextSibling.style.display = 'flex';
-                                          }}
-                                          onLoad={() => {
-                                            console.log(`✅ Image loaded successfully for institution ${institution.id}: ${imageUrl}`);
-                                          }}
-                                        />
-                                        <div 
-                                          className="flex justify-center items-center h-full text-gray-300 absolute inset-0"
-                                          style={{ display: 'none' }}
-                                        >
-                                          <i className="fas fa-building text-lg sm:text-xl"></i>
-                                        </div>
-                                      </>
-                                    ) : (
-                                      <div className="flex justify-center items-center h-full text-gray-300">
-                                        <i className="fas fa-building text-lg sm:text-xl"></i>
-                                      </div>
-                                    )}
-                                  </div>
-                                
-                                {/* Content - More compact text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-0.5">
+                              <div className="flex items-start justify-between gap-3">                                {/* ✅ LIST VIEW SIMPLIFIED - No photo, no city, no country */}
+                                <div className="flex items-start gap-0 flex-1 min-w-0">
+                                  {/* Content - Simplified list view (no photo, no city) */}
+                                  <div className="flex-1 min-w-0 space-y-0.5">
                                   <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600 truncate">
                                     {institution.name}
+                                    {/* FIX #10: Show organization badge inline in list view */}
+                                    {institution.entity_type === 'organization' && (
+                                      <span className="ml-2 inline-block px-2 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-full font-medium">
+                                        <i className="fas fa-users mr-1"></i>Org
+                                      </span>
+                                    )}
                                   </h3>
                                   <div className="space-y-0.5">
-                                    {institution.type && (
+                                    {(institution.type_name || institution.type) && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Tip:</span> {institution.type}
+                                        <span className="font-medium">Tip:</span> {institution.type_name || institution.type}
                                       </p>
                                     )}
-                                    {institution.city && (
+                                    {institution.website && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Oraș:</span> {institution.city}
+                                        <span className="font-medium">Website:</span>{' '}
+                                        <a 
+                                          href={institution.website.startsWith('http') ? institution.website : `https://${institution.website}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <i className="fas fa-external-link-alt mr-1"></i>
+                                          {institution.website}
+                                        </a>
                                       </p>
                                     )}
-                                    {institution.country && (
+                                    {institution.address && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Țara:</span> {institution.country}
-                                      </p>
-                                    )}
-                                    {institution.founded_year && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Înființată:</span> {institution.founded_year}
+                                        <span className="font-medium">Adresă:</span> {institution.address}
                                       </p>
                                     )}
                                   </div>
@@ -951,29 +1204,28 @@ const InstitutionsPage = () => {
                                     onClick={(e) => { e.stopPropagation(); handleEdit(institution); }}
                                     className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-blue-600 transition-colors rounded text-xs whitespace-nowrap"
                                     title="Editează"
-                                  >
-                                    <i className="fas fa-edit text-xs mr-1"></i>
+                                  >                                    <i className="fas fa-edit text-xs mr-1"></i>
                                     Editează
                                   </button>
-                                  <button
-                                    onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
-                                    className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-red-600 transition-colors rounded text-xs whitespace-nowrap"
-                                    title="Șterge"
-                                  >
-                                    <i className="fas fa-trash-alt text-xs mr-1"></i>
-                                    Șterge                                  </button>
+                                  {isAdmin() && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); handleDelete(institution.id); }}
+                                      className="px-2 py-1 flex items-center justify-start text-gray-400 hover:text-red-600 transition-colors rounded text-xs whitespace-nowrap"
+                                      title="Șterge"
+                                    >
+                                      <i className="fas fa-trash-alt text-xs mr-1"></i>
+                                      Șterge
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
                           </div>
                           );
                         })}
-                      </div>
-                    )}
-
-                    {/* Pagination */}
+                      </div>                    )}                    {/* Pagination - Visible for all users when there are multiple pages */}
                     {total > itemsPerPage && (
-                      <div className="flex justify-center items-center mt-6 space-x-2">
+                      <div className="flex justify-center items-center mt-3 space-x-2">
                         <StandardButton
                           onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                           disabled={currentPage === 1}

@@ -133,13 +133,13 @@ const EditProductionPage = () => {
   return (
     <StandardPageLayout
       backgroundColor="bg-[#f7f8fa]"
-      title="Spectacol" 
-      subtitle=""
+      title="Editează spectacolul" 
+      subtitle={production?.title || production?.data?.title || ''}
       icon="fas fa-theater-masks"
       breadcrumbs={[
         { label: 'Acasă', to: '/' },
         { label: 'Spectacole', to: '/spectacole' },
-        { label: production?.data ? (production.data.title || 'Editează') : 'Editează', to: null }
+        { label: production?.title || production?.data?.title || 'Editează', to: null }
       ]}
       showBackButton={true}
     >

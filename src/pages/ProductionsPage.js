@@ -1,10 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
 import ProfileModal from '../components/productions/ProfileModal';
-import externalImageService from '../services/externalImageService';
+import SearchableSelect from '../components/common/SearchableSelect';
 
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
@@ -14,46 +13,154 @@ import {
   StandardButton,
   StandardAlert
 } from '../components/common';
+import FlexibleDateInput from '../components/common/FlexibleDateInput';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
+
+// Toolbar Component - Simple and clean layout
+const ProductionsToolbar = React.memo(({ 
+  showFilters, 
+  setShowFilters, 
+  resultsText,
+  viewMode, 
+  setViewMode, 
+  sort, 
+  setSort 
+}) => {
+  return (
+    <div className="mb-3 bg-white rounded-lg shadow-sm border border-gray-200 px-4 py-3">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {/* Left side - Filter button + Count */}
+        <div className="flex items-center gap-3">
+          <StandardButton
+            onClick={() => setShowFilters(!showFilters)}
+            size="sm"
+            variant={showFilters ? 'primary' : 'secondary'}
+          >
+            <i className="fas fa-filter mr-2"></i>
+            Filtre
+          </StandardButton>
+          
+          {resultsText && (
+            <div className="text-sm font-medium text-gray-700">
+              <i className="fas fa-theater-masks mr-2 text-primary-600"></i>
+              {resultsText}
+            </div>
+          )}
+        </div>
+        
+        {/* Right side - View mode + Sort */}
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* View Mode Toggle */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => setViewMode('cards')}
+              size="sm"
+              variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-th mr-2"></i>
+              <span className="hidden sm:inline">Cards</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setViewMode('list')}
+              size="sm"
+              variant={viewMode === 'list' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+            >
+              <i className="fas fa-list mr-2"></i>
+              <span className="hidden sm:inline">Lista</span>
+            </StandardButton>
+          </div>
+            {/* Sorting */}
+          <div className="flex border border-gray-300 rounded-md overflow-hidden">
+            <StandardButton
+              onClick={() => {
+                // Toggle între premiereDesc și premiereAsc
+                if (sort === 'premiereDesc') {
+                  setSort('premiereAsc');
+                } else {
+                  setSort('premiereDesc');
+                }
+              }}
+              size="sm"
+              variant={sort === 'premiereDesc' || sort === 'premiereAsc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title={sort === 'premiereAsc' ? "Cele mai vechi primele" : "Cele mai noi primele"}
+            >
+              <i className={`fas ${sort === 'premiereAsc' ? 'fa-sort-numeric-up' : 'fa-sort-numeric-down'}`}></i>
+              <span className="ml-2 hidden md:inline">Premieră</span>
+              {(sort === 'premiereDesc' || sort === 'premiereAsc') && (
+                <i className={`fas ${sort === 'premiereAsc' ? 'fa-arrow-up' : 'fa-arrow-down'} ml-1 text-xs`}></i>
+              )}
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('titleAsc')}
+              size="sm"
+              variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="A-Z"
+            >
+              <i className="fas fa-sort-alpha-down"></i>
+              <span className="ml-2 hidden md:inline">A-Z</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('titleDesc')}
+              size="sm"
+              variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Z-A"
+            >
+              <i className="fas fa-sort-alpha-up"></i>
+              <span className="ml-2 hidden md:inline">Z-A</span>
+            </StandardButton>
+            <StandardButton
+              onClick={() => setSort('recentlyAdded')}
+              size="sm"
+              variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+              className="rounded-none border-0"
+              title="Adăugate recent"
+            >
+              <i className="fas fa-clock"></i>
+              <span className="ml-2 hidden md:inline">Recent</span>
+            </StandardButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+ProductionsToolbar.displayName = 'ProductionsToolbar';
 
 const ProductionsPage = () => {
   console.log('ProductionsPage component loaded successfully');
-  
-  const navigate = useNavigate();
-  const { user, getUserInstitution } = useAuth();
+    const navigate = useNavigate();
   const { canManageContent, canEditContent } = useContentAccess();
   const { handleFormSubmission } = useContentApproval();
-  
-  // Helper function to normalize text for search (remove diacritics)
-  const normalizeText = (text) => {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
-      .replace(/ă/g, 'a')
-      .replace(/â/g, 'a')
-      .replace(/î/g, 'i')
-      .replace(/ș/g, 's')
-      .replace(/ț/g, 't');
-  };
-  
-  // State for productions and filters
-  const [productions, setProductions] = useState([]);
-  const [genres, setGenres] = useState([]);
+    // State for productions and filters
+  const [productions, setProductions] = useState([]);  const [genres, setGenres] = useState([]);
   const [types, setTypes] = useState([]);
   const [cities, setCities] = useState([]);  const [institutions, setInstitutions] = useState([]);
-  const [sort, setSort] = useState('titleAsc');
+  const [years, setYears] = useState([]);
+  const [seasons, setSeasons] = useState([]); // NEW: Seasons dropdown options
+  const [performanceTypes, setPerformanceTypes] = useState([]); // FIX #12: Performance types filter
+  const [sort, setSort] = useState('premiereDesc'); // 🔧 DEFAULT CRONOLOGIC: Cele mai recente primele (cerință utilizator)
   const [total, setTotal] = useState(0);const [loading, setLoading] = useState(true);  const [error, setError] = useState(null);
   const [success, setSuccess] = useState('');  const [showFilters, setShowFilters] = useState(false); // Filters collapsed by default
   const [viewMode, setViewMode] = useState('list'); // 'cards' or 'list'
-    // Updated filters state to match search field name
+  // Updated filters state to match search field name
   const [filters, setFilters] = useState({
     search: '',
     genre: '',
     type: '',
     city: '',
     year: '',
+    season: '',
+    premiereDate: '',
+    premiereDateFrom: '', // NEW: Time interval filter - from
+    premiereDateTo: '', // NEW: Time interval filter - to
     institution: '',
+    performanceType: '', // FIX #12: Performance type filter
     hasImages: false
   });
   
@@ -76,22 +183,25 @@ const ProductionsPage = () => {
         
         // Use the new dedicated filter options endpoint
         const filterOptionsResponse = await apiAdapter.getProductionFilterOptions();
-        console.log('🔍 API RESPONSE: Production filter options response:', filterOptionsResponse);
-          if (filterOptionsResponse.success && filterOptionsResponse.data) {
-          const { genres, types, cities, institutions, years } = filterOptionsResponse.data;
+        console.log('🔍 API RESPONSE: Production filter options response:', filterOptionsResponse);        if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { genres, types, cities, institutions, years, performanceTypes, seasons } = filterOptionsResponse.data;
           
           console.log('🔍 Raw filter options received:', filterOptionsResponse.data);
-          console.log('🔍 Individual arrays:', { genres, types, cities, institutions, years });
-            setGenres(genres || []);
+          console.log('🔍 Individual arrays:', { genres, types, cities, institutions, years, performanceTypes, seasons });          setGenres(genres || []);
           setTypes(types || []);
           setCities(cities || []);
           setInstitutions(institutions || []);
+          setYears(years || []);
+          setSeasons(seasons || []); // NEW: Set seasons
+          setPerformanceTypes(performanceTypes || []); // FIX #12
             console.log('✅ Production filter options loaded from dedicated endpoint:', {
             genres: genres?.length || 0,
             types: types?.length || 0,
             cities: cities?.length || 0,
             institutions: institutions?.length || 0,
-            years: years?.length || 0
+            years: years?.length || 0,
+            seasons: seasons?.length || 0, // NEW
+            performanceTypes: performanceTypes?.length || 0 // FIX #12
           });
           
           // Debug: check actual array contents
@@ -106,10 +216,7 @@ const ProductionsPage = () => {
           }, 100);
         } else {
           // Fallback if endpoint fails
-          setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
-          setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
-          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-          setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
+          setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);          setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);          setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);          setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
             console.log('⚠️ Using fallback production filter options');
         }
       } catch (error) {
@@ -118,12 +225,12 @@ const ProductionsPage = () => {
         setGenres(['Dramă', 'Comedie', 'Tragedie', 'Musical', 'Operă', 'Balet']);
         setTypes(['Spectacol teatral', 'Operă', 'Balet', 'Concert', 'Recital']);
         setCities(['București', 'Cluj-Napoca', 'Iași', 'Timișoara', 'Constanța']);
-        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);        } finally {
-        // Note: setHasInitialized is now handled by the settings preload useEffect
+        setInstitutions(['Teatrul Național', 'Opera Națională', 'Teatrul Bulandra']);
       }
-    };    fetchOptions();
+    };
+    
+    fetchOptions();
   }, []); // Run once on mount
-
   // Debug: Monitor state changes
   useEffect(() => {
     console.log('🔍 State updated - genres:', genres?.length || 0, genres?.slice(0, 3));
@@ -131,279 +238,116 @@ const ProductionsPage = () => {
     console.log('🔍 State updated - cities:', cities?.length || 0, cities?.slice(0, 3));
     console.log('🔍 State updated - institutions:', institutions?.length || 0, institutions?.slice(0, 3));
   }, [genres, types, cities, institutions]);
-    // Load productions
+  
+  // Load productions - FIXED: Removed user/getUserInstitution from dependencies to prevent race conditions
   const loadProductions = useCallback(async () => {
+    const startTime = Date.now();
     try {
       setLoading(true);
       setError(null);
       
-      console.log('🔍 Loading productions...', { filters, sort, currentPage, itemsPerPage });
-      
-      // Check if user is editor and get their institution
-      const userInstitution = getUserInstitution();
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
-      
-      if (iseditor) {
-        console.log('🔒 User is editor for institution:', userInstitution);
-      }
-      
-      // Prepare API parameters
+      console.log('🔍 Loading productions...', { filters, sort, currentPage, itemsPerPage, startTime });
+      console.log('🔍 PAGINATION - Current Page:', currentPage, 'Items Per Page:', itemsPerPage);
+      console.log('🔍 PAGINATION - Offset will be:', (currentPage - 1) * itemsPerPage);
+        // Prepare API parameters
       const apiParams = {
         page: currentPage,
         limit: itemsPerPage,
         sort,
-        ...filters
+        search: filters.search || undefined,
+        genre: filters.genre || undefined,
+        type: filters.type || undefined,
+        city: filters.city || undefined,
+        year: filters.year || undefined,
+        season: filters.season || undefined,
+        premiereDate: filters.premiereDate || undefined,
+        premiereDateFrom: filters.premiereDateFrom || undefined, // NEW: Time interval
+        premiereDateTo: filters.premiereDateTo || undefined, // NEW: Time interval
+        institution: filters.institution || undefined,
+        performanceType: filters.performanceType || undefined
       };
+        console.log('🌐 Making API call with params:', apiParams);
+      console.log('🔍 [ProductionsPage] SORT VALUE BEING SENT:', sort);
+      console.log('🔍 [ProductionsPage] apiParams.sort:', apiParams.sort);
       
-      // Add editor institution filtering at API level
-      if (iseditor) {
-        apiParams.institution_id = userInstitution;
-      }      console.log('📡 API call parameters:', apiParams);      // When hasImages is active, fetch ALL records for client-side filtering
-      if (filters.hasImages) {
-        apiParams.limit = 25000; // Fetch all productions (database has 22,727)
-        apiParams.page = 1;
-        delete apiParams.hasImages; // Filter client-side instead
-        console.log('🖼️ hasImages active: Fetching all productions for client-side filtering');
-      }
-        const response = await apiAdapter.getProductions(apiParams);
+      const response = await apiAdapter.getAllProductions(apiParams);
       
+      console.log('📦 API Response for page', currentPage, ':', {
+        success: response.success,
+        dataLength: response.data?.length || 0,
+        total: response.pagination?.total || 0,
+        currentPage: response.pagination?.page || 0,
+        totalPages: response.pagination?.totalPages || 0
+      });
+
       if (response.success) {
-        let filteredProductions = [...response.data];
-          console.log(`📊 Received ${filteredProductions.length} productions from API`);
+        let validatedProductions = [...response.data];
+        console.log(`📊 Received ${validatedProductions.length} productions from API for page ${currentPage}`);
         
-        // ⚠️ CRITICAL: Filter out productions with invalid IDs IMMEDIATELY
-        const beforeFilterCount = filteredProductions.length;
-        filteredProductions = filteredProductions.filter(p => {
+        // Filter out productions with invalid IDs ONLY
+        validatedProductions = validatedProductions.filter(p => {
           const hasValidId = p.id && typeof p.id === 'number';
           if (!hasValidId) {
-            console.error('🚫 Filtering out production with invalid ID:', {
-              id: p.id,
-              type: typeof p.id,
-              title: p.title || p.title_ro || 'no title',
-              production: p
-            });
+            console.error('🚫 Invalid ID:', p.id, 'for production:', p.title);
           }
           return hasValidId;
         });
+          console.log(`✅ Setting ${validatedProductions.length} valid productions for page ${currentPage}`);
+        console.log(`🔍 First 3 productions:`, validatedProductions.slice(0, 3).map(p => ({ id: p.id, title: p.title })));
         
-        if (beforeFilterCount !== filteredProductions.length) {
-          console.warn(`⚠️ Filtered out ${beforeFilterCount - filteredProductions.length} productions with invalid IDs`);
-          console.log(`✅ Remaining valid productions: ${filteredProductions.length}`);
-        }
+        // Set total from pagination
+        setTotal(response.pagination?.total || response.total || validatedProductions.length);
+          // Set productions immediately - UI shows instantly
+        setProductions(validatedProductions);
+        console.log(`✅ Productions state updated with ${validatedProductions.length} items for page ${currentPage}`);
+        setLoading(false);
         
-        // Debug: Check first 3 valid productions
-        if (filteredProductions.length > 0) {
-          console.log('🔍 Sample VALID productions (first 3):', 
-            filteredProductions.slice(0, 3).map(p => ({ 
-              id: p.id, 
-              title: p.title, 
-              hasId: !!p.id,
-              idType: typeof p.id 
-            }))
-          );
-        }
-        
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.search && filters.search.trim()) {
-          const searchTerm = normalizeText(filters.search.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredProductions = filteredProductions.filter(production => {
-            const title = normalizeText(production.title || '');
-            const description = normalizeText(production.description || '');
-            const institution = normalizeText(production.institution_name || '');
-            const director = normalizeText(production.director || '');
+        // 🚀 PERFORMANCE FIX: Fire-and-forget background image loading (non-blocking)
+        const loadImagesInBackground = async () => {
+          const batchSize = 10;
+          for (let i = 0; i < validatedProductions.length; i += batchSize) {
+            const batch = validatedProductions.slice(i, i + batchSize);
             
-            return title.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   institution.includes(searchTerm) ||
-                   director.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
-        }
-          // Apply additional client-side filters
-        if (filters.genre && filters.genre.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
-          );
-          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.type && filters.type.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.city && filters.city.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.year && filters.year.trim()) {
-          filteredProductions = filteredProductions.filter(production => {
-            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
-            return premiereYear && premiereYear.toString() === filters.year;
-          });
-          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
-        }
-          if (filters.institution && filters.institution.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
-          );
-          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
-        }        // 🚀 OPTIMIZED: Show productions immediately, load images progressively in batches
-        console.log('🖼️ Starting progressive image loading for productions...');        // 🚀 OPTIMIZED: Progressive image loading - INSTANT display, background verification
-        if (filters.hasImages) {
-          console.log('🖼️ hasImages filter active - using progressive approach...');
-          
-          // First: Clear display and show loading state INSTANTLY
-          setProductions([]);
-          setTotal(0);
-          setLoading(false); // UI appears instantly with "no items" state!
-          
-          // Second: Load images progressively and filter as we go
-          const productionsWithImages = [];
-          const batchSize = 15; // Check 15 productions at once
-          
-          for (let i = 0; i < filteredProductions.length; i += batchSize) {
-            const batch = filteredProductions.slice(i, i + batchSize);
-            
-            const batchPromises = batch.map(async (production) => {
-              const timeoutPromise = new Promise((_, reject) => 
-                setTimeout(() => reject(new Error('timeout')), 8000)
-              );
-              
-              const imagePromise = apiClient.get(`/images/gallery/production/${production.id}`)
-                .then(galleryResponse => {
-                  if (galleryResponse.data.success && 
-                      galleryResponse.data.images && 
-                      galleryResponse.data.images.length > 0) {
-                    const gallery = galleryResponse.data.images;
-                    return {
-                      ...production,
-                      image: gallery[0].url,
-                      image_url: gallery[0].url,
-                      images: gallery.map(img => ({ url: img.url })),
-                      gallery: gallery,
-                      hasImages: true
-                    };
-                  }
-                  return { ...production, hasImages: false };
-                })
-                .catch(() => ({ ...production, hasImages: false }));
+            // Fire all requests in parallel, don't wait for results
+            Promise.all(batch.map(async (production) => {
+              if (!production.id || typeof production.id !== 'number') return;
               
               try {
-                return await Promise.race([imagePromise, timeoutPromise]);
-              } catch (error) {
-                return { ...production, hasImages: false };
+                const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
+                if (galleryResponse.data.success && galleryResponse.data.images?.length > 0) {
+                  const gallery = galleryResponse.data.images;
+                  
+                  // Update state individually when each image loads
+                  setProductions(prevProductions => 
+                    prevProductions.map(p => 
+                      p.id === production.id 
+                        ? {
+                            ...p,
+                            image: gallery[0].url,
+                            image_url: gallery[0].url,
+                            images: gallery.map(img => ({ url: img.url })),
+                            gallery: gallery
+                          }
+                        : p
+                    )
+                  );
+                }
+              } catch (imageError) {
+                // Silently ignore 404s
+                if (imageError.response?.status !== 404) {
+                  console.warn('⚠️ Image load error for production:', production.id);
+                }
               }
-            });
+            })).catch(() => {}); // Ignore batch errors
             
-            const batchResults = await Promise.allSettled(batchPromises);
-            const batchProductionsWithImages = batchResults
-              .filter(result => result.status === 'fulfilled')
-              .map(result => result.value)
-              .filter(production => production.hasImages);
-            
-            productionsWithImages.push(...batchProductionsWithImages);
-            
-            // Update display progressively
-            const displayProductions = productionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-            setProductions(displayProductions);
-            setTotal(productionsWithImages.length);
-            
-            console.log(`🖼️ Batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(filteredProductions.length / batchSize)} complete. Found ${batchProductionsWithImages.length} productions with images. Total so far: ${productionsWithImages.length}`);
-            
-            await new Promise(resolve => setTimeout(resolve, 100));
+            // Small delay between batches to avoid overwhelming the server
+            await new Promise(resolve => setTimeout(resolve, 50));
           }
-          
-          // Final update
-          const finalProductions = productionsWithImages.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-          setProductions(finalProductions);
-          setTotal(productionsWithImages.length);
-          console.log(`✅ hasImages filter complete: ${productionsWithImages.length} productions with images found`);
-            } else {
-          // Normal mode: show productions immediately, load images in background
-          setTotal(response.pagination?.total || response.total || filteredProductions.length);
-            // ✅ FIX: Backend already paginated! Don't paginate again!
-          // filteredProductions already contains ONLY the current page items
-          // NO NEED to slice again - that causes double pagination!
-          
-          // Validate IDs before setting state
-          const validatedProductions = filteredProductions.map(p => {
-            if (!p.id || typeof p.id !== 'number') {
-              console.error('⚠️ Production with invalid ID detected:', p);
-              return { ...p, id: null, _invalidId: true }; // Mark as invalid
-            }
-            return p;
-          }).filter(p => !p._invalidId); // Remove invalid productions
-          
-          if (validatedProductions.length !== filteredProductions.length) {
-            console.warn(`⚠️ Filtered out ${filteredProductions.length - validatedProductions.length} productions with invalid IDs`);
-          }
-          
-          console.log(`✅ Setting ${validatedProductions.length} productions for page ${currentPage}`);
-          
-          // Set productions immediately (without images)
-          setProductions(validatedProductions);
-          setLoading(false);// Load images in background WITHOUT updating state progressively
-          // This prevents ID loss during state updates
-          console.log('🖼️ Loading images in background (non-blocking)...');
-          
-          // Load images asynchronously but don't update state until all are loaded
-          const imageLoadPromises = validatedProductions.map(async (production) => {
-            // Skip if ID is invalid
-            if (!production.id || typeof production.id !== 'number') {
-              console.warn('⚠️ Skipping image load for production with invalid ID:', production);
-              return production;
-            }
-            
-            try {
-              const galleryResponse = await apiClient.get(`/images/gallery/production/${production.id}`);
-              if (galleryResponse.data.success && galleryResponse.data.images && galleryResponse.data.images.length > 0) {
-                const gallery = galleryResponse.data.images;
-                // Return production with images added
-                return {
-                  ...production, // Keep ALL original data including ID
-                  image: gallery[0].url,
-                  image_url: gallery[0].url,
-                  images: gallery.map(img => ({ url: img.url })),
-                  gallery: gallery
-                };
-              }
-            } catch (imageError) {
-              // Silently fail - don't log 404s for missing images
-              if (imageError.response?.status !== 404) {
-                console.warn('⚠️ Image load error for production:', production.id, imageError.message);
-              }
-            }
-            return production; // Return unchanged if no images or error
-          });
-          
-          // Wait for all images to load, then update state ONCE
-          Promise.all(imageLoadPromises).then(productionsWithImages => {
-            console.log('✅ Background image loading complete');
-            
-            // Verify all IDs are still present
-            const missingIds = productionsWithImages.filter(p => !p.id || typeof p.id !== 'number');
-            if (missingIds.length > 0) {
-              console.error('❌ CRITICAL: IDs were lost during image loading!', missingIds);
-            } else {
-              console.log('✅ All IDs preserved during image loading');
-            }
-            
-            // Update state once with all images loaded
-            setProductions(productionsWithImages);
-            
-            const productionsWithImagesCount = productionsWithImages.filter(prod => prod.image || prod.image_url);
-            console.log(`📊 PRODUCTIONS WITH IMAGES on this page: ${productionsWithImagesCount.length}/${productionsWithImages.length}`);
-          });
-        }
+          console.log('✅ Background image loading completed for page', currentPage);
+        };
+        
+        // Start loading images in background WITHOUT awaiting
+        loadImagesInBackground();
       } else {
         console.error('❌ API response not successful:', response);
         setProductions([]);
@@ -411,42 +355,175 @@ const ProductionsPage = () => {
       }
     } catch (err) {
       console.error('❌ Error loading productions:', err);
-      setError(err.message || 'Eroare la încărcarea spectacolelor');
+      console.error('❌ Error details:', {
+        message: err.message,
+        code: err.code,
+        response: err.response?.status,
+        responseData: err.response?.data,
+        isTimeout: err.code === 'ECONNABORTED'
+      });
+      
+      // Check for different error types
+      let errorMessage = 'Eroare la încărcarea spectacolelor';
+      let isTimeoutError = false;
+      
+      if (err.code === 'ECONNABORTED') {
+        // Client-side timeout
+        errorMessage = 'Timeout - încărcarea durează prea mult. Încercați din nou sau navigați la o pagină mai apropiată de început.';
+        isTimeoutError = true;
+      } else if (err.response?.status === 504 || err.response?.data?.code === 'QUERY_TIMEOUT') {
+        // Server-side query timeout
+        errorMessage = err.response?.data?.message || 'Interogarea a durat prea mult. Încercați să navigați la o pagină mai apropiată de început sau aplicați filtre.';
+        isTimeoutError = true;
+      } else if (err.response?.status >= 500) {
+        errorMessage = 'Eroare de server. Încercați din nou mai târziu.';
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+      
+      setError(errorMessage);
+      
+      // For timeout errors on high page numbers, suggest going to first page
+      if (isTimeoutError && currentPage > 100) {
+        console.log('⚠️ Timeout on high page number. Consider offering navigation to first page.');
+      }
+      
       setProductions([]);
       setTotal(0);
     } finally {
+      console.log('🏁 loadProductions finished, setting loading to false');
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);
+  }, [currentPage, itemsPerPage, sort, filters]);
   
-  // Initial load and reload when dependencies change
+  // Trigger reload when dependencies change
+  // loadProductions already includes all dependencies in its useCallback
   useEffect(() => {
+    console.log('🔄 useEffect triggered - Page:', currentPage, 'Sort:', sort, 'Filters:', Object.keys(filters).filter(k => filters[k]).length);
     loadProductions();
-  }, [loadProductions]);
-  // Handle filter changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadProductions]);  // Handle filter changes
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    
+    // 🔧 BUG FIX: Validate year input to prevent NaN errors
+    if (name === 'year') {
+      // Only allow empty string or valid 4-digit years
+      if (value !== '' && (!/^\d{1,4}$/.test(value) || value.length > 4)) {
+        return; // Ignore invalid input
+      }
+    }
+    
+    const newFilters = { ...filters, [name]: value };
+    setFilters(newFilters);
     setCurrentPage(1); // Reset to first page when filters change
+    
+    // 🔧 BUG FIX #5: Update URL with filter parameters for shareable links
+    updateURLWithFilters(newFilters);
   };
+
+  // 🔧 BUG FIX #5: Function to update URL with current filters
+  const updateURLWithFilters = (currentFilters) => {
+    const params = new URLSearchParams();
+    
+    if (currentFilters.search) params.set('search', currentFilters.search);
+    if (currentFilters.genre) params.set('genre', currentFilters.genre);
+    if (currentFilters.type) params.set('type', currentFilters.type);
+    if (currentFilters.city) params.set('city', currentFilters.city);
+    // 🔧 BUG FIX: Only add year to URL if it's a valid number
+    if (currentFilters.year && !isNaN(parseInt(currentFilters.year))) {
+      params.set('year', currentFilters.year);
+    }
+    if (currentFilters.season) params.set('season', currentFilters.season);
+    if (currentFilters.premiereDate) params.set('premiereDate', currentFilters.premiereDate);
+    if (currentFilters.institution) params.set('institution', currentFilters.institution);
+    if (currentFilters.performanceType) params.set('performanceType', currentFilters.performanceType); // FIX #12
+    if (currentFilters.hasImages) params.set('hasImages', 'true');
+    
+    const queryString = params.toString();
+    const newUrl = queryString ? `/spectacole?${queryString}` : '/spectacole';
+    
+    // Update URL without reloading page
+    window.history.replaceState({}, '', newUrl);
+    
+    console.log('🔗 URL updated with filters:', newUrl);
+  };  // 🔧 BUG FIX #5: Load filters from URL on mount AND on browser back/forward
+  useEffect(() => {
+    const loadFiltersFromURL = () => {
+      const params = new URLSearchParams(window.location.search);
+      
+      // 🔧 BUG FIX: Validate year parameter from URL
+      const yearParam = params.get('year');
+      const validYear = yearParam && !isNaN(parseInt(yearParam)) ? yearParam : '';
+        const urlFilters = {
+        search: params.get('search') || '',
+        genre: params.get('genre') || '',
+        type: params.get('type') || '',
+        city: params.get('city') || '',
+        year: validYear,
+        season: params.get('season') || '',
+        premiereDate: params.get('premiereDate') || '',
+        institution: params.get('institution') || '',
+        performanceType: params.get('performanceType') || '', // FIX #12
+        hasImages: params.get('hasImages') === 'true'
+      };
+        // Only update if URL has filters
+      if (Object.values(urlFilters).some(v => v)) {
+        console.log('🔗 Loading filters from URL:', urlFilters);
+        setFilters(urlFilters);
+        setShowFilters(true); // Show filters panel if URL has filters
+        // ✅ FIX: Reset to page 1 when loading from URL to trigger loadProductions
+        setCurrentPage(1);
+        // 🔧 NEW FIX: Force reload after setting filters from URL
+        setTimeout(() => {
+          console.log('🔄 Force reloading productions after URL filter load');
+          loadProductions();
+        }, 100);
+      }
+    };
+    
+    // Load on mount
+    loadFiltersFromURL();
+    
+    // 🔧 NEW: Listen for browser back/forward navigation
+    const handlePopState = () => {
+      console.log('🔙 Browser navigation detected, reloading filters from URL');
+      loadFiltersFromURL();
+    };
+      window.addEventListener('popstate', handlePopState);
+    
+    // Cleanup listener on unmount
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run once on mount - loadProductions will be called automatically when filters change
     // Handle reset filters
   const handleResetFilters = () => {
-    setFilters({
+    const resetFilters = {
       search: '',
       genre: '',
       type: '',
       city: '',
       year: '',
+      season: '',
+      premiereDate: '',
       institution: '',
       hasImages: false
-    });
+    };
+    setFilters(resetFilters);
     setCurrentPage(1);
-  };const handleViewProduction = useCallback((production, e) => {
+    
+    // 🔧 BUG FIX #5: Clear URL parameters when resetting
+    window.history.replaceState({}, '', '/spectacole');
+    console.log('🔗 URL cleared (filters reset)');
+  };
+  const handleViewProduction = useCallback((production, e) => {
     e.preventDefault();
     e.stopPropagation();
-    
-    console.log('🎯 [ProductionsPage] handleViewProduction called with:', {
+      console.log('🎯 [ProductionsPage] handleViewProduction called with:', {
       productionId: production.id,
-      productionTitle: production.title,
+      productionTitle: production.display_title || production.title_ro || production.title,
       currentPath: window.location.pathname,
       targetUrl: `/spectacole/${production.id}`
     });
@@ -458,6 +535,15 @@ const ProductionsPage = () => {
     }
     
     try {
+      // 🔧 FILTER PERSISTENCE: Save current filters to sessionStorage before navigating
+      const currentSearch = window.location.search;
+      if (currentSearch) {
+        sessionStorage.setItem('productionsFilters', currentSearch);
+        console.log('💾 Saved filters to sessionStorage:', currentSearch);
+      } else {
+        sessionStorage.removeItem('productionsFilters');
+      }
+      
       console.log('✅ [ProductionsPage] Navigating directly to detail page:', production.id);
       navigate(`/spectacole/${production.id}`, { replace: false });
     } catch (error) {
@@ -568,7 +654,8 @@ const ProductionsPage = () => {
       }, 3000);
     }
   };
-    // Handle form submit
+
+  // Handle form submit
   const handleFormSubmit = async (formData) => {
     if (!canManageContent()) return;
     
@@ -584,7 +671,7 @@ const ProductionsPage = () => {
           metadata: { 
             action: 'update',
             entity_id: editProduction.id,
-            entity_name: editProduction.title
+            entity_name: editProduction.display_title || editProduction.title_ro || editProduction.title
           }
         });
         
@@ -592,8 +679,7 @@ const ProductionsPage = () => {
           setSuccess('Modificările la spectacol au fost trimise pentru aprobare. Veți fi notificat când vor fi aprobate.');
         } else {
           setSuccess('Spectacol actualizat cu succes');
-        }
-      } else {
+        }      } else {
         // Create new production - handle through approval service
         response = await handleFormSubmission('production', formData, async (data) => {
           return await apiAdapter.createProduction(data);
@@ -621,7 +707,8 @@ const ProductionsPage = () => {
         setTimeout(() => {
           setSuccess('');
         }, 5000);
-      }    } catch (err) {
+      }
+    } catch (err) {
       console.error('❌ Error saving production:', err);
       
       // Handle duplicate detection (409 status) - let ProductionForm handle this
@@ -639,22 +726,36 @@ const ProductionsPage = () => {
       throw err;
     }
   };
+
   const breadcrumbs = [
     { label: 'Acasă', to: '/' },
     { label: 'Spectacole', to: '/spectacole' }
   ];
-    // Debug render state
+
+  // Debug render state
   console.log('🎭 RENDER DEBUG - Filter arrays:', {
     genres: genres.length,
     types: types.length,
     cities: cities.length,
     institutions: institutions.length
   });
-  return (<StandardPageLayout      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
+
+  // Calculate results text ONCE in parent, outside toolbar
+  const resultsText = React.useMemo(() => {
+    if (total === 0) return '';
+    const startIndex = (currentPage - 1) * itemsPerPage + 1;
+    const endIndex = Math.min(currentPage * itemsPerPage, total);
+    return `${startIndex}-${endIndex} / ${total}`;
+  }, [total, currentPage, itemsPerPage]);
+  
+  return (
+    <StandardPageLayout
+      backgroundColor="bg-gradient-to-b from-primary-50 via-sky-50 to-white"
       title="Spectacole"
       icon="fas fa-theater-masks"
       breadcrumbs={breadcrumbs}
-    >      {/* Centered Add Button */}
+      hideTitle={true}
+    >{/* Centered Add Button */}
       {canManageContent() && (
         <div className="flex justify-center mb-6">
           <StandardButton
@@ -665,13 +766,27 @@ const ProductionsPage = () => {
             className="shadow-md hover:shadow-lg transition-all duration-300 border border-primary-700 bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-6 rounded-md text-base"
           >
             Adaugă spectacol
-          </StandardButton>
+          </StandardButton>        </div>
+      )}
+
+      {/* Content container - removed pb-6 to use StandardPageLayout's padding */}
+      <div>
+        {/* Modern page intro */}
+        <div className="mb-4 px-4 xl:px-12 2xl:px-16">
+          <div className="flex items-center justify-center gap-3 py-3">
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <i className="fas fa-theater-masks text-primary-500"></i>
+              <span className="font-medium">Spectacole din teatrul românesc</span>
+              <span className="text-gray-400">•</span>
+              <span className="text-primary-600 font-semibold">{total}</span>
+              <span className="text-gray-500">înregistrări</span>
+            </div>
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+          </div>
         </div>
-      )}      <div className="pb-6">
-        {/* Subtitle above search */}
-        <div className="mb-3 text-center">
-          <p className="text-sm text-gray-600">Explorează spectacolele din baza de date</p>
-        </div>        {/* Compact search bar */}
+
+        {/* Compact search bar */}
         <div className="mb-1 px-4 xl:px-12 2xl:px-16">
           <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
             <div className="p-2">
@@ -701,103 +816,135 @@ const ProductionsPage = () => {
           </StandardCard>
         </div>{/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-          <div className="flex flex-col lg:flex-row gap-6">
-            {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
-                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
-                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
+          <div className="flex flex-col lg:flex-row gap-6">            {/* Better positioned Filters Sidebar - reduced width */}            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden" noPadding>
+                  <div className="filter-header-padding bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-xs"></i>
                       <span>Filtre avansate</span>
                     </h3>
-                  </div>
-                    {/* Manual compact filters implementation */}
-                  <div className="space-y-3">
+                  </div>                  {/* Manual compact filters implementation with SearchableSelect */}
+                  <div className="filter-body-padding space-y-2.5">
                     {/* Genre Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-masks-theater mr-1 text-gray-500"></i>
-                        Gen
-                      </label>
-                      <select
-                        name="genre"
-                        value={filters.genre}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
-                        <option value="">Toate genurile</option>
-                        {genres.map(genre => (
-                          <option key={genre} value={genre}>{genre}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="genre"
+                      value={filters.genre}
+                      onChange={handleFilterChange}
+                      options={genres}
+                      label="Gen"
+                      icon="fas fa-masks-theater"
+                      placeholder="gen"
+                      emptyMessage="Toate genurile"
+                    />
 
                     {/* Type Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
-                        Tip spectacol
-                      </label>
-                      <select
-                        name="type"
-                        value={filters.type}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      >
-                        <option value="">Toate tipurile</option>
-                        {types.map(type => (
-                          <option key={type} value={type}>{type}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="type"
+                      value={filters.type}
+                      onChange={handleFilterChange}
+                      options={types}
+                      label="Tip spectacol"
+                      icon="fas fa-theater-masks"
+                      placeholder="tip"
+                      emptyMessage="Toate tipurile"
+                    />
 
                     {/* City Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-map-marker-alt mr-1 text-gray-500"></i>
-                        Oraș
-                      </label>
-                      <select
-                        name="city"
-                        value={filters.city}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate orașele</option>
-                        {cities.map(city => (
-                          <option key={city} value={city}>{city}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      name="city"
+                      value={filters.city}
+                      onChange={handleFilterChange}
+                      options={cities}
+                      label="Oraș"
+                      icon="fas fa-map-marker-alt"
+                      placeholder="oraș"
+                      emptyMessage="Toate orașele"
+                    />
 
-                    {/* Institution Filter */}
+                    {/* Institution Filter with Search - Most Important! */}
+                    <SearchableSelect
+                      name="institution"
+                      value={filters.institution}
+                      onChange={handleFilterChange}
+                      options={institutions}
+                      label="Instituție"
+                      icon="fas fa-building"
+                      placeholder="instituție"
+                      emptyMessage="Toate instituțiile"
+                    />                    {/* Year Filter */}                    <SearchableSelect
+                      name="year"
+                      value={filters.year}
+                      onChange={handleFilterChange}
+                      options={years}
+                      label="An premierei"
+                      icon="fas fa-calendar"
+                      placeholder="an"
+                      emptyMessage="Toți anii"
+                    />                    {/* FIX #12: Performance Type Filter (Prestație) */}
+                    <SearchableSelect
+                      name="performanceType"
+                      value={filters.performanceType}
+                      onChange={handleFilterChange}
+                      options={performanceTypes}
+                      label="Prestație"
+                      icon="fas fa-user-tie"
+                      placeholder="prestație"
+                      emptyMessage="Toate prestațiile"
+                    />
+
+                    {/* Premiere Date Filter - moved above Season to avoid dropdown cutoff */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-building mr-1 text-gray-500"></i>
-                        Instituție
+                        <i className="fas fa-calendar-star mr-1 text-gray-500"></i>
+                        Data premierei
                       </label>
-                      <select
-                        name="institution"
-                        value={filters.institution}
+                      <FlexibleDateInput
+                        name="premiereDate"
+                        value={filters.premiereDate || ''}
                         onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate instituțiile</option>
-                        {institutions.map(institution => (
-                          <option key={institution} value={institution}>{institution}</option>
-                        ))}
-                      </select>
-                    </div>                    {/* Year Filter */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-calendar mr-1 text-gray-500"></i>
-                        An
-                      </label>
-                      <input
-                        type="number"
-                        name="year"
-                        value={filters.year}
-                        onChange={handleFilterChange}
-                        placeholder="ex: 2023"                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        placeholder="An, lună sau dată"
+                        minYear={1500}
                       />
                     </div>
+
+                    {/* Time Interval Filter - From/To */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-calendar-range mr-1 text-gray-500"></i>
+                        Interval de timp
+                      </label>
+                      <div className="flex gap-2">
+                        <div className="flex-1">
+                          <FlexibleDateInput
+                            name="premiereDateFrom"
+                            value={filters.premiereDateFrom || ''}
+                            onChange={handleFilterChange}
+                            placeholder="De la..."
+                            minYear={1500}
+                          />
+                        </div>
+                        <div className="flex-1">
+                          <FlexibleDateInput
+                            name="premiereDateTo"
+                            value={filters.premiereDateTo || ''}
+                            onChange={handleFilterChange}
+                            placeholder="Până la..."
+                            minYear={1500}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Season Filter - Dropdown (moved to bottom) */}
+                    <SearchableSelect
+                      name="season"
+                      value={filters.season}
+                      onChange={handleFilterChange}
+                      options={seasons}
+                      label="Stagiune"
+                      icon="fas fa-snowflake"
+                      placeholder="stagiune"
+                      emptyMessage="Toate stagiunile"
+                    />
 
                     {/* Reset Button */}
                     <button
@@ -812,90 +959,17 @@ const ProductionsPage = () => {
                 </StandardCard>
               </div>
             </div>            {/* Main Content */}
-            <div className="flex-1 min-w-0">              {/* Ultra Compact Status Bar */}
-              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
-                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">                    {/* Filter toggle button */}
-                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
-                      <StandardButton
-                        onClick={() => setShowFilters(!showFilters)}
-                        size="sm"
-                        variant={showFilters ? 'primary' : 'secondary'}
-                        className="rounded-none border-0"
-                      >
-                        <i className="fas fa-filter mr-1"></i>
-                        Filtre
-                      </StandardButton>
-                    </div>
-                    
-                    {/* Results count */}
-                    {total > 0 && (
-                      <div className="text-sm text-gray-700 font-medium">
-                        <i className="fas fa-theater-masks mr-2 text-primary-600"></i>
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage + 1;
-                          const endIndex = Math.min(currentPage * itemsPerPage, total);
-                          return `${startIndex} - ${endIndex} din ${total.toLocaleString()}`;
-                        })()}
-                      </div>
-                    )}
-                  </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
-                        <StandardButton
-                          onClick={() => setViewMode('cards')}
-                          size="sm"
-                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-th mr-1"></i>
-                          Cards
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setViewMode('list')}
-                          size="sm"
-                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-list mr-1"></i>
-                          Listă
-                        </StandardButton>
-                      </div>
-                    </div>{/* Sorting - styled like view toggle with Recently added option */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">
-                        <StandardButton
-                          onClick={() => setSort('titleAsc')}
-                          size="sm"
-                          variant={sort === 'titleAsc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-down mr-1"></i>
-                          A-Z
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('titleDesc')}
-                          size="sm"
-                          variant={sort === 'titleDesc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-up mr-1"></i>
-                          Z-A
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('recentlyAdded')}
-                          size="sm"
-                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-clock mr-1"></i>
-                          Recent
-                        </StandardButton>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </StandardCard>
+            <div className="flex-1 min-w-0">
+              {/* Compact Status Bar */}
+              <ProductionsToolbar
+                showFilters={showFilters}
+                setShowFilters={setShowFilters}
+                resultsText={resultsText}
+                viewMode={viewMode}
+                setViewMode={setViewMode}
+                sort={sort}
+                setSort={setSort}
+              />
 
               {/* Success and error messages */}
               {success && (
@@ -914,53 +988,54 @@ const ProductionsPage = () => {
                   onDismiss={() => setError('')}
                   className="mb-3"
                 >
-                  {error}
-                </StandardAlert>
-              )}
-
-              <StandardCard className="mb-8">
+                  <div className="flex flex-col gap-2">
+                    <span>{error}</span>
+                    {currentPage > 10 && error.toLowerCase().includes('timeout') && (
+                      <button
+                        onClick={() => setCurrentPage(1)}
+                        className="inline-flex items-center px-3 py-1 bg-white border border-red-300 rounded text-red-700 hover:bg-red-50 text-sm font-medium self-start"
+                      >
+                        <i className="fas fa-arrow-left mr-2"></i>
+                        Mergi la prima pagină
+                      </button>
+                    )}
+                  </div>
+                </StandardAlert>              )}<StandardCard className="mb-3" noPadding>
+                {(() => {
+                  console.log(`🎨 RENDER - Productions array length: ${productions.length}, Loading: ${loading}, Page: ${currentPage}`);
+                  return null;
+                })()}
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
-                    Încărcăm conținutul...
+                    <i className="fas fa-spinner fa-spin mr-2"></i>
+                    Încărcăm conținutul... (Pagina {currentPage})
                   </div>
                 ) : productions.length === 0 ? (
                   <div className="text-center text-gray-500 py-8">
-                    Nu există spectacole disponibile.
+                    <i className="fas fa-inbox text-4xl mb-4 text-gray-300"></i>
+                    <p>Nu există spectacole disponibile{currentPage > 1 ? ` pe pagina ${currentPage}` : ''}.</p>
+                    {currentPage > 1 && total > 0 && (
+                      <button 
+                        onClick={() => setCurrentPage(1)} 
+                        className="mt-3 text-primary-600 hover:underline"
+                      >
+                        <i className="fas fa-arrow-left mr-1"></i>
+                        Înapoi la prima pagină
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <>                    {/* Productions Display */}                    {viewMode === 'cards' ? (
-                      <div className={`grid gap-2 sm:gap-3 p-2 sm:p-3 ${showFilters 
+                      <div className={`grid gap-2 sm:gap-3 p-1.5 sm:p-2 ${showFilters
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-                      }`}>
-                        {productions.map((production) => (
+                      }`}>                        {productions.map((production) => (
                           <StandardCard
-                            key={production.id}
-                            className="overflow-hidden h-full cursor-pointer"
+                            key={production.id}                            className="overflow-hidden cursor-pointer"
                             hoverable
                             noPadding
-                            onClick={(e) => handleViewProduction(production, e)}                          >                            <div className="relative h-20 sm:h-24 bg-gradient-to-br from-gray-50 to-sky-50">
-                              {(() => {
-                                const imageUrl = (production.images && production.images[0]?.url) 
-                                  || production.image_url 
-                                  || (production.gallery && production.gallery.length > 0 && production.gallery[0]?.url);
-                                
-                                return imageUrl ? (
-                                  <img
-                                    src={imageUrl}
-                                    alt={production.title}
-                                    className="w-full h-full object-cover"
-                                    onError={(e) => {
-                                      console.error('🖼️ Card image load error for production:', production.id, imageUrl);
-                                      e.target.src = externalImageService.getFallbackImage('production');
-                                    }}
-                                  />
-                                ) : (
-                                  <div className="flex justify-center items-center h-full text-gray-300">
-                                    <i className="fas fa-theater-masks text-4xl"></i>
-                                  </div>
-                                );
-                              })()}                              {canEditContent() && (
+                            onClick={(e) => handleViewProduction(production, e)}                          >                            <div className="relative bg-gradient-to-br from-gray-50 to-sky-50 p-2">
+                              {canEditContent() && (
                                 <div className="absolute top-1 right-1 flex space-x-1">
                                   <StandardButton
                                     onClick={(e) => { 
@@ -1005,11 +1080,17 @@ const ProductionsPage = () => {
                                   </StandardButton>
                                 </div>
                               )}
-                            </div>
-                            <div className="p-2">
+                            </div>                            <div className="p-2">
                               <h3 className="text-sm font-semibold text-gray-900 leading-tight hover:text-primary-600 line-clamp-2">
-                                {production.title}
+                                {production.display_title || production.title_ro || production.title}
                               </h3>
+                              
+                              {/* Display work titles for spectacole coupé */}
+                              {production.work_title && (
+                                <p className="text-xs text-gray-600 italic mt-0.5 line-clamp-2">
+                                  {production.work_title}
+                                </p>
+                              )}
                               
                               <div className="mt-1 flex flex-wrap gap-1">
                                 {production.genre && (
@@ -1025,78 +1106,77 @@ const ProductionsPage = () => {
                               </div>
                               
                               <div className="text-xs text-gray-600 mt-1 space-y-0.5">
-                                {production.year && (
-                                  <p><i className="fas fa-calendar mr-1"></i>An: {production.year}</p>
+                                {production.premiere_date && (
+                                  <p><i className="fas fa-calendar-star mr-1"></i>{production.premiere_date}</p>
                                 )}
                                 {production.institution_name && (
                                   <p className="line-clamp-1"><i className="fas fa-building mr-1"></i>{production.institution_name}</p>
                                 )}
-                                {production.city && (
-                                  <p><i className="fas fa-map-marker-alt mr-1"></i>{production.city}</p>
+                                {production.author_name && (
+                                  <p className="line-clamp-1"><i className="fas fa-pen-fancy mr-1"></i>{production.author_name}</p>
+                                )}
+                                {production.director_name && (
+                                  <p className="line-clamp-1"><i className="fas fa-film mr-1"></i>{production.director_name}</p>
+                                )}
+                                {production.work_composer && (
+                                  <p className="line-clamp-1"><i className="fas fa-music mr-1"></i>{production.work_composer}</p>
                                 )}
                               </div>
                             </div>
                           </StandardCard>
                         ))}
                       </div>) : (                      // List View - Mobile optimized
-                      <div className="p-2 sm:p-3 space-y-1">                        {productions.map((production) => (
+                      <div className="p-1.5 sm:p-2 space-y-1">                        {productions.map((production) => (
                           <div 
                             key={production.id} 
-                            className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
+                            className="border border-gray-300 rounded-lg p-1.5 sm:p-2 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                             onClick={(e) => handleViewProduction(production, e)}
-                          >
-                            <div className="flex items-start justify-between gap-2 sm:gap-3">                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">                                {/* Image/Logo - Responsive sizing */}                                <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                  {(() => {
-                                    const imageUrl = (production.images && production.images[0]?.url) 
-                                      || production.image_url 
-                                      || (production.gallery && production.gallery.length > 0 && production.gallery[0]?.url);
-                                    
-                                    return imageUrl ? (
-                                      <img
-                                        src={imageUrl}
-                                        alt={production.title}
-                                        className="w-full h-full object-cover"
-                                        onError={(e) => {
-                                          console.error('🖼️ List image load error for production:', production.id, imageUrl);
-                                          e.target.src = externalImageService.getFallbackImage('production');
-                                        }}
-                                      />
-                                    ) : (
-                                      <div className="flex justify-center items-center h-full text-gray-300">
-                                        <i className="fas fa-theater-masks text-lg sm:text-xl"></i>
-                                      </div>
-                                    );
-                                  })()}
-                                </div>
-                                
-                                {/* Content - Responsive text and spacing */}
-                                <div className="flex-1 min-w-0 space-y-0.5">                                  <h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600 truncate">
-                                    {production.title}
+                          >                            <div className="flex items-start justify-between gap-2 sm:gap-3">                              <div className="flex items-start gap-2 sm:gap-3 flex-1 min-w-0">                                  {/* Content - Responsive text and spacing */}
+                                <div className="flex-1 min-w-0 space-y-0.5"><h3 className="text-sm font-semibold text-gray-900 hover:text-primary-600 truncate">
+                                    {production.display_title || production.title_ro || production.title}
                                   </h3>
+                                  
+                                  {/* Display work titles for spectacole coupé */}                                  {/* FIX #16: Ordinea informațiilor conform cerințelor - identică cu CARDS view */}
                                   <div className="space-y-0.5">
-                                    {production.genre && (
+                                    {/* 1. Data premierei */}
+                                    {production.premiere_date && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Gen:</span> {production.genre}
+                                        <span className="font-medium">Premiera:</span> {production.premiere_date}
                                       </p>
                                     )}
-                                    {production.type && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Tip:</span> {production.type}
-                                      </p>
-                                    )}
-                                    {production.year && (
-                                      <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">An:</span> {production.year}
-                                      </p>
-                                    )}
+                                    
+                                    {/* 2. Instituție */}
                                     {production.institution_name && (
                                       <p className="text-xs text-gray-600 truncate">
                                         <span className="font-medium">Instituție:</span> {production.institution_name}
                                       </p>
                                     )}
-                                    {production.city && (
+                                    
+                                    {/* 3. Lucrare (ADDED) */}
+                                    {production.work_title && (
                                       <p className="text-xs text-gray-600 truncate">
-                                        <span className="font-medium">Oraș:</span> {production.city}
+                                        <span className="font-medium">Lucrare:</span> {production.work_title}
+                                      </p>
+                                    )}
+                                    
+                                    {/* 4. Autor Lucrare */}
+                                    {production.author_name && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Autor:</span> {production.author_name}
+                                      </p>
+                                    )}
+                                    
+                                    {/* 5. Regie */}
+                                    {production.director_name && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Regie:</span> {production.director_name}
+                                      </p>
+                                    )}
+                                    
+                                    {/* 6. Muzică */}
+                                    {production.work_composer && (
+                                      <p className="text-xs text-gray-600 truncate">
+                                        <span className="font-medium">Muzică:</span> {production.work_composer}
                                       </p>
                                     )}
                                   </div>
@@ -1148,11 +1228,9 @@ const ProductionsPage = () => {
                           </div>
                         ))}
                       </div>
-                    )}
-
-                    {/* Pagination */}
+                    )}                    {/* Pagination */}
                     {total > itemsPerPage && (
-                      <div className="flex justify-center items-center mt-6 space-x-2">                        <StandardButton
+                      <div className="flex justify-center items-center mt-3 space-x-2"><StandardButton
                           onClick={() => setCurrentPage(currentPage - 1)}
                           disabled={currentPage === 1}
                           variant="ghost"

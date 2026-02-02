@@ -1,0 +1,206 @@
+/* =========================================================================
+   EDITOR DASHBOARD - ELIMINARE BORDERE NEGRE
+   ========================================================================= */
+
+/* Remove all default borders from cards and containers */
+.bg-white,
+.bg-gray-50,
+[class*="bg-white"],
+[class*="bg-gray"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Remove borders from ALL colored backgrounds (blue, green, purple, yellow, etc.) */
+[class*="bg-blue"],
+[class*="bg-green"],
+[class*="bg-purple"],
+[class*="bg-yellow"],
+[class*="bg-red"],
+[class*="bg-indigo"],
+[class*="bg-pink"],
+[class*="bg-orange"] {
+  border: none !important;
+  border-width: 0 !important;
+}
+
+/* Add subtle shadows to icon containers instead of borders */
+.bg-blue-100,
+.bg-green-100,
+.bg-purple-100,
+.bg-yellow-100 {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px 0 rgba(0, 0, 0, 0.04) !important;
+  border: none !important;
+}
+
+/* Ensure shadow classes work properly */
+.shadow-md {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
+}
+
+.shadow-lg {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+}
+
+.hover\:shadow-lg:hover {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Smooth shadow transitions */
+.transition-shadow {
+  transition: box-shadow 0.3s ease-in-out !important;
+}
+
+/* Specifically target editor dashboard cards */
+.container .bg-white.rounded-lg,
+.container .bg-gray-50.rounded-lg {
+  border: none !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
+}
+
+/* Remove borders from dividers (keep border-b for separators) */
+.border-b {
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+}
+
+/* Ensure all section headers have EXACT same height and layout - ULTRA COMPACT */
+.px-4.py-2\.5.border-b {
+  padding: 6px 16px !important;        /* Redus de la 8px la 6px */
+  min-height: 52px !important;         /* Redus de la 56px la 52px */
+  max-height: 52px !important;
+  height: 52px !important;
+  display: flex !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+}
+
+/* Inner div must take full width and height */
+.px-4.py-2\.5.border-b > div {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* Flex container inside */
+.px-4.py-2\.5.border-b .flex.justify-between.items-center {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+}
+
+/* Title and subtitle wrapper */
+.px-4.py-2\.5.border-b .flex.justify-between.items-center > div {
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 2px !important;
+}
+
+/* Remove ANY extra spacing from title */
+.px-4.py-2\.5.border-b h5 {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.2 !important;
+  font-size: 1rem !important;
+}
+
+/* Remove ANY extra spacing from subtitle */
+.px-4.py-2\.5.border-b small {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.2 !important;
+  font-size: 0.75rem !important;
+  display: block !important;
+}
+
+/* Element count span */
+.px-4.py-2\.5.border-b span {
+  margin: 0 !important;
+  padding: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Compact search and filter section */
+.px-4.py-2.bg-gray-50.border-b {
+  padding: 6px 16px !important;
+  background-color: #f9fafb !important;
+}
+
+.px-4.py-2.bg-gray-50.border-b .space-y-2 {
+  gap: 6px !important;
+}
+
+/* Ensure buttons don't have black borders */
+button.border,
+a.border {
+  border-color: currentColor !important;
+}
+
+/* Nuclear option: Remove ANY border that might appear */
+* {
+  box-sizing: border-box;
+}
+
+/* Remove outline-style borders that might show as black */
+div[class*="rounded"],
+button[class*="rounded"],
+a[class*="rounded"] {
+  border: none !important;
+  outline: none !important;
+}
+
+/* =========================================================================
+   FORCE ALL FORM LABELS TO BE LEFT-ALIGNED
+   ========================================================================= */
+
+/* Force all labels to be left-aligned */
+label,
+.form-label,
+label[class*="form"],
+label[class*="block"] {
+  text-align: left !important;
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+}
+
+/* Ensure label containers are also left-aligned */
+.flex.items-center.mb-1 label,
+div[class*="flex"] label {
+  text-align: left !important;
+}
+
+/* =========================================================================
+   ELIMINATE ALL GRAY BORDERS IN FORMS
+   ========================================================================= */
+
+/* Remove ALL border-t (top borders) from ALL divs */
+div.border-t,
+div[class*="border-t"] {
+  border-top: none !important;
+}
+
+/* Remove ALL border-gray from ANY element */
+.border-gray-100,
+.border-gray-200,
+.border-gray-300,
+[class*="border-gray"] {
+  border-color: transparent !important;
+}
+
+/* Ensure pt-3 divs with borders have no borders */
+.pt-3.border-t {
+  border-top: none !important;
+  border: none !important;
+}

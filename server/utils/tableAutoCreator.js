@@ -81,17 +81,17 @@ class TableAutoCreator {
                         premiere_month INTEGER,
                         show_date BOOLEAN DEFAULT FALSE,
                         institution_id INTEGER,
-                        work_id INTEGER,
-                        parent_id INTEGER,
+                        work_id INTEGER,                        parent_id INTEGER,
                         rank INTEGER,
                         acts VARCHAR(50),
-                        hours INTEGER,
+                        tableaux VARCHAR(50),                        hours INTEGER,
                         minutes INTEGER,
                         notes TEXT,
                         notes_en TEXT,
                         description TEXT,
                         description_en TEXT,
-                        work_ids VARCHAR(255)
+                        work_ids VARCHAR(255),
+                        bibliography_entries JSONB
                     )
                 `;
                 

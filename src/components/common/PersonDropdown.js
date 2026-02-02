@@ -34,14 +34,20 @@ const PersonDropdown = ({
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedPerson, setSelectedPerson] = useState(null);
+    // Pagination state
+  const [hasMore, setHasMore] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const PAGE_SIZE = 20; // Load 20 persons at a time
   
   const dropdownRef = useRef(null);
   const inputRef = useRef(null);
-  const searchTimeoutRef = useRef(null);
-  const blurTimeoutRef = useRef(null);
-  // Load all persons when component mounts
+  const searchTimeoutRef = useRef(null);  const blurTimeoutRef = useRef(null);
+  
+  // Load all persons when component mounts - ONLY ONCE
   useEffect(() => {
-    if (!value) {
+    if (!value && !initialLoadDoneRef.current) {
+      initialLoadDoneRef.current = true;
       loadAllPersons();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,16 +70,30 @@ const PersonDropdown = ({
       setSearchQuery('');
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, persons]); // isOpen and searchQuery intentionally excluded to prevent loops
-
-  // Load all persons (first 50) when dropdown opens without search
-  const loadAllPersons = useCallback(async () => {
-    setLoading(true);
+  }, [value, persons]); // isOpen and searchQuery intentionally excluded to prevent loops  // Ref to track if initial load has been done
+  const initialLoadDoneRef = useRef(false);
+  const currentOffsetRef = useRef(0);
+  
+  // Load persons with pagination support
+  const loadAllPersons = useCallback(async (reset = true) => {
+    if (reset) {
+      setLoading(true);
+      currentOffsetRef.current = 0;
+    } else {
+      setLoadingMore(true);
+    }
+    
+    const currentOffset = reset ? 0 : currentOffsetRef.current;
+    
     try {
-      const response = await apiAdapter.searchPersons('', { limit: 50 });
+      const response = await apiAdapter.searchPersons('', { 
+        limit: PAGE_SIZE, 
+        offset: currentOffset 
+      });
       const personsData = Array.isArray(response) ? response : response.data || [];
+      const total = response.total || response.totalCount || personsData.length + currentOffset + 1;
       
-      const formattedPersons = personsData.slice(0, 50).map(person => ({
+      const formattedPersons = personsData.map(person => ({
         id: person.id,
         firstName: person.first_name || person.firstName || '',
         lastName: person.last_name || person.lastName || '',
@@ -83,17 +103,31 @@ const PersonDropdown = ({
         first_name: person.first_name || person.firstName || '',
         last_name: person.last_name || person.lastName || ''
       }));
+        if (reset) {
+        setPersons(formattedPersons);
+        currentOffsetRef.current = PAGE_SIZE;
+      } else {
+        setPersons(prev => [...prev, ...formattedPersons]);
+        currentOffsetRef.current += PAGE_SIZE;
+      }
       
-      setPersons(formattedPersons);
+      setTotalCount(total);
+      setHasMore(personsData.length === PAGE_SIZE);
     } catch (error) {
       console.error('Error loading persons:', error);
-      setPersons([]);
+      if (reset) setPersons([]);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
-  }, []);
+  }, [PAGE_SIZE]); // Remove offset dependency - use ref instead
 
-  // Search persons with debouncing
+  // Load more persons (pagination)
+  const loadMorePersons = useCallback(() => {
+    if (!loadingMore && hasMore && !searchQuery.trim()) {
+      loadAllPersons(false);
+    }
+  }, [loadingMore, hasMore, searchQuery, loadAllPersons]);  // Search persons with debouncing
   const searchPersons = useCallback(async (query, options = {}) => {
     if (!query || query.length < 2) {
       loadAllPersons();
@@ -101,9 +135,14 @@ const PersonDropdown = ({
     }
 
     setLoading(true);
+    // Reset pagination when searching
+    currentOffsetRef.current = 0;
+    setHasMore(false);
+    
     try {
       const response = await apiAdapter.searchPersons(query, options);
       const personsData = Array.isArray(response) ? response : response.data || [];
+      const total = response.total || personsData.length;
       
       const formattedPersons = personsData.slice(0, maxItems).map(person => ({
         id: person.id,
@@ -117,6 +156,7 @@ const PersonDropdown = ({
       }));
 
       setPersons(formattedPersons);
+      setTotalCount(total);
     } catch (error) {
       console.error('Error searching persons:', error);
       loadAllPersons();
@@ -387,11 +427,10 @@ const PersonDropdown = ({
           onChange={handleInputChange}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          onKeyDown={handleKeyDown}          placeholder={placeholder}
           disabled={disabled}
           className={`
-            w-full border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent transition-colors
+            w-full border border-gray-300 rounded-md bg-white shadow-sm hover:shadow-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-transparent transition-all
             ${textSizeOverride ? `py-1.5 px-2 ${textSizeOverride}` : (compact ? 'py-1.5 px-2 text-xs' : 'py-2 px-3 text-sm')}
             ${error ? 'border-red-500 ring-red-100' : ''}
             ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}
@@ -432,12 +471,10 @@ const PersonDropdown = ({
             </div>
           )}
         </div>
-      </div>
-
-      {/* Search Results Dropdown */}
+      </div>      {/* Search Results Dropdown */}
       {isOpen && (
         <div 
-          className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto"
+          className="absolute z-[100] w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto"
           onMouseDown={(e) => {
             e.preventDefault();
           }}
@@ -504,8 +541,7 @@ const PersonDropdown = ({
                   </div>
                 </div>
               ))}
-              
-              {/* Create new person button WHEN THERE ARE RESULTS */}
+                {/* Create new person button WHEN THERE ARE RESULTS */}
               {showCreateButton && canCreateNew && searchQuery.trim() && (
                 <div className="border-t border-gray-200">
                   <button
@@ -518,6 +554,37 @@ const PersonDropdown = ({
                   >
                     <i className="fas fa-plus mr-2"></i>
                     {createButtonText}: "{searchQuery.trim()}"
+                  </button>
+                </div>
+              )}
+              
+              {/* Load More button - only when not searching */}
+              {hasMore && !searchQuery.trim() && (
+                <div className="border-t border-gray-200">
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      loadMorePersons();
+                    }}
+                    disabled={loadingMore}
+                    className={`
+                      w-full px-3 py-2 text-center hover:bg-gray-100 text-gray-600 font-medium transition-colors
+                      ${compact ? 'text-xs' : 'text-sm'}
+                      ${loadingMore ? 'cursor-wait' : 'cursor-pointer'}
+                    `}
+                  >                    {loadingMore ? (
+                      <>
+                        <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-gray-500 mr-2"></div>
+                        Se încarcă...
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-chevron-down mr-2"></i>
+                        Încarcă mai multe ({persons.length} din {totalCount} afișate)
+                      </>
+                    )}
                   </button>
                 </div>
               )}

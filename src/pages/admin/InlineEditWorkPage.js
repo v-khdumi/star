@@ -1,21 +1,37 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import StandardPageLayout from '../../components/layout/StandardPageLayout';
-import { StandardCard, StandardAlert } from '../../components/common';
+import { StandardAlert } from '../../components/common';
 import EditableTextSection from '../../components/common/EditableTextSection';
-import DateFieldsInput from '../../components/form/DateFieldsInput';
+// DateFieldsInput removed - using simple number inputs for year-only fields
 import EditableFooter from '../../components/common/EditableFooter';
 import UnifiedGallery from '../../components/galleries/UnifiedGallery';
 import WorkPersonsManager from '../../components/works/WorkPersonsManager';
 import WorkProductionsManager from '../../components/works/WorkProductionsManager';
-import apiAdapter from '../../services/apiAdapter';
 import apiClient from '../../services/apiClient';
 import { cleanText } from '../../utils/htmlUtils';
 import externalImageService from '../../services/externalImageService';
 
+// DetailCard - Component that matches detail page styling exactly
+const DetailCard = ({ title, icon, children, className = '' }) => (
+  <div className={`bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden ${className}`}>
+    {title && (
+      <div className="px-5 py-3 border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
+        <h3 className="text-base font-semibold text-gray-800 flex items-center">
+          {icon && <i className={`${icon} text-indigo-500 mr-2`}></i>}
+          {title}
+        </h3>
+      </div>
+    )}
+    <div className="p-5">
+      {children}
+    </div>
+  </div>
+);
+
 const InlineEditWorkPage = () => {
   const { id } = useParams();
-  const navigate = useNavigate();    // State management
+  const navigate = useNavigate();// State management
   const [editData, setEditData] = useState(null);
   const [originalData, setOriginalData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -25,6 +41,7 @@ const InlineEditWorkPage = () => {
   
   // Gallery management states
   const [gallery, setGallery] = useState([]);
+  const [videos, setVideos] = useState([]); // Video gallery
   const [selectedGalleryImage, setSelectedGalleryImage] = useState(null);
   const [imageSourceType, setImageSourceType] = useState('url');
 
@@ -32,18 +49,36 @@ const InlineEditWorkPage = () => {
   const [relatedPersons, setRelatedPersons] = useState([]);
   const [relatedProductions, setRelatedProductions] = useState([]);
 
+  // Combined gallery with images and videos for UnifiedGallery
+  const combinedGallery = useMemo(() => {
+    return [...gallery, ...videos];
+  }, [gallery, videos]);
+
+  // Current main image - use image_url or first gallery image as fallback
+  const currentMainImage = useMemo(() => {
+    if (editData?.image_url || editData?.image || editData?.imageUrl) {
+      return { url: editData.image_url || editData.image || editData.imageUrl };
+    }
+    // Fallback to first image in gallery
+    if (gallery && gallery.length > 0) {
+      const firstImage = gallery[0];
+      return { url: firstImage.url || `/api/files/${firstImage.image_id}` };
+    }
+    return null;
+  }, [editData, gallery]);
+
   // Load work data
   useEffect(() => {
     const fetchWork = async () => {
       try {
         setLoading(true);
         const response = await apiClient.get(`/works/${id}`);
-        const workData = response?.data?.data || response?.data;
-        
-        if (!workData) {
+        const workData = response?.data?.data || response?.data;        if (!workData) {
           setError('Lucrarea nu a fost găsită.');
           return;
-        }        // Store both current and original data        // Map backend camelCase fields to frontend snake_case fields
+        }
+        
+        // Store both current and original data// Map backend camelCase fields to frontend snake_case fields
         // Fix image URLs to use correct backend URL
         const fixImageUrl = (url) => {
           if (!url) return url;
@@ -76,8 +111,9 @@ const InlineEditWorkPage = () => {
         
         setEditData(mappedWorkData);
         setOriginalData(mappedWorkData);        
-        // Load gallery images
+        // Load gallery images and videos
         loadGalleryImages(workData.id);
+        loadVideos(workData.id);
         
         // Load related entities
         loadRelatedPersons(workData.id);
@@ -88,11 +124,10 @@ const InlineEditWorkPage = () => {
       } finally {
         setLoading(false);
       }
-    };
-
-    if (id) {
+    };    if (id) {
       fetchWork();
-    }  }, [id]);
+    }
+  }, [id]);
 
   // Handle content updates from EditableTextSection
   const handleContentUpdate = (fieldName, newContent) => {
@@ -246,6 +281,31 @@ const InlineEditWorkPage = () => {
       setGallery([]); // Set empty array on error to avoid undefined issues
     }
   };
+
+  // Load videos for work gallery
+  const loadVideos = async (workId) => {
+    try {
+      if (!workId) return;
+      console.log('🎬 InlineEditWorkPage: Loading videos for work:', workId);
+      const response = await apiClient.get(`/videos/work/${workId}`);
+      
+      if (response.data?.success && Array.isArray(response.data.videos)) {
+        // Mark videos with type for UnifiedGallery to recognize
+        const videosWithType = response.data.videos.map(video => ({
+          ...video,
+          type: 'video'
+        }));
+        setVideos(videosWithType);
+        console.log('✅ InlineEditWorkPage: Videos loaded:', videosWithType.length);
+      } else {
+        setVideos([]);
+      }
+    } catch (error) {
+      console.warn('❌ InlineEditWorkPage: Could not load videos:', error);
+      setVideos([]);
+    }
+  };
+
   // Handle change for DateFieldsInput components
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -276,7 +336,8 @@ const InlineEditWorkPage = () => {
         fullData: editData
       });
       
-      await apiAdapter.updateWork(id, editData);
+      // Use entities endpoint for more complete field mapping
+      await apiClient.put(`/entities/works/${id}`, editData);
       
       setSuccess('Lucrarea a fost actualizată cu succes!');
       setOriginalData(editData);
@@ -303,9 +364,9 @@ const InlineEditWorkPage = () => {
     const fieldsToCheck = [
       'title', 'slug', 'description', 'synopsis', 'genre', 'language',
       'original_language', 'year_written', 'publication_year', 'premiere_year',
-      'first_performed_date', 'category_id', 'author', 'translator', 'is_translation', 
-      'original_title', 'awards', 'bibliography', 'program_notes',
-      'image_url', 'image' // Add image fields for profile image change detection
+      'first_performed_date', 'category_id', 'author', 'composer', 'librettist',
+      'translator', 'is_translation', 'original_title', 'awards', 'bibliography', 
+      'program_notes', 'image_url', 'image' // Add image fields for profile image change detection
     ];
     
     for (const field of fieldsToCheck) {
@@ -320,7 +381,6 @@ const InlineEditWorkPage = () => {
     console.log('📝 No changes detected in work edit data');
     return false;
   }, [editData, originalData]);
-
   if (loading) {
     return (
       <StandardPageLayout 
@@ -329,12 +389,12 @@ const InlineEditWorkPage = () => {
         subtitle="Se încarcă..."
         icon="fas fa-book"
       >
-        <StandardCard>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500 mx-auto mb-4"></div>
             <p className="text-gray-500">Se încarcă datele lucrării...</p>
           </div>
-        </StandardCard>
+        </div>
       </StandardPageLayout>
     );
   }
@@ -347,14 +407,14 @@ const InlineEditWorkPage = () => {
         subtitle="Nu s-au putut încărca datele"
         icon="fas fa-exclamation-triangle"
       >
-        <StandardCard>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="text-center py-8">
             <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <i className="fas fa-exclamation-triangle text-red-600 text-2xl"></i>
             </div>
             <p className="text-gray-600">{error}</p>
           </div>
-        </StandardCard>
+        </div>
       </StandardPageLayout>
     );
   }
@@ -382,35 +442,26 @@ const InlineEditWorkPage = () => {
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center">
         <i className="fas fa-edit text-blue-600 mr-2"></i>
         <span className="text-blue-800 text-sm font-medium">Mod editare activat - toate câmpurile sunt editabile</span>
-      </div>
-
-      <div className="space-y-6 pb-24"> {/* Added bottom padding for fixed save bar */}
-        {/* Profile Header Card */}
-        <StandardCard>
-          <div className="relative">            {/* Header Background */}
-            <div className="relative h-24 sm:h-32 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 rounded-t-lg" style={{ 
+      </div>      <div className="space-y-6 pb-24"> {/* Added bottom padding for fixed save bar */}
+        {/* Profile Header Card - matching detail page style */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-4">
+          <div className="relative">
+            {/* Header Background - Reduced height like detail page */}
+            <div className="relative h-20 sm:h-24 rounded-t-lg" style={{ 
               background: 'rgb(44, 82, 130)'
             }}>
               <div className="absolute inset-0 opacity-20" style={{ 
                 backgroundImage: 'url(/assets/images/pattern.png)',
                 backgroundRepeat: 'repeat',
                 backgroundSize: '120px',
-              }}></div>                {/* Work Image */}
-              <div className="absolute -bottom-16 sm:-bottom-20 left-4 sm:left-6 w-32 sm:w-40 h-40 sm:h-52 rounded-lg overflow-hidden border-4 border-white shadow-lg bg-white">                <img 
-                  key={`header-image-${editData?.image_url || editData?.image || 'no-src'}-v${imageVersion}`}
-                  src={(() => {
-                    const imageSrc = editData?.image_url || editData?.image || externalImageService.getFallbackImage('work');
-                    console.log('🖼️ DEBUG - Header image src calculation:', {
-                      'editData?.image_url': editData?.image_url,
-                      'editData?.image': editData?.image,
-                      'fallback': externalImageService.getFallbackImage('work'),
-                      'final_src': imageSrc,
-                      'editData': editData
-                    });
-                    return imageSrc;
-                  })()} 
+              }}></div>
+                {/* Work Image - Smaller like detail page */}
+              <div className="absolute -bottom-12 sm:-bottom-14 left-4 sm:left-6 w-28 sm:w-32 h-36 sm:h-44 rounded-lg overflow-hidden border-4 border-white shadow-xl bg-white flex items-center justify-center">
+                <img 
+                  key={`header-image-${currentMainImage?.url || 'no-src'}-v${imageVersion}`}
+                  src={currentMainImage?.url || externalImageService.getFallbackImage('work')} 
                   alt={`Afiș pentru ${editData?.name_original || editData?.name_ro || editData?.title}`}
-                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-200 cursor-pointer"
+                  className="w-full h-full object-cover object-center hover:scale-105 transition-transform duration-200 cursor-pointer"
                   onError={(e) => {
                     e.target.onerror = null;
                     e.target.src = externalImageService.getFallbackImage('work');
@@ -418,30 +469,38 @@ const InlineEditWorkPage = () => {
                 />
               </div>
                 
-              {/* Title and Author */}
-              <div className="absolute bottom-2 sm:bottom-3 left-36 sm:left-48 right-4 sm:right-6 text-white">
-                <h1 className="text-lg sm:text-xl font-bold truncate">{cleanText(editData?.name_original || editData?.name_ro || editData?.title) || 'Lucrare'}</h1>
+              {/* Title and Author - Adjusted position like detail page */}
+              <div className="absolute bottom-2 left-36 sm:left-44 right-4 sm:right-6 text-white">
+                <h1 className="text-lg sm:text-xl font-bold break-words leading-tight">{cleanText(editData?.name_original || editData?.name_ro || editData?.title) || 'Lucrare'}</h1>
                 {editData?.author_name && (
-                  <p className="text-indigo-100 font-medium text-xs sm:text-sm truncate">{editData.author_name}</p>
+                  <p className="text-indigo-100 font-medium text-xs sm:text-sm break-words mt-1">{editData.author_name}</p>
                 )}
               </div>
             </div>
-            
-            {/* Space for work image */}
-            <div className="mt-20 sm:mt-24"></div>
           </div>
-        </StandardCard>
+          
+          {/* Quick Info Strip - Inline horizontal like detail page */}
+          <div className="mt-14 sm:mt-16 px-4 sm:px-6 pb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+            {editData?.category && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-tag text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.category)}</span>
+              </span>
+            )}
+            {editData?.original_language && (
+              <span className="flex items-center gap-1">
+                <i className="fas fa-language text-indigo-500 text-xs"></i>
+                <span>{cleanText(editData.original_language)}</span>
+              </span>
+            )}
+          </div>
+        </div>
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
-          {/* Left Column - Basic Information */}
-          <div className="xl:col-span-1 space-y-4 sm:space-y-6">
+        {/* 🔥 MODERNIZED Single Column Layout - Full width content like detail page */}
+        <div className="space-y-4">
             {/* Basic Information */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-info-circle text-indigo-500 mr-2"></i>
-                Informații de bază
-              </h3>              <div className="space-y-4">                <EditableTextSection
+            <DetailCard title="Informații de bază" icon="fas fa-info-circle">
+              <div className="space-y-4">                <EditableTextSection
                   title="Titlu în română"
                   content={editData?.name_ro || editData?.title || ''}
                   type="work"
@@ -485,9 +544,7 @@ const InlineEditWorkPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Subtitlul lucrării..."
                   compact={true}
-                />
-
-                <EditableTextSection
+                />                <EditableTextSection
                   title="Autor"
                   content={editData?.author || ''}
                   type="work"
@@ -496,6 +553,30 @@ const InlineEditWorkPage = () => {
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Autorul lucrării..."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Muzică (Compozitor)"
+                  content={editData?.composer || ''}
+                  type="work"
+                  entityId={editData.id}
+                  fieldName="composer"
+                  onContentUpdate={handleContentUpdate}
+                  onRealTimeUpdate={handleRealTimeUpdate}
+                  placeholder="Compozitorul (pentru opere muzicale)..."
+                  compact={true}
+                />
+
+                <EditableTextSection
+                  title="Libret (Libretist)"
+                  content={editData?.librettist || ''}
+                  type="work"
+                  entityId={editData.id}
+                  fieldName="librettist"
+                  onContentUpdate={handleContentUpdate}
+                  onRealTimeUpdate={handleRealTimeUpdate}
+                  placeholder="Libretistul (pentru opere muzicale)..."
                   compact={true}
                 />
 
@@ -549,16 +630,12 @@ const InlineEditWorkPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Limba originală a lucrării..."
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Publication Information */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-book-open text-indigo-500 mr-2"></i>
-                Detalii publicare
-              </h3>              <div className="space-y-4">                <EditableTextSection
+            <DetailCard title="Detalii publicare" icon="fas fa-book-open">
+              <div className="space-y-4">                <EditableTextSection
                   title="Editura"
                   content={editData?.publisher || ''}
                   type="work"
@@ -567,17 +644,21 @@ const InlineEditWorkPage = () => {
                   onContentUpdate={handleContentUpdate}
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Editura..."
-                  compact={true}
-                />                <DateFieldsInput
-                  label="An publicare"
-                  name="publication_year"
-                  value={editData?.publication_year || editData?.publicationYear || ''}
-                  onChange={handleChange}
-                  required={false}
-                  textSizeOverride="text-sm"
-                  labelSizeOverride="text-sm"
-                  compact={true}
-                /><EditableTextSection
+                  compact={true}                />
+                <div className="space-y-1">
+                  <label className="block text-sm font-medium text-gray-700">An publicare</label>
+                  <input
+                    type="number"
+                    name="publication_year"
+                    value={editData?.publication_year || editData?.publicationYear || ''}
+                    onChange={handleChange}
+                    placeholder="ex: 1985"
+                    min="1000"
+                    max="2100"
+                    className="w-full text-sm px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors"
+                  />
+                </div>
+                <EditableTextSection
                   title="Loc publicare"
                   content={editData?.publication_place || editData?.publicationPlace || ''}
                   type="work"
@@ -628,34 +709,38 @@ const InlineEditWorkPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Orașul..."
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* Dates and Performance */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-calendar text-indigo-500 mr-2"></i>
-                Date și reprezentații
-              </h3>              <div className="space-y-4">                <DateFieldsInput
-                  label="An creație"
-                  name="year_written"
-                  value={editData?.yearWritten || editData?.year_written || editData?.creation_year || ''}
-                  onChange={handleChange}
-                  required={false}
-                  textSizeOverride="text-sm"
-                  labelSizeOverride="text-sm"
-                  compact={true}
-                />                <DateFieldsInput
-                  label="An premieră"
-                  name="premiere_year"
-                  value={editData?.premiere_year || editData?.first_performance_year || ''}
-                  onChange={handleChange}
-                  required={false}
-                  textSizeOverride="text-sm"
-                  labelSizeOverride="text-sm"
-                  compact={true}
-                />
+            <DetailCard title="Date și reprezentații" icon="fas fa-calendar">
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <label className="block text-sm font-medium text-gray-700">An creație</label>
+                  <input
+                    type="number"
+                    name="year_written"
+                    value={editData?.yearWritten || editData?.year_written || editData?.creation_year || ''}
+                    onChange={handleChange}
+                    placeholder="ex: 1985"
+                    min="1000"
+                    max="2100"
+                    className="w-full text-sm px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-sm font-medium text-gray-700">An premieră</label>
+                  <input
+                    type="number"
+                    name="premiere_year"
+                    value={editData?.premiere_year || editData?.first_performance_year || ''}
+                    onChange={handleChange}
+                    placeholder="ex: 1985"
+                    min="1000"
+                    max="2100"
+                    className="w-full text-sm px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 shadow-sm hover:border-gray-400 transition-colors"
+                  />
+                </div>
 
                 <EditableTextSection
                   title="Număr acte"
@@ -697,16 +782,12 @@ const InlineEditWorkPage = () => {
                   onRealTimeUpdate={handleRealTimeUpdate}
                   placeholder="Durata în minute..."
                   compact={true}
-                />
-              </div>
-            </StandardCard>
+                />              </div>
+            </DetailCard>
 
             {/* External Links */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-link text-indigo-500 mr-2"></i>
-                Referințe externe
-              </h3>              <div className="space-y-4">                <EditableTextSection
+            <DetailCard title="Referințe externe" icon="fas fa-link">
+              <div className="space-y-4">                <EditableTextSection
                   title="Wikipedia"
                   content={editData?.wikipedia_url || ''}
                   type="work"
@@ -835,24 +916,13 @@ const InlineEditWorkPage = () => {
                   title="Podcast"
                   content={editData?.podcast_url || ''}
                   type="work"
-                  entityId={editData.id}
-                  fieldName="podcast_url"
+                  entityId={editData.id}                  fieldName="podcast_url"
                   onContentUpdate={handleContentUpdate}
                   placeholder="https://..."
-                  compact={true}
-                />              </div>            </StandardCard>
+                  compact={true}                />              </div>            </DetailCard>
 
-          </div>
-
-          {/* Right Column - Detailed Information */}
-          <div className="xl:col-span-2 space-y-4 sm:space-y-6">
             {/* Content and Analysis */}
-            <StandardCard>
-              <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-start">
-                <i className="fas fa-file-alt text-indigo-500 mr-2"></i>
-                Conținut și analiză
-              </h3>
-
+            <DetailCard title="Conținut și analiză" icon="fas fa-file-alt">
               <div className="space-y-6">                <EditableTextSection
                   title="Descriere scurtă"
                   content={editData?.short_desc || ''}
@@ -1104,14 +1174,13 @@ const InlineEditWorkPage = () => {
                   onContentUpdate={handleContentUpdate}
                   placeholder="Note suplimentare..."
                   isRichText={true}
-                  compact={false}
-                />              </div>
-            </StandardCard>            {/* Unified Gallery - Form mode for edit pages */}
+                  compact={false}                />              </div>
+            </DetailCard>            {/* Unified Gallery - Form mode for edit pages */}
             <UnifiedGallery
               entityType="work"
               entityId={editData.id}
-              gallery={gallery}
-              currentMainImage={editData.image_url || editData.image ? { url: editData.image_url || editData.image, id: editData.selectedGalleryImageId } : null}
+              gallery={combinedGallery}
+              currentMainImage={currentMainImage}
               onGalleryUpdate={handleGalleryUpdate}
               onMainImageChange={(imageData) => {
                 // Update the work's main image
@@ -1142,13 +1211,11 @@ const InlineEditWorkPage = () => {
               onPersonsUpdated={handlePersonsUpdated}
             />
 
-            {console.log('🔍 WorkProductionsManager props:', { workId: editData.id, relatedProductionsCount: relatedProductions?.length, relatedProductions: relatedProductions?.slice(0, 3) })}
-            <WorkProductionsManager
+            {console.log('🔍 WorkProductionsManager props:', { workId: editData.id, relatedProductionsCount: relatedProductions?.length, relatedProductions: relatedProductions?.slice(0, 3) })}            <WorkProductionsManager
               workId={editData.id}
               relatedProductions={relatedProductions}
               onProductionsUpdated={handleProductionsUpdated}
             />
-          </div>
         </div>
       </div>
 

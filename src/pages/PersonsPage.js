@@ -4,10 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import { useDesignSettings } from '../hooks/useDesignSettings';
 import PersonForm from '../components/persons/PersonForm';
 import ProfileModal from '../components/persons/ProfileModal';
+import SearchableSelect from '../components/common/SearchableSelect';
 import apiAdapter from '../services/apiAdapter';
 import apiClient from '../services/apiClient';
 // import { useContentApproval } from '../services/contentApprovalService';
-import externalImageService from '../services/externalImageService';
+// import externalImageService from '../services/externalImageService';  // TEMPORAR DEZACTIVAT - fotografii ascunse
 import { 
   StandardCard, 
   StandardButton,
@@ -28,16 +29,58 @@ const normalizeText = (text) => {
     .replace(/ț/g, 't');
 };
 
+// Helper function to get properly formatted image URL - TEMPORAR DEZACTIVAT
+// Fotografii ascunse conform cerințelor
+/*
+const getImageUrl = (person) => {
+  // Priority: image -> image_url -> images[0] -> gallery[0]
+  let imageUrl = person.image 
+    || person.image_url 
+    || (person.images && person.images.length > 0 && person.images[0]?.url)
+    || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
+  
+  if (!imageUrl) {
+    return null;
+  }
+  
+  // If the URL is already absolute (http/https), use it as-is
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+    return imageUrl;
+  }
+  
+  // Convert relative URLs to use the backend API URL
+  // In development, backend is on localhost:3002
+  const backendBaseUrl = process.env.REACT_APP_API_URL || 'http://localhost:3002/api';
+  
+  // If it's a relative URL but doesn't start with /api, prepend /api
+  if (!imageUrl.startsWith('/api/')) {
+    imageUrl = `/api/${imageUrl.replace(/^\//, '')}`;
+  }
+    // Convert to absolute URL using backend base
+  const fullUrl = `${backendBaseUrl}${imageUrl.replace('/api', '')}`;
+  
+  return fullUrl;
+};
+*/
+
 const PersonsPage = () => {
-  console.log('🔍 PersonsPage component is rendering...');    const navigate = useNavigate();
+  const navigate = useNavigate();
   const { user, canManageContent, canEditContent } = useAuth();
   const { useSeparatePages } = useDesignSettings();
-  // const { handleFormSubmission } = useContentApproval();
-  
-  console.log('🔧 PersonsPage: useSeparatePages value:', useSeparatePages);
-    // State for persons and filters
+  // const { handleFormSubmission } = useContentApproval();  // State for persons and filters
   const [persons, setPersons] = useState([]);
-  const [filters, setFilters] = useState({ name: '', profession: '', century: '' });
+  const [filters, setFilters] = useState({ 
+    name: '', 
+    profession: '', 
+    century: '',
+    birth_year: '',
+    birth_year_from: '',
+    birth_year_to: '',
+    initial: '',
+    country: [],
+    performance_type: [],
+    qualifier: []
+  });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -54,89 +97,76 @@ const PersonsPage = () => {
   const [showProfileModal, setShowProfileModal] = useState(false);  // Missing state variables for filters
   const [professions, setProfessions] = useState([]);
   const [centuries] = useState(['Sec. XVIII', 'Sec. XIX', 'Sec. XX', 'Sec. XXI']);
+  const [countries, setCountries] = useState([]);
+  const [performanceTypes, setPerformanceTypes] = useState([]);
+  const [qualifiers, setQualifiers] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-  const [viewMode, setViewMode] = useState('list');
-  // Fetch filter options on mount
+  const [viewMode, setViewMode] = useState('list');  // Fetch filter options on mount
   useEffect(() => {
     const fetchOptions = async () => {
       try {
-        console.log('🔍 STARTING: Setting up person filter options...');
-        
         // Use the new dedicated filter options endpoint
-        console.log('🔍 CALLING: apiAdapter.getPersonFilterOptions()...');
         const filterOptionsResponse = await apiAdapter.getPersonFilterOptions();
-        console.log('🔍 RESPONSE: Filter options response received:', filterOptionsResponse);
-          if (filterOptionsResponse.success && filterOptionsResponse.data) {
-          const { professions } = filterOptionsResponse.data;
-          
-          console.log('🔍 RAW DATA: Raw filter response data:', filterOptionsResponse.data);
-          console.log('🔍 PROFESSIONS: Professions received:', professions);
-          
-          console.log('🔍 SETTING STATE: Setting professions to:', professions || []);
+        
+        if (filterOptionsResponse.success && filterOptionsResponse.data) {
+          const { professions, countries, performanceTypes, qualifiers } = filterOptionsResponse.data;
           setProfessions(professions || []);
-          
-          console.log('✅ SUCCESS: Person filter options loaded from dedicated endpoint:', {
-            professions: professions?.length || 0
-          });
+          setCountries(countries || []);
+          setPerformanceTypes(performanceTypes || []);
+          setQualifiers(qualifiers || []);
         } else {
-          console.warn('❌ Filter options response failed, trying direct backend calls:', filterOptionsResponse);
-          
           // Try direct backend calls to get data from database
           try {
-            console.log('🔄 Attempting direct backend calls for professions and countries...');
-              // Try to get professions directly from backend
+            // Try to get professions directly from backend
             const professionsResponse = await apiAdapter.getProfessions();
             let professionsFromDB = [];
             if (professionsResponse && professionsResponse.success && professionsResponse.data) {
               professionsFromDB = professionsResponse.data;
-              console.log('✅ Got professions from direct backend call:', professionsFromDB.length);
             }
             
             // Set the data from database or empty arrays if failed
             setProfessions(professionsFromDB.length > 0 ? professionsFromDB : []);
-            
-            console.log('✅ Set filter options from direct database calls:', {
-              professions: professionsFromDB.length
-            });
-            
+            setCountries([]); // Will be loaded from API when available
+            setPerformanceTypes([]); // Will be loaded from API when available
+            setQualifiers([]); // Will be loaded from API when available
           } catch (directCallError) {
-            console.error('❌ Direct backend calls also failed:', directCallError);
-            
+            console.error('❌ Direct backend calls failed:', directCallError);
             // Only use empty arrays as final fallback - no static data
             setProfessions([]);
-            
-            console.log('⚠️ Using empty arrays - database connection may be down');
+            setCountries([]);
+            setPerformanceTypes([]);
+            setQualifiers([]);
           }
         }
       } catch (error) {
         console.error('❌ Error loading person filter options:', error);
-          // Fallback options - expanded list
+        // Fallback options - expanded list
         const fallbackProfessions = [
           'Actor', 'Actriță', 'Regizor', 'Regizor asistent', 'Dramaturg', 'Scenograf', 'Coregraf', 'Compozitor', 
           'Director artistic', 'Director executiv', 'Critic teatral', 'Profesor', 'Traducător', 'Producător', 
           'Scenograf lumini', 'Scenograf sunet', 'Costume designer', 'Machiaj artist', 'Choreograf', 'Libretist',
           'Director tehnic', 'Manager teatru', 'Asistent regizor', 'Repetitor', 'Consultant artistic', 'Curator'
         ];
-        
         setProfessions(fallbackProfessions);
-      }};
+        setCountries([]);
+        setPerformanceTypes([]);
+        setQualifiers([]);
+      }
+    };
     fetchOptions();
-  }, []);  // Define fetchPersons function
+  }, []);// Define fetchPersons function
   const fetchPersons = useCallback(async () => {
     setLoading(true);
     setError(null);
     
     try {
-      console.log('🔍 Loading persons from API...', { filters, sort });
-      console.log('🔍 SORT VALUE DEBUG:', { sort, currentSort: sort, sortType: typeof sort });
-        // Add institution filter for editors
+      // Add institution filter for editors
       const userInstitution = user?.institution_id;
       const editorFilters = { ...filters };
       
       // If user is a editor (not admin), filter by their institution
       if (user && user.role === 'editor' && userInstitution) {
         editorFilters.institutionId = userInstitution;
-        console.log('🔒 Filtering for editor institution:', userInstitution);
       }
       
       // Prepare API parameters - no server-side pagination, get all data
@@ -145,38 +175,23 @@ const PersonsPage = () => {
         limit: itemsPerPage,
         sort,
         ...editorFilters
-      };      console.log('📡 API call parameters:', searchParams);
-        // 🚀 OPTIMIZED: When hasImages filter is active, fetch ALL persons
+      };
+      
+      // 🚀 OPTIMIZED: When hasImages filter is active, fetch ALL persons
       if (filters.hasImages) {
         searchParams.limit = 40000; // Fetch all persons (database has 36,732)
         searchParams.page = 1; // Always get from first page
         delete searchParams.hasImages; // Remove from API params, we'll filter client-side
-        console.log('🖼️ hasImages active: Fetching all persons for client-side filtering');
       }
       
       const apiData = await apiAdapter.getPersons(searchParams);
-        if (apiData && apiData.success && apiData.data) {
+      
+      if (apiData && apiData.success && apiData.data) {
         let filteredPersons = [...apiData.data];
-        
-        console.log(`📊 Received ${filteredPersons.length} persons from API`);
-        
-        // Debug: Log first 3 persons image data
-        if (filteredPersons.length > 0) {
-          console.log('🖼️ PERSONS LIST - First 3 persons image data:');
-          filteredPersons.slice(0, 3).forEach((person, index) => {
-            console.log(`  ${index + 1}. Person ${person.id} (${person.first_name} ${person.last_name}):`, {
-              image: person.image,
-              image_url: person.image_url,
-              gallery: person.gallery,
-              finalImageUrl: person.image || person.image_url || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url) || 'fallback'
-            });
-          });
-        }
         
         // Apply client-side filtering for search with diacritics
         if (filters.name && filters.name.trim()) {
           const searchTerm = normalizeText(filters.name.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
           
           filteredPersons = filteredPersons.filter(person => {
             const fullName = normalizeText(`${person.first_name || ''} ${person.last_name || ''}`.trim());
@@ -184,13 +199,13 @@ const PersonsPage = () => {
             const lastName = normalizeText(person.last_name || '');
             return fullName.includes(searchTerm) || firstName.includes(searchTerm) || lastName.includes(searchTerm);
           });
-          console.log(`🔍 After name filtering: ${filteredPersons.length} persons`);
-        }        // Apply additional client-side filters
+        }
+        
+        // Apply additional client-side filters
         if (filters.profession && filters.profession.trim()) {
           filteredPersons = filteredPersons.filter(person => 
             (person.profession || person.primary_profession || '')?.toLowerCase().includes(filters.profession.toLowerCase())
           );
-          console.log(`👥 After profession filtering: ${filteredPersons.length} persons`);
         }
 
         if (filters.century && filters.century.trim()) {
@@ -215,9 +230,8 @@ const PersonsPage = () => {
               }
               return false;
             });
-            
-            console.log(`📅 After century filtering (${filters.century}): ${filteredPersons.length} persons`);
-          }        }
+          }
+        }
         
         // ✅ FIX: Backend already paginated! Don't paginate again!
         // Backend returns ONLY the items for current page, so use them directly
@@ -225,37 +239,48 @@ const PersonsPage = () => {
         setPersons(paginatedPersons);
         setTotal(apiData.pagination?.total || apiData.total || filteredPersons.length);
         
-        console.log(`✅ Setting ${paginatedPersons.length} persons for page ${currentPage}`);
-        
-        // Background image loading
-        const batchSize = 5;
-        for (let i = 0; i < paginatedPersons.length; i += batchSize) {
-          const batch = paginatedPersons.slice(i, i + batchSize);
-          await Promise.all(
-            batch.map(async (person) => {
-              try {
-                const res = await apiClient.get(`/images/gallery/person/${person.id}`);
-                if (res.data.success && res.data.images?.length > 0) {
-                  setPersons(prev => {
-                    const updated = [...prev];
-                    const idx = updated.findIndex(p => p.id === person.id);
-                    if (idx !== -1) {
-                      updated[idx] = {
-                        ...updated[idx],
-                        image: res.data.images[0].url,
-                        image_url: res.data.images[0].url,
-                        gallery: res.data.images
-                      };
-                    }
-                    return updated;
-                  });
+        // 🚀 PERFORMANCE FIX: Load images in background WITHOUT blocking UI
+        // Fire and forget - no await, no blocking
+        const loadImagesInBackground = async () => {
+          const batchSize = 10; // Increased batch size for better performance
+          for (let i = 0; i < paginatedPersons.length; i += batchSize) {
+            const batch = paginatedPersons.slice(i, i + batchSize);
+            
+            // Process batch in parallel, but don't wait for it
+            Promise.all(
+              batch.map(async (person) => {
+                try {
+                  const res = await apiClient.get(`/images/gallery/person/${person.id}`);
+                  if (res.data.success && res.data.images?.length > 0) {
+                    setPersons(prev => {
+                      const updated = [...prev];
+                      const idx = updated.findIndex(p => p.id === person.id);
+                      if (idx !== -1) {
+                        updated[idx] = {
+                          ...updated[idx],
+                          image: res.data.images[0].url,
+                          image_url: res.data.images[0].url,
+                          gallery: res.data.images
+                        };
+                      }
+                      return updated;
+                    });
+                  }
+                } catch {
+                  // Silently ignore errors
                 }
-              } catch {
-                // Silently ignore
-              }
-            })
-          );
-        }
+              })
+            ).catch(() => {
+              // Silently ignore batch errors
+            });
+            
+            // Small delay between batches to avoid overwhelming the server
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+        };
+        
+        // Start loading images in background WITHOUT waiting
+        loadImagesInBackground();
       } else {
         console.error('❌ API response not successful:', apiData);
         setPersons([]);
@@ -272,44 +297,121 @@ const PersonsPage = () => {
 
   // Initial load and reload when dependencies change
   useEffect(() => {
-    fetchPersons();  }, [fetchPersons]);
-
-  // Handlers
+    fetchPersons();  }, [fetchPersons]);  // Handlers
   const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
+    const newFilters = { ...filters, [e.target.name]: e.target.value };
+    setFilters(newFilters);
     setCurrentPage(1);
-  };  const handleResetFilters = () => {
-    setFilters({ name: '', profession: '', century: '' });
-    setCurrentPage(1);
+    
+    // 🔧 Update URL with filter parameters for shareable links
+    updateURLWithFilters(newFilters);
   };
-
+  
+  // Handler for multi-select filters
+  const handleMultiSelectChange = (filterName, value) => {
+    setFilters(prev => {
+      const currentValues = prev[filterName] || [];
+      const newValues = currentValues.includes(value)
+        ? currentValues.filter(v => v !== value)
+        : [...currentValues, value];
+      
+      const newFilters = { ...prev, [filterName]: newValues };
+      setCurrentPage(1);
+      updateURLWithFilters(newFilters);
+      return newFilters;
+    });
+  };
+  
+  // Handler for initial letter filter
+  const handleInitialChange = (letter) => {
+    const newFilters = { 
+      ...filters, 
+      initial: filters.initial === letter ? '' : letter 
+    };
+    setFilters(newFilters);
+    setCurrentPage(1);
+    updateURLWithFilters(newFilters);
+  };
+  
+  // 🔧 Function to update URL with current filters
+  const updateURLWithFilters = (currentFilters) => {
+    const params = new URLSearchParams();
+    
+    if (currentFilters.name) params.set('name', currentFilters.name);
+    if (currentFilters.profession) params.set('profession', currentFilters.profession);
+    if (currentFilters.century) params.set('century', currentFilters.century);
+    if (currentFilters.birth_year) params.set('birth_year', currentFilters.birth_year);
+    if (currentFilters.birth_year_min) params.set('birth_year_min', currentFilters.birth_year_min);
+    if (currentFilters.birth_year_max) params.set('birth_year_max', currentFilters.birth_year_max);
+    
+    const queryString = params.toString();
+    const newUrl = queryString ? `/persoane?${queryString}` : '/persoane';
+    
+    // Update URL without reloading page
+    window.history.replaceState({}, '', newUrl);
+    
+    console.log('🔗 URL updated with filters:', newUrl);
+  };
+  
+  // 🔧 Load filters from URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlFilters = {
+      name: params.get('name') || '',
+      profession: params.get('profession') || '',
+      century: params.get('century') || '',
+      birth_year: params.get('birth_year') || '',
+      birth_year_min: params.get('birth_year_min') || '',
+      birth_year_max: params.get('birth_year_max') || ''
+    };
+    
+    // Only update if URL has filters
+    if (Object.values(urlFilters).some(v => v)) {
+      console.log('🔗 Loading filters from URL:', urlFilters);
+      setFilters(urlFilters);
+      setShowFilters(true); // Show filters panel if URL has filters
+      setCurrentPage(1); // ✅ Force trigger reload
+    }
+  }, []); // Run once on mount
+  const handleResetFilters = () => {
+    const resetFilters = { 
+      name: '', 
+      profession: '', 
+      century: '', 
+      birth_year: '', 
+      birth_year_from: '', 
+      birth_year_to: '',
+      initial: '',
+      country: [],
+      performance_type: [],
+      qualifier: []
+    };
+    setFilters(resetFilters);
+    setCurrentPage(1);
+    
+    // 🔧 Clear URL parameters when resetting
+    window.history.replaceState({}, '', '/persoane');
+    console.log('🔗 URL cleared (filters reset)');
+  };
   // Admin functionality handlers
   const handleAdd = () => {
-    console.log('🔧 PersonsPage handleAdd - useSeparatePages:', useSeparatePages);
-    
     if (useSeparatePages) {
-      console.log('✅ PersonsPage - Navigating to separate page');
       navigate('/persoane/nou');
       return;
     }
     
-    console.log('📱 PersonsPage - Showing modal form');
     setEditPerson(null);
     setShowForm(true);
   };
 
   const handleEdit = async (person) => {
-    console.log('🔍 handleEdit called - navigating to inline edit page for person:', person.id);
     // Navigate to inline edit page instead of showing modal
     navigate(`/persoane/${person.id}/edit`);
-  };
-  const handleDelete = async (id) => {
+  };  const handleDelete = async (id) => {
     if (!canManageContent()) return;
     
     if (!window.confirm('Sigur vrei să ștergi această persoană?')) return;
     try {
-      console.log('🗑️ Deleting person:', id);
-      
       await apiAdapter.deletePerson(id);
       setSuccess('Persoana a fost ștearsă cu succes.');
       
@@ -365,26 +467,21 @@ const PersonsPage = () => {
       institution_id: data.institutionId || undefined,
     };
   }
-
   const handleFormSubmit = async (data) => {
     if (!canManageContent()) return;
     
     try {
-      console.log('📝 Form submitted:', data);
       const mappedData = mapPersonFormToDirectus(data);
       
       if (editPerson) {        
         // Update existing person - direct API call
-        console.log('🔄 Updating person:', editPerson.id, mappedData);
         await apiAdapter.updatePerson(editPerson.id, mappedData);
         setSuccess('Persoana a fost actualizată cu succes.');
       } else {        
         // Create new person - direct API call
-        console.log('➕ Creating new person:', mappedData);
         await apiAdapter.createPerson(mappedData);
         setSuccess('Persoana a fost adăugată cu succes.');
         // For new persons, change sort to show newest first
-        console.log('🔄 Changing sort to show newest persons first after creation');
         setSort('id_desc'); // or 'lastEditDesc' to show by last edit date
       }
         setShowForm(false);
@@ -414,21 +511,24 @@ const PersonsPage = () => {
       throw err;
     }
   };
-
   const handleViewPerson = (person, e) => {
     e.preventDefault();
     
-    console.log('👤 [PersonsPage] handleViewPerson called for:', person.id);
-    console.log('🔧 [PersonsPage] useSeparatePages value:', useSeparatePages);
+    // 🔧 FILTER PERSISTENCE: Save current filters to sessionStorage before navigating
+    const currentSearch = window.location.search;
+    if (currentSearch) {
+      sessionStorage.setItem('personsFilters', currentSearch);
+      console.log('💾 Saved persons filters to sessionStorage:', currentSearch);
+    } else {
+      sessionStorage.removeItem('personsFilters');
+    }
     
     if (useSeparatePages) {
-      console.log('✅ [PersonsPage] Navigating to detail page...');
       navigate(`/persoane/${person.id}`);
       return;
     }
     
     // Show modal if separate pages are disabled
-    console.log('📱 [PersonsPage] Showing modal...');
     setSelectedPerson(person);
     setShowProfileModal(true);
   };
@@ -444,6 +544,7 @@ const PersonsPage = () => {
       title="Persoane"
       icon="fas fa-users"
       breadcrumbs={breadcrumbs}
+      hideTitle={true}
     >
       {/* Centered Add Button */}
       {canManageContent() && (
@@ -459,11 +560,23 @@ const PersonsPage = () => {
           </StandardButton>
         </div>
       )}      <div className="pb-6">
-        {/* Subtitle above search bar */}
-        <div className="mb-3 text-center">
-          <p className="text-sm text-gray-600">Descoperă personalitățile din arta teatrală română</p>
-        </div>        {/* Compact search bar */}
-        <div className="mb-1 px-4 xl:px-12 2xl:px-16">
+        {/* Modern page intro */}
+        <div className="mb-4 px-4 xl:px-12 2xl:px-16">
+          <div className="flex items-center justify-center gap-3 py-3">
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <i className="fas fa-users text-primary-500"></i>
+              <span className="font-medium">Personalități din arta teatrală</span>
+              <span className="text-gray-400">•</span>
+              <span className="text-primary-600 font-semibold">{total}</span>
+              <span className="text-gray-500">înregistrări</span>
+            </div>
+            <div className="hidden sm:block h-px bg-gradient-to-r from-transparent via-primary-300 to-transparent flex-1 max-w-[100px]"></div>
+          </div>
+        </div>
+
+        {/* Compact search bar */}
+        <div className="mb-4 px-4 xl:px-12 2xl:px-16">
           <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white" noPadding>
             <div className="p-2">
               <div className="relative">
@@ -489,52 +602,181 @@ const PersonsPage = () => {
                 )}
               </div>
             </div>
-          </StandardCard>
-        </div>{/* Content wrapper with better centering and responsive max-width */}
+          </StandardCard>        </div>
+
+        {/* Content wrapper with better centering and responsive max-width */}
         <div className="max-w-none mx-auto px-4 xl:px-12 2xl:px-16">
-          <div className="flex flex-col lg:flex-row gap-6">            {/* Better positioned Filters Sidebar - reduced width */}
-            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden">
-                  <div className="-mx-4 -mt-4 px-4 py-3 mb-4 rounded-t-lg bg-gray-50 border-b border-gray-200">
-                    <h3 className="text-base font-semibold text-gray-700 flex items-start gap-2">
-                      <i className="fas fa-sliders-h text-gray-500 text-sm"></i>
+          <div className="flex flex-col lg:flex-row gap-6">{/* Better positioned Filters Sidebar - reduced width */}            <div className={`${!showFilters && 'hidden'} transition-all duration-300 lg:w-64 flex-shrink-0`}>              <div className="sticky top-4">                <StandardCard className="shadow-sm border border-gray-200 rounded-lg bg-white overflow-hidden" noPadding>
+                  <div className="filter-header-padding bg-gray-50 border-b border-gray-200">
+                    <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <i className="fas fa-sliders-h text-gray-500 text-xs"></i>
                       <span>Filtre avansate</span>
                     </h3>
-                  </div>
-                    {/* Manual compact filters implementation */}
-                  <div className="space-y-3">                    {/* Profession Filter */}
+                  </div>                {/* Manual compact filters implementation with SearchableSelect */}
+                  <div className="filter-body-padding space-y-2.5">
+
+                    {/* Initial Letter Filter - NEW */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-user-tie mr-1 text-gray-500"></i>
-                        Profesie
+                        <i className="fas fa-font mr-1 text-gray-500"></i>
+                        Inițiala numelui
                       </label>
-                      <select
-                        name="profession"
-                        value={filters.profession}
-                        onChange={handleFilterChange}
-                        className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate profesiile</option>                      {professions.map(p => (
-                          <option key={p} value={p}>{p}</option>
-                        ))}                      </select>
+                      <div className="flex flex-wrap gap-1">
+                        {'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => (
+                          <button
+                            key={letter}
+                            onClick={() => handleInitialChange(letter)}
+                            className={`w-7 h-7 text-xs font-medium rounded border transition-colors ${
+                              filters.initial === letter
+                                ? 'bg-primary-600 text-white border-primary-600'
+                                : 'bg-white text-gray-700 border-gray-300 hover:border-primary-400 hover:bg-primary-50'
+                            }`}
+                          >
+                            {letter}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
+                    {/* Country Filter - Multi-select - NEW */}
+                    {countries.length > 0 && (
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          <i className="fas fa-globe mr-1 text-gray-500"></i>
+                          Țara de activitate
+                        </label>
+                        <div className="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white space-y-1">
+                          {countries.map(country => (
+                            <label key={country} className="flex items-center text-xs cursor-pointer hover:bg-gray-50 p-1 rounded">
+                              <input
+                                type="checkbox"
+                                checked={(filters.country || []).includes(country)}
+                                onChange={() => handleMultiSelectChange('country', country)}
+                                className="mr-2 h-3 w-3 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                              />
+                              <span className="text-gray-700">{country}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Performance Type Filter - Multi-select - NEW */}
+                    {performanceTypes.length > 0 && (
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          <i className="fas fa-theater-masks mr-1 text-gray-500"></i>
+                          Tip prestație
+                        </label>
+                        <div className="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white space-y-1">
+                          {performanceTypes.map(type => (
+                            <label key={type} className="flex items-center text-xs cursor-pointer hover:bg-gray-50 p-1 rounded">
+                              <input
+                                type="checkbox"
+                                checked={(filters.performance_type || []).includes(type)}
+                                onChange={() => handleMultiSelectChange('performance_type', type)}
+                                className="mr-2 h-3 w-3 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                              />
+                              <span className="text-gray-700">{type}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Qualifier Filter - Multi-select - NEW */}
+                    {qualifiers.length > 0 && (
+                      <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">
+                          <i className="fas fa-award mr-1 text-gray-500"></i>
+                          Calificativ
+                        </label>
+                        <div className="max-h-40 overflow-y-auto border border-gray-300 rounded-md p-2 bg-white space-y-1">
+                          {qualifiers.map(qualifier => (
+                            <label key={qualifier} className="flex items-center text-xs cursor-pointer hover:bg-gray-50 p-1 rounded">
+                              <input
+                                type="checkbox"
+                                checked={(filters.qualifier || []).includes(qualifier)}
+                                onChange={() => handleMultiSelectChange('qualifier', qualifier)}
+                                className="mr-2 h-3 w-3 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                              />
+                              <span className="text-gray-700">{qualifier}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Profession Filter */}
+                    <SearchableSelect
+                      name="profession"
+                      value={filters.profession}
+                      onChange={handleFilterChange}
+                      options={professions}
+                      label="Profesie"
+                      icon="fas fa-user-tie"
+                      placeholder="profesie"
+                      emptyMessage="Toate profesiile"
+                    />
+
                     {/* Century Filter */}
+                    <SearchableSelect
+                      name="century"
+                      value={filters.century}
+                      onChange={handleFilterChange}
+                      options={centuries}
+                      label="Secol de activitate"
+                      icon="fas fa-calendar-alt"
+                      placeholder="secol"
+                      emptyMessage="Toate secolele"
+                    />
+
+                    {/* Birth Year Filter - Exact */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-1">
-                        <i className="fas fa-calendar-alt mr-1 text-gray-500"></i>
-                        Secol de activitate
+                        <i className="fas fa-birthday-cake mr-1 text-gray-500"></i>
+                        An naștere (exact)
                       </label>
-                      <select
-                        name="century"
-                        value={filters.century}
+                      <input
+                        type="number"
+                        name="birth_year"
+                        value={filters.birth_year || ''}
                         onChange={handleFilterChange}
+                        placeholder="ex: 1950"
+                        min="1000"
+                        max={new Date().getFullYear()}
                         className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
-                      >
-                        <option value="">Toate secolele</option>
-                        {centuries.map(c => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
+                      />
+                    </div>
+
+                    {/* Birth Year Range Filter */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">
+                        <i className="fas fa-calendar-range mr-1 text-gray-500"></i>
+                        Interval an naștere
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          name="birth_year_from"
+                          value={filters.birth_year_from || ''}
+                          onChange={handleFilterChange}
+                          placeholder="De la"
+                          min="1000"
+                          max={new Date().getFullYear()}
+                          className="w-1/2 text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        />
+                        <input
+                          type="number"
+                          name="birth_year_to"
+                          value={filters.birth_year_to || ''}
+                          onChange={handleFilterChange}
+                          placeholder="Până la"
+                          min="1000"
+                          max={new Date().getFullYear()}
+                          className="w-1/2 text-sm border border-gray-300 rounded-md px-2 py-2 bg-white shadow-sm focus:ring-1 focus:ring-primary-500 focus:border-primary-500"
+                        />
+                      </div>
                     </div>
 
                     {/* Reset Button */}
@@ -549,89 +791,92 @@ const PersonsPage = () => {
                   </div>
                 </StandardCard>
               </div>
-            </div>            {/* Main Content */}
-            <div className="flex-1 min-w-0">              {/* Compact Status Bar */}
-              <StandardCard className="mb-3 shadow-sm border border-gray-200 rounded-lg bg-white">
-                <div className="p-2 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">                  <div className="flex items-center gap-3">
-                    {/* Filter toggle button */}
-                    <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm">                      <StandardButton
-                        onClick={() => setShowFilters(!showFilters)}
-                        size="sm"
-                        variant={showFilters ? 'primary' : 'secondary'}
-                        className="rounded-none border-0 font-semibold"
-                      >
-                        <i className="fas fa-filter mr-1"></i>
-                        Filtre
-                      </StandardButton>
-                    </div>
+            </div>            {/* Main Content */}            <div className="flex-1 min-w-0">              {/* Toolbar - Consistent with ProductionsPage */}
+              <div className="mb-3 bg-white rounded-lg shadow-sm border border-gray-200 px-4 py-3">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  {/* Left side - Filter button + Count */}
+                  <div className="flex items-center gap-3">
+                    <StandardButton
+                      onClick={() => setShowFilters(!showFilters)}
+                      size="sm"
+                      variant={showFilters ? 'primary' : 'secondary'}
+                    >
+                      <i className="fas fa-filter mr-2"></i>
+                      Filtre
+                    </StandardButton>
                     
-                    {/* Results count */}
                     {total > 0 && (
-                      <div className="text-sm text-gray-700 font-medium">
+                      <div className="text-sm font-medium text-gray-700">
                         <i className="fas fa-users mr-2 text-primary-600"></i>
                         {(() => {
                           const startIndex = (currentPage - 1) * itemsPerPage + 1;
                           const endIndex = Math.min(currentPage * itemsPerPage, total);
-                          return `${startIndex} - ${endIndex} din ${total.toLocaleString()}`;
+                          return `${startIndex}-${endIndex} / ${total}`;
                         })()}
                       </div>
                     )}
                   </div>
-                    <div className="flex flex-row items-center gap-3 w-full md:w-auto flex-wrap">                    {/* View Mode Toggle */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm"><StandardButton
-                          onClick={() => setViewMode('cards')}
-                          size="sm"
-                          variant={viewMode === 'cards' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-th mr-1"></i>
-                          Cards
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setViewMode('list')}
-                          size="sm"
-                          variant={viewMode === 'list' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-list mr-1"></i>
-                          Listă
-                        </StandardButton>
-                      </div>
-                    </div>                    {/* Sorting - styled like view toggle with Recently added option */}
-                    <div className="flex items-center">
-                      <div className="flex border border-gray-300 rounded-md overflow-hidden shadow-sm"><StandardButton
-                          onClick={() => setSort('nameAsc')}
-                          size="sm"
-                          variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-down mr-1"></i>
-                          A-Z
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('nameDesc')}
-                          size="sm"
-                          variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-sort-alpha-up mr-1"></i>
-                          Z-A
-                        </StandardButton>
-                        <StandardButton
-                          onClick={() => setSort('recentlyAdded')}
-                          size="sm"
-                          variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
-                          className="rounded-none border-0"
-                        >
-                          <i className="fas fa-clock mr-1"></i>
-                          Recent
-                        </StandardButton>
-                      </div>
+                  
+                  {/* Right side - View mode + Sort */}
+                  <div className="flex items-center gap-3 flex-wrap">
+                    {/* View Mode Toggle */}
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden">
+                      <StandardButton
+                        onClick={() => setViewMode('cards')}
+                        size="sm"
+                        variant={viewMode === 'cards' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-th mr-2"></i>
+                        <span className="hidden sm:inline">Cards</span>
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setViewMode('list')}
+                        size="sm"
+                        variant={viewMode === 'list' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                      >
+                        <i className="fas fa-list mr-2"></i>
+                        <span className="hidden sm:inline">Lista</span>
+                      </StandardButton>
+                    </div>
+                    
+                    {/* Sorting */}
+                    <div className="flex border border-gray-300 rounded-md overflow-hidden">
+                      <StandardButton
+                        onClick={() => setSort('nameAsc')}
+                        size="sm"
+                        variant={sort === 'nameAsc' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                        title="A-Z"
+                      >
+                        <i className="fas fa-sort-alpha-down"></i>
+                        <span className="ml-2 hidden md:inline">A-Z</span>
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setSort('nameDesc')}
+                        size="sm"
+                        variant={sort === 'nameDesc' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                        title="Z-A"
+                      >
+                        <i className="fas fa-sort-alpha-up"></i>
+                        <span className="ml-2 hidden md:inline">Z-A</span>
+                      </StandardButton>
+                      <StandardButton
+                        onClick={() => setSort('recentlyAdded')}
+                        size="sm"
+                        variant={sort === 'recentlyAdded' ? 'primary' : 'secondary'}
+                        className="rounded-none border-0"
+                        title="Recent"
+                      >
+                        <i className="fas fa-clock"></i>
+                        <span className="ml-2 hidden md:inline">Recent</span>
+                      </StandardButton>
                     </div>
                   </div>
                 </div>
-              </StandardCard>
+              </div>
 
               {/* Success and error messages */}              {success && (
                 <StandardAlert 
@@ -653,7 +898,7 @@ const PersonsPage = () => {
                   {error}
                 </StandardAlert>              )}
 
-              <StandardCard className="mb-8">
+              <StandardCard className="mb-3" noPadding>
                 {loading ? (
                   <div className="text-center text-gray-400 text-base font-medium py-8 animate-pulse">
                     Încărcăm conținutul...
@@ -663,38 +908,20 @@ const PersonsPage = () => {
                     Nu există persoane disponibile.
                   </div>
                 ) : (
-                  <>                    {/* Paginated Persons Display */}                    {viewMode === 'cards' ? (                      <div className={`grid gap-3 sm:gap-4 md:gap-6 p-3 sm:p-4 ${showFilters 
+                  <>                    {/* Paginated Persons Display */}                    {viewMode === 'cards' ? (                      <div className={`grid gap-2 sm:gap-3 p-1.5 sm:p-2 ${showFilters
                         ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-                      }`}>
-                        {persons.map(person => (
+                      }`}>                        {persons.map(person => (
                           <StandardCard
                             key={person.id}
-                            className="overflow-hidden h-full cursor-pointer"
+                            className="overflow-hidden cursor-pointer"
                             hoverable                            noPadding
-                            onClick={(e) => handleViewPerson(person, e)}
-                          >                            <div className="relative h-16 sm:h-20 bg-gradient-to-br from-gray-50 to-sky-50">
-                              {(() => {
-                                const imageUrl = person.image 
-                                  || person.image_url 
-                                  || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
-                                
-                                return imageUrl ? (
-                                  <img
-                                    src={imageUrl}
-                                    alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
-                                    className="w-full h-full object-cover"
-                                    onError={(e) => {
-                                      console.error('🖼️ Card image load error for person:', person.id, imageUrl);
-                                      e.target.src = externalImageService.getFallbackImage('person');
-                                    }}
-                                  />
-                                ) : (
-                                  <div className="flex justify-center items-center h-full text-gray-300">
-                                    <i className="fas fa-user text-4xl"></i>
-                                  </div>
-                                );
-                              })()}
+                            onClick={(e) => handleViewPerson(person, e)}                          >                            {/* Header area - TEMPORAR FĂRĂ FOTOGRAFII */}
+                            <div className="relative h-10 sm:h-12 bg-gradient-to-br from-gray-50 to-sky-50">
+                              {/* Fotografii dezactivate temporar conform cerințelor */}
+                              <div className="flex justify-center items-center h-10 sm:h-12 text-gray-300">
+                                <i className="fas fa-user text-2xl"></i>
+                              </div>
                               {canEditContent(person.institution_id) && (
                                 <div className="absolute top-2 right-2 flex space-x-1">                                  <StandardButton
                                     onClick={(e) => {
@@ -721,11 +948,17 @@ const PersonsPage = () => {
                                     Șterge
                                   </StandardButton>
                                 </div>
-                              )}
-                            </div>                            <div className="p-2">
+                              )}                            </div>                            <div className="p-2">
                               <h3 className="text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
-                                {person.first_name || person.firstName} {person.last_name || person.lastName}
+                                {person.last_name || person.lastName}, {person.first_name || person.firstName}
                               </h3>
+                              
+                              {/* Variante de nume */}
+                              {person.name_variants && (
+                                <p className="text-xs text-gray-500 italic mt-0.5 truncate">
+                                  ({person.name_variants})
+                                </p>
+                              )}
                               
                               <div className="mt-1 flex flex-wrap gap-1">
                                 {person.profession && (
@@ -750,65 +983,22 @@ const PersonsPage = () => {
                               </div>
                             </div>
                           </StandardCard>
-                        ))}
-                      </div>                    ) : (                      <div className="p-2 sm:p-3 space-y-1">
-                        {persons.map(person => {
-                          // Debug: Log image data for EVERY person in list view
-                          const imageUrl = person.image 
-                            || person.image_url 
-                            || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
-                          
-                          if (person.id === persons[0]?.id) {
-                            console.log('🖼️ LIST VIEW - First person render details:', {
-                              id: person.id,
-                              name: `${person.first_name} ${person.last_name}`,
-                              image: person.image,
-                              image_url: person.image_url,
-                              gallery: person.gallery,
-                              calculatedImageUrl: imageUrl,
-                              willUseFallback: !imageUrl,
-                              fallbackUrl: externalImageService.getFallbackImage('person')
-                            });
-                          }
-                            return (
-                            <div key={person.id} className="border border-gray-300 rounded-lg p-2 sm:p-3 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
+                        ))}                      </div>                    ) : (                      <div className="p-1.5 sm:p-2 space-y-1">
+                        {persons.map(person => (                            <div key={person.id} className="border border-gray-300 rounded-lg p-1.5 sm:p-2 hover:bg-gray-50 hover:border-primary-400 transition-all cursor-pointer max-w-full overflow-hidden shadow-sm"
                                  onClick={(e) => handleViewPerson(person, e)}>
-                              <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-3 flex-1 min-w-0">
-                                  {/* Image/Logo - More compact sizing */}                                  <div className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 rounded-md overflow-hidden bg-gray-100">
-                                    {(() => {
-                                      const imageUrl = person.image 
-                                        || person.image_url 
-                                        || (person.gallery && person.gallery.length > 0 && person.gallery[0]?.url);
-                                      
-                                      return imageUrl ? (
-                                        <img
-                                          src={imageUrl}
-                                          alt={`${person.first_name || person.firstName} ${person.last_name || person.lastName}`}
-                                          className="w-full h-full object-cover"
-                                          onError={(e) => {
-                                            console.error('🖼️ Image load error for person:', person.id, imageUrl);
-                                            e.target.src = externalImageService.getFallbackImage('person');
-                                          }}
-                                          onLoad={() => {
-                                            if (person.id === persons[0]?.id) {
-                                              console.log('✅ Image loaded successfully for person:', person.id, imageUrl);
-                                            }
-                                          }}
-                                        />
-                                      ) : (
-                                        <div className="flex justify-center items-center h-full text-gray-300">
-                                          <i className="fas fa-user text-4xl"></i>
-                                        </div>
-                                      );
-                                    })()}
-                                  </div>
-                                  
-                                  {/* Content - More compact text and spacing */}
+                              <div className="flex items-start justify-between gap-3">                                <div className="flex items-start gap-0 flex-1 min-w-0">
+                                  {/* Photo removed from list view - only name and details */}
+                                    {/* Content - More compact text and spacing */}
                                   <div className="flex-1 min-w-0 space-y-0.5">
                                     <h3 className="text-sm font-semibold text-gray-900 truncate">
-                                      {person.first_name || person.firstName} {person.last_name || person.lastName}
+                                      {person.last_name || person.lastName}, {person.first_name || person.firstName}
                                     </h3>
                                     <div className="space-y-0.5">
+                                      {person.name_variants && (
+                                        <p className="text-xs text-gray-500 italic truncate">
+                                          Variante: {person.name_variants}
+                                        </p>
+                                      )}
                                       {person.profession && (
                                         <p className="text-xs text-gray-600 truncate">
                                           <span className="font-medium">Profesie:</span> {person.profession}
@@ -856,18 +1046,17 @@ const PersonsPage = () => {
                                       <i className="fas fa-trash-alt text-xs mr-1"></i>
                                       Șterge
                                     </button>
-                                  </div>
-                                )}
+                                  </div>                                )}
                               </div>
                             </div>
-                          );
-                        })}
+                          ))
+                        }
                       </div>
                     )}
 
                     {/* Pagination */}
                     {total > itemsPerPage && (
-                      <div className="flex justify-center items-center mt-6 space-x-2">
+                      <div className="flex justify-center items-center mt-3 space-x-2">
                         <StandardButton
                           onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                           disabled={currentPage === 1}

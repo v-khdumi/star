@@ -1,4 +1,4 @@
-# Multi-stage build for Romanian Theater Application - Azure Optimized
+# Multi-stage build for Romanian Theater Application - Production Ready
 FROM node:22-alpine AS build
 
 WORKDIR /app
@@ -20,7 +20,7 @@ RUN cd server && npm install
 COPY . .
 
 # Build the React frontend with memory optimization
-RUN npm run build:azure
+RUN npm run build
 
 # Production stage
 FROM node:22-alpine AS production
@@ -47,19 +47,16 @@ RUN adduser -S nodejs -u 1001
 RUN chown -R nodejs:nodejs /app
 USER nodejs
 
-# Expose port (Azure Web App expects port 8080)
-EXPOSE 8080
+# Expose port
+EXPOSE 8081
 
 # Set environment variables for production
 ENV NODE_ENV=production
-ENV PORT=8080
+ENV PORT=8081
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8081/health || exit 1
 
 # Start the application
-CMD ["node", "index.js"]
-
-# Start the server
 CMD ["node", "index.js"]

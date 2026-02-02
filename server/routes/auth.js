@@ -4,11 +4,12 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const config = require('../config');
 const { authenticateToken } = require('../middleware/auth');
+const { authLimiter } = require('../middleware/security'); // Rate limiting pentru auth
 
 const router = express.Router();
 
-// Login endpoint
-router.post('/login', async (req, res) => {
+// Login endpoint - cu rate limiting strict
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     console.log('🔐 Login attempt:', { email, hasPassword: !!password });    // Find user in database (case-insensitive email lookup)
@@ -201,7 +202,7 @@ router.get('/validate-token/:token', async (req, res) => {
   try {
     const { token } = req.params;
 
-    const query = `
+    console.log('🔍 [validate-token] Validating token:', token);    const query = `
       SELECT rl.*, i.name as institution_name
       FROM registration_links rl
       LEFT JOIN __institution i ON rl.institution_id = i.id
@@ -213,10 +214,48 @@ router.get('/validate-token/:token', async (req, res) => {
 
     const result = await pool.query(query, [token]);
 
-    if (result.rows.length === 0) {
+    console.log('🔍 [validate-token] Query result:', {
+      rowCount: result.rows.length,
+      rows: result.rows
+    });    if (result.rows.length === 0) {
+      // Check if token exists at all to provide better error messages
+      const checkQuery = `SELECT * FROM registration_links WHERE token = $1`;
+      const checkResult = await pool.query(checkQuery, [token]);
+      
+      console.log('🔍 [validate-token] Token exists check:', {
+        exists: checkResult.rows.length > 0,
+        tokenData: checkResult.rows[0]
+      });
+
+      if (checkResult.rows.length > 0) {
+        const tokenData = checkResult.rows[0];
+        
+        // Provide specific error message
+        if (!tokenData.is_active) {
+          return res.status(404).json({ 
+            success: false, 
+            error: 'Acest link de înregistrare a fost dezactivat.' 
+          });
+        }
+        
+        if (tokenData.expires_at && new Date(tokenData.expires_at) < new Date()) {
+          return res.status(404).json({ 
+            success: false, 
+            error: 'Acest link de înregistrare a expirat.' 
+          });
+        }
+        
+        if (tokenData.max_uses && tokenData.current_uses >= tokenData.max_uses) {
+          return res.status(404).json({ 
+            success: false, 
+            error: 'Acest link de înregistrare a fost deja folosit și nu mai poate fi utilizat.' 
+          });
+        }
+      }
+
       return res.status(404).json({ 
         success: false, 
-        error: 'Invalid, expired, or exhausted registration token' 
+        error: 'Link de înregistrare invalid.' 
       });
     }
 
@@ -226,21 +265,29 @@ router.get('/validate-token/:token', async (req, res) => {
       success: true,
       data: {
         token: link.token,
+        role: link.role || 'editor',
         description: link.description,
         institution_id: link.institution_id,
-        institution_name: link.institution_name,
+        institution: link.institution_name ? {
+          id: link.institution_id,
+          name: link.institution_name
+        } : null,
         expires_at: link.expires_at,
         remaining_uses: link.max_uses ? (link.max_uses - link.current_uses) : null
       }
+    });  } catch (error) {
+    console.error('❌ [validate-token] Error:', error);
+    console.error('❌ [validate-token] Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail
     });
-  } catch (error) {
-    console.error('Error validating registration token:', error);
-    res.status(500).json({ success: false, error: 'Failed to validate token' });
+    res.status(500).json({ success: false, error: 'Failed to validate token', details: error.message });
   }
 });
 
 // editor self-registration
-router.post('/register-editor', async (req, res) => {
+router.post('/register-editor', authLimiter, async (req, res) => {
   try {
     const { 
       email, 
@@ -298,9 +345,21 @@ router.post('/register-editor', async (req, res) => {
           success: false, 
           error: 'Invalid, expired, or exhausted registration token' 
         });
+      }      const link = tokenResult.rows[0];
+      
+      // SECURITY: If token specifies an institution, user cannot override it
+      if (link.institution_id && institution_id && institution_id !== link.institution_id) {
+        console.warn('⚠️ User attempted to register with different institution than token specifies:', {
+          token_institution: link.institution_id,
+          user_provided_institution: institution_id,
+          email
+        });
+        return res.status(400).json({ 
+          success: false, 
+          error: 'You cannot select a different institution than the one specified in your registration link.' 
+        });
       }
-
-      const link = tokenResult.rows[0];
+      
       finalInstitutionId = link.institution_id;
       autoApprove = true; // Auto-approve users from valid tokens
 
@@ -308,24 +367,31 @@ router.post('/register-editor', async (req, res) => {
       await pool.query(
         'UPDATE registration_links SET current_uses = current_uses + 1 WHERE id = $1',
         [link.id]
-      );
-
-      console.log('✅ Valid registration token used:', {
+      );      console.log('✅ Valid registration token used:', {
         token: registration_token,
         institution: link.institution_name,
+        institution_id: link.institution_id,
         autoApprove
       });
     }
 
-    // Validate institution
-    if (!finalInstitutionId) {
+    // Validate institution - only required if no token or token doesn't specify one
+    if (!finalInstitutionId && !registration_token) {
       return res.status(400).json({ 
         success: false, 
         error: 'Institution is required for editor registration' 
       });
-    }    // Get editor role ID
+    }
+    
+    // If we still don't have an institution (token without institution), reject
+    if (!finalInstitutionId) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Institution is required. Please contact the administrator.' 
+      });
+    }// Get editor role ID (UUID)
     const roleResult = await pool.query(
-      'SELECT id FROM __roles WHERE name = $1',
+      `SELECT id, name FROM __roles WHERE name = $1`,
       ['editor']
     );
 
@@ -337,17 +403,43 @@ router.post('/register-editor', async (req, res) => {
       });
     }
 
+    // __users.role is UUID type, use the UUID from __roles.id directly
     const editorRoleId = roleResult.rows[0].id;
-
-    // Hash password
+    
+    console.log('🔍 Role lookup result:', {
+      roleName: roleResult.rows[0].name,
+      roleUuid: editorRoleId,
+      roleType: typeof editorRoleId
+    });    // Hash password
     const saltRounds = 12;
     const hashedPassword = await bcrypt.hash(password, saltRounds);    // Create user
-    const status = autoApprove ? 'active' : 'pending';    const userResult = await pool.query(`
+    const status = autoApprove ? 'active' : 'pending';
+    
+    // Treat empty last_name as NULL
+    const finalLastName = last_name && last_name.trim() !== '' ? last_name : null;
+    
+    console.log('📝 Preparing to insert user with values:', {
+      email,
+      first_name,
+      last_name: finalLastName,
+      editorRoleId,
+      editorRoleIdType: typeof editorRoleId,
+      finalInstitutionId,
+      status,
+      hasPassword: !!hashedPassword
+    });
+    
+    // Prepare parameters array - PostgreSQL will auto-generate ID via sequence
+    const insertParams = [email, hashedPassword, first_name, finalLastName, editorRoleId, finalInstitutionId, status];
+    console.log('📝 INSERT parameters array:', insertParams);
+    console.log('📝 Parameter types:', insertParams.map((p, i) => `$${i+1}: ${typeof p} = ${p}`));    
+    // Insert user - ID will be auto-generated by PostgreSQL sequence
+    const userResult = await pool.query(`
       INSERT INTO __users 
-      (id, email, password, first_name, last_name, role, institution_id, status)
-      VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7)
+      (email, password, first_name, last_name, role, institution_id, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING id, email, first_name, last_name, status
-    `, [email, hashedPassword, first_name, last_name, editorRoleId, finalInstitutionId, status]);
+    `, insertParams);
 
     const newUser = userResult.rows[0];
 
@@ -373,18 +465,25 @@ router.post('/register-editor', async (req, res) => {
         ? 'editor account created and approved successfully'
         : 'editor account created successfully. Awaiting administrator approval.'
     });
-
   } catch (error) {
     console.error('❌ Error registering editor:', error);
+    console.error('❌ Error details:', {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      stack: error.stack
+    });
     res.status(500).json({ 
       success: false, 
-      error: 'Failed to register editor account' 
+      error: 'Failed to register editor account',
+      details: error.message,
+      code: error.code
     });
   }
 });
 
 // Register with special link (pre-approved)
-router.post('/register-with-token', async (req, res) => {
+router.post('/register-with-token', authLimiter, async (req, res) => {
   try {
     const { email, password, first_name, last_name, role_name, institution_id } = req.body;
 
@@ -411,16 +510,16 @@ router.post('/register-with-token', async (req, res) => {
       if (institutionQuery.rows.length === 0) {
         return res.status(400).json({ error: 'Invalid institution' });
       }
-    }
-
-    // Hash password
+    }    // Hash password
     const hashedPassword = await bcrypt.hash(password, config.BCRYPT_SALT_ROUNDS);
 
-    // Create user with active status
-    const userId = require('crypto').randomUUID();    await pool.query(
-      'INSERT INTO __users (id, email, password, first_name, last_name, role, institution_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-      [userId, email, hashedPassword, first_name, last_name, roleQuery.rows[0].id, institution_id, 'active']
+    // Create user with active status - PostgreSQL will auto-generate ID
+    const userResult = await pool.query(
+      'INSERT INTO __users (email, password, first_name, last_name, role, institution_id, status) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+      [email, hashedPassword, first_name, last_name, roleQuery.rows[0].id, institution_id, 'active']
     );
+    
+    const userId = userResult.rows[0].id;
 
     res.json({
       success: true,
