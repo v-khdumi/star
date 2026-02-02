@@ -845,45 +845,72 @@ const ProductionDetailPage = () => {
               ))}          </div>
           </StandardCard>        )}
         
-        {/* Related Persons */}
-        {relatedPersons && relatedPersons.length > 0 && (
+        {/* Creative Team (Echipa de creație) - from relatedPersons with source_type === 'performance' */}
+        {relatedPersons && relatedPersons.filter(p => p.source_type === 'performance').length > 0 && (
           <StandardCard>
             <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
-              <i className="fas fa-users text-indigo-500 mr-2"></i>
-              Persoane asociate ({relatedPersons.length})
+              <i className="fas fa-users-cog text-indigo-500 mr-2"></i>
+              Echipa de creație
             </h3>
-            <div className="grid gap-3">
-              {relatedPersons.slice(0, 5).map((person) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {relatedPersons
+                .filter(p => p.source_type === 'performance')
+                .map((person, index) => (
                 <Link
-                  key={person.id}
+                  key={`crew-${person.id}-${index}`}
                   to={`/persoane/${person.id}`}
                   className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all"
                 >
-                  <div className="flex-1">
-                    <h4 className="font-medium text-gray-900 text-sm">
+                  <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center mr-3 flex-shrink-0">
+                    <i className="fas fa-user text-indigo-500 text-sm"></i>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-medium text-gray-900 text-sm truncate">
                       {person.first_name} {person.last_name}
                     </h4>
                     {person.role && (
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-xs text-indigo-600 truncate">
                         {person.role}
                       </p>
                     )}
-                    {person.profession && (
-                      <p className="text-xs text-indigo-600 mt-1">
-                        {person.profession}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </StandardCard>
+        )}
+
+        {/* Cast (Distribuție) - from relatedPersons with source_type === 'cast' */}
+        {relatedPersons && relatedPersons.filter(p => p.source_type === 'cast').length > 0 && (
+          <StandardCard>
+            <h3 className="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+              <i className="fas fa-theater-masks text-indigo-500 mr-2"></i>
+              Distribuție
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {relatedPersons
+                .filter(p => p.source_type === 'cast')
+                .map((person, index) => (
+                <Link
+                  key={`cast-${person.id}-${index}`}
+                  to={`/persoane/${person.id}`}
+                  className="flex items-center p-3 rounded-lg border border-gray-200 hover:border-purple-300 hover:bg-purple-50 transition-all"
+                >
+                  <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center mr-3 flex-shrink-0">
+                    <i className="fas fa-user text-purple-500 text-sm"></i>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-medium text-gray-900 text-sm truncate">
+                      {person.first_name} {person.last_name}
+                    </h4>
+                    {person.cast_role && (
+                      <p className="text-xs text-purple-600 truncate">
+                        Rol: {person.cast_role}
                       </p>
                     )}
                   </div>
-                  <i className="fas fa-arrow-right text-gray-400"></i>
                 </Link>
               ))}
-              {relatedPersons.length > 5 && (
-                <div className="text-center mt-2">
-                  <span className="text-xs text-gray-500">
-                    și încă {relatedPersons.length - 5} persoane...
-                  </span>
-                </div>
-              )}
             </div>
           </StandardCard>
         )}

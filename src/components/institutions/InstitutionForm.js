@@ -1027,14 +1027,16 @@ const InstitutionForm = ({
         ) : null}
           {/* Tabs Navigation with Size Toggle - Fixed below AI search */}
         <div className="flex items-center justify-between mb-4">
-          <TabsNavigation 
-            tabs={tabs} 
-            activeTab={activeTab} 
-            setActiveTab={setActiveTab} 
-          />
+          <div className="flex-1 min-w-0">
+            <TabsNavigation 
+              tabs={tabs} 
+              activeTab={activeTab} 
+              setActiveTab={setActiveTab} 
+            />
+          </div>
           
           {/* Size Toggle Button */}
-          <div className="flex items-center gap-2">
+          <div className="flex-shrink-0 ml-4">
             <SizeToggleButton 
               isLargeSize={isLargeSize}
               onToggle={toggleTextSize}

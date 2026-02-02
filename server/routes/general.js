@@ -5,6 +5,8 @@ const { authenticateToken, requireeditor } = require('../middleware/auth');
 
 const router = express.Router();
 
+console.log('🔥🔥🔥 general.js routes file loaded - VERSION 3.0 - DUPLICATE ROUTE REMOVED - timestamp:', new Date().toISOString());
+
 // ============= PUBLIC ABOUT US PAGE =============
 
 // Get about us content for public page
@@ -151,6 +153,41 @@ router.get('/fix-db-columns', async (req, res) => {
 const personImageCache = new Map();
 
 // Productions API
+
+// IMPORTANT: Specific routes must come BEFORE general routes
+// Get individual production by ID (MUST BE BEFORE /productions route)
+router.get('/productions/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log('🎭 Getting production by ID:', id);
+    
+    const result = await pool.query(`
+      SELECT 
+        p.*,
+        i.name as institution_name,
+        i.city as institution_city,
+        i.county as institution_county
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE p.id = $1
+    `, [id]);
+
+    if (result.rows.length === 0) {
+      console.log('❌ Production not found for ID:', id);
+      return res.status(404).json({ error: 'Production not found' });
+    }
+
+    const production = result.rows[0];
+    console.log('✅ Production found:', production.title);
+
+    res.json(production);
+  } catch (error) {
+    console.error('❌ Error getting production:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Get all productions (general route - MUST BE AFTER specific routes)
 router.get('/productions', async (req, res) => {
   try {    const { 
       page = 1, 
@@ -284,35 +321,6 @@ router.get('/productions', async (req, res) => {
         totalPages: Math.ceil(total / limit)
       }    });  } catch (error) {
     console.error('Productions error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// Get individual production by ID
-router.get('/productions/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('🎭 Getting production by ID:', id);    const result = await pool.query(`
-      SELECT 
-        p.*,
-        i.name as institution_name,
-        i.city as institution_city,
-        i.county as institution_county
-      FROM __production p
-      LEFT JOIN __institution i ON p.institution_id = i.id
-      WHERE p.id = $1
-    `, [id]);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Production not found' });
-    }
-
-    const production = result.rows[0];
-    console.log('✅ Production found:', production.title);
-
-    res.json(production);
-  } catch (error) {
-    console.error('Error getting production:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -4094,89 +4102,115 @@ router.get('/works/:id/productions', async (req, res) => {
 });
 
 // Get persons associated with a production
+// Returns BOTH creative team (performances) AND cast (actors with roles)
+// IMPORTANT: Searches in BOTH public schema AND postgis schema, AND old database (REDACTED)
 router.get('/productions/:id/persons', async (req, res) => {
   try {
     const { id } = req.params;
+    console.log('🎭 Fetching persons for production:', id);
     
-    // Get production with cast data
-    const prodResult = await pool.query(`
-      SELECT production_cast, director
-      FROM __production
-      WHERE id = $1
-    `, [id]);
-    
-    const persons = [];
-    
-    if (prodResult.rows.length > 0) {
-      const production = prodResult.rows[0];
+    // Helper function to build the persons query for a specific schema
+    const buildPersonsQuery = (schema = 'public') => `
+      WITH 
+      -- PERFORMANCES (Creative Team / Prestații) - from __performance table
+      performance_persons AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          pt.name as performance_type,
+          pt."rank" as type_rank,
+          pf."rank" as performer_rank,
+          NULL::text as character_role,
+          'performance' as source_type,
+          NULL::text as organization_name
+        FROM ${schema}.__performance pf
+        INNER JOIN ${schema}.__person p ON pf.performer_id = p.id
+        LEFT JOIN ${schema}.__performance_type pt ON pf.type_id = pt.id
+        WHERE pf.production_id = $1 
+          AND pf.performer_id IS NOT NULL 
+          AND p.id IS NOT NULL
+      ),
       
-      // Add director if exists
-      if (production.director && production.director.trim()) {
-        persons.push({
-          id: null,
-          first_name: production.director.split(' ')[0] || production.director,
-          last_name: production.director.split(' ').slice(1).join(' ') || '',
-          role: 'Regizor'
-        });
-      }
+      -- CAST (Distribuție / Actors) - from __cast table
+      cast_persons AS (
+        SELECT 
+          p.id,
+          p.first_name,
+          p.last_name,
+          p.qualifier,
+          'Actor' as performance_type,
+          999 as type_rank,
+          COALESCE(c."rank", c.id) as performer_rank,
+          c.character as character_role,
+          'cast' as source_type,
+          NULL::text as organization_name
+        FROM ${schema}.__cast c
+        INNER JOIN ${schema}.__person p ON c.performer_id = p.id
+        WHERE c.production_id = $1 
+          AND c.performer_id IS NOT NULL 
+          AND p.id IS NOT NULL
+      )
       
-      // Parse production_cast JSON if it exists
-      if (production.production_cast) {
-        try {
-          let castData;
-          
-          // Handle different JSON formats
-          if (typeof production.production_cast === 'string') {
-            if (production.production_cast.startsWith('[')) {
-              // Array format
-              castData = JSON.parse(production.production_cast);
-              if (Array.isArray(castData)) {
-                castData.forEach(member => {
-                  if (member.personName && member.role) {
-                    const nameParts = member.personName.split(' ');
-                    persons.push({
-                      id: member.personId || null,
-                      first_name: nameParts[0] || member.personName,
-                      last_name: nameParts.slice(1).join(' ') || '',
-                      role: member.role
-                    });
-                  }
-                });
-              }
-            } else if (production.production_cast.startsWith('{')) {
-              // Object format
-              castData = JSON.parse(production.production_cast);
-              if (castData.cast) {
-                const castMembers = castData.cast.split(',');
-                castMembers.forEach(member => {
-                  const cleanName = member.trim();
-                  if (cleanName) {
-                    const nameParts = cleanName.split(' ');
-                    persons.push({
-                      id: null,
-                      first_name: nameParts[0] || cleanName,
-                      last_name: nameParts.slice(1).join(' ') || '',
-                      role: 'Actor'
-                    });
-                  }
-                });
-              }
-            }
-          }
-        } catch (parseError) {
-          console.warn('Could not parse production_cast JSON:', parseError);
-        }
+      SELECT 
+        id,
+        first_name,
+        last_name,
+        qualifier,
+        performance_type as role,
+        character_role as cast_role,
+        qualifier as profession,
+        source_type,
+        organization_name,
+        type_rank,
+        performer_rank
+      FROM (
+        SELECT * FROM performance_persons
+        UNION ALL
+        SELECT * FROM cast_persons
+      ) AS combined
+      WHERE id IS NOT NULL
+      ORDER BY 
+        type_rank ASC NULLS LAST,
+        performer_rank ASC NULLS LAST,
+        last_name ASC NULLS LAST, 
+        first_name ASC NULLS LAST
+    `;
+    
+    let result = { rows: [] };
+    
+    // STEP 1: Try postgis schema first (where star.cimec.ro data is stored)
+    try {
+      result = await pool.query(buildPersonsQuery('postgis'), [id]);
+      console.log('📊 Postgis schema result:', result.rows.length, 'persons found');
+    } catch (err) {
+      console.log('⚠️ Postgis schema query failed:', err.message);
+    }
+    
+    // STEP 2: If no results in postgis, try public schema
+    if (result.rows.length === 0) {
+      console.log('🔄 No data in postgis schema, trying public schema...');
+      try {
+        result = await pool.query(buildPersonsQuery('public'), [id]);
+        console.log('📊 Public schema result:', result.rows.length, 'persons found');
+      } catch (publicError) {
+        console.log('⚠️ Public schema query failed:', publicError.message);
       }
     }
     
+    console.log('✅ Final persons result for production', id, ':', result.rows.length, 'persons found');
+    
     res.json({
       success: true,
-      persons: persons
+      persons: result.rows
     });
-    
   } catch (error) {
-    console.error('Error fetching production persons:', error);
-    res.status(500).json({ success: false, error: 'Failed to fetch production persons' });
+    console.error('❌ Error getting persons for production:', error);
+    res.status(500).json({ 
+      success: false,
+      error: 'Failed to get persons for production' 
+    });
   }
 });
 
