@@ -326,11 +326,13 @@ class ProductionService {
                 works = null, // Extract works array for separate handling
                 ...rawProductionData 
             } = mappedData || {};
-            
-            // Clean data: convert empty strings to null
+              // Clean data: convert empty strings to null, skip undefined
             const productionData = {};
             for (const [key, value] of Object.entries(rawProductionData)) {
-                if (value === '' || value === undefined) {
+                if (value === undefined) {
+                    continue;
+                }
+                if (value === '') {
                     productionData[key] = null;
                 } else {
                     productionData[key] = value;

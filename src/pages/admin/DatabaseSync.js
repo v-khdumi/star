@@ -35,45 +35,7 @@ const DatabaseSync = () => {
       
       console.log('🔍 Analizare diferențe între baze de date...');
       
-      const response = await apiAdapter.analyzeDatabaseDifferences();
-        if (response.success) {        console.log('✅ Analiză completă:', response.data);
-        console.log('📊 Tables data:', response.data.tables);
-        
-        // Log RAW response for debugging
-        console.log('🔍 RAW Response:', JSON.stringify(response.data, null, 2));
-          
-        // Log extra items pentru debugging
-        Object.entries(response.data.tables || {}).forEach(([key, stats]) => {
-          console.log(`\n📊 Table: ${key}`);
-          console.log(`  - oldDb: ${stats.oldDb}, newDb: ${stats.newDb}`);
-          console.log(`  - missing: ${stats.missing}, extra: ${stats.extra}`);
-          console.log(`  - extraItems:`, stats.extraItems);
-          console.log(`  - extraItems type:`, typeof stats.extraItems);
-          console.log(`  - extraItems isArray:`, Array.isArray(stats.extraItems));
-          console.log(`  - extraItems length:`, stats.extraItems?.length);
-          
-          if (stats.extra > 0) {
-            console.log(`\n🔍 ${key} - Extra count:`, stats.extra);
-            console.log(`📋 ${key} - Extra items array:`, stats.extraItems);
-            if (stats.extraItems && stats.extraItems.length > 0) {
-              stats.extraItems.forEach((item, idx) => {
-                console.log(`  Item ${idx + 1}:`, {
-                  id: item.id,
-                  title: item.title,
-                  name: item.name,
-                  name_ro: item.name_ro,
-                  title_ro: item.title_ro,
-                  full_name: item.full_name,
-                  allKeys: Object.keys(item)
-                });
-              });
-            } else {
-              console.warn(`⚠️ ${key} has extra=${stats.extra} but extraItems is empty or missing`);
-              console.warn(`⚠️ extraItems value:`, stats.extraItems);
-            }
-          }
-        });
-        
+      const response = await apiAdapter.analyzeDatabaseDifferences();      if (response.success) {
         setSyncStats(response.data);
       } else {
         setError(response.error || 'Eroare la analiza diferențelor');
@@ -196,7 +158,6 @@ const DatabaseSync = () => {
       setSyncProgress(null);
     }
   };
-
   // Toggle selecție tabel
   const toggleTable = (tableId) => {
     setSelectedTables(prev => 
@@ -241,7 +202,39 @@ const DatabaseSync = () => {
   //     analyzeDifferences();
   //   }
   //   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // }, []);
+  // }, []);  // Șterge înregistrări extra din baza nouă (care nu există în baza veche)
+  const deleteExtraRecords = async (tableIdOrIds, count) => {
+    const tableIds = Array.isArray(tableIdOrIds) ? tableIdOrIds : [tableIdOrIds];
+    
+    if (!window.confirm(
+      `Sigur vrei să ștergi ${count} înregistrări extra din REDACTED_v2?\n\n` +
+      `Tabele afectate: ${tableIds.join(', ')}\n\n` +
+      `Aceste înregistrări NU există în baza veche (REDACTED) și vor fi șterse definitiv.`
+    )) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const response = await apiAdapter.deleteExtraRecords({ tables: tableIds });
+      
+      if (response.success) {
+        setSyncResult({
+          results: response.data.results,
+          isDeleteExtra: true
+        });
+        setTimeout(analyzeDifferences, 500);
+      } else {
+        setError(response.error || 'Eroare la ștergerea înregistrărilor extra');
+      }
+    } catch (err) {
+      setError('Eroare la ștergere: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Redirect if not admin
   if (!isAdmin()) {
@@ -372,21 +365,8 @@ const DatabaseSync = () => {
               const stats = syncStats.tables?.[table.id];
               if (!stats) return null;              const colors = getColorClasses(table.color);
               const hasDifferences = stats.missing > 0;
-              // ✅ Folosește stats.extra în loc de diferența de COUNT
-              // Acum că filtrăm NULL IDs, COUNT-urile pot fi egale dar pot exista extra IDs
               const hasExtraItems = stats.extra > 0;
               const extraInNewDb = stats.extra || 0;
-
-              // Debug logging
-              if (hasExtraItems) {
-                console.log(`🔍 ${table.id} has extra items:`, {
-                  hasExtraItems,
-                  extraInNewDb,
-                  extraCount: stats.extra,
-                  extraItems: stats.extraItems,
-                  extraItemsLength: stats.extraItems?.length
-                });
-              }
 
               return (
                 <StandardCard 
@@ -434,23 +414,43 @@ const DatabaseSync = () => {
                         <div className={`p-2 ${colors.bg} rounded-lg`}>
                           <p className={`text-sm font-semibold ${colors.text}`}>
                             <i className="fas fa-exclamation-circle mr-1"></i>
-                            {stats.missing} înregistrări noi de sincronizat
+                            {stats.missing.toLocaleString('ro-RO')} înregistrări noi de sincronizat
                           </p>
                         </div>
-                        {/* ✅ Afișează primele ID-uri lipsă pentru investigare */}
-                        {stats.missingIds && Array.isArray(stats.missingIds) && stats.missingIds.length > 0 && (
-                          <div className="mt-2 p-2 bg-gray-50 rounded border border-gray-200">
-                            <p className="text-xs text-gray-600 font-medium mb-1">
-                              ID-uri lipsă (primele {Math.min(stats.missingIds.length, 10)}):
+                        {/* Afișează itemurile lipsă */}
+                        {stats.missingItems && Array.isArray(stats.missingItems) && stats.missingItems.length > 0 && (
+                          <div className="mt-2 p-3 bg-orange-50 rounded-lg border border-orange-200">
+                            <p className="text-xs text-orange-700 font-semibold mb-2">
+                              <i className="fas fa-list mr-1"></i>
+                              Înregistrări lipsă ({stats.missing > stats.missingItems.length 
+                                ? `afișate ${stats.missingItems.length} din ${stats.missing.toLocaleString('ro-RO')}` 
+                                : stats.missingItems.length}):
                             </p>
-                            <p className="text-xs text-gray-700 font-mono">
-                              {stats.missingIds.slice(0, 10).join(', ')}
-                              {stats.missingIds.length > 10 && ` ... (+${stats.missingIds.length - 10} mai multe)`}
-                            </p>
+                            <div className="space-y-1 max-h-48 overflow-y-auto">
+                              {stats.missingItems.slice(0, 50).map((item, index) => {
+                                const fullName = (item.first_name && item.last_name) ? `${item.first_name} ${item.last_name}` : null;
+                                const displayTitle = item.title || item.name || item.name_ro || 
+                                                    item.title_ro || item.full_name || fullName ||
+                                                    item.first_name || item.last_name;
+                                const displayText = displayTitle && displayTitle.trim() 
+                                  ? displayTitle : `ID: ${item.id}`;
+                                return (
+                                  <div key={item.id || index}
+                                    className="flex items-start space-x-2 text-xs bg-white p-1.5 rounded border border-orange-100">
+                                    <span className="text-orange-500 font-mono font-semibold min-w-[40px]">#{item.id}</span>
+                                    <span className="text-gray-700 flex-1 break-words">{displayText}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            {stats.missing > 50 && (
+                              <p className="text-xs text-orange-600 mt-2 italic">
+                                ... și încă {(stats.missing - 50).toLocaleString('ro-RO')} mai multe
+                              </p>
+                            )}
                           </div>
                         )}
-                      </>
-                    ) : hasExtraItems ? (
+                      </>                    ) : hasExtraItems ? (
                       <>
                         <div className="p-2 bg-blue-50 rounded-lg border border-blue-200">
                           <p className="text-sm font-semibold text-blue-700">
@@ -459,56 +459,56 @@ const DatabaseSync = () => {
                           </p>
                           <p className="text-xs text-blue-600 mt-1">
                             {extraInNewDb === 1 
-                              ? `Această înregistrare a fost creată direct în production_arts_v2 și nu există în baza veche.`
-                              : `Aceste ${extraInNewDb} înregistrări au fost create direct în production_arts_v2 și nu există în baza veche.`
+                              ? 'Această înregistrare nu există în baza veche.'
+                              : `Aceste ${extraInNewDb} înregistrări nu există în baza veche.`
                             }
                           </p>
-                        </div>                        {/* ✅ Afișează titlurile itemurilor în plus */}
+                        </div>
+                        
+                        {/* Buton ștergere - MEREU vizibil când sunt extra items */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteExtraRecords(table.id, stats.extra);
+                          }}
+                          disabled={loading}
+                          className="w-full px-3 py-2.5 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors flex items-center justify-center space-x-2 font-medium"
+                        >
+                          <i className="fas fa-trash-alt"></i>
+                          <span>Șterge {stats.extra} înregistrări extra</span>
+                        </button>
+
+                        {/* Lista de extra items */}
                         {stats.extraItems && Array.isArray(stats.extraItems) && stats.extraItems.length > 0 && (
-                          <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                          <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
                             <p className="text-xs text-blue-700 font-semibold mb-2">
                               <i className="fas fa-list mr-1"></i>
-                              Înregistrări în plus ({stats.extraItems.length}):
-                            </p>                            <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                              {stats.extraItems.map((item, index) => {
-                                // 🔍 Debug: log each item to see what we received
-                                console.log(`Extra item ${index}:`, item);
-                                
-                                // Ensure we have an ID (use index as fallback)
+                              Detalii ({Math.min(stats.extraItems.length, 50)} afișate):
+                            </p>
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                              {stats.extraItems.slice(0, 50).map((item, index) => {
                                 const itemId = item.id ?? index;
-                                
-                                // Get the display title - handle all possible field names
                                 const fullName = (item.first_name && item.last_name) ? `${item.first_name} ${item.last_name}` : null;
                                 const displayTitle = item.title || item.name || item.name_ro || 
-                                                    item.title_ro || item.full_name || 
-                                                    fullName ||
+                                                    item.title_ro || item.full_name || fullName ||
                                                     item.first_name || item.last_name;
-                                
-                                // Final display text
                                 const displayText = displayTitle && displayTitle.trim() 
                                   ? displayTitle 
                                   : item.id ? `ID: ${item.id}` : `Înregistrare ${index + 1}`;
-                                
                                 return (
-                                  <div 
-                                    key={itemId}
-                                    className="flex items-start space-x-2 text-xs bg-white p-2 rounded border border-blue-100"
-                                  >
+                                  <div key={itemId}
+                                    className="flex items-start space-x-2 text-xs bg-white p-2 rounded border border-blue-100">
                                     {item.id && (
-                                      <span className="text-blue-500 font-mono font-semibold min-w-[40px]">
-                                        #{item.id}
-                                      </span>
+                                      <span className="text-blue-500 font-mono font-semibold min-w-[40px]">#{item.id}</span>
                                     )}
-                                    <span className="text-gray-700 flex-1 break-words">
-                                      {displayText}
-                                    </span>
+                                    <span className="text-gray-700 flex-1 break-words">{displayText}</span>
                                   </div>
                                 );
                               })}
                             </div>
-                            {stats.extra > stats.extraItems.length && (
+                            {stats.extra > 50 && (
                               <p className="text-xs text-blue-600 mt-2 italic">
-                                ... și încă {stats.extra - stats.extraItems.length} mai multe
+                                ... și încă {(stats.extra - 50).toLocaleString('ro-RO')} mai multe
                               </p>
                             )}
                           </div>
@@ -534,37 +534,67 @@ const DatabaseSync = () => {
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-gray-900">
                   Control sincronizare
-                </h3>
-                {(() => {
-                  // Calculează numărul de tabele cu diferențe
+                </h3>                {(() => {
                   const tablesWithDifferences = availableTables.filter(table => {
                     const stats = syncStats.tables?.[table.id];
                     return stats && stats.missing > 0;
+                  });
+                  
+                  const tablesWithExtras = availableTables.filter(table => {
+                    const stats = syncStats.tables?.[table.id];
+                    return stats && stats.extra > 0;
                   });
                   
                   const allSelected = tablesWithDifferences.every(table => 
                     selectedTables.includes(table.id)
                   );
                   
-                  return tablesWithDifferences.length > 0 ? (
-                    <button
-                      onClick={selectAll}
-                      className="text-sm text-primary-600 hover:text-primary-700 font-medium flex items-center space-x-1"
-                    >
-                      <i className={`fas ${allSelected ? 'fa-check-square' : 'fa-square'} mr-1`}></i>
-                      <span>
-                        {allSelected 
-                          ? 'Deselectează toate' 
-                          : `Selectează toate (${tablesWithDifferences.length})`
-                        }
+                  if (tablesWithDifferences.length > 0) {
+                    return (
+                      <button
+                        onClick={selectAll}
+                        className="text-sm text-primary-600 hover:text-primary-700 font-medium flex items-center space-x-1"
+                      >
+                        <i className={`fas ${allSelected ? 'fa-check-square' : 'fa-square'} mr-1`}></i>
+                        <span>
+                          {allSelected 
+                            ? 'Deselectează toate' 
+                            : `Selectează toate (${tablesWithDifferences.length})`
+                          }
+                        </span>
+                      </button>
+                    );
+                  } else if (tablesWithExtras.length > 0) {
+                    return (
+                      <button
+                        onClick={() => {
+                          const extraTableIds = tablesWithExtras.map(t => t.id);
+                          const totalExtra = tablesWithExtras.reduce((sum, t) => {
+                            const stats = syncStats.tables?.[t.id];
+                            return sum + (stats?.extra || 0);
+                          }, 0);                          if (window.confirm(
+                            `Există ${totalExtra} înregistrări extra în ${extraTableIds.length} tabel(e).\n\n` +
+                            `Tabele: ${extraTableIds.join(', ')}\n\n` +
+                            `Vrei să le ștergi pentru paritate 1:1 cu baza veche?`
+                          )) {
+                            deleteExtraRecords(extraTableIds, totalExtra);
+                          }
+                        }}
+                        disabled={loading}
+                        className="text-sm text-red-600 hover:text-red-700 font-medium flex items-center space-x-1"
+                      >
+                        <i className="fas fa-exclamation-triangle mr-1"></i>
+                        <span>{tablesWithExtras.length} tabel(e) au înregistrări extra</span>
+                      </button>
+                    );
+                  } else {
+                    return (
+                      <span className="text-sm text-green-600 font-medium">
+                        <i className="fas fa-check-circle mr-1"></i>
+                        Toate tabelele sunt sincronizate
                       </span>
-                    </button>
-                  ) : (
-                    <span className="text-sm text-green-600 font-medium">
-                      <i className="fas fa-check-circle mr-1"></i>
-                      Toate tabelele sunt sincronizate
-                    </span>
-                  );
+                    );
+                  }
                 })()}
               </div>
 

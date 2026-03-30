@@ -1477,15 +1477,28 @@ class ApiAdapter {
   /**
    * Test connection to old database
    * @returns {Promise} Promise that resolves to connection test result
-   */
-  async testOldDatabaseConnection() {
+   */  async testOldDatabaseConnection() {
     try {
-      console.log('🔍 Testing connection to old database...');
       const response = await apiClient.get('/admin/sync/test-connection');
-      console.log('✅ Connection test successful');
       return response.data;
     } catch (error) {
-      console.error('❌ Error testing database connection:', error);
+      console.error('Error testing database connection:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete extra records from REDACTED_v2 that don't exist in REDACTED
+   * @param {Object} params - { tables: string[] }
+   */
+  async deleteExtraRecords({ tables }) {
+    try {
+      const response = await apiClient.post('/admin/sync/delete-extra', { tables }, {
+        timeout: 5 * 60 * 1000
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting extra records:', error);
       throw error;
     }
   }

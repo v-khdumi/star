@@ -167,11 +167,13 @@ class InstitutionService {
                 profileImageFromGallery,
                 ...rawInstitutionData 
             } = mappedData;
-            
-            // Clean data: convert empty strings to null
+              // Clean data: convert empty strings to null, skip undefined
             const institutionData = {};
             for (const [key, value] of Object.entries(rawInstitutionData)) {
-                if (value === '' || value === undefined) {
+                if (value === undefined) {
+                    continue;
+                }
+                if (value === '') {
                     institutionData[key] = null;
                 } else {
                     institutionData[key] = value;

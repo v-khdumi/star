@@ -116,20 +116,16 @@ const ProductionDetailPage = () => {
     const fetchProduction = async () => {
       setLoading(true);
       try {
-        const response = await apiClient.get(`/productions/${id}`);
-        const prodData = response.data?.data || response.data;
-        console.log('🎭 Production data loaded:', prodData);
+        const response = await apiClient.get(`/productions/${id}`);        const prodData = response.data?.data || response.data;
         setProduction(prodData);
 
         // Load gallery
         try {
           const galleryResponse = await apiClient.get(`/images/gallery/production/${id}`);
           const g = galleryResponse?.data;
-          let images = [];
-          if (g?.success && Array.isArray(g.images)) images = g.images;
+          let images = [];          if (g?.success && Array.isArray(g.images)) images = g.images;
           else if (Array.isArray(g)) images = g;
           else if (Array.isArray(g?.data)) images = g.data;
-          console.log('🎭 Gallery loaded:', images);
           setGallery(images);
         } catch (err) {
           console.warn('Could not load gallery:', err);
@@ -138,28 +134,16 @@ const ProductionDetailPage = () => {
         // Load related persons (cast, crew)
         try {
           const personsResponse = await apiClient.get(`/productions/${id}/persons`);
-          // Backend returns { success: true, persons: [...] }
           const persons = personsResponse.data?.persons || personsResponse.data?.data || personsResponse.data || [];
-          console.log('🎭 Related persons raw:', personsResponse.data);
-          console.log('🎭 Related persons parsed:', persons);
-          console.log('🎭 Is array?', Array.isArray(persons));
-          console.log('🎭 Length:', persons.length);
-          if (persons.length > 0) {
-            console.log('🎭 First person sample:', persons[0]);
-            console.log('🎭 Source types:', persons.map(p => p.source_type));
-          }
           setRelatedPersons(Array.isArray(persons) ? persons : []);
         } catch (err) {
           console.warn('Could not load related persons:', err);
-          console.error('Full error details:', err.response?.data || err);
         }
 
         // Load related work if work_id exists
         if (prodData?.work_id) {
           try {
-            const workResponse = await apiClient.get(`/works/${prodData.work_id}`);
-            const workData = workResponse.data?.data || workResponse.data;
-            console.log('🎭 Related work:', workData);
+            const workResponse = await apiClient.get(`/works/${prodData.work_id}`);            const workData = workResponse.data?.data || workResponse.data;
             setRelatedWork(workData);
           } catch (err) {
             console.warn('Could not load related work:', err);
@@ -169,9 +153,7 @@ const ProductionDetailPage = () => {
         // Load related institution if institution_id exists
         if (prodData?.institution_id) {
           try {
-            const instResponse = await apiClient.get(`/institutions/${prodData.institution_id}`);
-            const instData = instResponse.data?.data || instResponse.data;
-            console.log('🎭 Related institution:', instData);
+            const instResponse = await apiClient.get(`/institutions/${prodData.institution_id}`);            const instData = instResponse.data?.data || instResponse.data;
             setRelatedInstitution(instData);
           } catch (err) {
             console.warn('Could not load related institution:', err);
@@ -202,32 +184,23 @@ const ProductionDetailPage = () => {
   // Backend returns: source_type='cast' for actors, source_type='performance' for crew
   // cast_role contains the character name for actors
   const { cast, crew } = useMemo(() => {
-    console.log('🎭 Separating cast/crew from relatedPersons:', relatedPersons.length);
     const castMembers = [];
     const crewMembers = [];
     
     relatedPersons.forEach(person => {
-      console.log('👤 Processing person:', person.first_name, person.last_name, '- source_type:', person.source_type, '- role:', person.role);
-      
-      // Use source_type from backend to distinguish cast from crew
       if (person.source_type === 'cast') {
-        console.log('  ✅ Added to CAST');
         castMembers.push(person);
       } else {
-        // Also check role for 'actor' patterns as fallback
         const role = (person.role || person.role_type || person.function || '').toLowerCase();
         if (role.includes('actor') || role.includes('actri') || role.includes('interpret') || 
             person.cast_role || person.character_name || person.character) {
-          console.log('  ✅ Added to CAST (fallback)');
           castMembers.push(person);
         } else {
-          console.log('  ✅ Added to CREW');
           crewMembers.push(person);
         }
       }
     });
     
-    console.log('🎭 Final separation: CAST =', castMembers.length, ', CREW =', crewMembers.length);
     return { cast: castMembers, crew: crewMembers };
   }, [relatedPersons]);
 
@@ -354,10 +327,9 @@ const ProductionDetailPage = () => {
       breadcrumbs={breadcrumbs}
       hideTitle={true}
       headerActions={
-        <div className="flex gap-2">
-          {canManageContent() && (
+        <div className="flex gap-2">          {canManageContent() && (
             <Link
-              to={`/admin/spectacole/${id}/edit`}
+              to={`/spectacole/${id}/edit`}
               className="inline-flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
             >
               <i className="fas fa-edit mr-2"></i>

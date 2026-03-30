@@ -281,7 +281,7 @@ const InstitutionDetailPage = () => {
         <div className="flex gap-2">
           {canManageContent() && (
             <Link
-              to={`/admin/institutii/${id}/edit`}
+              to={`/institutii/${id}/edit`}
               className="inline-flex items-center px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors"
             >
               <i className="fas fa-edit mr-2"></i>

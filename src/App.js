@@ -248,38 +248,11 @@ function App() {
                     </a>
                   </div>
                 </div>
-              </div>            } />
-              {/* Explicit 404 route for redirects from apiClient */}
-            <Route path="/404" element={
-              <div>
-                <script>
-                  {console.log('🚨 App.js - 404 Route triggered:', {
-                    currentPath: window.location.pathname,
-                    currentUrl: window.location.href,
-                    referrer: document.referrer,
-                    timestamp: new Date().toISOString(),
-                    userAgent: navigator.userAgent
-                  })}
-                </script>
-                <NotFoundPage />
-              </div>
-            } />
+              </div>            } />              {/* Explicit 404 route for redirects from apiClient */}
+            <Route path="/404" element={<NotFoundPage />} />
             
             {/* Catch-all route for any unmatched paths */}
-            <Route path="*" element={
-              <div>
-                <script>
-                  {console.log('🚨 App.js - Catch-all Route (*) triggered:', {
-                    currentPath: window.location.pathname,
-                    currentUrl: window.location.href,
-                    referrer: document.referrer,
-                    timestamp: new Date().toISOString(),
-                    userAgent: navigator.userAgent
-                  })}
-                </script>
-                <NotFoundPage />
-              </div>
-            } />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>        </main>        <Footer />
         {/* Back to top button */}
         <BackToTop />

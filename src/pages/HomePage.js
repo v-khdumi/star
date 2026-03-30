@@ -6,9 +6,7 @@ import apiAdapter from '../services/apiAdapter';
 import homepageService from '../services/homepageService';
 import '../styles/homepage-modern.css';
 
-// BUILD VERSION: 2025-12-08-1800 - Fixed PUT /productions/:id route, performanceType filter, apiAdapter.createProduction call
-// Changes: Added missing PUT route for production updates, fixed create production API call
-const BUILD_VERSION = '2025-12-08-1800';
+const BUILD_VERSION = '2026-03-30';
 const HomePage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [homepageSettings, setHomepageSettings] = useState(null);

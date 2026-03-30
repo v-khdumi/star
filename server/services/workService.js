@@ -161,7 +161,7 @@ class WorkService {
             
             for (const [key, value] of Object.entries(workData)) {
                 // Convert empty strings to null (PostgreSQL doesn't accept '' for INTEGER fields)
-                if (value === '' || value === null || value === undefined) {
+                if (value === undefined) { continue; } if (value === '' || value === null) {
                     cleanedWorkData[key] = null;
                 } else if (integerFields.includes(key)) {
                     // Convert year/integer fields to proper integers
@@ -242,7 +242,7 @@ class WorkService {
             
             for (const [key, value] of Object.entries(workData)) {
                 // Convert empty strings to null (PostgreSQL doesn't accept '' for INTEGER fields)
-                if (value === '' || value === null || value === undefined) {
+                if (value === undefined) { continue; } if (value === '' || value === null) {
                     cleanedWorkData[key] = null;
                 } else if (integerFields.includes(key)) {
                     // Convert year/integer fields to proper integers

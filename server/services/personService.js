@@ -167,11 +167,14 @@ class PersonService {
                 variants,
                 ...rawPersonData 
             } = data;
-            
-            // Clean data: convert empty strings to null
+              // Clean data: convert empty strings to null, skip undefined values
             const personData = {};
             for (const [key, value] of Object.entries(rawPersonData)) {
-                if (value === '' || value === undefined) {
+                // Skip undefined values entirely - they were not sent by the client
+                if (value === undefined) {
+                    continue;
+                }
+                if (value === '') {
                     personData[key] = null;
                 } else {
                     personData[key] = value;

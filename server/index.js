@@ -90,6 +90,35 @@ async function initializeServer() {
     const client = await pool.connect();
     const dbResult = await client.query('SELECT current_database()');
     console.log(`✅ Connected to PostgreSQL database: ${dbResult.rows[0].current_database}`);
+    
+    // Fix auto-increment sequences for all main tables
+    try {
+      const tables = [
+        { table: '__person', seq: '__person_id_seq' },
+        { table: '__production', seq: '__production_id_seq' },
+        { table: '__work', seq: '__work_id_seq' },
+        { table: '__institution', seq: '__institution_id_seq' }
+      ];
+      for (const { table, seq } of tables) {
+        try {
+          await client.query(`SELECT setval('${seq}', COALESCE((SELECT MAX(id) FROM ${table}), 1))`);
+        } catch (e) {
+          // Sequence might not exist, try to create it
+          try {
+            await client.query(`CREATE SEQUENCE IF NOT EXISTS ${seq} OWNED BY ${table}.id`);
+            await client.query(`ALTER TABLE ${table} ALTER COLUMN id SET DEFAULT nextval('${seq}')`);
+            await client.query(`SELECT setval('${seq}', COALESCE((SELECT MAX(id) FROM ${table}), 1))`);
+            console.log(`  ✅ Created and synced sequence ${seq}`);
+          } catch (e2) {
+            console.warn(`  ⚠️ Could not fix sequence for ${table}: ${e2.message}`);
+          }
+        }
+      }
+      console.log('✅ Auto-increment sequences synced');
+    } catch (seqError) {
+      console.warn('⚠️ Could not sync sequences:', seqError.message);
+    }
+    
     client.release();
     
     // 🆕 Initialize production_arts_v2 pool for image retrieval
@@ -313,83 +342,8 @@ async function initializeServer() {
       }
     });
 
-    // 🧪 TEMPORARY TEST ENDPOINT: Verificare spectacole Centrul Replika
-    app.get('/api/test-replika', async (req, res) => {
-      console.log('🧪 TEST ENDPOINT: Verificare spectacole Centrul Replika');
-      
-      try {
-        // Query 1: Spectacole Replika (primele 10)
-        const replikaResult = await pool.query(`
-          SELECT 
-            id,
-            title,
-            premiere_date,
-            institution_name,
-            created_at,
-            updated_at
-          FROM productions
-          WHERE institution_name ILIKE '%replika%'
-          ORDER BY premiere_date DESC NULLS LAST
-          LIMIT 10;
-        `);
+    // 🧪 TEST ENDPOINT removed for production - was using wrong table name 'productions' instead of '__production'
 
-        // Query 2: Statistici generale
-        const statsResult = await pool.query(`
-          SELECT 
-            COUNT(*) as total_spectacole,
-            COUNT(CASE WHEN institution_name ILIKE '%replika%' THEN 1 END) as total_replika,
-            COUNT(CASE WHEN created_at > NOW() - INTERVAL '30 days' THEN 1 END) as adaugate_ultima_luna,
-            COUNT(CASE WHEN institution_name ILIKE '%replika%' AND created_at > NOW() - INTERVAL '30 days' THEN 1 END) as replika_ultima_luna
-          FROM productions;
-        `);
-
-        // Query 3: Ultimele 20 spectacole adăugate
-        const recentResult = await pool.query(`
-          SELECT 
-            id,
-            title,
-            institution_name,
-            premiere_date,
-            created_at
-          FROM productions
-          ORDER BY created_at DESC
-          LIMIT 20;
-        `);
-
-        // Construiește răspunsul
-        const response = {
-          success: true,
-          timestamp: new Date().toISOString(),
-          spectacole_replika: {
-            total: replikaResult.rowCount,
-            data: replikaResult.rows
-          },
-          statistici: statsResult.rows[0],
-          ultimele_adaugate: {
-            total: recentResult.rowCount,
-            data: recentResult.rows,
-            replika_in_ultimele_20: recentResult.rows.filter(r => 
-              r.institution_name && r.institution_name.toLowerCase().includes('replika')
-            ).length
-          }
-        };
-
-        console.log('✅ TEST COMPLET - Rezultate:');
-        console.log(`   Spectacole Replika: ${response.spectacole_replika.total}`);
-        console.log(`   Total spectacole: ${response.statistici.total_spectacole}`);
-        console.log(`   Replika în ultimele 20: ${response.ultimele_adaugate.replika_in_ultimele_20}`);
-
-        res.json(response);
-        
-      } catch (error) {
-        console.error('❌ Eroare test Replika:', error);
-        res.status(500).json({
-          success: false,
-          error: error.message,
-          stack: error.stack
-        });
-      }    });    console.log('🧪 TEST ENDPOINT /api/test-replika ÎNREGISTRAT!');
-    
     // ============================================================================
     // DATABASE MIGRATION ENDPOINT - Add tableaux column
     // ============================================================================

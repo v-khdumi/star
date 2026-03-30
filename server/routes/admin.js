@@ -4122,79 +4122,46 @@ router.get('/sync/analyze', async (req, res) => {
         const newIdsResult = await newDbClient.query(newIdsQuery);
         
         // Create a Set of new IDs for fast lookup
-        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));
-          // Find missing records (in old but not in new)
-        const missingRecords = oldIdsResult.rows.filter(r => !newIds.has(r[config.idField])).slice(0, 100);
+        const newIds = new Set(newIdsResult.rows.map(r => r[config.idField]));          // Find missing records (in old but not in new) - NO LIMIT
+        const missingRecords = oldIdsResult.rows.filter(r => !newIds.has(r[config.idField]));
         
         // Find extra records (in new but not in old)
         const oldIds = new Set(oldIdsResult.rows.map(r => r[config.idField]));
         const extraRecordsRaw = newIdsResult.rows.filter(r => !oldIds.has(r[config.idField]));
         
-        // 🔍 IMPORTANT: Filter out records where ID is null or all display fields are null
-        // These are "phantom" records that shouldn't be counted as extra
+        // 🔍 Filter out records where ID is null or all display fields are null
         const extraRecords = extraRecordsRaw.filter(r => {
-          // Must have a valid ID
-          if (!r[config.idField]) {
-            console.warn(`  ⚠️ Skipping extra record with null ID`);
-            return false;
-          }
-          
-          // Check if at least ONE display field has a non-null value
+          if (!r[config.idField]) return false;
           const hasAnyData = validDisplayFields.some(field => r[field] != null && r[field] !== '');
-          
-          if (!hasAnyData) {
-            console.warn(`  ⚠️ Skipping extra record ID ${r[config.idField]} - all display fields are null`);
-            return false;
-          }
-          
-          return true;
-        }).slice(0, 100);
+          return hasAnyData;
+        });
+          console.log(`  Found ${extraRecordsRaw.length} raw extra records, ${extraRecords.length} valid after filtering`);
         
-        console.log(`  Found ${extraRecordsRaw.length} raw extra records, ${extraRecords.length} valid after filtering`);
-          analysis.tables[key] = {
+        analysis.tables[key] = {
           oldDb: parseInt(oldCount.rows[0].count),
           newDb: parseInt(newCount.rows[0].count),
           missing: missingRecords.length,
-          missingItems: missingRecords.map(row => ({
+          missingItems: missingRecords.slice(0, 500).map(row => ({
             id: row[config.idField],
             ...validDisplayFields.reduce((acc, field) => {
               acc[field] = row[field];
               return acc;
             }, {})
-          })),          extra: extraRecords.length,
-          extraItems: extraRecords.map(row => {
-            const item = {
-              id: row[config.idField],
-              ...validDisplayFields.reduce((acc, field) => {
-                acc[field] = row[field];
-                return acc;
-              }, {})
-            };
-            // 🔍 Debug: log each extra item to see what we're sending
-            if (!item.id) {
-              console.warn(`  ⚠️ Extra record has no ID:`, row);
-            } else {
-              console.log(`  📋 Extra record ID ${item.id}:`, Object.keys(item).filter(k => k !== 'id' && item[k] != null).map(k => `${k}=${item[k]}`).join(', '));
-            }
-            return item;
-          }),
+          })),
+          extra: extraRecords.length,
+          extraItems: extraRecords.slice(0, 500).map(row => ({
+            id: row[config.idField],
+            ...validDisplayFields.reduce((acc, field) => {
+              acc[field] = row[field];
+              return acc;
+            }, {})
+          })),
           oldTableName: config.oldTable,
           newTableName: config.newTable
         };
         
         console.log(`  Old DB: ${analysis.tables[key].oldDb}, New DB: ${analysis.tables[key].newDb}`);
         console.log(`  Missing: ${analysis.tables[key].missing}, Extra: ${analysis.tables[key].extra}`);
-        
-        // 🔍 Debug: log extra items to see what we're sending to frontend
-        if (analysis.tables[key].extra > 0) {
-          console.log(`  📋 Extra items (first 3):`, 
-            analysis.tables[key].extraItems.slice(0, 3).map(item => ({
-              id: item.id,
-              hasId: !!item.id,
-              fields: Object.keys(item).filter(k => k !== 'id' && item[k] != null)
-            }))
-          );
-        }
         
       } catch (error) {
         console.error(`  ❌ Error analyzing ${key}:`, error.message);
@@ -4479,6 +4446,132 @@ router.post('/sync/execute', async (req, res) => {
       success: false,
       error: error.message
     });
+  }
+});
+
+// ============= DATABASE SYNC - DELETE EXTRA RECORDS =============
+/**
+ * POST /api/admin/sync/delete-extra
+ * Delete records from REDACTED_v2 that don't exist in REDACTED (old database)
+ * This ensures 1:1 parity between databases
+ */
+router.post('/sync/delete-extra', async (req, res) => {
+  const { tables } = req.body;
+  
+  console.log('🗑️ Starting deletion of extra records for tables:', tables);
+  
+  if (!tables || !Array.isArray(tables) || tables.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'No tables specified'
+    });
+  }
+  
+  let oldDbClient = null;
+  let newDbClient = null;
+  let oldPool = null;
+  
+  const results = {};
+  
+  try {
+    const { getTunnelPort, isTunnelActive } = require('../config/database');
+    const tunnelPort = getTunnelPort();
+    const useTunnel = isTunnelActive();
+    
+    const oldDbConfig = {
+      host: useTunnel ? '127.0.0.1' : (process.env.OLD_DB_HOST || process.env.DB_HOST),
+      port: useTunnel ? tunnelPort : parseInt(process.env.OLD_DB_PORT || process.env.DB_PORT || '5432'),
+      database: process.env.OLD_DB_NAME || 'REDACTED',
+      user: process.env.OLD_DB_USER || process.env.DB_USER,
+      password: process.env.OLD_DB_PASSWORD || process.env.DB_PASSWORD,
+      ssl: false,
+      connectionTimeoutMillis: 30000,
+      max: 5
+    };
+    
+    oldPool = new Pool(oldDbConfig);
+    oldDbClient = await oldPool.connect();
+    newDbClient = await pool.connect();
+    
+    const tableConfig = {
+      persons: { oldTable: 'postgis.__person', newTable: 'public.__person', idField: 'id' },
+      institutions: { oldTable: 'postgis.__institution', newTable: 'public.__institution', idField: 'id' },
+      productions: { oldTable: 'postgis.__production', newTable: 'public.__production', idField: 'id' },
+      works: { oldTable: 'postgis.__work', newTable: 'public.__work', idField: 'id' }
+    };
+    
+    for (const tableName of tables) {
+      const config = tableConfig[tableName];
+      if (!config) {
+        results[tableName] = { deleted: 0, error: `Unknown table: ${tableName}` };
+        continue;
+      }
+      
+      try {
+        // Get IDs from old database
+        const oldIdsResult = await oldDbClient.query(
+          `SELECT "${config.idField}" FROM ${config.oldTable}`
+        );
+        const oldIds = new Set(oldIdsResult.rows.map(r => r[config.idField]));
+        
+        // Get IDs from new database
+        const newIdsResult = await newDbClient.query(
+          `SELECT "${config.idField}" FROM ${config.newTable}`
+        );
+        
+        // Find extra IDs (in new but not in old)
+        const extraIds = newIdsResult.rows
+          .map(r => r[config.idField])
+          .filter(id => id != null && !oldIds.has(id));
+        
+        console.log(`  ${tableName}: Found ${extraIds.length} extra records to delete`);
+        
+        if (extraIds.length === 0) {
+          results[tableName] = { deleted: 0, message: 'No extra records' };
+          continue;
+        }
+        
+        // Delete in batches
+        let totalDeleted = 0;
+        const batchSize = 100;
+        
+        for (let i = 0; i < extraIds.length; i += batchSize) {
+          const batchIds = extraIds.slice(i, i + batchSize);
+          const placeholders = batchIds.map((_, idx) => `$${idx + 1}`).join(', ');
+          
+          const deleteResult = await newDbClient.query(
+            `DELETE FROM ${config.newTable} WHERE "${config.idField}" IN (${placeholders})`,
+            batchIds
+          );
+          totalDeleted += deleteResult.rowCount;
+        }
+        
+        results[tableName] = { deleted: totalDeleted, message: `Deleted ${totalDeleted} extra records` };
+        console.log(`  ✅ ${tableName}: Deleted ${totalDeleted} extra records`);
+        
+      } catch (tableError) {
+        console.error(`  ❌ Error deleting extras from ${tableName}:`, tableError.message);
+        results[tableName] = { deleted: 0, error: tableError.message };
+      }
+    }
+    
+    oldDbClient.release();
+    newDbClient.release();
+    await oldPool.end();
+    
+    res.json({
+      success: true,
+      data: { results },
+      message: 'Extra records deleted successfully'
+    });
+    
+  } catch (error) {
+    console.error('❌ Error deleting extra records:', error);
+    if (oldDbClient) oldDbClient.release();
+    if (newDbClient) newDbClient.release();
+    if (oldPool) { try { await oldPool.end(); } catch (e) { /* ignore */ } }
+    
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

@@ -43,7 +43,7 @@ module.exports = function(app) {
   app.use(
     '/health',
     createProxyMiddleware({
-      target: 'http://localhost:3001',
+      target: 'http://localhost:3002',
       changeOrigin: true,
       secure: false,
       logLevel: 'debug'

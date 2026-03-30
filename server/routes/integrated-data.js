@@ -1,6 +1,5 @@
 const express = require('express');
 const pool = require('../config/database');
-const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -38,8 +37,7 @@ router.get('/productions/:id/performances', async (req, res) => {
       WHERE production_id = $1
     `, [id]);
     
-    console.log(`✅ Found ${result.rows.length} performances for production ${id}`);
-    
+   
     res.json({
       success: true,
       data: result.rows,
@@ -80,19 +78,20 @@ router.get('/performances/calendar', async (req, res) => {
       LEFT JOIN __institution i ON h.institution_id = i.id
       WHERE 1=1
     `;
-    
-    const params = [];
+      const params = [];
     let paramIndex = 1;
     
     if (year) {
-      query += ` AND EXTRACT(YEAR FROM TO_DATE(p.code, 'YYYY-MM-DD')) = $${paramIndex}`;
-      params.push(year);
+      // 🔧 FIX: Use production's year columns instead of casting date strings
+      query += ` AND (prod.premiere_year = $${paramIndex} OR prod.year = $${paramIndex})`;
+      params.push(parseInt(year));
       paramIndex++;
     }
     
     if (month) {
-      query += ` AND EXTRACT(MONTH FROM TO_DATE(p.code, 'YYYY-MM-DD')) = $${paramIndex}`;
-      params.push(month);
+      // 🔧 FIX: Use production's premiere_month column instead of casting date strings
+      query += ` AND prod.premiere_month = $${paramIndex}`;
+      params.push(parseInt(month));
       paramIndex++;
     }
     
@@ -105,9 +104,8 @@ router.get('/performances/calendar', async (req, res) => {
     query += ` ORDER BY p.code ASC`;
     
     const result = await pool.query(query, params);
-    
-    console.log(`✅ Found ${result.rows.length} calendar performances`);
-    
+
+
     res.json({
       success: true,
       data: result.rows
@@ -135,11 +133,10 @@ router.get('/persons/:id/variants', async (req, res) => {
       SELECT 
         pv.*,
         p.first_name as main_first_name,
-        p.last_name as main_last_name
-      FROM __person_variant pv
+        p.last_name as main_last_name      FROM __person_variant pv
       LEFT JOIN __person p ON pv.person_id = p.id
       WHERE pv.person_id = $1
-      ORDER BY pv.rank ASC
+      ORDER BY pv."rank" ASC
     `, [id]);
     
     console.log(`✅ Found ${result.rows.length} variants for person ${id}`);
@@ -245,7 +242,6 @@ router.get('/institutions/:id/halls', async (req, res) => {
       ORDER BY h.name ASC
     `, [id]);
     
-    console.log(`✅ Found ${result.rows.length} halls for institution ${id}`);
     
     res.json({
       success: true,
@@ -301,16 +297,17 @@ router.get('/productions/:id/additional-images', async (req, res) => {
     
     console.log(`🖼️ Getting additional images for production: ${id}`);
     
+    // NOTA: PostgreSQL 10 interpretează "rank" ca funcție, folosim subquery
     const result = await pool.query(`
       SELECT 
-        pi.*,
+        pi_sub.*,
         f.filename_download,
         f.type as mime_type,
         f.filesize
-      FROM __production_image pi
-      LEFT JOIN directus_files f ON pi.image_id = f.id
-      WHERE pi.production_id = $1
-      ORDER BY pi.position ASC, pi.rank ASC
+      FROM (SELECT id, production_id, image_id, title, description, COALESCE("rank", 0) as image_rank FROM __production_image) pi_sub
+      LEFT JOIN directus_files f ON pi_sub.image_id = f.id
+      WHERE pi_sub.production_id = $1
+      ORDER BY pi_sub.image_rank DESC, pi_sub.id ASC
     `, [id]);
     
     console.log(`✅ Found ${result.rows.length} additional images for production ${id}`);
@@ -336,16 +333,17 @@ router.get('/institutions/:id/additional-images', async (req, res) => {
     
     console.log(`🖼️ Getting additional images for institution: ${id}`);
     
+    // NOTA: PostgreSQL 10 interpretează "rank" ca funcție, folosim subquery
     const result = await pool.query(`
       SELECT 
-        ii.*,
+        ii_sub.*,
         f.filename_download,
         f.type as mime_type,
         f.filesize
-      FROM __institution_image ii
-      LEFT JOIN directus_files f ON ii.image_id = f.id
-      WHERE ii.institution_id = $1
-      ORDER BY ii.position ASC, ii.rank ASC
+      FROM (SELECT id, institution_id, image_id, title, description, COALESCE("rank", 0) as image_rank FROM __institution_image) ii_sub
+      LEFT JOIN directus_files f ON ii_sub.image_id = f.id
+      WHERE ii_sub.institution_id = $1
+      ORDER BY ii_sub.image_rank DESC, ii_sub.id ASC
     `, [id]);
     
     console.log(`✅ Found ${result.rows.length} additional images for institution ${id}`);
@@ -373,21 +371,36 @@ router.get('/persons/:id/performance-history', async (req, res) => {
     const { limit = 100, page = 1 } = req.query;
     const offset = (page - 1) * limit;
     
-    console.log(`👤 Getting performance history for person: ${id}`);
-    
-    const result = await pool.query(`
+    console.log(`👤 Getting performance history for person: ${id}`);    const result = await pool.query(`
       SELECT 
-        perf.*,
+        perf.id,
+        perf.production_id,
+        perf.performer_id,
+        perf.type_id,
+        perf.rank,
         prod.title as production_title,
         prod.premiere_date,
+        prod.institution_id,
         i.name as institution_name,
-        pt.name as performance_type_name
+        sp.play_date as performance_date,
+        sp.play_year,
+        sp.play_month,
+        pt.name as performance_type_name,
+        pt.name as type_name
       FROM __performance perf
       LEFT JOIN __production prod ON perf.production_id = prod.id
       LEFT JOIN __institution i ON prod.institution_id = i.id
-      LEFT JOIN __performance_type pt ON perf.type_id = pt.id
+      LEFT JOIN __performance_type pt ON perf.type_id = pt.id      LEFT JOIN __stage_play sp ON sp.production_id = prod.id
       WHERE perf.performer_id = $1
-      ORDER BY prod.premiere_date DESC, perf.id DESC
+      ORDER BY 
+        COALESCE(
+          CASE WHEN sp.play_date ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN sp.play_date::date ELSE NULL END,
+          CASE WHEN prod.premiere_date ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN prod.premiere_date::date ELSE NULL END,
+          prod.premiere_year::text,
+          prod.year::text
+        ) DESC NULLS LAST,
+        perf.rank ASC,
+        perf.id DESC
       LIMIT $2 OFFSET $3
     `, [id, limit, offset]);
     
@@ -438,11 +451,10 @@ router.get('/works/:id/performance-history', async (req, res) => {
         pv.last_name as variant_last_name,
         pt.name as performance_type_name
       FROM __work_performance wp
-      LEFT JOIN __person p ON wp.performer_id = p.id
-      LEFT JOIN __person_variant pv ON wp.variant_id = pv.id
+      LEFT JOIN __person p ON wp.performer_id = p.id      LEFT JOIN __person_variant pv ON wp.variant_id = pv.id
       LEFT JOIN __performance_type pt ON wp.type_id = pt.id
       WHERE wp.work_id = $1
-      ORDER BY wp.rank ASC, wp.id DESC
+      ORDER BY wp."rank" ASC, wp.id DESC
       LIMIT $2 OFFSET $3
     `, [id, limit, offset]);
     
@@ -521,9 +533,6 @@ router.get('/statistics/performances', async (req, res) => {
   }
 });
 
-module.exports = router;
-
-
 // ============= BIBLIOTECA DIGITALA REFERENCES =============
 
 // Get references from database for a production
@@ -533,7 +542,7 @@ router.get('/productions/:id/references', async (req, res) => {
   try {
     const { id } = req.params;
     
-    console.log('Getting references for production:', id);
+    console.log(`📚 Getting references for production: ${id}`);
     
     // Get references from __production_reference table
     const result = await client.query(
@@ -541,7 +550,7 @@ router.get('/productions/:id/references', async (req, res) => {
       [id]
     );
     
-    console.log('Found references in database:', result.rows.length);
+    console.log(`✅ Found ${result.rows.length} references in database`);
     
     res.json({
       success: true,
@@ -549,7 +558,7 @@ router.get('/productions/:id/references', async (req, res) => {
     });
     
   } catch (error) {
-    console.error('Error in references endpoint:', error);
+    console.error('❌ Error in references endpoint:', error);
     res.status(500).json({
       success: false,
       error: 'Failed to fetch references'
@@ -558,6 +567,5 @@ router.get('/productions/:id/references', async (req, res) => {
     client.release();
   }
 });
-
 
 module.exports = router;

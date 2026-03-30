@@ -21,9 +21,21 @@ services:
       # Application Configuration
       - PORT=8081
       - BACKEND_PORT=8081
-      
-      # Security
+        # Security
       - JWT_SECRET=REDACTED
+      
+      # AI Configuration (Azure OpenAI)
+      - AZURE_OPENAI_ENDPOINT=
+      - AZURE_OPENAI_DEPLOYMENT=gpt-4.1-nano
+      - AZURE_OPENAI_KEY=REDACTED
+      - AZURE_OPENAI_API_VERSION=2024-02-15-preview
+      
+      # Admin Credentials
+      - DEFAULT_ADMIN_EMAIL=admin@star.cimec.ro
+      - DEFAULT_ADMIN_PASSWORD=REDACTED
+      
+      # SSH Tunnel - disabled in production (DB is local)
+      - USE_SSH_TUNNEL=false
       
       # File Upload Configuration
       - MAX_FILE_SIZE=10485760

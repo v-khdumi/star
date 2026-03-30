@@ -3513,7 +3513,7 @@ router.put('/productions/:id', authenticateToken, requireeditor, async (req, res
 
 // PUT /productions/:id/cast - Update cast roles for a production
 // Handles both __cast (actors with character roles) and __performance (creative team)
-router.put('/productions/:id/cast', async (req, res) => {
+router.put('/productions/:id/cast', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     const { cast } = req.body;
@@ -3742,6 +3742,34 @@ router.post('/productions/:id/add-cast', authenticateToken, requireeditor, async
       error: 'Failed to add cast member',
       details: error.message
     });
+  }
+});
+
+// DELETE /productions/:id - Ștergere producție
+router.delete('/productions/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { id } = req.params;
+    console.log(`🗑️ Deleting production ${id}`);
+    
+    // Delete related records first
+    await pool.query('DELETE FROM __performance WHERE production_id = $1', [id]);
+    await pool.query('DELETE FROM __cast WHERE production_id = $1', [id]);
+    
+    // Try to delete from junction tables (may not exist)
+    try { await pool.query('DELETE FROM __production_work WHERE production_id = $1', [id]); } catch(e) { /* ignore */ }
+    try { await pool.query('DELETE FROM __bibliography_entry WHERE production_id = $1', [id]); } catch(e) { /* ignore */ }
+    
+    const result = await pool.query('DELETE FROM __production WHERE id = $1 RETURNING id, title', [id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Production not found' });
+    }
+    
+    console.log(`✅ Deleted production ${id}: ${result.rows[0].title}`);
+    res.json({ success: true, data: result.rows[0], message: 'Production deleted successfully' });
+  } catch (error) {
+    console.error('❌ Error deleting production:', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -4501,83 +4529,7 @@ router.get('/persons', optionalAuth, async (req, res) => {
   }
 });
 
-// GET /persons/search - Search persons for autocomplete with pagination
-// ⚠️ MUST come BEFORE /persons/:id to avoid "search" being treated as ID
-router.get('/persons/search', async (req, res) => {
-  const { q, limit = 20, offset = 0 } = req.query;
-  const limitNum = Math.min(parseInt(limit) || 20, 100); // Max 100
-  const offsetNum = parseInt(offset) || 0;
-  
-  console.log(`🔍 GET /persons/search: "${q}" (limit: ${limitNum}, offset: ${offsetNum})`);
-  
-  try {
-    const pool = getPool();
-    
-    if (!q || q.trim() === '') {
-      // Return recent persons if no search term - with pagination
-      const result = await pool.query(`
-        SELECT id, first_name, last_name, birth_year, profession, image_url
-        FROM __person
-        ORDER BY updated_at DESC NULLS LAST, created_at DESC
-        LIMIT $1 OFFSET $2
-      `, [limitNum, offsetNum]);
-      
-      // Get total count for pagination info
-      const countResult = await pool.query(`SELECT COUNT(*) FROM __person`);
-      const total = parseInt(countResult.rows[0].count);
-      
-      return res.json({ 
-        success: true, 
-        data: result.rows,
-        total,
-        limit: limitNum,
-        offset: offsetNum,
-        hasMore: offsetNum + result.rows.length < total
-      });
-    }
-    
-    const searchTerm = `%${q.toLowerCase()}%`;
-    const result = await pool.query(`
-      SELECT id, first_name, last_name, birth_year, profession, image_url
-      FROM __person
-      WHERE 
-        LOWER(first_name) LIKE $1 OR
-        LOWER(last_name) LIKE $1 OR
-        LOWER(first_name || ' ' || last_name) LIKE $1
-      ORDER BY 
-        CASE 
-          WHEN LOWER(last_name) LIKE $2 THEN 1
-          WHEN LOWER(first_name) LIKE $2 THEN 2
-          ELSE 3
-        END,
-        last_name, first_name
-      LIMIT $3 OFFSET $4
-    `, [searchTerm, `${q.toLowerCase()}%`, limitNum, offsetNum]);
-    
-    // Get total count for search results
-    const countResult = await pool.query(`
-      SELECT COUNT(*) FROM __person
-      WHERE 
-        LOWER(first_name) LIKE $1 OR
-        LOWER(last_name) LIKE $1 OR
-        LOWER(first_name || ' ' || last_name) LIKE $1
-    `, [searchTerm]);
-    const total = parseInt(countResult.rows[0].count);
-    
-    console.log(`✅ Found ${result.rows.length} persons (total: ${total})`);
-    res.json({ 
-      success: true, 
-      data: result.rows,
-      total,
-      limit: limitNum,
-      offset: offsetNum,
-      hasMore: offsetNum + result.rows.length < total
-    });
-  } catch (error) {
-    console.error('❌ Error searching persons:', error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-});
+// NOTE: /persons/search route is already defined above (line ~3840), removed duplicate here
 
 // GET /persons/:id - Persoană specifică (cu variante nume, prestații, video-uri)
 router.get('/persons/:id', async (req, res) => {
@@ -5055,171 +5007,36 @@ router.post('/persons/legacy', authenticateToken, requireeditor, async (req, res
 router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
-    console.log('📝 Updating person:', id, 'with data:', req.body);
-    console.log('👤 User updating person:', {
-      id: req.user.id,
-      email: req.user.email,
-      role: req.user.role,
-      institution_id: req.user.institution_id    });    const {
-      first_name,
-      last_name,
-      qualification,
-      profession,
-      main_profession,
-      birth_date,
-      death_date,
-      biography,
-      description,
-      nationality,
-      country_id,
-
-    } = req.body;
-
-    // Check for potential duplicates (excluding current person)
-    if (first_name && last_name) {
-      const duplicateCheckQuery = `
-        SELECT p.*, c.name as country_name
-        FROM __person p
-        LEFT JOIN __country c ON p.country_id = c.id
-        WHERE p.first_name ILIKE $1 AND p.last_name ILIKE $2 AND p.id != $3
-      `;
-      
-      const duplicateResult = await pool.query(duplicateCheckQuery, [first_name, last_name, id]);
-      
-      if (duplicateResult.rows.length > 0) {
-        // Build dates string for comparison
-        let datesStringForCheck = '';        if (birth_date && death_date) {
-          const birthYear = new Date(birth_date).getFullYear();
-          const deathYear = new Date(death_date).getFullYear();
-          datesStringForCheck = `${birthYear} - ${deathYear}`;
-        } else if (birth_date) {
-          const birthYear = new Date(birth_date).getFullYear();
-          datesStringForCheck = `${birthYear} - `;
-        }
-        
-        // Check for contextual matches (same dates, profession, or country)
-        const potentialDuplicates = duplicateResult.rows.filter(existingPerson => {
-          const sameOrSimilarDates = existingPerson.dates && datesStringForCheck && 
-            (existingPerson.dates === datesStringForCheck || 
-             datesStringForCheck.includes(existingPerson.dates.split(' - ')[0]));
-          
-          const sameProfession = existingPerson.qualifier && (profession || qualification) &&
-            existingPerson.qualifier.toLowerCase().includes((profession || qualification).toLowerCase());
-          
-          const sameCountry = existingPerson.country_id && country_id &&
-            existingPerson.country_id === country_id;
-          
-          return sameOrSimilarDates || sameProfession || sameCountry;
-        });
-        
-        if (potentialDuplicates.length > 0) {
-          return res.status(409).json({
-            success: false,
-            error: 'Possible duplicate person detected during update',
-            message: 'Modificările propuse ar crea o duplicare cu o persoană existentă în baza de date.',
-            duplicates: potentialDuplicates.map(dup => ({
-              id: dup.id,
-              name: `${dup.first_name} ${dup.last_name}`,
-              dates: dup.dates,
-              profession: dup.qualifier,
-              country: dup.country_name,
-              biography: dup.biography ? dup.biography.substring(0, 100) + '...' : null
-            })),
-            suggestion: 'Verificați dacă această persoană există deja în sistem sau modificați datele pentru a le diferenția.'
-          });
-        }      }
-    }    // Build dates string from available data
-    let datesString = '';
-    if (birth_date && death_date) {
-      const birthYear = new Date(birth_date).getFullYear();
-      const deathYear = new Date(death_date).getFullYear();
-      datesString = `${birthYear} - ${deathYear}`;
-    } else if (birth_date) {
-      const birthYear = new Date(birth_date).getFullYear();
-      datesString = `${birthYear} - `;
+    
+    const person = await PersonService.update(id, req.body);
+    
+    if (!person) {
+      return res.status(404).json({ success: false, error: 'Person not found' });
     }
-
-    // Map profession/qualification to qualifier field
-    const qualifierValue = profession || qualification || '';
-
-    // Use biography or description for biography field
-    const biographyValue = biography || description || '';
-
-    // Map country 
-    let countryIdValue = country_id;
-    if (!countryIdValue && nationality) {
-      const countryMapping = {
-        'Română': 122,
-        'România': 122,
-        'Romanian': 122,
-        'Germană': 45,
-        'Germania': 45,
-        'Franceză': 75,
-        'Franța': 75,
-        'Italiană': 108,
-        'Italia': 108
-      };      countryIdValue = countryMapping[nationality] || null;
-    }    // Set actor flag based on profession
-    const effectiveProfession = main_profession || profession;
-    const actorFlag = Boolean(effectiveProfession && effectiveProfession.toLowerCase().includes('actor'));
-    console.log('🎭 Actor flag calculation:', {
-      profession: effectiveProfession,
-      professionType: typeof effectiveProfession,
-      professionLength: effectiveProfession ? effectiveProfession.length : 'null/undefined',
-      actorFlag: actorFlag,
-      actorFlagType: typeof actorFlag
-    });    // Update person - only use columns that exist in __person table
-    const updateQuery = `
-      UPDATE __person SET
-        first_name = $1,
-        last_name = $2,
-        dates = $3,
-        qualifier = $4,
-        country_id = $5,
-        biography = $6,
-        actor = $7,
-        updated_at = NOW()
-      WHERE id = $8
-      RETURNING *
-    `;    const values = [
-      first_name,
-      last_name,
-      datesString,
-      qualifierValue,
-      countryIdValue,
-      biographyValue,
-      actorFlag,
-      id
-    ];
-
-    const result = await pool.query(updateQuery, values);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false,
-        error: 'Person not found' 
-      });
-    }
-
-    console.log('✅ Person updated successfully:', id);
-
+    
     res.json({
       success: true,
-      data: result.rows[0],
+      data: person,
       message: 'Person updated successfully'
     });
 
   } catch (error) {
     console.error('❌ Error updating person:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message 
-    });
+    
+    if (error.message && error.message.includes('duplicate')) {
+      return res.status(409).json({
+        success: false,
+        error: error.message,
+        duplicates: error.duplicates || []
+      });
+    }
+    
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
 // DELETE /persons/:id - Ștergere persoană
-router.delete('/persons/:id', async (req, res) => {
+router.delete('/persons/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -6211,90 +6028,23 @@ router.post('/institutions/legacy', authenticateToken, requireeditor, async (req
 // PUT /institutions/:id - Actualizare instituție
 router.put('/institutions/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
-    const { id } = req.params;    const {
-      name,
-      description,
-      description_en,
-      type_id,
-      city,
-      county,
-      address,
-      telephone,
-      email,
-      website,
-      facebook,
-      instagram,
-      youtube,
-      twitter,
-      image_url,
-      is_public,
-      latitude,
-      longitude,
-      founded,
-      dissolved,
-      wikipedia_url,
-      digital_library_url
-    } = req.body;
+    const { id } = req.params;
 
-    console.log('🏛️ Updating institution:', id, 'with data:', req.body);    const updateQuery = `
-      UPDATE __institution SET
-        name = $2,
-        description = $3,
-        description_en = $4,
-        type_id = $5,
-        city = $6,
-        county = $7,
-        address = $8,
-        telephone = $9,
-        email = $10,
-        website = $11,
-        facebook_url = $12,
-        instagram_url = $13,
-        youtube_url = $14,
-        twitter_url = $15,
-        image_url = $16,
-        is_public = $17,
-        latitude = $18,
-        longitude = $19,
-        founded_year = $20,
-        closed_year = $21,
-        wikipedia_url = $22,
-        digital_library_url = $23,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
-      RETURNING *
-    `;
-
-    const values = [
-      id, name, description, description_en, type_id, city, county, address,
-      telephone, email, website, facebook, instagram, youtube, twitter,
-      image_url, is_public, latitude, longitude, founded, dissolved,
-      wikipedia_url, digital_library_url
-    ];
-
-    const result = await pool.query(updateQuery, values);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false,
-        error: 'Institution not found' 
-      });
+    const institution = await InstitutionService.update(id, req.body);
+    
+    if (!institution) {
+      return res.status(404).json({ success: false, error: 'Institution not found' });
     }
-
-    console.log('✅ Institution updated successfully:', id);
 
     res.json({
       success: true,
-      data: result.rows[0],
+      data: institution,
       message: 'Institution updated successfully'
     });
 
   } catch (error) {
     console.error('❌ Error updating institution:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message 
-    });
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 
@@ -7227,125 +6977,29 @@ router.post('/works/legacy', authenticateToken, requireeditor, async (req, res) 
 });
 
 // PUT /works/:id - Actualizare lucrare
-router.put('/works/:id', async (req, res) => {  try {
+router.put('/works/:id', authenticateToken, requireeditor, async (req, res) => {
+  try {
     const { id } = req.params;
-    const {
-      name_ro,
-      name_original,
-      category_id,
-      description,
-      description_en,
-      short_desc,
-      short_desc_en,
-      genre,
-      language,
-      year_written,
-      publication_year,
-      publication_place,
-      publisher,
-      isbn,
-      pages,
-      composer,           // 🎵 Music category: composer
-      librettist,         // 🎵 Music category: librettist
-      image_url,
-      wikipedia_url,
-      website_url,
-      goodreads_url,
-      historical_context,
-      literary_analysis,
-      reception_impact,
-      notable_quotes,
-      authors = []
-    } = req.body;    // Update work
-    const updateQuery = `
-      UPDATE __work SET
-        name_ro = $1,
-        name_original = $2,
-        category_id = $3,
-        description = $4,
-        description_en = $5,
-        short_desc = $6,
-        short_desc_en = $7,
-        genre = $8,
-        language = $9,
-        year_written = $10,
-        publication_year = $11,
-        publication_place = $12,
-        publisher = $13,
-        isbn = $14,
-        pages = $15,
-        composer = $16,
-        librettist = $17,
-        image_url = $18,
-        wikipedia_url = $19,
-        website_url = $20,
-        goodreads_url = $21,
-        historical_context = $22,
-        literary_analysis = $23,
-        reception_impact = $24,
-        notable_quotes = $25,
-        bibliography = $26,
-        updated_at = NOW()
-      WHERE id = $27
-      RETURNING *
-    `;
 
-    const values = [
-      name_ro, name_original, category_id, description, description_en,
-      short_desc, short_desc_en, genre, language, year_written,
-      publication_year, publication_place, publisher, isbn, pages,
-      composer, librettist,  // 🎵 New fields for Music category
-      image_url, wikipedia_url, website_url, goodreads_url,
-      historical_context, literary_analysis, reception_impact, notable_quotes,
-      req.body.bibliography,
-      id
-    ];
-
-    const result = await pool.query(updateQuery, values);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false,
-        error: 'Work not found' 
-      });
+    const work = await WorkService.update(id, req.body);
+    
+    if (!work) {
+      return res.status(404).json({ success: false, error: 'Work not found' });
     }
-
-    // Update authors
-    if (authors && authors.length > 0) {
-      // Remove existing authors
-      await pool.query('DELETE FROM __work_author WHERE work_id = $1', [id]);
-      
-      // Insert new authors
-      for (let i = 0; i < authors.length; i++) {
-        const author = authors[i];
-        if (author.person_id) {
-          await pool.query(
-            'INSERT INTO __work_author (work_id, author_id, role) VALUES ($1, $2, $3)',
-            [id, author.person_id, author.role || 'Autor']
-          );
-        }
-      }
-    }
-
-    console.log('✅ Work updated successfully:', id);
 
     res.json({
       success: true,
-      data: result.rows[0],
+      data: work,
       message: 'Work updated successfully'
     });
 
   } catch (error) {
     console.error('❌ Error updating work:', error);
-    res.status(500).json({ 
-      success: false,
-      error: error.message 
-    });
-  }
+    res.status(500).json({ success: false, error: error.message });  }
 });
 
 // DELETE /works/:id - Ștergere lucrare
-router.delete('/works/:id', async (req, res) => {
+router.delete('/works/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     

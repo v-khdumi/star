@@ -224,7 +224,7 @@ const WorkDetailPage = () => {
         <div className="flex gap-2">
           {canManageContent() && (
             <Link
-              to={`/admin/lucrari/${id}/edit`}
+              to={`/lucrari/${id}/edit`}
               className="inline-flex items-center px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
             >
               <i className="fas fa-edit mr-2"></i>

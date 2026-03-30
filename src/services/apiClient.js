@@ -5,52 +5,34 @@ import axios from 'axios';
 const getAuthToken = () => {
   try {
     if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
-      console.log('🚫 getAuthToken: No window or localStorage available');
       return null;
     }
     
-    // Try to get token from userData first (new format)
     const userData = localStorage.getItem('userData');
-    console.log('🔍 getAuthToken: Raw userData from localStorage:', userData);
     
     if (userData && userData !== 'null' && userData !== 'undefined') {
       try {
         const tokenData = JSON.parse(userData);
-        console.log('🔍 getAuthToken: Parsed tokenData:', { hasToken: !!tokenData.token, tokenType: typeof tokenData.token });
-        
         if (tokenData.token && typeof tokenData.token === 'string') {
-          console.log('✅ getAuthToken: Valid token found:', `${tokenData.token.substring(0, 20)}...`);
           return tokenData.token;
-        } else {
-          console.log('❌ getAuthToken: Token is invalid or not a string');
         }
       } catch (e) {
-        console.warn('❌ Error parsing userData, trying fallback:', e);
+        console.warn('Error parsing userData:', e);
       }
-    } else {
-      console.log('❌ getAuthToken: No userData in localStorage or it\'s null/undefined');
     }
     
-    // Fallback to old format (for backward compatibility)
     const directToken = localStorage.getItem('token');
-    console.log('🔍 getAuthToken: Direct token fallback:', directToken ? `${directToken.substring(0, 20)}...` : 'null');
-    
     if (directToken && directToken !== 'null' && directToken !== 'undefined') {
-      console.log('✅ getAuthToken: Using direct token fallback');
       return directToken;
     }
     
-    console.log('❌ getAuthToken: No valid token found anywhere');
     return null;
   } catch (error) {
-    console.error('❌ Error getting auth token:', error);
-    // Clear corrupted data
+    console.error('Error getting auth token:', error);
     try {
       localStorage.removeItem('userData');
       localStorage.removeItem('token');
-    } catch (e) {
-      console.error('❌ Error clearing localStorage:', e);
-    }
+    } catch (e) { /* silent */ }
     return null;
   }
 };
@@ -81,12 +63,7 @@ const apiClient = axios.create({
   },
 });
 
-// Log the API base URL for debugging
-console.log('🌐 API Client initialized with base URL:', getApiBaseUrl(), {
-  environment: process.env.NODE_ENV,
-  explicitApiUrl: process.env.REACT_APP_API_URL,
-  currentOrigin: typeof window !== 'undefined' ? window.location.origin : 'unknown'
-});
+// API Client initialized
 
 // List of auth endpoints that should not trigger redirects
 const AUTH_ENDPOINTS = [
