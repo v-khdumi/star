@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import WorkForm from '../components/works/WorkForm';
 import ProfileModal from '../components/works/ProfileModal';
@@ -14,21 +14,9 @@ import externalImageService from '../services/externalImageService';
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const WorksPage = () => {
-  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  const { isEditor, canManageContent, canEditContent, getUserInstitution } = useAuth();
   const { handleFormSubmission } = useContentApproval();
   
-  // Helper function to normalize text for search (remove diacritics)
-  const normalizeText = (text) => {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
-      .replace(/ă/g, 'a')
-      .replace(/â/g, 'a')
-      .replace(/î/g, 'i')
-      .replace(/ș/g, 's')
-      .replace(/ț/g, 't');
-  };
   // State for works and filters
   const [works, setWorks] = useState([]);
   const [authors, setAuthors] = useState([]);
@@ -111,7 +99,9 @@ const WorksPage = () => {
     };
     fetchOptions();
   }, []);  // Define fetchWorks function
+  const requestId = useRef(0);
   const fetchWorks = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -120,7 +110,7 @@ const WorksPage = () => {
       const editorFilters = { ...filters };
       
       // If user is authenticated and is a editor (not admin), filter by their institution
-      if (user && user.role === 'editor') {
+      if (isEditor()) {
         const userInstitution = getUserInstitution();
         if (userInstitution) {
           editorFilters.institutionId = userInstitution;
@@ -130,44 +120,35 @@ const WorksPage = () => {
 
       // Try to load from API (Express backend)
       const apiData = await apiAdapter.getWorks({
-        limit: 10000, // Load more records to show real data
+        page: currentPage,
+        limit: itemsPerPage,
         sort,
         ...editorFilters
       });
+      if (id !== requestId.current) return;
       
       if (apiData && apiData.success && apiData.data) {
-        console.log('✅ Successfully loaded from API:', apiData.data.length, 'works');
-        console.log('✅ Total count from pagination:', apiData.pagination?.total || apiData.data.length);
-        
-        let filteredWorks = [...apiData.data];
-        
-        // Apply client-side filtering if needed (for search with diacritics)
-        if (filters.title && filters.title.trim()) {
-          const searchTerm = normalizeText(filters.title.trim());
-          filteredWorks = filteredWorks.filter(work => {
-            const workTitle = normalizeText(work.title || '');
-            return workTitle.includes(searchTerm);
-          });
-        }
-        
-        setWorks(filteredWorks);
-        setTotal(apiData.pagination?.total || filteredWorks.length);
-        console.log(`✅ Set ${filteredWorks.length} works`);
+        setWorks(apiData.data);
+        setTotal(apiData.pagination.total);
       } else {
         console.warn('⚠️ No data received from API');
         setWorks([]);
         setTotal(0);
       }
     } catch (err) {
+      if (id !== requestId.current) return;
       console.error('❌ Error fetching works:', err);
       setError('Eroare la încărcarea lucrărilor.');
       setWorks([]);
-      setTotal(0);    }
-    setLoading(false);
-  }, [filters, sort, user, getUserInstitution]);
+      setTotal(0);
+    } finally {
+      if (id === requestId.current) setLoading(false);
+    }
+  }, [filters, sort, currentPage, itemsPerPage, isEditor, getUserInstitution]);
   // Fetch works when filters/sort change
   useEffect(() => {
     fetchWorks();
+    return () => { requestId.current++; };
   }, [fetchWorks]);
 
   // Handlers
@@ -333,7 +314,7 @@ const WorksPage = () => {
               {filters.title && (
                 <button
                   type="button"
-                  onClick={() => setFilters({ ...filters, title: '' })}
+                  onClick={() => handleFilterChange({ target: { name: 'title', value: '' } })}
                   className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   <i className="fas fa-times text-xs"></i>
@@ -445,8 +426,6 @@ const WorksPage = () => {
                         value={filters.year}
                         onChange={handleFilterChange}
                         placeholder="ex. 1950"
-                        min="1800"
-                        max="2024"
                         className="w-full text-sm border border-gray-300 rounded-md px-2 py-2 bg-white focus:ring-1 focus:ring-primary-500 focus:border-primary-500"                      />
                     </div>
 
@@ -548,7 +527,7 @@ const WorksPage = () => {
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
-                          onClick={() => setSort('titleAsc')}
+                          onClick={() => { setSort('titleAsc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'titleAsc'
                               ? 'bg-primary-600 text-white'
@@ -559,7 +538,7 @@ const WorksPage = () => {
                           A-Z
                         </button>
                         <button
-                          onClick={() => setSort('titleDesc')}
+                          onClick={() => { setSort('titleDesc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'titleDesc'
                               ? 'bg-primary-600 text-white'
@@ -570,7 +549,7 @@ const WorksPage = () => {
                           Z-A
                         </button>
                         <button
-                          onClick={() => setSort('recentlyAdded')}
+                          onClick={() => { setSort('recentlyAdded'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'recentlyAdded'
                               ? 'bg-primary-600 text-white'
@@ -625,10 +604,7 @@ const WorksPage = () => {
                         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
                         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       }`}>
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage;
-                          const endIndex = startIndex + itemsPerPage;
-                          return works.slice(startIndex, endIndex).map((work) => (
+                        {works.map((work) => (
                             <StandardCard
                               key={work.id}
                               className="overflow-hidden h-full cursor-pointer"
@@ -706,14 +682,10 @@ const WorksPage = () => {
                                 </div>
                               </div>
                             </StandardCard>
-                          ));
-                        })()}
+                        ))}
                       </div>                    ) : (
                       <div className="p-4 space-y-2">
-                        {(() => {
-                          const startIndex = (currentPage - 1) * itemsPerPage;
-                          const endIndex = startIndex + itemsPerPage;
-                          return works.slice(startIndex, endIndex).map((work) => (                            <div key={work.id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors cursor-pointer"
+                        {works.map((work) => (                            <div key={work.id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors cursor-pointer"
                                onClick={(e) => handleViewWork(work, e)}>
                               <div className="flex items-start gap-3">
                                 {/* Image/Logo - Smaller on mobile */}
@@ -786,8 +758,7 @@ const WorksPage = () => {
                                 )}
                               </div>
                             </div>
-                          ));
-                        })()}
+                        ))}
                       </div>
                     )}
 

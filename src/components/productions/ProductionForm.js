@@ -49,7 +49,6 @@ const ProductionForm = ({
   // Duplicate detection state
   const [duplicateWarning, setDuplicateWarning] = useState(null);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
-  const [proceedWithDuplicate, setProceedWithDuplicate] = useState(false);
 
   // Gallery management state
   const [imageGallery, setImageGallery] = useState([]);
@@ -562,8 +561,8 @@ const ProductionForm = ({
       production_type: formData.production_type
     });
   }, [formData.institution_id, formData.title, formData.production_type]);  // Handle form submission
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, forceDuplicateCreation = false) => {
+    e?.preventDefault();
     console.log('🚀 Form submission started');
     console.log('📝 Current form data at submission:', {
       title: formData.title,
@@ -571,23 +570,6 @@ const ProductionForm = ({
       institution_id: formData.institution_id,
       allFormData: formData
     });
-    
-    // Debug token information
-    try {
-      const userData = localStorage.getItem('userData');
-      if (userData) {
-        const tokenData = JSON.parse(userData);
-        console.log('🔐 Token info:', {
-          hasToken: !!tokenData.token,
-          tokenLength: tokenData.token?.length || 0,
-          tokenStart: tokenData.token ? tokenData.token.substring(0, 20) + '...' : 'none'
-        });
-      } else {
-        console.log('❌ No userData found in localStorage');
-      }
-    } catch (e) {
-      console.error('❌ Error reading token from localStorage:', e);
-    }
     
     setIsLoading(true);
     setErrors({});
@@ -626,7 +608,7 @@ const ProductionForm = ({
         ...formData,
         dynamicFields: dynamicValues,
         // Add force flag if user chose to proceed with duplicate
-        forceDuplicateCreation: proceedWithDuplicate
+        forceDuplicateCreation
       };
       
       console.log('✅ Validation passed, calling onSubmit with:', submissionData);
@@ -642,15 +624,16 @@ const ProductionForm = ({
       console.error('❌ Error submitting form:', error);
       
       // Handle duplicate detection errors (HTTP 409)
-      if (error.status === 409 && error.data) {
-        console.log('🔍 Duplicate detected:', error.data);
-        setDuplicateWarning(error.data);
+      if (error.response?.status === 409 && error.response.data?.duplicate_warning) {
+        setDuplicateWarning(error.response.data.duplicate_warning);
         setShowDuplicateModal(true);
         setIsLoading(false);
         return; // Don't show other errors when duplicate is detected
       }
       
-      setErrors({ form: error.message || 'Eroare la salvarea producției' });
+      setErrors({ form: error.response?.status === 401
+        ? 'Sesiunea nu mai este validă. Autentificați-vă din nou pentru a salva.'
+        : error.response?.data?.message || error.response?.data?.error || 'Eroare la salvarea producției' });
     } finally {
       setIsLoading(false);
     }
@@ -658,25 +641,19 @@ const ProductionForm = ({
 
   // Duplicate detection handlers
   const handleProceedWithDuplicate = () => {
-    setProceedWithDuplicate(true);
     setShowDuplicateModal(false);
     setDuplicateWarning(null);
-    
-    // Automatically resubmit the form with force flag
-    setTimeout(() => {
-      handleSubmit(new Event('submit', { bubbles: true, cancelable: true }));
-    }, 100);
+    handleSubmit(null, true);
   };
   
   const handleCancelDuplicate = () => {
     setShowDuplicateModal(false);
     setDuplicateWarning(null);
-    setProceedWithDuplicate(false);
   };
   
   const handleViewDuplicate = (duplicateId) => {
     // Open the duplicate production in a new tab
-    window.open(`/productions/${duplicateId}`, '_blank');
+    window.open(`/spectacole/${duplicateId}`, '_blank', 'noopener');
   };
 
   // Debug log to see what's happening with dynamic fields

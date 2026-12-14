@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import PersonForm from '../components/persons/PersonForm.new';
 import ProfileModal from '../components/persons/ProfileModal';
@@ -14,9 +14,8 @@ import {
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const PersonsPage = () => {
-  console.log('🔍 PersonsPage component is rendering...');  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  const { isEditor, canManageContent, canEditContent, getUserInstitution } = useAuth();
   const { handleFormSubmission } = useContentApproval();
-  console.log('🔍 Auth context loaded:', { user, canManageContent: typeof canManageContent });
     // State for persons and filters
   const [persons, setPersons] = useState([]);
   const [professions, setProfessions] = useState([]);
@@ -80,7 +79,9 @@ const PersonsPage = () => {
     fetchOptions();
   }, []);
   // Define fetchPersons function
+  const requestId = useRef(0);
   const fetchPersons = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     
@@ -92,79 +93,40 @@ const PersonsPage = () => {
       const editorFilters = { ...filters };
       
       // If user is a editor (not admin), filter by their institution
-      if (user && user.role === 'editor' && userInstitution) {
+      if (isEditor() && userInstitution) {
         editorFilters.institutionId = userInstitution;
         console.log('🔒 Filtering for editor institution:', userInstitution);
       }
       
       // Try to load from apiAdapter (which connects to Express backend)
       const searchParams = {
+        page: currentPage,
+        limit: itemsPerPage,
         sort,
         ...editorFilters
       };
-      
-      // Only add pagination when not searching by name
-      if (!filters.name || !filters.name.trim()) {
-        searchParams.page = currentPage;
-        searchParams.limit = itemsPerPage;
-      }
-      
-      // Add timeout to prevent hanging
-      const timeout = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Request timeout')), 10000)
-      );
-      
-      const apiCall = apiAdapter.getPersons(searchParams);
-      const apiData = await Promise.race([apiCall, timeout]);
-        if (apiData && apiData.success && apiData.data) {
-        console.log('✅ Successfully loaded from API:', apiData.data.length, 'persons');
-        console.log('✅ Total count from pagination:', apiData.pagination?.total || apiData.data.length);
-        
-        // Debug: Log image data for first few persons
-        console.log('🖼️ Image data for first 3 persons:');
-        apiData.data.slice(0, 3).forEach((person, index) => {
-          console.log(`Person ${index + 1}:`, {
-            name: `${person.first_name} ${person.last_name}`,
-            image: person.image,
-            image_url: person.image_url,
-            combined: person.image || person.image_url
-          });
-        });
-        
-        let filteredPersons = [...apiData.data];
-        
-        // Apply client-side filtering if needed (for search with diacritics)
-        if (filters.name && filters.name.trim()) {
-          // Backend already filtered correctly, just implement pagination
-          const searchTotal = filteredPersons.length;
-          const startIndex = (currentPage - 1) * itemsPerPage;
-          const endIndex = startIndex + itemsPerPage;
-          const paginatedResults = filteredPersons.slice(startIndex, endIndex);
-          
-          setPersons(paginatedResults);
-          setTotal(searchTotal);
-          console.log(`✅ Search results: ${searchTotal} total, showing ${paginatedResults.length} on page ${currentPage}`);
-        } else {
-          // No search active, use server-side pagination
-          setPersons(filteredPersons);
-          setTotal(apiData.pagination?.total || filteredPersons.length);
-          console.log(`✅ Set ${filteredPersons.length} persons from server pagination`);
-        }
+      const apiData = await apiAdapter.getPersons(searchParams);
+      if (id !== requestId.current) return;
+      if (apiData && apiData.success && apiData.data) {
+        setPersons(apiData.data);
+        setTotal(apiData.pagination.total);
       } else {
         console.warn('⚠️ No data received from API');
         setPersons([]);
         setTotal(0);
       }
     } catch (err) {
+      if (id !== requestId.current) return;
       console.error('❌ Error fetching persons:', err);
       setError(`Eroare la încărcarea persoanelor: ${err.message}`);
       setPersons([]);
       setTotal(0);    } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [filters, sort, currentPage, itemsPerPage, user, getUserInstitution]);  // Fetch persons when filters/sort/pagination change
+  }, [filters, sort, currentPage, itemsPerPage, isEditor, getUserInstitution]);  // Fetch persons when filters/sort/pagination change
   useEffect(() => {
     fetchPersons();
+    return () => { requestId.current++; };
   }, [fetchPersons]);
 
   // Handlers
@@ -392,7 +354,7 @@ const handleViewPerson = (person, e) => {
               {filters.name && (
                 <button
                   type="button"
-                  onClick={() => setFilters({ ...filters, name: '' })}
+                  onClick={() => handleFilterChange({ target: { name: 'name', value: '' } })}
                   className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   <i className="fas fa-times text-xs"></i>
@@ -550,7 +512,7 @@ const handleViewPerson = (person, e) => {
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
-                          onClick={() => setSort('lastNameAsc')}
+                          onClick={() => { setSort('lastNameAsc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'lastNameAsc'
                               ? 'bg-primary-600 text-white'
@@ -561,7 +523,7 @@ const handleViewPerson = (person, e) => {
                           A-Z
                         </button>
                         <button
-                          onClick={() => setSort('lastNameDesc')}
+                          onClick={() => { setSort('lastNameDesc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'lastNameDesc'
                               ? 'bg-primary-600 text-white'
@@ -572,7 +534,7 @@ const handleViewPerson = (person, e) => {
                           Z-A
                         </button>
                         <button
-                          onClick={() => setSort('recentlyAdded')}
+                          onClick={() => { setSort('recentlyAdded'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'recentlyAdded'
                               ? 'bg-primary-600 text-white'

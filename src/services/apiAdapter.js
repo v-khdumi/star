@@ -22,73 +22,16 @@ class ApiAdapter {
       .replace(/ț/g, 't');
   }
 
-  /**
-   * Map field names from frontend to backend for each entity type
-   * Acest mecanism ajută la remedierea problemelor cu filtrele
-   * @param {string} entityType Type of entity ('productions', 'works', 'persons', 'institutions')
-   * @returns {Object} Mapping of field names
-   */
-  getFieldMapping(entityType) {
-    const mappings = {
-      productions: {
-        title: ['title', 'title_ro', 'name'],
-        genre: ['genre', 'genre_name', 'genres'],
-        type: ['production_type', 'production_type_display', 'type_name', 'type'],
-        city: ['city', 'institution_city', 'venue_city', 'venue'],
-        year: ['premiere_year', 'year', 'premiere_date'],
-        institution: ['institution_name', 'institution_id', 'theater_name']
-      },
-      works: {
-        title: ['name_ro', 'title', 'name'],
-        author: ['author', 'writer', 'creator'],
-        category: ['category', 'category_name', 'work_category'],
-        genre: ['genre', 'literary_movement'],
-        publicationPlace: ['publication_place', 'publicationPlace', 'publisher_location'],
-        year: ['year_written', 'publication_year', 'year'],
-        language: ['language', 'original_language']
-      },
-      persons: {
-        name: ['first_name', 'last_name', 'full_name'],
-        profession: ['profession', 'qualifier', 'occupation'],
-        country: ['country_name', 'nationality', 'country'],
-        sex: ['sex', 'gender']
-      },
-      institutions: {
-        name: ['name', 'short_name'],
-        type: ['type', 'type_name', 'institution_type'],
-        city: ['city', 'location_city', 'address.city'],
-        country: ['country', 'location_country', 'address.country']
-      }
-    };
-    
-    return mappings[entityType] || {};
-  }
   // Productions API adapter
   async getProductions(params = {}) {
     try {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('productions');
-      
-      // Map frontend 'title' parameter to backend 'search' parameter
-      if (transformedParams.title || transformedParams.search) {
-        const searchTerm = transformedParams.title || transformedParams.search;
-        // Add the original term for exact matching
-        transformedParams.search = searchTerm;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(searchTerm);
+      if (transformedParams.title) {
+        transformedParams.search = transformedParams.title;
         delete transformedParams.title;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'title') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
@@ -131,25 +74,10 @@ class ApiAdapter {
       // Transform frontend parameters
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('works');
-      
-      // Map frontend 'title' parameter to backend 'search' parameter and add normalized version
       if (transformedParams.title) {
-        // Add the original term for exact matching
         transformedParams.search = transformedParams.title;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.title);
         delete transformedParams.title;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'title') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       // Add sort mapping for Works
       if (transformedParams.sort) {
@@ -192,25 +120,10 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('persons');
-      
-      // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
-        // Add the original term for exact matching
         transformedParams.search = transformedParams.name;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
         delete transformedParams.name;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'name') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
@@ -255,25 +168,10 @@ class ApiAdapter {
       // Transform frontend sort values to backend format
       const transformedParams = { ...params };
       
-      // Folosește mapările de câmpuri pentru a asigura transmiterea corectă a parametrilor
-      const fieldMappings = this.getFieldMapping('institutions');
-      
-      // Map frontend 'name' parameter to backend 'search' parameter
       if (transformedParams.name) {
-        // Add the original term for exact matching
         transformedParams.search = transformedParams.name;
-        // Also add the normalized version (without diacritics)
-        transformedParams.normalizedSearch = this.normalizeText(transformedParams.name);
         delete transformedParams.name;
       }
-      
-      // Asigură-te că toate filtrele sunt mapate corect
-      Object.keys(fieldMappings).forEach(frontendField => {
-        if (transformedParams[frontendField] && frontendField !== 'name') {
-          // Păstrează și parametrul original, dar adaugă și o versiune normalizată
-          transformedParams[`${frontendField}Normalized`] = this.normalizeText(transformedParams[frontendField]);
-        }
-      });
       
       if (transformedParams.sort) {
         const sortValue = transformedParams.sort;
@@ -469,6 +367,7 @@ class ApiAdapter {
       
       // Transform frontend data to backend format
       const transformedData = {
+        ...data,
         // Basic info
         title: data.title || data.title_ro,
         title_ro: data.title_ro || data.title,
@@ -489,8 +388,8 @@ class ApiAdapter {
         institution_id: institutionId,
         
         // Type and genre
-        type_id: await this.mapTypeToId(data.type),
-        genre_id: await this.mapGenreToId(data.genre),
+        type_id: data.type_id ?? await this.mapTypeToId(data.production_type ? null : data.type),
+        genre_id: data.genre_id,
         category_id: 1, // Default category
         
         // Text fields

@@ -1,6 +1,15 @@
 const express = require('express');
 const pool = require('../config/database');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
+const {
+  createProduction, updateProduction, createInstitution, updateInstitution, createWork, updateWork
+} = require('./general');
+
+const catalogApprovalWriters = new Map([
+  ['production', { create: createProduction, update: updateProduction }],
+  ['institution', { create: createInstitution, update: updateInstitution }],
+  ['work', { create: createWork, update: updateWork }]
+]);
 
 const router = express.Router();
 
@@ -2203,19 +2212,24 @@ router.post('/content-approvals/:id/approve', async (req, res) => {
 
       // Get the approval request
       const requestResult = await client.query(`
-        SELECT * FROM content_approval_requests WHERE id = $1
+        SELECT * FROM content_approval_requests WHERE id = $1 FOR UPDATE
       `, [id]);
 
       if (requestResult.rows.length === 0) {
+        await client.query('ROLLBACK');
         return res.status(404).json({ success: false, error: 'Approval request not found' });
       }
 
       const request = requestResult.rows[0];
+      if (request.status !== 'pending') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ success: false, error: 'Approval request is no longer pending' });
+      }
       const contentData = request.content_data;
 
       // Insert or update the actual content based on type
       let insertedId = request.content_id;
-        if (request.content_type === 'person') {
+      if (request.content_type === 'person') {
         if (request.is_update && request.content_id) {
           // Update existing person
           await client.query(`
@@ -2241,8 +2255,20 @@ router.post('/content-approvals/:id/approve', async (req, res) => {
           ]);
           insertedId = insertResult.rows[0].id;
         }
+      } else if (catalogApprovalWriters.has(request.content_type)) {
+        const writer = catalogApprovalWriters.get(request.content_type);
+        const { status, body } = request.is_update
+          ? await writer.update(client, request.content_id, contentData)
+          : await writer.create(client, contentData, request.submitted_by);
+        if (!body.success) {
+          await client.query('ROLLBACK');
+          return res.status(status).json(body);
+        }
+        insertedId = body.data.id;
+      } else {
+        await client.query('ROLLBACK');
+        return res.status(501).json({ success: false, error: 'Approval is not implemented for this content type' });
       }
-      // Add similar logic for work, production, institution...
 
       // Update approval request status
       await client.query(`

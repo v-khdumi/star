@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import InstitutionForm from '../components/institutions/InstitutionForm'
 import ProfileModal from '../components/institutions/ProfileModal'; 
@@ -11,22 +11,14 @@ import StandardPageLayout from '../components/layout/StandardPageLayout';
 import SafeImage from '../components/common/SafeImage';
 import externalImageService from '../services/externalImageService';
 
-// Helper function to normalize text for search (removes diacritics)
-const normalizeText = (text) => {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, ''); // Remove diacritics
-};
-
 const InstitutionsPage = () => {
-  const { user, canManageContent, canEditContent, getUserInstitution } = useAuth();
+  const { isEditor, canManageContent, canEditContent, getUserInstitution } = useAuth();
   const { handleFormSubmission } = useContentApproval();// State for institutions and filters
   const [institutions, setInstitutions] = useState([]);
   const [institutionTypes, setInstitutionTypes] = useState([]);
   const [cities, setCities] = useState([]);
   const [countries, setCountries] = useState([]);
-  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '', firstLetter: '' });
+  const [filters, setFilters] = useState({ name: '', type: '', city: '', country: '' });
   const [sort, setSort] = useState('nameAsc');
   const [total, setTotal] = useState(0);  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -83,95 +75,41 @@ const InstitutionsPage = () => {
   }, []);
 
   // Fetch institutions function
+  const requestId = useRef(0);
   const fetchInstitutions = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      console.log(' Loading institutions from Directus...', { filters, sort });
-        
-      // Check if user is editor and get their institution
-      const userInstitution = getUserInstitution();
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
-      
-      if (iseditor) {
-        console.log(' User is editor for institution:', userInstitution);
-      }
-      
-      // Try to load from Directus
       const apiData = await apiAdapter.getInstitutions({
+        page: currentPage,
+        limit: itemsPerPage,
         sort,
-        ...filters
+        ...filters,
+        institution_id: isEditor() ? getUserInstitution() : undefined
       });
+      if (id !== requestId.current) return;
       if (apiData && apiData.data) {
-        console.log(' Successfully loaded from API:', apiData.data.length, 'institutions');
-        console.log(' Total count from pagination:', apiData.pagination?.total || apiData.data.length);
-        
-        let filteredInstitutions = [...apiData.data];
-        
-        // Apply editor filtering - editors can only see their own institution
-        if (iseditor) {
-          filteredInstitutions = filteredInstitutions.filter(institution => 
-            institution.id === userInstitution
-          );
-          console.log(` editor filtering applied: ${filteredInstitutions.length} institutions (user institution: ${userInstitution})`);
-        }
-        
-        // Apply client-side filtering if needed (for search with diacritics)
-        if (filters.name && filters.name.trim()) {
-          const searchTerm = normalizeText(filters.name.trim());
-          filteredInstitutions = filteredInstitutions.filter(institution => {
-            const institutionName = normalizeText(institution.name || '');
-            return institutionName.includes(searchTerm);
-          });
-        }
-        
-        setInstitutions(filteredInstitutions);
-        setTotal(apiData.pagination?.total || filteredInstitutions.length);
-        console.log(` Set ${filteredInstitutions.length} institutions`);
+        setInstitutions(apiData.data);
+        setTotal(apiData.pagination.total);
       } else {
-        console.warn(' No data received from Directus');
+        console.warn(' No data received from API');
         setInstitutions([]);
         setTotal(0);
       }    } catch (err) {
+      if (id !== requestId.current) return;
       console.error(' Error fetching institutions:', err);
       setError('Eroare la încărcarea instituțiilor.');
       setInstitutions([]);
-      setTotal(0);    }
-    setLoading(false);
-  }, [filters, sort, user, getUserInstitution]);
-
-  // Fetch filter options on mount
-  useEffect(() => {
-    const fetchOptions = async () => {
-      try {
-        console.log(' Setting up filter options from Directus...');
-        // Try to get data from Directus to extract filter options
-        const apiData = await apiAdapter.getInstitutions();
-        if (apiData && apiData.data) {
-          // Extract unique values from API data for filters
-          const uniqueTypes = [...new Set(apiData.data.map(i => i.type).filter(Boolean))];
-          const uniqueCities = [...new Set(apiData.data.map(i => i.city).filter(Boolean))];
-          const uniqueCountries = [...new Set(apiData.data.map(i => i.country).filter(Boolean))];
-          
-          setInstitutionTypes(uniqueTypes);
-          setCities(uniqueCities);
-          setCountries(uniqueCountries);
-          
-          console.log(' Filter options set from API:', {
-            types: uniqueTypes.length,
-            cities: uniqueCities.length,
-            countries: uniqueCountries.length
-          });
-        }
-      } catch (error) {
-        console.error(' Error setting up filter options:', error);
-      }
-    };
-    fetchOptions();
-  }, []);
+      setTotal(0);
+    } finally {
+      if (id === requestId.current) setLoading(false);
+    }
+  }, [filters, sort, currentPage, itemsPerPage, isEditor, getUserInstitution]);
     // Fetch institutions when filters/sort/page change
   useEffect(() => {
     fetchInstitutions();
+    return () => { requestId.current++; };
   }, [fetchInstitutions]);
 
   // Handlers
@@ -330,7 +268,7 @@ const InstitutionsPage = () => {
               {filters.name && (
                 <button
                   type="button"
-                  onClick={() => setFilters({ ...filters, name: '' })}
+                  onClick={() => handleFilterChange({ target: { name: 'name', value: '' } })}
                   className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   <i className="fas fa-times text-xs"></i>
@@ -489,9 +427,9 @@ const InstitutionsPage = () => {
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
-                          onClick={() => setSort('name')}
+                          onClick={() => { setSort('nameAsc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === 'name'
+                            sort === 'nameAsc'
                               ? 'bg-primary-600 text-white'
                               : 'bg-white text-gray-700 hover:bg-primary-50'
                           }`}
@@ -500,9 +438,9 @@ const InstitutionsPage = () => {
                           A-Z
                         </button>
                         <button
-                          onClick={() => setSort('-name')}
+                          onClick={() => { setSort('nameDesc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-                            sort === '-name'
+                            sort === 'nameDesc'
                               ? 'bg-primary-600 text-white'
                               : 'bg-white text-gray-700 hover:bg-primary-50'
                           }`}
@@ -511,7 +449,7 @@ const InstitutionsPage = () => {
                           Z-A
                         </button>
                         <button
-                          onClick={() => setSort('recentlyAdded')}
+                          onClick={() => { setSort('recentlyAdded'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'recentlyAdded'
                               ? 'bg-primary-600 text-white'

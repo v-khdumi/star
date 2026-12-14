@@ -2,8 +2,14 @@ const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { authenticateToken, requireeditor } = require('../middleware/auth');
+const { catalogFilters, contains, equals, initial } = require('../utils/catalogFilters');
 
 const router = express.Router();
+const productionGenre = "COALESCE(NULLIF(p.genre, ''), pg.name)";
+const productionType = "COALESCE(NULLIF(p.production_type, ''), pt.name)";
+const productionCity = "COALESCE(NULLIF(i.city, ''), p.venue)";
+const productionYear = "COALESCE(NULLIF(p.premiere_year::text, ''), substring(p.premiere_date::text from '^[0-9]{4}'))";
+const institutionCountry = "'România'::text";
 
 console.log('🔥🔥🔥 general.js routes file loaded - VERSION 3.0 - DUPLICATE ROUTE REMOVED - timestamp:', new Date().toISOString());
 
@@ -189,16 +195,27 @@ router.get('/productions/:id', async (req, res) => {
 
 // Get all productions (general route - MUST BE AFTER specific routes)
 router.get('/productions', async (req, res) => {
-  try {    const { 
-      page = 1, 
-      limit = 1000, 
-      search, 
-      institution_id, 
-      sort = 'id',
-      order = 'desc' 
-    } = req.query;
-
-    const offset = (page - 1) * limit;    let query = `
+  try {
+    const { page = 1, limit = 1000, search, normalizedSearch, institution_id,
+      genre, type, city, institution, year, sort = 'id', order = 'desc' } = req.query;
+    const filters = catalogFilters();
+    filters.add(search?.trim?.() || normalizedSearch,
+      contains('p.title', 'w.name_ro', 'w.name_original', 'p.description', 'i.name', 'p.director'));
+    filters.add(institution_id, param => `p.institution_id = ${param}`);
+    filters.add(genre, equals(productionGenre));
+    filters.add(type, equals(productionType));
+    filters.add(city, equals(productionCity));
+    filters.add(institution, equals('i.name'));
+    filters.add(year, param => `${productionYear} = ${param}`);
+    const from = `
+      FROM __production p
+      LEFT JOIN __institution i ON p.institution_id = i.id
+      LEFT JOIN __work w ON p.work_id = w.id
+      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
+      LEFT JOIN __production_type pt ON p.type_id = pt.id
+      ${filters.where}
+    `;
+    let query = `
       SELECT p.*, 
              i.name as institution_name, 
              i.city as institution_city,
@@ -208,107 +225,21 @@ router.get('/productions', async (req, res) => {
              pt.name as type_name,
              p.venue as city,
              p.production_type as type,
-             COALESCE(pt.name, p.production_type) as production_type_display
-      FROM __production p
-      LEFT JOIN __institution i ON p.institution_id = i.id
-      LEFT JOIN __work w ON p.work_id = w.id
-      LEFT JOIN __production_genre pg ON p.genre_id = pg.id
-      LEFT JOIN __production_type pt ON p.type_id = pt.id
-      WHERE 1=1
+             ${productionType} as production_type_display
+      ${from}
     `;
-    
-    const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
-      query += ` AND (
-        p.title ILIKE $${paramIndex} 
-        OR w.name_ro ILIKE $${paramIndex}
-        OR w.name_original ILIKE $${paramIndex}`;
-      
-      params.push(`%${searchTerm}%`);
-      paramIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(p.title) ILIKE $${paramIndex}
-          OR normalize_text(w.name_ro) ILIKE $${paramIndex}
-          OR normalize_text(w.name_original) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }
-      
-      query += `)`;
-    }
-
-    // Add institution filter for editors
-    if (institution_id) {
-      query += ` AND p.institution_id = $${paramIndex}`;
-      params.push(institution_id);
-      paramIndex++;
-    }    // Add sorting
     const validSorts = ['premiere_date', 'title', 'premiere_year', 'id'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;
+      query += ` ORDER BY p.${sort} ${order.toUpperCase()}${sort === 'id' ? '' : ', p.id'}`;
     } else {
       query += ` ORDER BY p.id DESC`;
     }
 
-    // Add pagination
-    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    params.push(limit, offset);
-
-    const result = await pool.query(query, params);
-
-    // Get total count
-    let countQuery = `
-      SELECT COUNT(*) 
-      FROM __production p
-      LEFT JOIN __work w ON p.work_id = w.id
-      WHERE 1=1
-    `;
-    
-    const countParams = [];
-    let countParamIndex = 1;    // Add search filter with diacritics normalization for count query
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      countQuery += ` AND (
-        p.title ILIKE $${countParamIndex} 
-        OR w.name_ro ILIKE $${countParamIndex}
-        OR w.name_original ILIKE $${countParamIndex}`;
-      
-      countParams.push(`%${searchTerm}%`);
-      countParamIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          normalize_text(p.title) ILIKE $${countParamIndex}
-          OR normalize_text(w.name_ro) ILIKE $${countParamIndex}
-          OR normalize_text(w.name_original) ILIKE $${countParamIndex}
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        countParamIndex++;
-      }
-      
-      countQuery += `)`;
-    }
-
-    if (institution_id) {
-      countQuery += ` AND p.institution_id = $${countParamIndex}`;
-      countParams.push(institution_id);
-    }
-
-    const countResult = await pool.query(countQuery, countParams);
+    query += ` LIMIT $${filters.values.length + 1} OFFSET $${filters.values.length + 2}`;
+    const result = await pool.query(query, [...filters.values, limit, (page - 1) * limit]);
+    const countResult = await pool.query(`SELECT COUNT(*) ${from}`, filters.values);
     const total = parseInt(countResult.rows[0].count);
 
     res.json({
@@ -325,19 +256,14 @@ router.get('/productions', async (req, res) => {
   }
 });
 
-// Create Production API
-router.post('/productions', authenticateToken, requireeditor, async (req, res) => {
-  try {
-    // Map form fields to database columns
-    const formData = req.body;
-    
+async function createProduction(db, formData, userId) {
     console.log('🎭 Creating new production with data:', {
       title: formData.title,
       institution_id: formData.institution_id,
       production_type: formData.production_type,
       premiere_date: formData.premiere_date,
       keys: Object.keys(formData),
-      user: req.user?.id
+      user: userId
     });
     
     // Extract and map fields to new columns
@@ -369,7 +295,7 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
         team_members: formData.team_members || ''
       }),
       venue: formData.venue || formData.premiere_venue || '',
-      end_date: formData.closing_date || formData.end_date,
+      end_date: formData.closing_date || formData.end_date || null,
       awards: formData.awards || '',
       budget: formData.budget,
       box_office: formData.box_office,
@@ -399,33 +325,26 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
       youtube: formData.youtube || '',
       twitter: formData.twitter || '',
       production_type: formData.production_type || '',
-      closing_date: formData.closing_date || '',
+      closing_date: formData.closing_date || null,
       program_notes: formData.program_notes || '',
       internal_notes: formData.internal_notes || '',
       team_members: formData.team_members || '',
-      created_by: req.user?.id || null
+      created_by: userId,
+      bibliography: formData.bibliography
     };    // Validate required fields
     console.log('🔍 Validating required fields:', {
       title: mappedData.title,
       institution_id: mappedData.institution_id,
       formData_institution_id: formData.institution_id,
-      user_id: req.user?.id
+      user_id: userId
     });
 
     if (!mappedData.title) {
-      console.log('❌ Validation failed: Missing title');
-      return res.status(400).json({
-        success: false,
-        error: 'Production title is required'
-      });
+      return { status: 400, body: { success: false, error: 'Production title is required' } };
     }
 
     if (!mappedData.institution_id) {
-      console.log('❌ Validation failed: Missing institution_id');
-      return res.status(400).json({
-        success: false,
-        error: 'Institution is required'
-      });
+      return { status: 400, body: { success: false, error: 'Institution is required' } };
     }    console.log('✅ Validation passed');
 
     // Check for duplicates unless forceDuplicateCreation is true
@@ -434,7 +353,7 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
       
       // Build duplicate detection query
       let duplicateQuery = `
-        SELECT id, title, premiere_date, institution_id, director,
+        SELECT p.id, p.title, p.premiere_date, p.institution_id, p.director,
                i.name as institution_name
         FROM __production p
         LEFT JOIN __institution i ON p.institution_id = i.id
@@ -466,7 +385,7 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
       
       duplicateQuery += ` LIMIT 5`; // Limit potential duplicates
       
-      const duplicateResult = await pool.query(duplicateQuery, duplicateParams);
+      const duplicateResult = await db.query(duplicateQuery, duplicateParams);
       
       if (duplicateResult.rows.length > 0) {
         console.log('⚠️ Potential duplicates found:', duplicateResult.rows.length);
@@ -529,12 +448,12 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
             detected_matches: significantDuplicates.length
           };
           
-          return res.status(409).json({
+          return { status: 409, body: {
             success: false,
             error: 'Duplicate production detected',
             duplicate_warning: duplicateResponse,
             ...duplicateResponse
-          });
+          } };
         }
       }
       
@@ -545,9 +464,9 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
 
     // Generate a unique reference for the production
     const refQuery = 'SELECT MAX(CAST(SUBSTRING(reference FROM 2) AS BIGINT)) as max_ref FROM __production WHERE reference ~ \'^T[0-9]+$\'';
-    const refResult = await pool.query(refQuery);
-    const maxRef = refResult.rows[0].max_ref || 0;
-    const newReference = `T${String(maxRef + 1).padStart(12, '0')}`;    const query = `
+    const refResult = await db.query(refQuery);
+    const maxRef = BigInt(refResult.rows[0].max_ref ?? 0);
+    const newReference = `T${String(maxRef + 1n).padStart(12, '0')}`;    const query = `
       INSERT INTO __production (
         reference, title, title_ro, title_en, name_original, category_id, 
         genre_id, type_id, premiere_date, premiere_year, premiere_month, 
@@ -628,7 +547,7 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
       mappedData.team_members,
       mappedData.created_by,
       mappedData.bibliography
-    ];console.log('🎭 Executing production insert with', values.length, 'parameters for', 58, 'columns');
+    ];
     console.log('📝 Production data being inserted:', {
       reference: newReference,
       title: mappedData.title,
@@ -636,16 +555,22 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
       created_by: mappedData.created_by
     });
 
-    const result = await pool.query(query, values);
+    const result = await db.query(query, values);
     const newProduction = result.rows[0];
 
     console.log('✅ Production created successfully:', newProduction.title);
 
-    res.status(201).json({
+    return { status: 201, body: {
       success: true,
       data: newProduction,
       message: 'Production created successfully'
-    });
+    } };
+}
+
+router.post('/productions', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { status, body } = await createProduction(pool, req.body, req.user.id);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating production:', error);
     res.status(500).json({ 
@@ -697,22 +622,16 @@ router.delete('/productions/:id', authenticateToken, async (req, res) => {
 });
 
 // Update Production API
-router.put('/productions/:id', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('📝 Updating production:', id, 'with data:', req.body);
+async function updateProduction(db, id, formData) {
+    console.log('📝 Updating production:', id);
 
     // Check if production exists
     const checkQuery = 'SELECT * FROM __production WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
+    const checkResult = await db.query(checkQuery, [id]);
     
     if (checkResult.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Production not found'
-      });
-    }    // Transform the data like in createProduction
-    const formData = req.body;
+      return { status: 404, body: { success: false, error: 'Production not found' } };
+    }
     const transformedData = {
       title: formData.title || formData.title_ro,
       title_ro: formData.title_ro || formData.title,
@@ -758,8 +677,10 @@ router.put('/productions/:id', authenticateToken, async (req, res) => {
         notes = $17, notes_en = $18, venue = $19, country = $20, 
         language_id = $21, director = $22, production_cast = $23, image_url = $24, 
         wikipedia_url = $25, imdb_url = $26, trailer_url = $27, official_site = $28, 
-        awards = $29, budget = $30, box_office = $31, bibliography = $32, last_edit_date = NOW()
-      WHERE id = $33
+        awards = $29, budget = $30, box_office = $31, bibliography = $32,
+        production_type = COALESCE($33, production_type), genre = COALESCE($34, genre),
+        last_edit_date = NOW()
+      WHERE id = $35
       RETURNING *
     `;    const values = [
       transformedData.title, transformedData.title_ro, transformedData.title_en, 
@@ -772,20 +693,25 @@ router.put('/productions/:id', authenticateToken, async (req, res) => {
       transformedData.director, transformedData.production_cast, transformedData.image_url, 
       transformedData.wikipedia_url, transformedData.imdb_url, transformedData.trailer_url, 
       transformedData.official_site, transformedData.awards, transformedData.budget, 
-      transformedData.box_office, formData.bibliography, id
+      transformedData.box_office, formData.bibliography, formData.production_type, formData.genre, id
     ];
 
-    const result = await pool.query(query, values);
+    const result = await db.query(query, values);
     const updatedProduction = result.rows[0];
 
     console.log('✅ Production updated successfully:', updatedProduction.title);
 
-    res.json({
+    return { status: 200, body: {
       success: true,
       data: updatedProduction,
       message: 'Production updated successfully'
-    });
+    } };
+}
 
+router.put('/productions/:id', authenticateToken, async (req, res) => {
+  try {
+    const { status, body } = await updateProduction(pool, req.params.id, req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error updating production:', error);
     res.status(500).json({ 
@@ -800,100 +726,39 @@ router.put('/productions/:id', authenticateToken, async (req, res) => {
 
 // Institutions API
 router.get('/institutions', async (req, res) => {
-  try {    const { 
-      page = 1, 
-      limit = 100, 
-      search, 
-      sort = 'id',
-      order = 'desc' 
-    } = req.query;
-
-    // Convert limit to number to ensure proper handling of large values
-    const limitNum = parseInt(limit);
-    const offset = (page - 1) * limitNum;
-    
+  try {
+    const { page = 1, limit = 100, search, normalizedSearch, institution_id,
+      type, city, country, sort = 'id', order = 'desc' } = req.query;
+    const filters = catalogFilters();
+    filters.add(search?.trim?.() || normalizedSearch, contains('i.name', 'i.description', 'i.city'));
+    filters.add(type, equals('it.name'));
+    filters.add(city, equals('i.city'));
+    filters.add(country, equals(institutionCountry));
+    filters.add(institution_id, param => `i.id = ${param}`);
+    const from = `
+      FROM __institution i
+      LEFT JOIN __institution_type it ON i.type_id = it.id
+      ${filters.where}
+    `;
     let query = `
       SELECT i.*, 
              it.name as type_name,
              it.name as type,
-             'România' as country
-      FROM __institution i 
-      LEFT JOIN __institution_type it ON i.type_id = it.id
-      WHERE 1=1
+             ${institutionCountry} as country
+      ${from}
     `;
-    const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
-      query += ` AND (
-        i.name ILIKE $${paramIndex} 
-        OR i.description ILIKE $${paramIndex}
-        OR i.city ILIKE $${paramIndex}`;
-      
-      params.push(`%${searchTerm}%`);
-      paramIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(i.name) ILIKE $${paramIndex}
-          OR normalize_text(i.description) ILIKE $${paramIndex}
-          OR normalize_text(i.city) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }
-      
-      query += `)`;
-    }const validSorts = ['name', 'city', 'id'];
+    const validSorts = ['name', 'city', 'id'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY i.${sort} ${order.toUpperCase()}`;
+      query += ` ORDER BY i.${sort} ${order.toUpperCase()}${sort === 'id' ? '' : ', i.id'}`;
     } else {
-      query += ` ORDER BY i.name ASC`;
+      query += ` ORDER BY i.name ASC, i.id`;
     }
 
-    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    // Use limitNum instead of raw limit
-    params.push(limitNum, offset);
-    
-    // Log query details for debugging
-    // console.log(`📊 Institutions query with limit=${limitNum}, offset=${offset}, total params=${params.length}`);
-
-    const result = await pool.query(query, params);
-
-    // Get total count
-    let countQuery = `SELECT COUNT(*) FROM __institution i WHERE 1=1`;
-    const countParams = [];    // Add search filter with diacritics normalization for count query
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      countQuery += ` AND (
-        i.name ILIKE $1 
-        OR i.description ILIKE $1
-        OR i.city ILIKE $1`;
-      
-      countParams.push(`%${searchTerm}%`);
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          normalize_text(i.name) ILIKE $2
-          OR normalize_text(i.description) ILIKE $2
-          OR normalize_text(i.city) ILIKE $2
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-      }
-      
-      countQuery += `)`;
-    }
-
-    const countResult = await pool.query(countQuery, countParams);
+    query += ` LIMIT $${filters.values.length + 1} OFFSET $${filters.values.length + 2}`;
+    const result = await pool.query(query, [...filters.values, limit, (page - 1) * limit]);
+    const countResult = await pool.query(`SELECT COUNT(*) ${from}`, filters.values);
     const total = parseInt(countResult.rows[0].count);
 
     res.json({
@@ -933,9 +798,7 @@ router.get('/institutions/:id', async (req, res) => {
   }
 });
 
-// Create Institution API
-router.post('/institutions', authenticateToken, async (req, res) => {  try {
-    console.log('🏛️ Creating new institution with data:', req.body);
+async function createInstitution(db, data) {
     
     const {
       name,
@@ -967,14 +830,14 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
       achievements,
       is_public, // Add support for public/private status
       forceDuplicateCreation // Flag to force creation despite duplicates
-    } = req.body;
+    } = data;
 
     // Validate required fields
     if (!name) {
-      return res.status(400).json({
+      return { status: 400, body: {
         success: false,
         error: 'Institution name is required'
-      });
+      } };
     }
 
     // Check for duplicates unless forceDuplicateCreation is true
@@ -1000,7 +863,7 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
         paramIndex++;
       }
 
-      const duplicateResult = await pool.query(duplicateQuery, queryParams);
+      const duplicateResult = await db.query(duplicateQuery, queryParams);
       
       if (duplicateResult.rows.length > 0) {
         // Calculate similarity scores and build detailed duplicate information
@@ -1061,7 +924,7 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
         if (duplicates.length > 0) {
           console.log('⚠️ Institution duplicates found:', duplicates);
           
-          return res.status(409).json({
+          return { status: 409, body: {
             success: false,
             error: 'duplicate_detected',
             message: `S-au găsit ${duplicates.length} instituții similare în baza de date.`,
@@ -1070,7 +933,7 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
               ? 'Verificați dacă instituția nu există deja înainte de a continua.'
               : 'Verificați lista instituțiilor similare înainte de a continua.',
             canProceed: true
-          });
+          } };
         }
       }
 
@@ -1081,7 +944,7 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
 
     // Generate a unique code for the institution
     const codeQuery = 'SELECT MAX(CAST(SUBSTRING(code FROM 2) AS INTEGER)) as max_code FROM __institution WHERE code ~ \'^T[0-9]+$\'';
-    const codeResult = await pool.query(codeQuery);
+    const codeResult = await db.query(codeQuery);
     const maxCode = codeResult.rows[0].max_code || 0;
     const newCode = `T${String(maxCode + 1).padStart(6, '0')}`;    const query = `
       INSERT INTO __institution (
@@ -1106,16 +969,22 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
 
     console.log('🏛️ Executing institution insert with values:', values);
 
-    const result = await pool.query(query, values);
+    const result = await db.query(query, values);
     const newInstitution = result.rows[0];
 
     console.log('✅ Institution created successfully:', newInstitution);
 
-    res.status(201).json({
+    return { status: 201, body: {
       success: true,
       data: newInstitution,
       message: 'Institution created successfully'
-    });
+    } };
+}
+
+router.post('/institutions', authenticateToken, async (req, res) => {
+  try {
+    const { status, body } = await createInstitution(pool, req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating institution:', error);
     res.status(500).json({ 
@@ -1126,29 +995,12 @@ router.post('/institutions', authenticateToken, async (req, res) => {  try {
   }
 });
 
-// Update Institution API
-router.put('/institutions/:id', authenticateToken, async (req, res) => {
-  try {
-    const { id } = req.params;
-    console.log('📝 Updating institution:', id, 'with data:', req.body);
-
-    // Check if institution exists
-    const checkQuery = 'SELECT * FROM __institution WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        error: 'Institution not found'
-      });
-    }
-
-    // Validate required fields
-    if (!req.body.name) {
-      return res.status(400).json({
+async function updateInstitution(db, id, data) {
+    if (!data.name) {
+      return { status: 400, body: {
         success: false,
         error: 'Institution name is required'
-      });
+      } };
     }    const query = `
       UPDATE __institution SET
         name = $1, name_en = $2, type_id = $3, county = $4, city = $5, 
@@ -1161,26 +1013,34 @@ router.put('/institutions/:id', authenticateToken, async (req, res) => {
       WHERE id = $29
       RETURNING *
     `;    const values = [
-      req.body.name, req.body.name_en, req.body.type_id, req.body.county, req.body.city, 
-      req.body.postal_code, req.body.address, req.body.telephone, req.body.fax, req.body.email, 
-      req.body.website, req.body.narrative, req.body.narrative_en, req.body.founded_year, 
-      req.body.description, req.body.director, req.body.capacity, req.body.wikipedia_url, 
-      req.body.image_url, req.body.facebook_url, req.body.instagram_url, req.body.youtube_url, 
-      req.body.awards, req.body.history, req.body.notable_productions, req.body.activities, 
-      req.body.achievements, req.body.is_public, id
+      data.name, data.name_en, data.type_id, data.county, data.city,
+      data.postal_code, data.address, data.telephone, data.fax, data.email,
+      data.website, data.narrative, data.narrative_en, data.founded_year,
+      data.description, data.director, data.capacity, data.wikipedia_url,
+      data.image_url, data.facebook_url, data.instagram_url, data.youtube_url,
+      data.awards, data.history, data.notable_productions, data.activities,
+      data.achievements, data.is_public, id
     ];
 
-    const result = await pool.query(query, values);
+    const result = await db.query(query, values);
     const updatedInstitution = result.rows[0];
+    if (!updatedInstitution) {
+      return { status: 404, body: { success: false, error: 'Institution not found' } };
+    }
 
     console.log('✅ Institution updated successfully:', updatedInstitution.name);
 
-    res.json({
+    return { status: 200, body: {
       success: true,
       data: updatedInstitution,
       message: 'Institution updated successfully'
-    });
+    } };
+}
 
+router.put('/institutions/:id', authenticateToken, async (req, res) => {
+  try {
+    const { status, body } = await updateInstitution(pool, req.params.id, req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error updating institution:', error);
     res.status(500).json({ 
@@ -1574,113 +1434,38 @@ router.get('/files/:fileId', async (req, res) => {
 // GET /persons - Lista persoane cu filtrare și paginare
 router.get('/persons', async (req, res) => {
   try {
-    const { 
-      page = 1, 
-      limit = 20, 
-      search, 
-      profession,
-      nationality,
-      sort = 'last_name',
-      order = 'asc' 
-    } = req.query;
-
-    const offset = (page - 1) * limit;
-    let query = `
-            SELECT p.*, 
-             c.name as country_name,
-             p.qualifier as profession
+    const { page = 1, limit = 20, search, normalizedSearch, profession,
+      country, nationality, firstLetter, institutionId, sort = 'last_name', order = 'asc' } = req.query;
+    const filters = catalogFilters();
+    filters.add(search?.trim?.() || normalizedSearch, contains('p.first_name', 'p.last_name',
+      "concat_ws(' ', p.first_name, p.last_name)", "concat_ws(' ', p.last_name, p.first_name)"));
+    filters.add(profession, contains('p.qualifier'));
+    filters.add(country || nationality, equals('c.name'));
+    filters.add(firstLetter, initial('p.last_name'));
+    filters.add(institutionId, param => `(p.institution_id = ${param} OR EXISTS (
+      SELECT 1 FROM __cast ca JOIN __production prod ON prod.id = ca.production_id
+      WHERE ca.performer_id = p.id AND prod.institution_id = ${param}
+    ))`);
+    const from = `
       FROM __person p
       LEFT JOIN __country c ON p.country_id = c.id
-      WHERE 1=1
+      ${filters.where}
     `;
-    
-    const params = [];
-    let paramIndex = 1;    // Add search filter with support for full names and normalized search (without diacritics)
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
-      query += ` AND (
-        p.first_name ILIKE $${paramIndex} 
-        OR p.last_name ILIKE $${paramIndex}
-        OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${paramIndex}
-        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${paramIndex}`;        params.push(`%${searchTerm}%`);
-      paramIndex++;      // Add normalized search if provided (for matching without diacritics)
-      // Using normalize_text function to handle diacritics properly
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(p.first_name) ILIKE $${paramIndex}
-          OR normalize_text(p.last_name) ILIKE $${paramIndex}
-          OR normalize_text(CONCAT(p.first_name, ' ', p.last_name)) ILIKE $${paramIndex}
-          OR normalize_text(CONCAT(p.last_name, ' ', p.first_name)) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }
-        query += `)`;
-    }
-
-    // Add profession filter (search in qualifier field)
-    if (profession) {
-      query += ` AND p.qualifier ILIKE $${paramIndex}`;
-      params.push(`%${profession}%`);
-      paramIndex++;
-    }
-
-    // Add country filter
-    if (nationality) {
-      query += ` AND c.name ILIKE $${paramIndex}`;
-      params.push(`%${nationality}%`);
-      paramIndex++;
-    }    // Note: sex field doesn't exist in current schema, skip sex filter for now
+    let query = `SELECT p.*, c.name as country_name, p.qualifier as profession ${from}`;
 
     // Add sorting
     const validSorts = ['id', 'last_name', 'first_name', 'dates'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY p.${sort} ${order.toUpperCase()}`;
+      query += ` ORDER BY p.${sort} ${order.toUpperCase()}${sort === 'id' ? '' : ', p.id'}`;
     } else {
-      query += ` ORDER BY p.last_name ASC`;
+      query += ` ORDER BY p.last_name ASC, p.id`;
     }
 
-    // Add pagination
-    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    params.push(limit, offset);
-
-    const result = await pool.query(query, params);
-
-    // Get total count
-    let countQuery = `
-      SELECT COUNT(*) 
-      FROM __person p
-      LEFT JOIN __country c ON p.country_id = c.id
-      WHERE 1=1
-    `;
-    
-    const countParams = [];
-    let countParamIndex = 1;    if (search) {
-      countQuery += ` AND (
-        p.first_name ILIKE $${countParamIndex} 
-        OR p.last_name ILIKE $${countParamIndex}
-        OR CONCAT(p.first_name, ' ', p.last_name) ILIKE $${countParamIndex}
-        OR CONCAT(p.last_name, ' ', p.first_name) ILIKE $${countParamIndex}
-      )`;
-      countParams.push(`%${search}%`);
-      countParamIndex++;
-    }
-
-    if (profession) {
-      countQuery += ` AND p.qualifier ILIKE $${countParamIndex}`;
-      countParams.push(`%${profession}%`);
-      countParamIndex++;
-    }
-
-    if (nationality) {
-      countQuery += ` AND c.name ILIKE $${countParamIndex}`;
-      countParams.push(`%${nationality}%`);
-    }    const countResult = await pool.query(countQuery, countParams);
+    query += ` LIMIT $${filters.values.length + 1} OFFSET $${filters.values.length + 2}`;
+    const result = await pool.query(query, [...filters.values, limit, (page - 1) * limit]);
+    const countResult = await pool.query(`SELECT COUNT(*) ${from}`, filters.values);
     const total = parseInt(countResult.rows[0].count);    // Transform data to match frontend expectations with image support and caching
     
     const transformedData = await Promise.all(result.rows.map(async (person) => {
@@ -2313,20 +2098,31 @@ router.delete('/persons/:id', async (req, res) => {
 
 // GET /works - Listare lucrări cu filtrare și paginare
 router.get('/works', async (req, res) => {
-  try {    const {
-      page = 1,
-      limit = 20,
-      search = '',
-      // author = '', // Currently not used in filtering
-      category = '',
-      genre = '',
-      language = '',
-      year = '',
-      sort = 'name_ro',
-      order = 'asc'
-    } = req.query;
-
-    const offset = (page - 1) * limit;    // Build dynamic query with filters
+  try {
+    const { page = 1, limit = 20, search, normalizedSearch, authorId, category, genre,
+      language, publicationPlace, year, firstLetter, institutionId,
+      sort = 'name_ro', order = 'asc' } = req.query;
+    const filters = catalogFilters();
+    filters.add(search?.trim?.() || normalizedSearch, contains('w.name_ro', 'w.name_original', 'w.description'));
+    filters.add(category, equals('wc.name'));
+    filters.add(genre, equals('w.genre'));
+    filters.add(language, equals('w.language'));
+    filters.add(publicationPlace, equals('w.publication_place'));
+    filters.add(year, param => `(w.year_written::text = ${param} OR w.publication_year::text = ${param})`);
+    filters.add(firstLetter, initial('w.name_ro'));
+    filters.add(authorId, param => `(w.author_id = ${param} OR EXISTS (
+      SELECT 1 FROM __work_author author WHERE author.work_id = w.id AND author.author_id = ${param}
+    ))`);
+    filters.add(institutionId, param => `EXISTS (
+      SELECT 1 FROM __production prod WHERE prod.work_id = w.id AND prod.institution_id = ${param}
+    )`);
+    const from = `
+      FROM __work w
+      LEFT JOIN __work_category wc ON w.category_id = wc.id
+      LEFT JOIN __work_author wa ON w.id = wa.work_id
+      LEFT JOIN __person p ON wa.author_id = p.id
+      ${filters.where}
+    `;
     let query = `
       SELECT 
         w.*,
@@ -2335,149 +2131,23 @@ router.get('/works', async (req, res) => {
           CONCAT(p.first_name, ' ', p.last_name), 
           ', ' ORDER BY wa.id ASC
         ) as authors_names
-      FROM __work w
-      LEFT JOIN __work_category wc ON w.category_id = wc.id
-      LEFT JOIN __work_author wa ON w.id = wa.work_id
-      LEFT JOIN __person p ON wa.author_id = p.id
-      WHERE 1=1
+      ${from}
+      GROUP BY w.id, wc.name
     `;
-
-    const params = [];
-    let paramIndex = 1;    // Add search filter with diacritics normalization
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      // First handle the regular search
-      query += ` AND (
-        w.name_ro ILIKE $${paramIndex} 
-        OR w.name_original ILIKE $${paramIndex}
-        OR w.description ILIKE $${paramIndex}`;
-      
-      params.push(`%${searchTerm}%`);
-      paramIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        query += ` OR 
-          normalize_text(w.name_ro) ILIKE $${paramIndex}
-          OR normalize_text(w.name_original) ILIKE $${paramIndex}
-          OR normalize_text(w.description) ILIKE $${paramIndex}
-        `;
-        params.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        paramIndex++;
-      }
-      
-      query += `)`;
-    }
-
-    // Add category filter
-    if (category) {
-      query += ` AND wc.name ILIKE $${paramIndex}`;
-      params.push(`%${category}%`);
-      paramIndex++;
-    }
-
-    // Add genre filter
-    if (genre) {
-      query += ` AND w.genre ILIKE $${paramIndex}`;
-      params.push(`%${genre}%`);
-      paramIndex++;
-    }
-
-    // Add language filter
-    if (language) {
-      query += ` AND w.language ILIKE $${paramIndex}`;
-      params.push(`%${language}%`);
-      paramIndex++;
-    }
-
-    // Add year filter
-    if (year) {
-      query += ` AND (w.year_written = $${paramIndex} OR w.publication_year = $${paramIndex})`;
-      params.push(year);
-      paramIndex++;
-    }
-
-    // Group by work fields
-    query += ` GROUP BY w.id, wc.name`;
 
     // Add sorting
     const validSorts = ['id', 'name_ro', 'name_original', 'year_written', 'publication_year'];
     const validOrders = ['asc', 'desc'];
     
     if (validSorts.includes(sort) && validOrders.includes(order)) {
-      query += ` ORDER BY w.${sort} ${order.toUpperCase()}`;
+      query += ` ORDER BY w.${sort} ${order.toUpperCase()}${sort === 'id' ? '' : ', w.id'}`;
     } else {
-      query += ` ORDER BY w.name_ro ASC`;
+      query += ` ORDER BY w.name_ro ASC, w.id`;
     }
 
-    // Add pagination
-    query += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    params.push(limit, offset);
-
-    const result = await pool.query(query, params);    // Get total count
-    let countQuery = `
-      SELECT COUNT(DISTINCT w.id) 
-      FROM __work w
-      LEFT JOIN __work_category wc ON w.category_id = wc.id
-      LEFT JOIN __work_author wa ON w.id = wa.work_id
-      LEFT JOIN __person p ON wa.author_id = p.id
-      WHERE 1=1
-    `;
-    
-    const countParams = [];
-    let countParamIndex = 1;    // Add search filter with diacritics normalization for count query
-    if (search || req.query.normalizedSearch) {
-      const searchTerm = search || '';
-      const normalizedSearchTerm = req.query.normalizedSearch || '';
-
-      countQuery += ` AND (
-        w.name_ro ILIKE $${countParamIndex} 
-        OR w.name_original ILIKE $${countParamIndex}
-        OR w.description ILIKE $${countParamIndex}`;
-      
-      countParams.push(`%${searchTerm}%`);
-      countParamIndex++;
-
-      // Add normalized search if provided (for matching without diacritics)
-      if (normalizedSearchTerm) {
-        countQuery += ` OR 
-          normalize_text(w.name_ro) ILIKE $${countParamIndex}
-          OR normalize_text(w.name_original) ILIKE $${countParamIndex}
-          OR normalize_text(w.description) ILIKE $${countParamIndex}
-        `;
-        countParams.push(`%${normalizedSearchTerm.toLowerCase()}%`);
-        countParamIndex++;
-      }
-      
-      countQuery += `)`;
-    }
-
-    if (category) {
-      countQuery += ` AND wc.name ILIKE $${countParamIndex}`;
-      countParams.push(`%${category}%`);
-      countParamIndex++;
-    }
-
-    if (genre) {
-      countQuery += ` AND w.genre ILIKE $${countParamIndex}`;
-      countParams.push(`%${genre}%`);
-      countParamIndex++;
-    }
-
-    if (language) {
-      countQuery += ` AND w.language ILIKE $${countParamIndex}`;
-      countParams.push(`%${language}%`);
-      countParamIndex++;
-    }
-
-    if (year) {
-      countQuery += ` AND (w.year_written = $${countParamIndex} OR w.publication_year = $${countParamIndex})`;
-      countParams.push(year);
-    }
-
-    const countResult = await pool.query(countQuery, countParams);
+    query += ` LIMIT $${filters.values.length + 1} OFFSET $${filters.values.length + 2}`;
+    const result = await pool.query(query, [...filters.values, limit, (page - 1) * limit]);
+    const countResult = await pool.query(`SELECT COUNT(DISTINCT w.id) ${from}`, filters.values);
     const total = parseInt(countResult.rows[0].count);
 
     // Transform data to match frontend expectations
@@ -2579,9 +2249,7 @@ router.get('/works/:id', async (req, res) => {
   }
 });
 
-// POST /works - Creare lucrare nouă
-router.post('/works', authenticateToken, requireeditor, async (req, res) => {
-  try {
+async function createWork(db, data) {
     const {
       name_ro,
       name_original,
@@ -2608,21 +2276,14 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       notable_quotes,
       authors = [],
       forceDuplicateCreation // Flag to force creation despite duplicates
-    } = req.body;    // Helper function to sanitize integer values
-    const sanitizeInteger = (value) => {
-      if (value === null || value === undefined || value === '') {
-        return null;
-      }
-      const parsed = parseInt(value, 10);
-      return isNaN(parsed) ? null : parsed;
-    };
+    } = data;
 
     // Validate required fields
     if (!name_ro) {
-      return res.status(400).json({ 
+      return { status: 400, body: {
         success: false,
         error: 'Name in Romanian is required' 
-      });
+      } };
     }
 
     // Check for duplicates unless forceDuplicateCreation is true
@@ -2692,7 +2353,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       
       duplicateQuery += ` LIMIT 5`; // Limit potential duplicates
       
-      const duplicateResult = await pool.query(duplicateQuery, queryParams);
+      const duplicateResult = await db.query(duplicateQuery, queryParams);
       
       if (duplicateResult.rows.length > 0) {
         console.log('⚠️ Potential duplicates found:', duplicateResult.rows.length);
@@ -2741,7 +2402,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
         });
         
         // Filter out low-score matches (below 50% similarity)
-        const significantDuplicates = duplicates.filter(d => d.similarity_score >= 50);
+        const significantDuplicates = duplicates.filter(d => d.score >= 50);
         
         if (significantDuplicates.length > 0) {
           console.log('🚫 Significant duplicates detected, returning 409');
@@ -2757,12 +2418,12 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
             detected_matches: significantDuplicates.length
           };
           
-          return res.status(409).json({
+          return { status: 409, body: {
             success: false,
             error: 'Duplicate work detected',
             duplicate_warning: duplicateResponse,
             ...duplicateResponse
-          });
+          } };
         }
       }
       
@@ -2773,9 +2434,9 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
 
     // Generate a unique reference for the work
     const refQuery = 'SELECT MAX(CAST(SUBSTRING(reference FROM 2) AS BIGINT)) as max_ref FROM __work WHERE reference ~ \'^T[0-9]+$\'';
-    const refResult = await pool.query(refQuery);
-    const maxRef = refResult.rows[0].max_ref || 0;
-    const newReference = `T${String(maxRef + 1).padStart(12, '0')}`;    const query = `
+    const refResult = await db.query(refQuery);
+    const maxRef = BigInt(refResult.rows[0].max_ref ?? 0);
+    const newReference = `T${String(maxRef + 1n).padStart(12, '0')}`;    const query = `
       INSERT INTO __work (
         reference, name_ro, name_original, category_id, description, 
         description_en, short_desc, short_desc_en, genre, language,
@@ -2817,7 +2478,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       literary_analysis, 
       reception_impact, 
       notable_quotes,
-      req.body.bibliography
+      data.bibliography
     ];console.log('🎭 Executing work insert with', values.length, 'parameters for', 25, 'columns');
     console.log('📝 Work data being inserted:', {
       reference: newReference,
@@ -2826,7 +2487,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       category_id: category_id
     });
 
-    const result = await pool.query(query, values);
+    const result = await db.query(query, values);
     const newWork = result.rows[0];
 
     console.log('✅ Work created successfully:', newWork.name_ro);
@@ -2836,7 +2497,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       for (let i = 0; i < authors.length; i++) {
         const author = authors[i];
         if (author.person_id) {
-          await pool.query(
+          await db.query(
             'INSERT INTO __work_author (work_id, author_id, role) VALUES ($1, $2, $3)',
             [newWork.id, author.person_id, author.role || 'Autor']
           );
@@ -2844,12 +2505,17 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
       }
     }
 
-    res.status(201).json({
+    return { status: 201, body: {
       success: true,
       data: newWork,
       message: 'Work created successfully'
-    });
+    } };
+}
 
+router.post('/works', authenticateToken, requireeditor, async (req, res) => {
+  try {
+    const { status, body } = await createWork(pool, req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating work:', error);
     res.status(500).json({ 
@@ -2859,10 +2525,7 @@ router.post('/works', authenticateToken, requireeditor, async (req, res) => {
   }
 });
 
-// PUT /works/:id - Actualizare lucrare
-router.put('/works/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
+async function updateWork(db, id, data) {
     const {
       name_ro,
       name_original,
@@ -2887,8 +2550,8 @@ router.put('/works/:id', async (req, res) => {
       literary_analysis,
       reception_impact,
       notable_quotes,
-      authors = []
-    } = req.body;    // Update work
+      authors
+    } = data;
     const updateQuery = `
       UPDATE __work SET
         name_ro = $1,
@@ -2926,29 +2589,29 @@ router.put('/works/:id', async (req, res) => {
       publication_year, publication_place, publisher, isbn, pages,
       image_url, wikipedia_url, website_url, goodreads_url,
       historical_context, literary_analysis, reception_impact, notable_quotes,
-      req.body.bibliography,
+      data.bibliography,
       id
     ];
 
-    const result = await pool.query(updateQuery, values);
+    const result = await db.query(updateQuery, values);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ 
+      return { status: 404, body: {
         success: false,
         error: 'Work not found' 
-      });
+      } };
     }
 
     // Update authors
-    if (authors && authors.length > 0) {
+    if (Array.isArray(authors)) {
       // Remove existing authors
-      await pool.query('DELETE FROM __work_author WHERE work_id = $1', [id]);
+      await db.query('DELETE FROM __work_author WHERE work_id = $1', [id]);
       
       // Insert new authors
       for (let i = 0; i < authors.length; i++) {
         const author = authors[i];
         if (author.person_id) {
-          await pool.query(
+          await db.query(
             'INSERT INTO __work_author (work_id, author_id, role) VALUES ($1, $2, $3)',
             [id, author.person_id, author.role || 'Autor']
           );
@@ -2958,12 +2621,17 @@ router.put('/works/:id', async (req, res) => {
 
     console.log('✅ Work updated successfully:', id);
 
-    res.json({
+    return { status: 200, body: {
       success: true,
       data: result.rows[0],
       message: 'Work updated successfully'
-    });
+    } };
+}
 
+router.put('/works/:id', async (req, res) => {
+  try {
+    const { status, body } = await updateWork(pool, req.params.id, req.body);
+    res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error updating work:', error);
     res.status(500).json({ 
@@ -3069,9 +2737,9 @@ router.get('/filter-options/productions', async (req, res) => {
     
     // Get genres - from genre field in __production table (but many are null)
     const genresQuery = `
-      SELECT DISTINCT genre 
-      FROM __production 
-      WHERE genre IS NOT NULL AND genre != '' 
+      SELECT DISTINCT ${productionGenre} as genre
+      FROM __production p LEFT JOIN __production_genre pg ON p.genre_id = pg.id
+      WHERE ${productionGenre} <> ''
       ORDER BY genre
     `;
     const genresResult = await pool.query(genresQuery);
@@ -3104,9 +2772,9 @@ router.get('/filter-options/productions', async (req, res) => {
     
     // Get production types - from production_type field (but many are null)
     const typesQuery = `
-      SELECT DISTINCT production_type 
-      FROM __production 
-      WHERE production_type IS NOT NULL AND production_type != '' 
+      SELECT DISTINCT ${productionType} as production_type
+      FROM __production p LEFT JOIN __production_type pt ON p.type_id = pt.id
+      WHERE ${productionType} <> ''
       ORDER BY production_type
     `;
     const typesResult = await pool.query(typesQuery);
@@ -3163,13 +2831,13 @@ router.get('/filter-options/productions', async (req, res) => {
     
     // Get cities - from venue field (which contains city names based on debugging)
     const citiesQuery = `
-      SELECT DISTINCT venue 
-      FROM __production 
-      WHERE venue IS NOT NULL AND venue != '' 
-      ORDER BY venue
+      SELECT DISTINCT ${productionCity} as city
+      FROM __production p LEFT JOIN __institution i ON p.institution_id = i.id
+      WHERE ${productionCity} <> ''
+      ORDER BY city
     `;
     const citiesResult = await pool.query(citiesQuery);
-    const cities = citiesResult.rows.map(row => row.venue);
+    const cities = citiesResult.rows.map(row => row.city);
     
     // Get institutions - from __institution table joined with productions
     const institutionsQuery = `
@@ -3184,10 +2852,9 @@ router.get('/filter-options/productions', async (req, res) => {
     
     // Get years from premiere_date
     const yearsQuery = `
-      SELECT DISTINCT EXTRACT(YEAR FROM TO_DATE(premiere_date, 'YYYY-MM-DD')) as year
-      FROM __production 
-      WHERE premiere_date IS NOT NULL AND premiere_date != ''
-      AND premiere_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      SELECT DISTINCT ${productionYear} as year
+      FROM __production p
+      WHERE ${productionYear} ~ '^[0-9]{4}$'
       ORDER BY year DESC
     `;
     const yearsResult = await pool.query(yearsQuery);
@@ -3267,9 +2934,9 @@ router.get('/filter-options/persons', async (req, res) => {
     
     // Get first letters from last names
     const firstLettersQuery = `
-      SELECT DISTINCT UPPER(LEFT(last_name, 1)) as letter
+      SELECT DISTINCT UPPER(LEFT(LTRIM(last_name), 1)) as letter
       FROM __person 
-      WHERE last_name IS NOT NULL AND last_name != ''
+      WHERE LTRIM(last_name) <> ''
       ORDER BY letter
     `;
     const firstLettersResult = await pool.query(firstLettersQuery);
@@ -3516,15 +3183,7 @@ router.get('/filter-options/institutions', async (req, res) => {
     const citiesResult = await pool.query(citiesQuery);
     const cities = citiesResult.rows.map(row => row.city);
     
-    // Get countries (mostly România based on debugging)
-    const countriesQuery = `
-      SELECT DISTINCT 'România' as country
-      UNION
-      SELECT DISTINCT county as country
-      FROM __institution 
-      WHERE county IS NOT NULL AND county != '' AND county != city
-      ORDER BY country
-    `;
+    const countriesQuery = `SELECT DISTINCT ${institutionCountry} as country FROM __institution`;
     const countriesResult = await pool.query(countriesQuery);
     const countries = countriesResult.rows.map(row => row.country);
     
@@ -3628,11 +3287,13 @@ router.get('/filter-options/works', async (req, res) => {
     `;
     const publicationPlacesResult = await pool.query(publicationPlacesQuery);
     const publicationPlaces = publicationPlacesResult.rows.map(row => row.publication_place);
-      // Get authors (persons who wrote works) - use author_id field
+    // Include both legacy primary authors and authors in the junction table.
     const authorsQuery = `
       SELECT DISTINCT p.id, p.first_name, p.last_name
       FROM __person p
-      INNER JOIN __work w ON w.author_id = p.id
+      INNER JOIN (
+        SELECT author_id FROM __work UNION SELECT author_id FROM __work_author
+      ) authors ON authors.author_id = p.id
       WHERE p.first_name IS NOT NULL OR p.last_name IS NOT NULL
       ORDER BY p.last_name, p.first_name
     `;
@@ -3848,49 +3509,40 @@ router.post('/submit-for-approval', authenticateToken, requireeditor, async (req
     });
 
     // Validate required fields
-    if (!content_type || !content_data) {
+    if (!content_type || !content_data || (is_update && !content_id)) {
       return res.status(400).json({
         success: false,
-        error: 'Content type and content data are required'
+        error: 'Content type, content data and the ID for updates are required'
       });
     }
 
-    // Create approval request
+    // Keep the request and its notification atomic.
+    const actionText = is_update ? 'updated' : 'created';
     const result = await pool.query(`
-      INSERT INTO content_approval_requests (
-        content_type, content_data, content_id, is_update,
-        submission_notes, submitted_by, status, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())
-      RETURNING *
+      WITH request AS (
+        INSERT INTO content_approval_requests (
+          content_type, content_data, content_id, is_update,
+          submission_notes, submitted_by, status, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'pending', NOW())
+        RETURNING *
+      ), notification AS (
+        INSERT INTO admin_notifications (
+          type, title, message, related_entity_type, related_entity_id,
+          priority, created_by, created_at
+        )
+        SELECT 'content_approval', 'Content Approval Request', $7,
+          'content_approval_request', id, 'normal', submitted_by, NOW()
+        FROM request
+      )
+      SELECT * FROM request
     `, [
       content_type,
       JSON.stringify(content_data),
       content_id || null,
       is_update,
       submission_notes || '',
-      req.user.id
-    ]);
-
-    // Create admin notification
-    const actionText = is_update ? 'updated' : 'created';
-    await pool.query(`
-      INSERT INTO admin_notifications (
-        type, title, message, related_entity_type, related_entity_id,
-        priority, created_by, created_at
-      ) VALUES (
-        'content_approval', 
-        'Content Approval Request',
-        $1,
-        'content_approval_request',
-        $2,
-        'normal',
-        $3,
-        NOW()
-      )
-    `, [
-      `Editor ${req.user.first_name} ${req.user.last_name} has submitted a ${content_type} to be ${actionText} and needs approval`,
-      result.rows[0].id,
-      req.user.id
+      req.user.id,
+      `Editor ${req.user.first_name} ${req.user.last_name} has submitted a ${content_type} to be ${actionText} and needs approval`
     ]);
 
     console.log('✅ Content approval request created:', result.rows[0].id);
@@ -4437,4 +4089,6 @@ router.get('/professions', async (req, res) => {
   }
 });
 
-module.exports = router;
+module.exports = {
+  router, createProduction, updateProduction, createInstitution, updateInstitution, createWork, updateWork
+};

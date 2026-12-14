@@ -218,14 +218,9 @@ export function AuthProvider({ children }) {
       isApproved: false 
     };
     
-    const isAdmin = user.role === 'admin' || 
-                   user.role === 'administrator' ||
-                   user.role === 'Administrator';                     const isEditor = user.role === 'editor' || 
-                    user.role === 'Editor' ||
-                    user.role === 'EDITOR' ||
-                    user.role === 'moderator' ||
-                    user.role === 'Moderator' ||
-                    user.role === 'MODERATOR';
+    const role = user.role?.toLowerCase();
+    const isAdmin = role === 'admin' || role === 'administrator';
+    const isEditor = role === 'editor' || role === 'moderator';
                        
     const isPending = user.status === 'pending';
     const isApproved = user.status === 'approved' || user.status === 'active';

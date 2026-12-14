@@ -1,4 +1,5 @@
 import axios from 'axios';
+import apiClient from './apiClient';
 import { useAuth } from '../context/AuthContext';
 
 class ContentApprovalService {
@@ -10,7 +11,7 @@ class ContentApprovalService {
    * Submit content for admin approval
    * @param {string} contentType - Type of content (person, institution, production, work)
    * @param {Object} contentData - The content data to be submitted
-   * @param {Object} metadata - Additional metadata (form fields, etc.)
+   * @param {Object} metadata - Submission action and existing entity ID
    * @returns {Promise} API response
    */
   async submitForApproval(contentType, contentData, metadata = {}) {
@@ -21,17 +22,12 @@ class ContentApprovalService {
       const approvalData = {
         content_type: contentType,
         content_data: contentData,
-        metadata: {
-          ...metadata,
-          submitted_at: new Date().toISOString(),
-          form_version: '1.0',
-          submission_method: 'form'
-        },
-        status: 'pending'
+        is_update: metadata.action === 'update',
+        content_id: metadata.entity_id
       };
 
       // Submit to content approval endpoint
-      const response = await axios.post(`${this.baseURL}/content-approval`, approvalData);
+      const response = await apiClient.post('/submit-for-approval', approvalData);
       
       if (response.data.success) {
         console.log(`✅ ${contentType} submitted for approval successfully:`, response.data);
@@ -48,27 +44,8 @@ class ContentApprovalService {
 
     } catch (error) {
       console.error(`❌ Error submitting ${contentType} for approval:`, error);
-      throw {
-        success: false,
-        error: error.response?.data?.error || error.message || 'Eroare la trimiterea pentru aprobare',
-        status: error.response?.status
-      };
+      throw error;
     }
-  }
-
-  /**
-   * Check if user needs approval workflow
-   * Admins can bypass approval, editors need approval
-   * @returns {boolean}
-   */
-  needsApproval() {
-    // This would typically use auth context
-    // For now, return true for non-admin users
-    const userData = JSON.parse(localStorage.getItem('userData') || '{}');
-    const userRole = userData.role;
-    
-    // Admins can bypass approval workflow
-    return userRole !== 'admin' && userRole !== 'administrator';
   }
 
   /**
@@ -123,10 +100,10 @@ class ContentApprovalService {
    * @param {Object} options - Additional options
    * @returns {Promise} Submission result
    */
-  async handleFormSubmission(contentType, formData, originalSubmitFn, options = {}) {
+  async handleFormSubmission(contentType, formData, originalSubmitFn, options = {}, isAdmin = false) {
     try {
       // Check if approval is needed
-      if (this.needsApproval() && !options.bypassApproval) {
+      if (!isAdmin && !options.bypassApproval) {
         // Submit for approval instead of direct creation
         return await this.submitForApproval(contentType, formData, options.metadata);
       } else {
@@ -185,10 +162,12 @@ export default contentApprovalService;
 
 // Export hook for React components
 export const useContentApproval = () => {
+  const { isAdmin } = useAuth();
   return {
     submitForApproval: contentApprovalService.submitForApproval.bind(contentApprovalService),
-    needsApproval: contentApprovalService.needsApproval.bind(contentApprovalService),
-    handleFormSubmission: contentApprovalService.handleFormSubmission.bind(contentApprovalService),
+    needsApproval: () => !isAdmin(),
+    handleFormSubmission: (contentType, formData, submit, options) =>
+      contentApprovalService.handleFormSubmission(contentType, formData, submit, options, isAdmin()),
     getSuccessMessage: contentApprovalService.getSuccessMessage.bind(contentApprovalService),
     getUserPendingApprovals: contentApprovalService.getUserPendingApprovals.bind(contentApprovalService),
     getApprovalStatus: contentApprovalService.getApprovalStatus.bind(contentApprovalService),

@@ -6,6 +6,12 @@ import apiAdapter from '../services/apiAdapter';
 import ViewToggleButtons from '../components/ViewToggleButtons';
 import SearchTabs from '../components/SearchTabs';
 
+const personName = (person, reversed = false) => {
+  const first = person.first_name ?? person.firstName;
+  const last = person.last_name ?? person.lastName;
+  return (reversed ? [last, first] : [first, last]).filter(Boolean).join(' ');
+};
+
 const SearchPage = () => {
   const [searchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') || '';
@@ -35,7 +41,9 @@ const SearchPage = () => {
       .replace(/ț/g, 't');
   };
   useEffect(() => {
+    let active = true;
     const performSearch = async () => {
+      setPrioritizedCategory(null);
       if (!searchQuery) {
         setLoading(false);
         return;
@@ -107,12 +115,7 @@ const SearchPage = () => {
             title: searchQuery, 
             limit: 20 
           });
-          // Filter out invalid works IDs for "Baltagul" search
-          let works = worksData.data || [];
-          if (searchQuery.toLowerCase() === 'baltagul') {
-            works = works.filter(work => work.id === 3 || work.id === '3');
-          }
-          searchResults.works = deduplicateById(works);
+          searchResults.works = deduplicateById(worksData.data || []);
         }
         
         if (category === 'all' || category === 'persons') {
@@ -129,16 +132,14 @@ const SearchPage = () => {
             limit: 20 
           });
           searchResults.institutions = institutionsData.data || [];
-        }        // Verifică cât de exact se potrivesc rezultatele persoanelor
+        }
+        if (!active) return;
+        // Verifică cât de exact se potrivesc rezultatele persoanelor
         let exactPersonMatches = [];
         if (searchResults.persons && searchResults.persons.length > 0) {
           exactPersonMatches = searchResults.persons.filter(person => {
-            const fullName = `${person.firstName || ''} ${person.lastName || ''}`.trim().toLowerCase();
-            const reversedName = `${person.lastName || ''} ${person.firstName || ''}`.trim().toLowerCase();
-            return fullName === searchQuery.toLowerCase() || 
-                   reversedName === searchQuery.toLowerCase() ||
-                   fullName.includes(searchQuery.toLowerCase()) ||
-                   reversedName.includes(searchQuery.toLowerCase());
+            return normalizeText(personName(person)).includes(normalizedQuery) ||
+                   normalizeText(personName(person, true)).includes(normalizedQuery);
           });
         }
 
@@ -152,10 +153,10 @@ const SearchPage = () => {
           setPrioritizedCategory('persons');
             // Reordonăm persoanele pentru a aduce cele mai relevante în față
           searchResults.persons.sort((a, b) => {
-            const fullNameA = `${a.firstName || ''} ${a.lastName || ''}`.trim().toLowerCase();
-            const fullNameB = `${b.firstName || ''} ${b.lastName || ''}`.trim().toLowerCase();
-            const reversedNameA = `${a.lastName || ''} ${a.firstName || ''}`.trim().toLowerCase();
-            const reversedNameB = `${b.lastName || ''} ${b.firstName || ''}`.trim().toLowerCase();
+            const fullNameA = personName(a).toLowerCase();
+            const fullNameB = personName(b).toLowerCase();
+            const reversedNameA = personName(a, true).toLowerCase();
+            const reversedNameB = personName(b, true).toLowerCase();
             
             // Normalize names for comparison without diacritics
             const normalizedFullNameA = normalizeText(fullNameA);
@@ -259,7 +260,7 @@ const SearchPage = () => {
           if (searchResults.persons) {
             searchResults.persons = searchResults.persons.filter(
               person => {
-                const fullName = `${person.firstName || ''} ${person.lastName || ''}`.trim().toLowerCase();
+                const fullName = personName(person).toLowerCase();
                 return fullName.includes(searchQuery.toLowerCase());
               }
             ).slice(0, 3);
@@ -277,7 +278,7 @@ const SearchPage = () => {
                   switch(cat) {
                     case 'productions': return item.title || '';
                     case 'works': return item.title || item.name_ro || '';
-                    case 'persons': return `${item.firstName || ''} ${item.lastName || ''}`.trim();
+                    case 'persons': return personName(item);
                     case 'institutions': return item.name || '';
                     default: return '';
                   }
@@ -310,14 +311,16 @@ const SearchPage = () => {
         
         setResults(searchResults);
       } catch (err) {
+        if (!active) return;
         console.error('Error performing search:', err);
         setError('A apărut o eroare în timpul căutării. Vă rugăm să încercați din nou.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     performSearch();
+    return () => { active = false; };
   }, [searchQuery, category]);
   const renderResults = (items, type) => {
     if (!items || items.length === 0) return null;
@@ -330,16 +333,6 @@ const SearchPage = () => {
       if (!seenIds.has(item.id)) {
         seenIds.add(item.id);
         uniqueItems.push(item);
-      }
-    }
-
-    // Check specific case for Baltagul
-    if (searchQuery.toLowerCase() === 'baltagul' && type === 'works') {
-      // Only keep items with ID 3
-      const filteredItems = uniqueItems.filter(item => item.id === 3 || item.id === '3');
-      if (filteredItems.length > 0) {
-        uniqueItems.length = 0; // Clear the array
-        uniqueItems.push(...filteredItems);
       }
     }
 
@@ -357,7 +350,7 @@ const SearchPage = () => {
         case 'works':
           return item.name_ro || item.title || item.name;
         case 'persons':
-          return `${item.firstName || ''} ${item.lastName || ''}`.trim();
+          return personName(item);
         case 'institutions':
           return item.name;
         default:

@@ -16,6 +16,10 @@ STAR este o platformă digitală dedicată arhivării și gestionării informaț
 - **Autentificare și Autorizare**: Sistem de utilizatori cu roluri diferite
 - **API RESTful**: Backend complet cu endpoints pentru toate funcționalitățile
 
+În cataloagele Spectacole, Persoane, Lucrări și Instituții, filtrele se combină înainte de paginare. Căutarea acceptă și termeni fără diacritice.
+
+Administratorii salvează direct. Spectacolele, persoanele, lucrările și instituțiile trimise de editori apar în notificările administratorilor și intră în catalog după aprobare. Acest flux folosește tabelele PostgreSQL `content_approval_requests` și `admin_notifications`.
+
 ## Tehnologii Utilizate
 
 ### Frontend

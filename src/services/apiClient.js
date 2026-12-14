@@ -151,8 +151,7 @@ apiClient.interceptors.request.use(
       isPublic,
       hasToken: !!token,
       willSendToken: !isPublic && !!token,
-      fullUrl: `${config.baseURL}${config.url}`,
-      tokenPreview: token ? `${token.substring(0, 20)}...` : 'none'
+      fullUrl: `${config.baseURL}${config.url}`
     });
     
     // Only add token for non-public endpoints

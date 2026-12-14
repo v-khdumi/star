@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useContentAccess } from '../hooks/useContentAccess';
 import ProductionForm from '../components/productions/ProductionForm';
@@ -16,22 +16,9 @@ import {
 import StandardPageLayout from '../components/layout/StandardPageLayout';
 
 const ProductionsPage = () => {
-  const { user, getUserInstitution } = useAuth();
+  const { isEditor, getUserInstitution } = useAuth();
   const { canManageContent, canEditContent } = useContentAccess();
   const { handleFormSubmission } = useContentApproval();
-  
-  // Helper function to normalize text for search (remove diacritics)
-  const normalizeText = (text) => {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
-      .replace(/ă/g, 'a')
-      .replace(/â/g, 'a')
-      .replace(/î/g, 'i')
-      .replace(/ș/g, 's')
-      .replace(/ț/g, 't');
-  };
   
   // State for productions and filters
   const [productions, setProductions] = useState([]);
@@ -130,7 +117,9 @@ const ProductionsPage = () => {
     console.log('🔍 State updated - institutions:', institutions?.length || 0, institutions?.slice(0, 3));
   }, [genres, types, cities, institutions]);
     // Load productions
+  const requestId = useRef(0);
   const loadProductions = useCallback(async () => {
+    const id = ++requestId.current;
     try {
       setLoading(true);
       setError(null);
@@ -139,9 +128,9 @@ const ProductionsPage = () => {
       
       // Check if user is editor and get their institution
       const userInstitution = getUserInstitution();
-      const iseditor = user && (user.role === 'editor' || user.role === 'editor') && userInstitution;
+      const editorInstitution = isEditor() ? userInstitution : null;
       
-      if (iseditor) {
+      if (editorInstitution) {
         console.log('🔒 User is editor for institution:', userInstitution);
       }
       
@@ -154,96 +143,38 @@ const ProductionsPage = () => {
       };
       
       // Add editor institution filtering at API level
-      if (iseditor) {
-        apiParams.institution_id = userInstitution;
+      if (editorInstitution) {
+        apiParams.institution_id = editorInstitution;
       }
       
       console.log('📡 API call parameters:', apiParams);
       
       const response = await apiAdapter.getProductions(apiParams);
+      if (id !== requestId.current) return;
       
       if (response.success) {
-        let filteredProductions = [...response.data];
-        
-        console.log(`📊 Received ${filteredProductions.length} productions from API`);
-        
-        // Apply client-side filtering for search with diacritics (if search term exists)
-        if (filters.search && filters.search.trim()) {
-          const searchTerm = normalizeText(filters.search.trim());
-          console.log('🔍 Applying client-side search filter:', searchTerm);
-          
-          filteredProductions = filteredProductions.filter(production => {
-            const title = normalizeText(production.title || '');
-            const description = normalizeText(production.description || '');
-            const institution = normalizeText(production.institution_name || '');
-            const director = normalizeText(production.director || '');
-            
-            return title.includes(searchTerm) || 
-                   description.includes(searchTerm) || 
-                   institution.includes(searchTerm) ||
-                   director.includes(searchTerm);
-          });
-          
-          console.log(`🔍 After search filtering: ${filteredProductions.length} productions`);
-        }
-          // Apply additional client-side filters
-        if (filters.genre && filters.genre.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.genre || production.genre_name)?.toLowerCase().includes(filters.genre.toLowerCase())
-          );
-          console.log(`🎭 After genre filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.type && filters.type.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.production_type_display || production.type_name || production.production_type)?.toLowerCase().includes(filters.type.toLowerCase())
-          );
-          console.log(`🎪 After type filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.city && filters.city.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            (production.institution_city || production.venue)?.toLowerCase().includes(filters.city.toLowerCase())
-          );
-          console.log(`🏙️ After city filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.year && filters.year.trim()) {
-          filteredProductions = filteredProductions.filter(production => {
-            const premiereYear = production.premiere_date ? new Date(production.premiere_date).getFullYear() : null;
-            return premiereYear && premiereYear.toString() === filters.year;
-          });
-          console.log(`📅 After year filtering: ${filteredProductions.length} productions`);
-        }
-        
-        if (filters.institution && filters.institution.trim()) {
-          filteredProductions = filteredProductions.filter(production => 
-            production.institution_name?.toLowerCase().includes(filters.institution.toLowerCase())
-          );
-          console.log(`🏛️ After institution filtering: ${filteredProductions.length} productions`);
-        }
-        
-        setProductions(filteredProductions);
-        setTotal(response.pagination?.total || response.total || filteredProductions.length);
-        console.log(`✅ Final result: ${filteredProductions.length} productions, total: ${response.pagination?.total || response.total || filteredProductions.length}`);
+        setProductions(response.data);
+        setTotal(response.pagination.total);
       } else {
         console.error('❌ API response not successful:', response);
         setProductions([]);
         setTotal(0);
       }
     } catch (err) {
+      if (id !== requestId.current) return;
       console.error('❌ Error loading productions:', err);
       setError(err.message || 'Eroare la încărcarea spectacolelor');
       setProductions([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [currentPage, itemsPerPage, sort, filters, user, getUserInstitution]);
+  }, [currentPage, itemsPerPage, sort, filters, isEditor, getUserInstitution]);
   
   // Initial load and reload when dependencies change
   useEffect(() => {
     loadProductions();
+    return () => { requestId.current++; };
   }, [loadProductions]);
   
   // Handle filter changes
@@ -376,7 +307,9 @@ const ProductionsPage = () => {
         throw err; // Re-throw to let ProductionForm handle the duplicate modal
       }
       
-      setError(err.response?.data?.message || err.error || 'Eroare la salvare');
+      setError(err.response?.status === 401
+        ? 'Sesiunea nu mai este validă. Autentificați-vă din nou pentru a salva.'
+        : err.response?.data?.message || err.response?.data?.error || 'Eroare la salvare');
       
       // Clear error message after 3 seconds
       setTimeout(() => {
@@ -432,7 +365,7 @@ const ProductionsPage = () => {
               {filters.search && (
                 <button
                   type="button"
-                  onClick={() => setFilters({ ...filters, search: '' })}
+                  onClick={() => handleFilterChange({ target: { name: 'search', value: '' } })}
                   className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   <i className="fas fa-times text-xs"></i>
@@ -625,7 +558,7 @@ const ProductionsPage = () => {
                     <div className="flex items-center">
                       <div className="flex border border-primary-300 rounded-md overflow-hidden">
                         <button
-                          onClick={() => setSort('titleAsc')}
+                          onClick={() => { setSort('titleAsc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'titleAsc'
                               ? 'bg-primary-600 text-white'
@@ -636,7 +569,7 @@ const ProductionsPage = () => {
                           A-Z
                         </button>
                         <button
-                          onClick={() => setSort('titleDesc')}
+                          onClick={() => { setSort('titleDesc'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'titleDesc'
                               ? 'bg-primary-600 text-white'
@@ -647,7 +580,7 @@ const ProductionsPage = () => {
                           Z-A
                         </button>
                         <button
-                          onClick={() => setSort('recentlyAdded')}
+                          onClick={() => { setSort('recentlyAdded'); setCurrentPage(1); }}
                           className={`px-3 py-1.5 text-xs font-medium transition-colors ${
                             sort === 'recentlyAdded'
                               ? 'bg-primary-600 text-white'

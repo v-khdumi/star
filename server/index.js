@@ -11,7 +11,7 @@ const adminRoutes = require('./routes/admin');
 const editorRoutes = require('./routes/editor');
 const aiRoutes = require('./routes/ai');
 const blogRoutes = require('./routes/blog');
-const generalRoutes = require('./routes/general');
+const { router: generalRoutes } = require('./routes/general');
 const duplicatesRoutes = require('./routes/duplicates');
 
 const app = express();
