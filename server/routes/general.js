@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
 const { authenticateToken, requireAdmin, requireeditor } = require('../middleware/auth');
 const { catalogFilters, contains, equals, initial } = require('../utils/catalogFilters');
+const { catalogTransaction, lockCatalogCreation } = require('../utils/catalogTransaction');
 
 const router = express.Router();
 const productionGenre = "COALESCE(NULLIF(p.genre, ''), pg.name)";
@@ -300,6 +301,7 @@ async function createProduction(db, formData, userId) {
       return { status: 400, body: { success: false, error: 'Institution is required' } };
     }    console.log('✅ Validation passed');
 
+    await lockCatalogCreation(db, 'productions');
     // Check for duplicates unless forceDuplicateCreation is true
     if (!formData.forceDuplicateCreation) {
       console.log('🔍 Checking for production duplicates...');
@@ -522,7 +524,7 @@ async function createProduction(db, formData, userId) {
 
 router.post('/productions', authenticateToken, requireeditor, async (req, res) => {
   try {
-    const { status, body } = await createProduction(pool, req.body, req.user.id);
+    const { status, body } = await catalogTransaction(pool, db => createProduction(db, req.body, req.user.id));
     res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating production:', error);
@@ -541,20 +543,13 @@ router.delete('/productions/:id', authenticateToken, requireeditor, async (req, 
     
     console.log('🗑️ Deleting production:', id);
     
-    // Check if production exists
-    const checkQuery = 'SELECT * FROM __production WHERE id = $1';
-    const checkResult = await pool.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
+    const deleteResult = await pool.query('DELETE FROM __production WHERE id = $1 RETURNING *', [id]);
+    if (deleteResult.rows.length === 0) {
       return res.status(404).json({
         success: false,
         error: 'Production not found'
       });
     }
-    
-    // Delete the production
-    const deleteQuery = 'DELETE FROM __production WHERE id = $1 RETURNING *';
-    const deleteResult = await pool.query(deleteQuery, [id]);
     
     console.log('✅ Production deleted successfully:', deleteResult.rows[0].title);
     
@@ -578,13 +573,6 @@ router.delete('/productions/:id', authenticateToken, requireeditor, async (req, 
 async function updateProduction(db, id, formData) {
     console.log('📝 Updating production:', id);
 
-    // Check if production exists
-    const checkQuery = 'SELECT * FROM __production WHERE id = $1';
-    const checkResult = await db.query(checkQuery, [id]);
-    
-    if (checkResult.rows.length === 0) {
-      return { status: 404, body: { success: false, error: 'Production not found' } };
-    }
     const transformedData = {
       title: formData.title || formData.title_ro,
       title_ro: formData.title_ro || formData.title,
@@ -651,6 +639,9 @@ async function updateProduction(db, id, formData) {
 
     const result = await db.query(query, values);
     const updatedProduction = result.rows[0];
+    if (!updatedProduction) {
+      return { status: 404, body: { success: false, error: 'Production not found' } };
+    }
 
     console.log('✅ Production updated successfully:', updatedProduction.title);
 
@@ -793,6 +784,7 @@ async function createInstitution(db, data) {
       } };
     }
 
+    await lockCatalogCreation(db, 'institutions');
     // Check for duplicates unless forceDuplicateCreation is true
     if (!forceDuplicateCreation) {
       console.log('🔍 Checking for institution duplicates...');
@@ -936,7 +928,7 @@ async function createInstitution(db, data) {
 
 router.post('/institutions', authenticateToken, requireeditor, async (req, res) => {
   try {
-    const { status, body } = await createInstitution(pool, req.body);
+    const { status, body } = await catalogTransaction(pool, db => createInstitution(db, req.body));
     res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating institution:', error);
@@ -2239,6 +2231,7 @@ async function createWork(db, data) {
       } };
     }
 
+    await lockCatalogCreation(db, 'works');
     // Check for duplicates unless forceDuplicateCreation is true
     if (!forceDuplicateCreation) {
       console.log('🔍 Checking for work duplicates...');
@@ -2467,7 +2460,7 @@ async function createWork(db, data) {
 
 router.post('/works', authenticateToken, requireeditor, async (req, res) => {
   try {
-    const { status, body } = await createWork(pool, req.body);
+    const { status, body } = await catalogTransaction(pool, db => createWork(db, req.body));
     res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error creating work:', error);
@@ -2583,7 +2576,7 @@ async function updateWork(db, id, data) {
 
 router.put('/works/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
-    const { status, body } = await updateWork(pool, req.params.id, req.body);
+    const { status, body } = await catalogTransaction(pool, db => updateWork(db, req.params.id, req.body));
     res.status(status).json(body);
   } catch (error) {
     console.error('❌ Error updating work:', error);

@@ -24,6 +24,7 @@ jobs:
             server/package-lock.json
       - run: npm ci
       - run: npm test -- --watchAll=false --runInBand
+      - run: node --test server/utils/catalogTransaction.test.cjs
       - run: npm run build
         env:
           GENERATE_SOURCEMAP: 'false'
