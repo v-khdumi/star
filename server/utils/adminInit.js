@@ -4,6 +4,7 @@ const config = require('../config');
 
 // Function to initialize default admin user
 async function initializeDefaultAdmin() {
+  if (!config.DEFAULT_ADMIN.email) return;
   try {
     console.log('🔍 Checking for default admin user...');
     
@@ -38,7 +39,6 @@ async function initializeDefaultAdmin() {
       
       console.log('✅ Default admin user created successfully!');
       console.log(`📧 Email: ${config.DEFAULT_ADMIN.email}`);
-      console.log(`🔑 Password: ${config.DEFAULT_ADMIN.password}`);
       console.log(`🆔 User ID: ${userId}`);
     } else {
       console.log('✅ Default admin user already exists');

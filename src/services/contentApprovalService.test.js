@@ -55,3 +55,15 @@ test('editor production updates send a bearer token and preserve the update targ
   });
   expect(submit).not.toHaveBeenCalled();
 });
+
+test('gallery reads remain public while gallery mutations send the session token', async () => {
+  localStorage.setItem('userData', JSON.stringify({ token: 'test-token' }));
+  apiClient.defaults.adapter = jest.fn(async config => ({ config, status: 200, data: {} }));
+
+  await apiClient.get('/images/gallery/person/3');
+  await apiClient.delete('/images/gallery/image-id');
+
+  const [[read], [remove]] = apiClient.defaults.adapter.mock.calls;
+  expect(read.headers.has('Authorization')).toBe(false);
+  expect(remove.headers.get('Authorization')).toBe('Bearer test-token');
+});

@@ -87,9 +87,7 @@ const isPublicEndpoint = (url, method = 'GET') => {
   // Always public endpoints (regardless of method)
   const alwaysPublicEndpoints = [
     '/statistics',
-    '/images/gallery',
     '/files',
-    '/fix-db-columns',
     '/ai/status',
     '/about'
   ];
@@ -99,7 +97,8 @@ const isPublicEndpoint = (url, method = 'GET') => {
     '/institutions',
     '/productions', 
     '/persons',
-    '/works'
+    '/works',
+    '/images/gallery'
   ];
   
   // Check always public endpoints

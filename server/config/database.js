@@ -1,37 +1,32 @@
 const { Pool } = require('pg');
-const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../.env') });
+require('./index');
 
-// PostgreSQL connection with optimized settings
+const connectionString = process.env.DATABASE_URL;
+const production = process.env.NODE_ENV === 'production';
+if (production && !connectionString &&
+    ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'].some(key => !process.env[key]?.trim())) {
+  throw new Error('Production requires DATABASE_URL or all DB_HOST, DB_NAME, DB_USER and DB_PASSWORD settings');
+}
+
 const pool = new Pool({
-  host: process.env.DB_HOST || 'kha.postgres.database.azure.com',
-  port: process.env.DB_PORT || 5432,
-  database: process.env.DB_NAME || 'REDACTED',
-  user: process.env.DB_USER || 'aadmin',
-  password: process.env.DB_PASSWORD || 'REDACTED',
-  ssl: process.env.DB_SSL === 'true' || true,
-  // Connection pooling optimization
-  max: 20, // Maximum number of connections in the pool
-  idleTimeoutMillis: 30000, // Close idle connections after 30 seconds
-  connectionTimeoutMillis: 2000, // Timeout after 2 seconds if no connection available  // Query optimization
-  query_timeout: 30000, // 30 seconds query timeout for complex duplicate detection
-  // Error handling
+  ...(connectionString ? { connectionString } : {
+    host: process.env.DB_HOST,
+    port: process.env.DB_PORT,
+    database: process.env.DB_NAME,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD
+  }),
+  ssl: process.env.DB_SSL === undefined ? production : process.env.DB_SSL === 'true',
+  max: 20,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
+  query_timeout: 30000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000
 });
 
-// Handle pool errors
-pool.on('error', (err) => {
+pool.on('error', err => {
   console.error('PostgreSQL pool error:', err);
 });
-
-// Handle pool connection events
-//pool.on('connect', () => {
-//  console.log('🗄️ New PostgreSQL connection established');
-//});
-
-//pool.on('remove', () => {
-//  console.log('🔌 PostgreSQL connection removed from pool');
-//});
 
 module.exports = pool;

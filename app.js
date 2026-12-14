@@ -25,6 +25,11 @@ if (!fs.existsSync(buildPath)) {
 
 console.log('✅ Build directory found');
 
+const releasePath = path.join(__dirname, 'release.txt');
+if (fs.existsSync(releasePath)) {
+  process.env.STAR_RELEASE = fs.readFileSync(releasePath, 'utf8').trim();
+}
+
 // Check if server directory exists
 const serverPath = path.join(__dirname, 'server');
 if (!fs.existsSync(serverPath)) {

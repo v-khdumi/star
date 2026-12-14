@@ -4,6 +4,7 @@ import { useAIEnabled } from '../../hooks/useAIEnabled';
 import { useDynamicFields } from '../../hooks/useDynamicFields';
 import { useTextSizeToggle } from '../../hooks/useTextSizeToggle';
 import apiAdapter from '../../services/apiAdapter';
+import apiClient from '../../services/apiClient';
 
 // Import new component files
 import TabsNavigation from './TabsNavigation';
@@ -352,17 +353,14 @@ const WorkForm = ({
         const file = files[i];
         const formData = new FormData();
         formData.append('image', file);
-        formData.append('type', 'work');
-
-        const response = await fetch('/api/images/gallery', {
-          method: 'POST',
-          body: formData
+        const { data } = await apiClient.post('/images/upload', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
         });
 
-        if (response.ok) {
-          const result = await response.json();
-          setImageGallery(prev => [...prev, result.image]);
+        if (!data.success || !data.file) {
+          throw new Error(data.error || 'Fișierul nu a fost salvat');
         }
+        setImageGallery(prev => [...prev, data.file]);
 
         setGalleryUploadProgress(Math.round(((i + 1) / files.length) * 100));
       }
@@ -391,17 +389,12 @@ const WorkForm = ({
     if (!isAdmin() && !isEditor()) return;
 
     try {
-      const response = await fetch(`/api/images/gallery/${imageId}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        setImageGallery(prev => prev.filter(img => img.id !== imageId));
-        if (selectedGalleryImage?.id === imageId) {
-          setSelectedGalleryImage(null);
-          setImageSourceType('url');
-          setPreviewImage('/images/profile-placeholder.jpg');
-        }
+      await apiClient.delete(`/images/gallery/${imageId}`);
+      setImageGallery(prev => prev.filter(img => img.id !== imageId));
+      if (selectedGalleryImage?.id === imageId) {
+        setSelectedGalleryImage(null);
+        setImageSourceType('url');
+        setPreviewImage('/images/profile-placeholder.jpg');
       }
     } catch (error) {
       console.error('Error deleting from gallery:', error);

@@ -1,77 +1,88 @@
-# Deploy to Azure Web App using Service Principal (Secure Method)
-name: Deploy to Azure Web App (Secure)
+name: CI and deploy to Azure Web App
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - run: npm ci
+      - run: npm test -- --watchAll=false --runInBand
+      - run: npm run build
+        env:
+          GENERATE_SOURCEMAP: 'false'
+      - name: Package the application
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p deployment/server
+          cp -r build deployment/
+          cp app.js web.config deployment/
+          cp server/index.js server/package*.json deployment/server/
+          cp -r server/config server/middleware server/migrations server/routes server/services server/utils deployment/server/
+          npm ci --omit=dev --prefix deployment/server
+          printf '{"private":true,"scripts":{"start":"node app.js"}}\n' > deployment/package.json
+          printf '%s\n' "$GITHUB_SHA" > deployment/release.txt
+          cd deployment
+          zip -qr ../release.zip .
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: star-release
+          path: release.zip
+          if-no-files-found: error
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22'
-        cache: 'npm'
-
-    - name: Install dependencies
-      run: |
-        npm ci
-        cd server && npm ci
-
-    - name: Build application
-      run: |
-        npm run build
-      env:
-        CI: false
-        GENERATE_SOURCEMAP: false
-        NODE_OPTIONS: '--max-old-space-size=2048'
-
-    - name: Create deployment package
-      run: |
-        # Create a deployment directory
-        mkdir deployment
-        
-        # Copy built frontend
-        cp -r build deployment/
-        
-        # Copy server files
-        cp -r server deployment/
-        
-        # Copy root files needed for deployment
-        cp package.json deployment/
-        cp web.config deployment/
-        
-        # Create archive
-        cd deployment
-        zip -r ../deployment.zip .
-        cd ..
-
-    - name: Login to Azure
-      uses: azure/login@v1
-      with:
-        creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-    - name: Deploy to Azure Web App
-      uses: azure/webapps-deploy@v2
-      with:
-        app-name: 'wa-teatru-star'
-        slot-name: 'Production'
-        package: deployment.zip
-
-    - name: Test deployment
-      run: |
-        echo "Testing deployment..."
-        curl -f https://wa-teatru-star.azurewebsites.net || echo "App might be starting up..."
-        sleep 30
-        curl -f https://wa-teatru-star.azurewebsites.net/api/statistics || echo "API might need more time to start"
-
-    - name: Logout from Azure
-      run: az logout
-      if: always()
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: Production
+    concurrency: star-production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: star-release
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Deploy production release
+        id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME || 'wa-teatru-star' }}
+          package: release.zip
+      - name: Verify the deployed release
+        env:
+          APP_URL: ${{ steps.deploy.outputs.webapp-url }}
+        run: |
+          test -n "$APP_URL"
+          for attempt in {1..18}; do
+            if curl --fail --silent --show-error --max-time 10 "$APP_URL/health" |
+              jq --exit-status --arg sha "$GITHUB_SHA" '.status == "healthy" and .release == $sha' > /dev/null; then
+              for catalog in productions persons works institutions; do
+                curl --fail --silent --show-error --max-time 15 "$APP_URL/api/$catalog?limit=1" |
+                  jq --exit-status '.success == true and (.pagination.total | type == "number")' > /dev/null
+                curl --fail --silent --show-error --max-time 15 "$APP_URL/api/filter-options/$catalog" |
+                  jq --exit-status '.success == true and (.data | type == "object")' > /dev/null
+              done
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'The expected release did not become ready on Azure' >&2
+          exit 1

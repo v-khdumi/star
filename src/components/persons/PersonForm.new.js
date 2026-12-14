@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import apiClient from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { useContentAccess } from '../../services/contentAccessService';
 import { useAIEnabled } from '../../hooks/useAIEnabled';
@@ -125,7 +126,7 @@ const PersonForm = ({
         const formDataUpload = new FormData();
         formDataUpload.append('image', file);
         // Poți adăuga title/description dacă vrei
-        const uploadResp = await axios.post('/api/images/upload', formDataUpload, {
+        const uploadResp = await apiClient.post('/images/upload', formDataUpload, {
           headers: { 'Content-Type': 'multipart/form-data' },
           onUploadProgress: (progressEvent) => {
             const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
@@ -136,7 +137,7 @@ const PersonForm = ({
         const personId = person?.id;
         
         if (personId) {          // For existing persons, associate immediately
-          const associateResp = await axios.post(`/api/person/${personId}/images`, {
+          const associateResp = await apiClient.post(`/person/${personId}/images`, {
             image_id: uploadResp.data.file.id
           });
           
@@ -254,7 +255,7 @@ const PersonForm = ({
     if (!isAdmin() && !isEditor()) return;
 
     try {
-      await axios.delete(`/api/images/gallery/${imageId}`);
+      await apiClient.delete(`/images/gallery/${imageId}`);
       setImageGallery(prev => prev.filter(img => img.id !== imageId));
       
       // If this was the selected profile image, reset to URL mode
@@ -876,7 +877,7 @@ const PersonForm = ({
           try {
             // Associate each pending image with the newly created person
             const associationPromises = pendingImages.map(async (image) => {
-              return await axios.post(`/person/${result.id}/images`, {
+              return await apiClient.post(`/person/${result.id}/images`, {
                 image_id: image.id
               });
             });

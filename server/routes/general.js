@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../config/database');
 const { v4: uuidv4 } = require('uuid');
-const { authenticateToken, requireeditor } = require('../middleware/auth');
+const { authenticateToken, requireAdmin, requireeditor } = require('../middleware/auth');
 const { catalogFilters, contains, equals, initial } = require('../utils/catalogFilters');
 
 const router = express.Router();
@@ -104,53 +104,6 @@ router.get('/about', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch about content'
-    });
-  }
-});
-
-// TEMPORARY: Fix database column limits - REMOVE AFTER USE
-router.get('/fix-db-columns', async (req, res) => {
-  try {
-    console.log('🔧 Starting database column fixes...');
-    
-    // Fix poster_url to TEXT for base64 images
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN poster_url TYPE TEXT;');
-    console.log('✅ Fixed poster_url to TEXT');
-    
-    // Fix synopsis columns
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN synopsis TYPE TEXT;');
-    console.log('✅ Fixed synopsis to TEXT');
-    
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN synopsis_en TYPE TEXT;');
-    console.log('✅ Fixed synopsis_en to TEXT');
-    
-    // Fix notes columns
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN program_notes TYPE TEXT;');
-    console.log('✅ Fixed program_notes to TEXT');
-    
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN internal_notes TYPE TEXT;');
-    console.log('✅ Fixed internal_notes to TEXT');
-    
-    // Fix team/crew columns
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN team_members TYPE TEXT;');
-    console.log('✅ Fixed team_members to TEXT');
-    
-    await pool.query('ALTER TABLE REDACTED.__production ALTER COLUMN crew TYPE TEXT;');
-    console.log('✅ Fixed crew to TEXT');
-    
-    console.log('🎉 All database column fixes completed successfully!');
-    
-    res.json({ 
-      success: true, 
-      message: 'Database column limits fixed successfully! You can now save productions with long content.',
-      fixedColumns: ['poster_url', 'synopsis', 'synopsis_en', 'program_notes', 'internal_notes', 'team_members', 'crew']
-    });
-  } catch (error) {
-    console.error('❌ Error fixing database columns:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: error.message,
-      message: 'Failed to fix database columns'
     });
   }
 });
@@ -582,7 +535,7 @@ router.post('/productions', authenticateToken, requireeditor, async (req, res) =
 });
 
 // Delete Production API
-router.delete('/productions/:id', authenticateToken, async (req, res) => {
+router.delete('/productions/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -708,7 +661,7 @@ async function updateProduction(db, id, formData) {
     } };
 }
 
-router.put('/productions/:id', authenticateToken, async (req, res) => {
+router.put('/productions/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { status, body } = await updateProduction(pool, req.params.id, req.body);
     res.status(status).json(body);
@@ -981,7 +934,7 @@ async function createInstitution(db, data) {
     } };
 }
 
-router.post('/institutions', authenticateToken, async (req, res) => {
+router.post('/institutions', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { status, body } = await createInstitution(pool, req.body);
     res.status(status).json(body);
@@ -1037,7 +990,7 @@ async function updateInstitution(db, id, data) {
     } };
 }
 
-router.put('/institutions/:id', authenticateToken, async (req, res) => {
+router.put('/institutions/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { status, body } = await updateInstitution(pool, req.params.id, req.body);
     res.status(status).json(body);
@@ -1052,7 +1005,7 @@ router.put('/institutions/:id', authenticateToken, async (req, res) => {
 });
 
 // Delete Institution API
-router.delete('/institutions/:id', authenticateToken, async (req, res) => {
+router.delete('/institutions/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -1196,7 +1149,7 @@ const upload = multer({
   }
 });
 
-router.post('/images/upload', upload.single('image'), async (req, res) => {
+router.post('/images/upload', authenticateToken, requireeditor, upload.single('image'), async (req, res) => {
   try {
     console.log('📸 Received image upload request');
     
@@ -1265,7 +1218,7 @@ router.post('/images/upload', upload.single('image'), async (req, res) => {
 });
 
 // Associate image with person
-router.post('/person/:personId/images', async (req, res) => {
+router.post('/person/:personId/images', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { personId } = req.params;
     const { image_id, title = '', description = '' } = req.body;
@@ -1349,7 +1302,7 @@ router.get('/images/gallery/person/:personId', async (req, res) => {
   }
 });
 
-router.delete('/images/gallery/:imageId', async (req, res) => {
+router.delete('/images/gallery/:imageId', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { imageId } = req.params;
     console.log('🗑️ Deleting image:', imageId);
@@ -2072,7 +2025,7 @@ router.put('/persons/:id', authenticateToken, requireeditor, async (req, res) =>
 });
 
 // DELETE /persons/:id - Ștergere persoană
-router.delete('/persons/:id', async (req, res) => {
+router.delete('/persons/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -2628,7 +2581,7 @@ async function updateWork(db, id, data) {
     } };
 }
 
-router.put('/works/:id', async (req, res) => {
+router.put('/works/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { status, body } = await updateWork(pool, req.params.id, req.body);
     res.status(status).json(body);
@@ -2642,7 +2595,7 @@ router.put('/works/:id', async (req, res) => {
 });
 
 // DELETE /works/:id - Ștergere lucrare
-router.delete('/works/:id', async (req, res) => {
+router.delete('/works/:id', authenticateToken, requireeditor, async (req, res) => {
   try {
     const { id } = req.params;
     
@@ -2675,7 +2628,7 @@ router.delete('/works/:id', async (req, res) => {
 // ============= FILTER OPTIONS ENDPOINTS =============
 
 // TEMPORARY DEBUG ENDPOINT - REMOVE AFTER DEBUGGING
-router.get('/debug/vocabulary-requests', async (req, res) => {
+router.get('/debug/vocabulary-requests', authenticateToken, requireAdmin, async (req, res) => {
   try {
     console.log('🐛 DEBUG: Checking vocabulary requests...');
     

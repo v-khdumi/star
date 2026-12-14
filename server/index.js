@@ -62,15 +62,20 @@ app.use('/api', generalRoutes);
 // Health check endpoint
 app.get('/health', async (req, res) => {
   try {
-    // Test database connection
-    const client = await pool.connect();
-    await client.query('SELECT 1');
-    client.release();
+    await pool.query(`
+      SELECT car.content_type, car.content_data, car.content_id, car.is_update,
+             car.submitted_by, car.status, car.reviewed_by, car.approved_at,
+             an.recipient_id, an.related_entity_id, an.read_at
+      FROM content_approval_requests car
+      CROSS JOIN admin_notifications an
+      LIMIT 0
+    `);
     
-    res.json({
+    res.set('Cache-Control', 'no-store').json({
       status: 'healthy',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
+      release: process.env.STAR_RELEASE || null,
       database: 'connected'
     });
   } catch (error) {
@@ -78,9 +83,13 @@ app.get('/health', async (req, res) => {
     res.status(503).json({
       status: 'unhealthy',
       timestamp: new Date().toISOString(),
-      error: 'Database connection failed'
+      error: 'Database readiness check failed'
     });
   }
+});
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: 'API route not found' });
 });
 
 // Serve React app for all other routes

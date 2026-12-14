@@ -2232,7 +2232,7 @@ router.post('/content-approvals/:id/approve', async (req, res) => {
       if (request.content_type === 'person') {
         if (request.is_update && request.content_id) {
           // Update existing person
-          await client.query(`
+          const updated = await client.query(`
             UPDATE __person SET
               first_name = $1, last_name = $2, birth_year = $3, death_year = $4,
               birth_place = $5, biography = $6, image_url = $7, updated_at = NOW()
@@ -2242,6 +2242,10 @@ router.post('/content-approvals/:id/approve', async (req, res) => {
             contentData.death_year, contentData.birth_place, contentData.biography,
             contentData.image_url, request.content_id
           ]);
+          if (updated.rowCount === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, error: 'Person not found' });
+          }
         } else {
           // Insert new person
           const insertResult = await client.query(`
@@ -2310,18 +2314,24 @@ router.post('/content-approvals/:id/reject', async (req, res) => {
     const { review_notes } = req.body;
     const adminId = req.user.id;
 
-    await pool.query(`
-      UPDATE content_approval_requests 
-      SET status = 'rejected', reviewed_by = $1, review_notes = $2
-      WHERE id = $3
+    const result = await pool.query(`
+      WITH rejected AS (
+        UPDATE content_approval_requests
+        SET status = 'rejected', reviewed_by = $1, review_notes = $2
+        WHERE id = $3 AND status = 'pending'
+        RETURNING id
+      ), notification AS (
+        UPDATE admin_notifications
+        SET status = 'read', read_at = NOW()
+        WHERE related_entity_type = 'content_approval_request'
+          AND related_entity_id IN (SELECT id FROM rejected)
+      )
+      SELECT id FROM rejected
     `, [adminId, review_notes, id]);
 
-    // Update notification
-    await pool.query(`
-      UPDATE admin_notifications 
-      SET status = 'read', read_at = NOW()
-      WHERE related_entity_type = 'content_approval_request' AND related_entity_id = $1
-    `, [id]);
+    if (result.rowCount === 0) {
+      return res.status(409).json({ success: false, error: 'Approval request not found or no longer pending' });
+    }
 
     res.json({ success: true, message: 'Content rejected' });
   } catch (error) {

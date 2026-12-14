@@ -42,7 +42,7 @@ Administratorii salvează direct. Spectacolele, persoanele, lucrările și insti
 ## Instalare și Rulare Locală
 
 ### Cerințe
-- Node.js (v14 sau mai nou)
+- Node.js 22 (versiunea din `.nvmrc`)
 - PostgreSQL
 - npm sau yarn
 
@@ -65,17 +65,18 @@ npm start
 
 ## Deployment
 
-Aplicația este configurată pentru deployment automat în Azure Web App folosind GitHub Actions.
+Workflow-ul `CI and deploy to Azure Web App` rulează testele și buildul și publică pachetul verificat din `main`. Configurează mediul GitHub `Production` cu secretul `AZURE_CREDENTIALS`; variabila `AZURE_WEBAPP_NAME` poate indica alt App Service. Configurează runtime-ul Azure pe Node.js 22 și pornește aplicația cu `npm start` sau `node app.js`.
+
+Înainte de deploy, aplică `server/migrations/003_create_content_approval_tables.sql` pe baza Directus/PostgreSQL existentă, cu un cont autorizat să creeze tabele și indexuri. Pentru o bază nouă, schema catalogului și a utilizatorilor Directus trebuie instalată înainte. Configurează App Service Health Check pe `/health`; workflow-ul verifică atât codul commitului servit, cât și API-urile cataloagelor.
 
 ### Variabile de Mediu Necesare
 
 ```env
 DATABASE_URL=postgresql://username:password@host:port/database
-JWT_SECRET=your_jwt_secret
-AZURE_CLIENT_ID=your_azure_client_id
-AZURE_CLIENT_SECRET=your_azure_client_secret
-AZURE_TENANT_ID=your_azure_tenant_id
+JWT_SECRET=your_random_secret_of_at_least_32_characters
 ```
+
+Poți folosi `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` și opțional `DB_PORT` în loc de `DATABASE_URL`. Conexiunile de producție folosesc TLS implicit. Contul administrator inițial se creează doar dacă sunt configurate explicit `DEFAULT_ADMIN_EMAIL` și `DEFAULT_ADMIN_PASSWORD`; elimină aceste setări după inițializare. Rotește credențialele și cheia JWT dacă au fost folosite valorile implicite din versiunile anterioare.
 
 ## Contribuție
 

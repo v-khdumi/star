@@ -1,26 +1,28 @@
-// Load environment variables from the correct path
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '../../.env') });
+const dotenv = require('dotenv');
 
-const config = {
-  // Server configuration
+dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+
+if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET?.trim().length ?? 0) < 32) {
+  throw new Error('Production requires a JWT_SECRET of at least 32 characters');
+}
+
+if (Boolean(process.env.DEFAULT_ADMIN_EMAIL) !== Boolean(process.env.DEFAULT_ADMIN_PASSWORD)) {
+  throw new Error('Set both DEFAULT_ADMIN_EMAIL and DEFAULT_ADMIN_PASSWORD, or neither');
+}
+
+module.exports = {
   PORT: process.env.PORT || 8080,
-  
-  // JWT configuration
-  JWT_SECRET: process.env.JWT_SECRET || 'REDACTED',
+  JWT_SECRET: process.env.JWT_SECRET || require('crypto').randomBytes(32).toString('hex'),
   SESSION_TIMEOUT: process.env.SESSION_TIMEOUT || '24h',
-  
-  // Security configuration
-  BCRYPT_SALT_ROUNDS: parseInt(process.env.BCRYPT_SALT_ROUNDS) || 12,
-  
-  // Admin configuration
+  BCRYPT_SALT_ROUNDS: parseInt(process.env.BCRYPT_SALT_ROUNDS, 10) || 12,
   DEFAULT_ADMIN: {
-    email: process.env.DEFAULT_ADMIN_EMAIL || 'test@admin.com',
-    password: process.env.DEFAULT_ADMIN_PASSWORD || 'REDACTED',
-    first_name: process.env.DEFAULT_ADMIN_FIRST_NAME || 'Test',
+    email: process.env.DEFAULT_ADMIN_EMAIL,
+    password: process.env.DEFAULT_ADMIN_PASSWORD,
+    first_name: process.env.DEFAULT_ADMIN_FIRST_NAME || 'STAR',
     last_name: process.env.DEFAULT_ADMIN_LAST_NAME || 'Administrator'
   },
-  // Azure OpenAI configuration
   azure: {
     openai: {
       apiKey: process.env.AZURE_OPENAI_KEY,
@@ -30,5 +32,3 @@ const config = {
     }
   }
 };
-
-module.exports = config;
