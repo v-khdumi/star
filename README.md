@@ -78,6 +78,14 @@ JWT_SECRET=your_random_secret_of_at_least_32_characters
 
 Poți folosi `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` și opțional `DB_PORT` în loc de `DATABASE_URL`. Conexiunile de producție folosesc TLS implicit. Contul administrator inițial se creează doar dacă sunt configurate explicit `DEFAULT_ADMIN_EMAIL` și `DEFAULT_ADMIN_PASSWORD`; elimină aceste setări după inițializare. Rotește credențialele și cheia JWT dacă au fost folosite valorile implicite din versiunile anterioare.
 
+Scripturile de diagnostic al bazei de date folosesc aceeași configurație de mediu ca serverul, fără parole implicite. Pentru `test-production-auth-fix.js`, setează `TEST_USER_EMAIL` și `TEST_USER_PASSWORD` în mediul procesului, folosind un cont de test autorizat.
+
+Testul `node src/services/test-azure.js` citește `AZURE_OPENAI_KEY`, `AZURE_OPENAI_ENDPOINT` și `AZURE_OPENAI_DEPLOYMENT` din configurația serverului; nu păstra cheia în codul frontendului.
+
+Nu publica fișiere `.env` cu secrete, profiluri de publicare Azure sau copii IDE (`.vs/`). Completează local valorile goale din `.env.example` ori folosește setările App Service/GitHub Secrets. Orice parolă sau cheie publicată anterior trebuie revocată sau rotită: ștergerea din fișiere nu elimină istoricul Git, referințele pull requesturilor ori copiile descărcate.
+
+După o curățare a istoricului, clonează din nou repository-ul și nu publica ramuri din clone vechi fără curățare, pentru a nu reintroduce secretele. Pentru eliminarea referințelor pull requesturilor și a copiilor din cache care conțin secrete, contactează GitHub Support.
+
 ## Contribuție
 
 1. Fork repository-ul

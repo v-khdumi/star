@@ -1,9 +1,4 @@
-const { Pool } = require('pg');
-
-// Database connection
-const pool = new Pool({
-  connectionString: 'postgresql://aadmin:REDACTED@kha.postgres.database.azure.com:5432/REDACTED?sslmode=require'
-});
+const pool = require('./server/config/database');
 
 async function investigateDatabase() {
   try {

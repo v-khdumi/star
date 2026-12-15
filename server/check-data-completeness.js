@@ -1,13 +1,4 @@
-const { Pool } = require('pg');
-
-// Database configuration from config/database.js
-const pool = new Pool({
-  user: 'postgres',
-  password: 'REDACTED', 
-  host: 'localhost',
-  port: 5432,
-  database: 'arttech',
-});
+const pool = require('./config/database');
 
 async function checkDatabaseData() {
   let client;

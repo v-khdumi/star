@@ -1,16 +1,4 @@
-const { Pool } = require('pg');
-
-// Configurația bazei de date KHA din .env
-const pool = new Pool({
-  user: 'aadmin',
-  host: 'kha.postgres.database.azure.com',
-  database: 'REDACTED',
-  password: 'REDACTED',
-  port: 5432,
-  ssl: {
-    rejectUnauthorized: false
-  }
-});
+const pool = require('./config/database');
 
 async function checkKhaDatabase() {
   console.log('🔍 Verificând structura bazei de date KHA...\n');

@@ -4,9 +4,13 @@ const axios = require('axios');
 // Test configuration
 const API_BASE_URL = 'http://localhost:3001/api';
 const TEST_USER_CREDENTIALS = {
-  email: 'admin@test.com',
-  password: 'REDACTED'
+  email: process.env.TEST_USER_EMAIL,
+  password: process.env.TEST_USER_PASSWORD
 };
+
+if (!TEST_USER_CREDENTIALS.email || !TEST_USER_CREDENTIALS.password) {
+  throw new Error('Set TEST_USER_EMAIL and TEST_USER_PASSWORD before running this test');
+}
 
 const TEST_PRODUCTION_DATA = {
   title: 'Test Production Authorization Fix',

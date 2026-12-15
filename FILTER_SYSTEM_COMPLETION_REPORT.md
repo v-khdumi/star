@@ -51,7 +51,7 @@
 - Clean UI without debug components
 
 ### Database Status: ✅ FULLY WORKING
-- Connected to Azure PostgreSQL (REDACTED)
+- Connected to configured Azure PostgreSQL database
 - Queries optimized and working
 - Data integrity maintained
 - 22,032 productions, 35,939 persons, 98 institutions

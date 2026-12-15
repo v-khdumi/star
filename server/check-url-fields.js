@@ -2,7 +2,7 @@ const pool = require('./config/database');
 
 (async () => {
   try {
-    console.log('🔍 Checking existing URL fields in REDACTED database...\n');
+    console.log('🔍 Checking existing URL fields in configured database...\n');
     
     const tables = ['__institution', '__person', '__production', '__work'];
     

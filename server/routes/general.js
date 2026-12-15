@@ -3701,7 +3701,7 @@ router.get('/works/:id/productions', async (req, res) => {
 
 // Get persons associated with a production
 // Returns BOTH creative team (performances) AND cast (actors with roles)
-// IMPORTANT: Searches in BOTH public schema AND postgis schema, AND old database (REDACTED)
+// IMPORTANT: Searches in BOTH public schema AND postgis schema, AND old database
 router.get('/productions/:id/persons', async (req, res) => {
   try {
     const { id } = req.params;

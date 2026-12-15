@@ -2,7 +2,7 @@ const pool = require('./config/database');
 
 (async () => {
   try {
-    console.log('🗄️ Adding digital_library_url field to REDACTED tables...\n');
+    console.log('🗄️ Adding digital_library_url field to configured database tables...\n');
     
     // Add digital_library_url column to all relevant tables
     const tables = ['__institution', '__person', '__production', '__work'];

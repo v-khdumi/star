@@ -1,20 +1,8 @@
 console.log('🚀 Script pornit...');
 
-const { Pool } = require('pg');
+const pool = require('./config/database');
 
 console.log('📦 PostgreSQL package încărcat...');
-
-// Configurația bazei de date KHA din .env
-const pool = new Pool({
-  user: 'aadmin',
-  host: 'kha.postgres.database.azure.com',
-  database: 'REDACTED',
-  password: 'REDACTED',
-  port: 5432,
-  ssl: {
-    rejectUnauthorized: false
-  }
-});
 
 console.log('🔧 Pool creat...');
 

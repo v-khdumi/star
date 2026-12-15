@@ -1,14 +1,4 @@
-const { Pool } = require('pg');
-
-// Database configuration matching config/database.js
-const pool = new Pool({
-  host: 'kha.postgres.database.azure.com',
-  port: 5432,
-  database: 'REDACTED',
-  user: 'aadmin',
-  password: 'REDACTED',
-  ssl: true,
-});
+const pool = require('./config/database');
 
 async function checkSchema() {
   let client;
